@@ -7,6 +7,7 @@
 // answered as if they succeeded, and past the first thirty seconds the re-fetches that could bring
 // the real state back are canceled before they leave. Feeds go through Feeds.m. Everything here is
 // EeveeSpotify's, less its Ably hooks, which it does not turn on for 9.1 either.
+#import "Core/SGSpotifyBuild.h"
 #import "Core/SGCore.h"
 #import "AdBlock.h"
 
@@ -33,9 +34,9 @@ static BOOL isBootstrap(NSString *path) { return has(path, @"v1/bootstrap"); }
 static BOOL isCustomize(NSString *path) { return has(path, @"v1/customize"); }
 // 9.2+: account attributes that drive the C++ product-state core. Normally answered
 // 304; we strip the validators so the server always responds with a full body.
-static BOOL isNebulaAttributes(NSString *path) { return has(path, @"nebula/v1/configuration/attributes"); }
+static BOOL isNebulaAttributes(NSString *path) { return SGSpotifyUses922Architecture() && has(path, @"nebula/v1/configuration/attributes"); }
 // 9.2+: remote-config that bootstrap/customize rewrites no longer reach on 9.2.
-static BOOL isRemoteConfiguration(NSString *path) { return has(path, @"remote-config-resolver/v3/configuration"); }
+static BOOL isRemoteConfiguration(NSString *path) { return SGSpotifyUses922Architecture() && has(path, @"remote-config-resolver/v3/configuration"); }
 
 // The feeds Home, Search and the page under the player are built from. casita/v1/feeds is the flat
 // list of tab chips, not sections.
@@ -380,11 +381,6 @@ static NSURLRequest *unconditional(NSURLRequest *request) {
     NSString *host = request.URL.host.lowercaseString ?: @"", *path = request.URL.path.lowercaseString ?: @"";
     if (!(has(host, @"spotify") || has(host, @"spclient"))) return nil;
     BOOL needsUnconditional = isBootstrap(path) || isCustomize(path)
-        // 9.2+: nebula/v1/configuration/attributes and remote-config-resolver/v3/configuration
-        // are normally answered 304. We always strip the validators so the server responds with
-        // a full body that our response hooks can rewrite to Premium. This is the same approach
-        // Eevee's NebulaAttributes.swift uses. Without this, the core ingests Free attributes
-        // from its own disk cache about one second into the session.
         || isNebulaAttributes(path) || isRemoteConfiguration(path);
     if (!needsUnconditional) return nil;
     if (![request valueForHTTPHeaderField:@"If-None-Match"] && ![request valueForHTTPHeaderField:@"If-Modified-Since"]) return nil;
@@ -414,47 +410,17 @@ static NSURLRequest *unconditional(NSURLRequest *request) {
 %end
 %end
 
-enum { kDelegateCallbackCount = 3 };
-
-static void delegateCallbacks(SEL callbacks[kDelegateCallbackCount]) {
-    callbacks[0] = @selector(URLSession:dataTask:didReceiveResponse:completionHandler:);
-    callbacks[1] = @selector(URLSession:dataTask:didReceiveData:);
-    callbacks[2] = @selector(URLSession:task:didCompleteWithError:);
-}
-
-static Class checkedDelegate(NSString *name, IMP original[kDelegateCallbackCount]) {
+static Class checkedDelegate(NSString *name) {
     Class cls = NSClassFromString(name);
-    if (!cls) {
-        SGLog(@"AdBlock: skipped %@ (class unavailable)", name);
-        return Nil;
-    }
-    SEL callbacks[kDelegateCallbackCount];
-    delegateCallbacks(callbacks);
-    for (NSUInteger i = 0; i < kDelegateCallbackCount; i++) {
-        Method method = class_getInstanceMethod(cls, callbacks[i]);
-        if (!method) {
-            SGLog(@"AdBlock: skipped %@ (missing %@)", name, NSStringFromSelector(callbacks[i]));
-            return Nil;
-        }
-        original[i] = method_getImplementation(method);
+    SEL callbacks[] = {
+        @selector(URLSession:dataTask:didReceiveResponse:completionHandler:),
+        @selector(URLSession:dataTask:didReceiveData:),
+        @selector(URLSession:task:didCompleteWithError:)
+    };
+    for (NSUInteger i = 0; i < sizeof callbacks / sizeof callbacks[0]; i++) {
+        if (!cls || !class_getInstanceMethod(cls, callbacks[i])) return Nil;
     }
     return cls;
-}
-
-static void logDelegateHooks(Class cls, const IMP original[kDelegateCallbackCount]) {
-    SEL callbacks[kDelegateCallbackCount];
-    delegateCallbacks(callbacks);
-    NSUInteger installed = 0;
-    for (NSUInteger i = 0; i < kDelegateCallbackCount; i++) {
-        if (class_getMethodImplementation(cls, callbacks[i]) != original[i]) {
-            installed++;
-        } else {
-            SGLog(@"AdBlock: %@ %@ unchanged after hook registration",
-                  NSStringFromClass(cls), NSStringFromSelector(callbacks[i]));
-        }
-    }
-    SGLog(@"AdBlock: %@ delegate hooks active %lu/%d",
-          NSStringFromClass(cls), (unsigned long)installed, kDelegateCallbackCount);
 }
 
 %ctor {
@@ -463,28 +429,28 @@ static void logDelegateHooks(Class cls, const IMP original[kDelegateCallbackCoun
     if (!ads && !premium) return;
     started = NSDate.date;
     cacheLock = [NSObject new];
-    IMP original[kDelegateCallbackCount];
-    Class dataLoader = checkedDelegate(@"SPTDataLoaderService", original);
+    BOOL modern = SGSpotifyUses922Architecture();
+    Class dataLoader = modern ? checkedDelegate(@"SPTDataLoaderService") : objc_getClass("SPTDataLoaderService");
     if (dataLoader) {
         %init(DataLoader, SPTDataLoaderService = dataLoader);
-        logDelegateHooks(dataLoader, original);
     }
-    Class httpClient = checkedDelegate(@"_TtC26Connectivity_HttpClientKit20HttpClientURLSession", original);
+    NSString *httpName = @"_TtC26Connectivity_HttpClientKit20HttpClientURLSession";
+    Class httpClient = modern ? checkedDelegate(httpName) : objc_getClass(httpName.UTF8String);
     if (httpClient) {
         %init(HttpClient, _TtC26Connectivity_HttpClientKit20HttpClientURLSession = httpClient);
-        logDelegateHooks(httpClient, original);
     }
-    if (ads) {
-        Class coreDelegate = checkedDelegate(@"SPTCoreURLSessionDataDelegate", original);
+    if (ads || !modern) {
+        Class coreDelegate = modern ? checkedDelegate(@"SPTCoreURLSessionDataDelegate")
+                                    : objc_getClass("SPTCoreURLSessionDataDelegate");
         if (coreDelegate) {
             %init(CoreAdDelegate, SPTCoreURLSessionDataDelegate = coreDelegate);
-            logDelegateHooks(coreDelegate, original);
         }
     }
+    if (!modern) SGRequireClasses(@[@"SPTDataLoaderService", httpName, @"SPTCoreURLSessionDataDelegate"]);
     if (premium) {
         %init(Premium);
         %init(PremiumRequests);
-        SGActivateProductStateForce();
+        if (modern) SGActivateProductStateForce();
         SEL selector = @selector(dataTaskWithRequest:);
         Class local = objc_getClass("__NSURLSessionLocal");
         Method own = local ? class_getInstanceMethod(local, selector) : NULL;

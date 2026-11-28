@@ -1,19 +1,4 @@
-// ProductStateForce.x — local product-state layer for Spoof Premium.
-//
-// The network hooks in AdNetwork.x + Premium.m rewrite nebula/v1/configuration/attributes
-// and remote-config-resolver/v3/configuration before the core ingests them. That is enough
-// on 9.1.x. On 9.2+ the core can reload the product state from its own disk cache about one
-// second into the session, after the patched network response has already been processed,
-// reverting every entitlement key back to Free and leaving the UI unresponsive to the spoof.
-//
-// EeveeSpotify solves this with a hook on SPTCoreProductState (EeveePremiumForce.x.swift /
-// CoreProductStateHook). That module is absent from vitrine-922. This file ports the same
-// approach using Logos: every setter and getter on the ObjC product-state object is intercepted
-// and the entitlement keys are forced to Premium values regardless of what the network or the
-// disk cache supplied.
-//
-// Keys and values mirror forcedAttributes() in Premium.m; the stripped-key set mirrors
-// strippedAttributes[] there. Both are kept in sync manually.
+// The 9.2.2 core can reload product attributes from its cache after startup.
 #import "Core/SGCore.h"
 #import "AdBlock.h"
 
