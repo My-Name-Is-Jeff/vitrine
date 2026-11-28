@@ -9,8 +9,8 @@ FLEX_ARG := $(if $(filter 0,$(FLEX)),--no-flex,)
 
 # A local install is renamed and re-iconed so it is told apart from the released app on the home
 # screen.
-DEV_NAME ?= spoti.dev
-DEV_ICON ?= docs/icon.png
+DEV_NAME ?= NovaSpotify
+DEV_ICON ?= logo.png
 
 .PHONY: build release install quick trees session log flags
 build:    ## FLEX + glass IPA into out/
@@ -18,7 +18,7 @@ build:    ## FLEX + glass IPA into out/
 release:  ## glass only, no FLEX
 	./scripts/pipeline.sh $(IPA) --no-flex
 install:  ## build, sign with your certificate, push to the phone on USB (FLEX=1 to take FLEX too)
-	./scripts/pipeline.sh $(IPA) --install $(FLEX_ARG) --name "$(DEV_NAME)" --icon "$(DEV_ICON)" -o out/spoti.dev.ipa
+	./scripts/pipeline.sh $(IPA) --install $(FLEX_ARG) --name "$(DEV_NAME)" --icon "$(DEV_ICON)" -o out/novaspotify-dev.ipa
 quick:    ## a tweak-only change into the app the last build made: rebuild, sign, install in seconds
 	./scripts/quick.sh
 trees:    ## record per-screen view trees into trees/ (needs a FLEX build on the phone)
