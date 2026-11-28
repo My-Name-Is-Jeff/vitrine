@@ -100,14 +100,16 @@ static const CGFloat kPlayStep = 1.0 / 120;
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
     self.userInteractionEnabled = NO;
-    self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     _heldOutset = 6;
     _rest = [UIView new];
-    _rest.backgroundColor = [UIColor colorWithWhite:0 alpha:0.55];
+    if (UITraitCollection.currentTraitCollection.userInterfaceStyle == UIUserInterfaceStyleLight) {
+        _rest.backgroundColor = [UIColor colorWithWhite:1 alpha:0.55];
+    } else {
+        _rest.backgroundColor = [UIColor colorWithWhite:0 alpha:0.55];
+    }
     _rest.layer.cornerCurve = kCACornerCurveContinuous;
     [self addSubview:_rest];
     _pane = SGGlassFor(self, &kLensPaneKey);
-    _pane.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     [UIView performWithoutAnimation:^{ SGRShowGlass(self->_pane, NO); }];
     _film = SGRGlassFilm(self, &kLensFilmKey, _pane, 0);
     _film.alpha = 0;

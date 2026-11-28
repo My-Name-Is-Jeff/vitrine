@@ -227,7 +227,6 @@ static void placeStripGlass(UIView *host, UIView *strip, CGRect card, BOOL above
     if (!made) {
         if ([pane isKindOfClass:UIVisualEffectView.class]) ((UIVisualEffectView *)pane).effect = nil;
         else pane.alpha = 0;
-        pane.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     }
     CGFloat height = strip.bounds.size.height;
     CGRect frame = CGRectMake(card.origin.x, above ? CGRectGetMinY(card) - height : CGRectGetMaxY(card), card.size.width, height);
@@ -687,9 +686,6 @@ static void styleNowPlayingBar(UIViewController *container) {
     }
 
     UIView *glass = SGGlassFor(container.view, &kGlassKey);
-    // Dark whatever the system is set to: the bar is outside the navigation stacks Spotify makes dark, and
-    // took the system's light glass on a phone in light mode (TabBar.x).
-    if (glass.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     sg_cardGlass = glass;
     glass.frame = frame;
     SGShapeGlass(glass, radius, NO);

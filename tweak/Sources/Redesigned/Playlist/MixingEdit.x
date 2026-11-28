@@ -77,8 +77,6 @@ static void dressBar(UIViewController *controller) {
     if (sg_mixNavigation != navigation) sg_mixNavigation = navigation;
 
     UINavigationBar *bar = navigation.navigationBar;
-    // Glass takes the appearance it inherits, light on a phone in light mode.
-    if (bar.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) bar.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     // The bar's own black, and the blur plate beside it in the navigation controller's view: a mask survives Spotify
     // showing either again, which hidden does not.
     UIView *backing = SGRChildNamed(bar, @"_UIBarBackground");

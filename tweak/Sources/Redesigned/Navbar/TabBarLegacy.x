@@ -217,15 +217,13 @@ static char kNavDimKey, kCircleDimKey;
 
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
-    self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     _pane = SGGlassFor(self, &kCirclePaneKey);
-    _pane.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     SGGlassInteractive(self, _pane);
     _film = SGRGlassFilm(self, &kCircleFilmKey, _pane, 0);
     _glyph = [UIImageView new];
     _glyph.userInteractionEnabled = NO;
     _glyph.contentMode = UIViewContentModeCenter;
-    _glyph.tintColor = UIColor.whiteColor;
+    _glyph.tintColor = SGRPrimary();
     [self addSubview:_glyph];
     self.isAccessibilityElement = YES;
     self.accessibilityTraits = UIAccessibilityTraitButton;
@@ -1321,8 +1319,6 @@ static void syncBarCore(UIView *stockBar, BOOL rescanSelection) {
     SGRLegacyTabBar *bar = objc_getAssociatedObject(stockBar, &kBarKey);
     if (!bar) {
         bar = [[SGRLegacyTabBar alloc] initWithFrame:stockBar.bounds];
-        // Outside the navigation stacks Spotify makes dark itself, so the glass would follow a light system.
-        bar.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
         // The glass (navGlass) is the bar's only background.
         bar.backgroundColor = UIColor.clearColor;
         // White in every state but the open tab's, which Tabs in the accent may tint.
@@ -1492,7 +1488,6 @@ static void syncBarCore(UIView *stockBar, BOOL rescanSelection) {
 
     // A glass capsule behind the bar, as NowPlayingBar.x backs the mini player; radius half its height.
     UIView *navGlass = SGGlassFor(host, &kNavGlassKey);
-    navGlass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     CGRect glassFrame = platterFrame;
     // By bounds and center: placeCompact rolls the capsule out of the circle under a mask, and these passes come during it.
     CGPoint glassCenter = CGPointMake(CGRectGetMidX(glassFrame), CGRectGetMidY(glassFrame));

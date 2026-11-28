@@ -1,11 +1,17 @@
 #import "SGPageStyle.h"
 #import "Core/SGCore.h"
+#import "Redesigned/Kit/SGRKit.h"
 
 // The rows' title font of Spotify's settings list ([0]) and of its side drawer ([1]).
 static UIFont *sg_spotifyFont[2];
 
-// The dark appearance's secondary label, fixed rather than dynamic so a view that is not set dark reads it too.
-UIColor *SGGrey(void) { return [UIColor colorWithRed:0xEB / 255.0 green:0xEB / 255.0 blue:0xF5 / 255.0 alpha:0.6]; }
+// The secondary label color, adaptive to system appearance.
+UIColor *SGGrey(void) {
+    if (UITraitCollection.currentTraitCollection.userInterfaceStyle == UIUserInterfaceStyleLight) {
+        return [UIColor colorWithWhite:0 alpha:0.6];
+    }
+    return [UIColor colorWithRed:0xEB / 255.0 green:0xEB / 255.0 blue:0xF5 / 255.0 alpha:0.6];
+}
 
 // Spotify's typeface at the sizes of its own lists, asked for by name so the app font of Shared/Fonts follows,
 // and the system font before Spotify has registered it. Grown with Dynamic Type through the accessibility
@@ -68,7 +74,7 @@ UIFont *SGSpotifyListFont(BOOL drawer) { return sg_spotifyFont[drawer] ?: [UIFon
 UIImageView *SGSymbolView(NSString *name, CGFloat size, UIImageSymbolWeight weight, CGFloat box) {
     UIImage *image = [UIImage systemImageNamed:name withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:size weight:weight]];
     UIImageView *view = [[UIImageView alloc] initWithImage:image];
-    view.tintColor = UIColor.whiteColor;
+    view.tintColor = SGRPrimary();
     view.contentMode = UIViewContentModeCenter;
     view.frame = CGRectMake(0, 0, box, box);
     return view;

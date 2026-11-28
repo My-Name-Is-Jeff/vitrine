@@ -45,9 +45,6 @@ static UIView *clearAncestors(UIView *view) {
     sgr_lyricsPageRoot = clearAncestors(page);
 
     UIView *glass = SGGlassFor(page, &kPageGlassKey);
-    // Dark whatever the system is set to: the page is presented outside the navigation stacks Spotify
-    // makes dark, and would be light glass under white lyrics on a phone in light mode.
-    if (glass.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     glass.frame = page.bounds;
     glass.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     // Full bleed, so the shape is spelled out: a fresh pane does not promise square corners.

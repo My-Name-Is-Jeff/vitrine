@@ -121,9 +121,6 @@ static SGRSearchCardParts *partsIn(UIView *box, UIView *content) {
     if (parts.plate.superview != content) [content insertSubview:parts.plate atIndex:0];
     if (glassAllowed() && !parts.glass) {
         UIVisualEffectView *glass = [UIVisualEffectView new];
-        // Dark like every glass of the redesign's, rather than by grace of the navigation stack Spotify
-        // hosts the page in (Navbar/TabBar.x).
-        glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
         glass.userInteractionEnabled = NO;
         glass.accessibilityElementsHidden = YES;
         glass.layer.zPosition = -1;

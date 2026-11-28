@@ -164,7 +164,6 @@ static void dressBubble(UIView *bubble) {
     if (bubble.layer.borderWidth > 0) bubble.layer.borderWidth = 0;
 
     UIView *glass = SGGlassFor(bubble, &kBubbleGlassKey);
-    if (glass.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     glass.autoresizingMask = UIViewAutoresizingNone;
     if (!CGRectEqualToRect(glass.frame, plate)) glass.frame = plate;
     CGFloat radius = MIN(SGRRadiusCard, plate.size.height / 2);
@@ -262,7 +261,6 @@ static void dressCard(UIView *button) {
     });
 
     UIView *glass = SGGlassFor(button, &kCardGlassKey);
-    if (glass.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     glass.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     if (!CGRectEqualToRect(glass.frame, button.bounds)) glass.frame = button.bounds;
     SGShapeGlass(glass, MIN(radius, MIN(size.width, size.height) / 2), NO);

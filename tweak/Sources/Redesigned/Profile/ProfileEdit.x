@@ -49,7 +49,6 @@ static void dressBar(UINavigationController *navigation) {
     UINavigationBar *bar = navigation.navigationBar;
     UIView *content = SGRChildNamed(bar, @"_UINavigationBarContentView");
     if (!content) return;
-    if (bar.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) bar.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
 
     // Spotify's black behind the bar.
     UIView *backing = SGRChildNamed(bar, @"_UIBarBackground");

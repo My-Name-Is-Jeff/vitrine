@@ -56,9 +56,6 @@ static UIVisualEffectView *copyPane(UIView *pane) {
     UIVisualEffect *effect = platter ? SGGlassEffect() : ((UIVisualEffectView *)pane).effect;
     UIVisualEffectView *glass = [[UIVisualEffectView alloc] initWithEffect:effect];
     glass.userInteractionEnabled = NO;
-    // The effect does not carry the appearance the pane was drawn in, dark for both bars, and the stand-in
-    // would give the copy the system's.
-    glass.overrideUserInterfaceStyle = pane.traitCollection.userInterfaceStyle;
     if (platter) {
         SGShapeGlass(glass, pane.bounds.size.height / 2, YES);
     } else if ([pane respondsToSelector:@selector(cornerConfiguration)] && [glass respondsToSelector:@selector(setCornerConfiguration:)]) {
@@ -80,7 +77,6 @@ static UIView *copyGlass(UIView *pane, CGRect frame) {
         SGLegacyGlassView *source = (SGLegacyGlassView *)pane;
         SGLegacyGlassView *legacy = [[SGLegacyGlassView alloc] initWithFrame:frame];
         legacy.userInteractionEnabled = NO;
-        legacy.overrideUserInterfaceStyle = pane.traitCollection.userInterfaceStyle;
         legacy.capsule = source.capsule;
         legacy.cornerRadius = source.capsule ? pane.layer.cornerRadius : source.cornerRadius;
         // Clear first: it sets a blur of its own, which the original's then replaces.

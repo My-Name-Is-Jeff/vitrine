@@ -221,7 +221,6 @@ static char kMorphGlassKey;
 
 static UIView *morphGlass(UIView *host) {
     UIView *glass = SGGlassFor(host, &kMorphGlassKey);
-    glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     return glass;
 }
 

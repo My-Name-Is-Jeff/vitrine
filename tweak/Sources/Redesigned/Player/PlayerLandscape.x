@@ -396,8 +396,6 @@ void SGRPlayerShowLandscape(BOOL show) {
         answerForOrientations();
         sg_window = [[UIWindow alloc] initWithWindowScene:scene];
         sg_window.windowLevel = UIWindowLevelNormal + 1;
-        // The window is the mod's own, so what it presents (Sing's alerts, a line's meanings) is dark too.
-        sg_window.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
         sg_window.alpha = 0;
         sg_window.rootViewController = [SGRLandscapeLyricsController new];
         [sg_window makeKeyAndVisible];

@@ -65,7 +65,6 @@ static NSArray<NSString *> *backgroundNotes(void) {
 
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
-    self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     self.clipsToBounds = YES;
     self.layer.cornerRadius = kCardRadius;
     self.layer.cornerCurve = kCACornerCurveContinuous;

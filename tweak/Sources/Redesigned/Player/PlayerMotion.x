@@ -210,7 +210,6 @@ static UIBlurEffect *blurEffect(void) {
     [_picture.layer addSublayer:_dim];
 
     _seamBlur = [[UIVisualEffectView alloc] initWithEffect:nil];
-    _seamBlur.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     UIView *mask = [UIView new];
     _seamMask = [CAGradientLayer layer];
     _seamMask.colors = @[(id)UIColor.clearColor.CGColor, (id)UIColor.blackColor.CGColor];

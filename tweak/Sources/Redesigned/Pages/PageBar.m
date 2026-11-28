@@ -363,12 +363,6 @@ void SGRDressBarPage(UIViewController *page) {
 
     if (!sg_dressed) sg_dressed = [NSHashTable weakObjectsHashTable];
     [sg_dressed addObject:page];
-    if (bar.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) {
-        if (!objc_getAssociatedObject(bar, &kBarStyleKey)) {
-            objc_setAssociatedObject(bar, &kBarStyleKey, @(bar.overrideUserInterfaceStyle), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        }
-        bar.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-    }
 
     UIView *blur = SGRBarBlurOf(navigation);
     if (blur) {

@@ -28,14 +28,23 @@ static const NSTimeInterval kRespondDuration = 0.2;
 static const NSTimeInterval kExitDuration = 0.15;
 
 UIColor *SGRPrimary(void) {
+    if (UITraitCollection.currentTraitCollection.userInterfaceStyle == UIUserInterfaceStyleLight) {
+        return UIColor.blackColor;
+    }
     return UIColor.whiteColor;
 }
 
 UIColor *SGRSecondary(void) {
+    if (UITraitCollection.currentTraitCollection.userInterfaceStyle == UIUserInterfaceStyleLight) {
+        return [UIColor colorWithWhite:0 alpha:SGRIncreaseContrast() ? 0.80 : 0.65];
+    }
     return [UIColor colorWithWhite:1 alpha:SGRIncreaseContrast() ? 0.80 : 0.65];
 }
 
 UIColor *SGRTertiary(void) {
+    if (UITraitCollection.currentTraitCollection.userInterfaceStyle == UIUserInterfaceStyleLight) {
+        return [UIColor colorWithWhite:0 alpha:SGRIncreaseContrast() ? 0.60 : 0.40];
+    }
     return [UIColor colorWithWhite:1 alpha:SGRIncreaseContrast() ? 0.60 : 0.40];
 }
 
@@ -45,29 +54,49 @@ UIColor *SGRAccent(void) {
 }
 
 UIColor *SGRNeutralField(void) {
+    if (UITraitCollection.currentTraitCollection.userInterfaceStyle == UIUserInterfaceStyleLight) {
+        return [UIColor colorWithRed:0xF5 / 255.0 green:0xF5 / 255.0 blue:0xF5 / 255.0 alpha:1];
+    }
     return [UIColor colorWithRed:0x12 / 255.0 green:0x12 / 255.0 blue:0x12 / 255.0 alpha:1];
 }
 
 UIColor *SGRSolidGlassFill(void) {
+    if (UITraitCollection.currentTraitCollection.userInterfaceStyle == UIUserInterfaceStyleLight) {
+        return [UIColor colorWithWhite:0 alpha:0.08];
+    }
     return [UIColor colorWithWhite:1 alpha:0.16];
 }
 
 UIColor *SGRGlassFilmColor(void) {
-    static UIColor *color;
+    static UIColor *darkColor, *lightColor;
     static dispatch_once_t once;
-    dispatch_once(&once, ^{ color = [UIColor colorWithWhite:1 alpha:0.16]; });
-    return color;
+    dispatch_once(&once, ^{
+        darkColor = [UIColor colorWithWhite:1 alpha:0.16];
+        lightColor = [UIColor colorWithWhite:0 alpha:0.08];
+    });
+    return UITraitCollection.currentTraitCollection.userInterfaceStyle == UIUserInterfaceStyleLight ? lightColor : darkColor;
 }
 
 UIColor *SGRHairline(void) {
+    if (UITraitCollection.currentTraitCollection.userInterfaceStyle == UIUserInterfaceStyleLight) {
+        return [UIColor colorWithWhite:0 alpha:SGRIncreaseContrast() ? 0.20 : 0.12];
+    }
     return [UIColor colorWithWhite:1 alpha:SGRIncreaseContrast() ? 0.20 : 0.12];
 }
 
 UIColor *SGRElevated(UIColor *field) {
     CGFloat r = 0, g = 0, b = 0, a = 1;
-    if (![field getRed:&r green:&g blue:&b alpha:&a]) return [UIColor colorWithWhite:1 alpha:0.08];
-    // 12% toward white keeps a card on a black field clear of the grays SGRAmoled.x turns black.
+    if (![field getRed:&r green:&g blue:&b alpha:&a]) {
+        if (UITraitCollection.currentTraitCollection.userInterfaceStyle == UIUserInterfaceStyleLight) {
+            return [UIColor colorWithWhite:1 alpha:0.08];
+        }
+        return [UIColor colorWithWhite:1 alpha:0.08];
+    }
+    // 12% toward white in dark mode, 12% toward black in light mode
     CGFloat lift = 0.12;
+    if (UITraitCollection.currentTraitCollection.userInterfaceStyle == UIUserInterfaceStyleLight) {
+        return [UIColor colorWithRed:r * (1 - lift) green:g * (1 - lift) blue:b * (1 - lift) alpha:1];
+    }
     return [UIColor colorWithRed:r + (1 - r) * lift green:g + (1 - g) * lift blue:b + (1 - b) * lift alpha:1];
 }
 

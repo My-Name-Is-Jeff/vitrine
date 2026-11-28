@@ -29,11 +29,12 @@ static BOOL isSearchField(UIView *button) {
 }
 
 static void whiten(UIView *view) {
+    UIColor *primary = SGRPrimary();
     if ([view isKindOfClass:UILabel.class]) {
-        ((UILabel *)view).textColor = UIColor.whiteColor;
+        ((UILabel *)view).textColor = primary;
     } else if ([NSStringFromClass(view.class) containsString:@"IconView"]) {
-        if ([view respondsToSelector:@selector(setForegroundColor:)]) [view setForegroundColor:UIColor.whiteColor];
-        else view.tintColor = UIColor.whiteColor;
+        if ([view respondsToSelector:@selector(setForegroundColor:)]) [view setForegroundColor:primary];
+        else view.tintColor = primary;
     }
 }
 
@@ -109,9 +110,6 @@ static void styleSearchField(UIView *button) {
     if (SGUseLegacyGlass() && button.layer.masksToBounds) button.layer.masksToBounds = NO;
 
     UIView *glass = SGGlassAt(button, 0);
-    // Dark like every glass of the redesign's, rather than by grace of the navigation stack Spotify hosts
-    // the page in (TabBar.x).
-    if (glass.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     glass.frame = button.bounds;
     SGShapeGlass(glass, size.height / 2, YES);
     SGGlassInteractive(button, glass);

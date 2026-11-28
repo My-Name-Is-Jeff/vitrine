@@ -108,8 +108,8 @@ static UIImage *drawGlyph(UIView *live, id icon, BOOL active) {
         if (cached) return cached;
         SPTEncoreIconView *view = [[viewClass alloc] initWithIcon:icon];
         view.frame = (CGRect){CGPointZero, size};
-        [view setForegroundColor:UIColor.whiteColor];
-        if ([view respondsToSelector:@selector(setActiveForegroundColor:)]) [view setActiveForegroundColor:UIColor.whiteColor];
+        [view setForegroundColor:SGRPrimary()];
+        if ([view respondsToSelector:@selector(setActiveForegroundColor:)]) [view setActiveForegroundColor:SGRPrimary()];
         if ([view respondsToSelector:@selector(setIsActive:)]) [view setIsActive:active];
         [view layoutIfNeeded];
         UIImage *image = renderLayer(view.layer, size);
@@ -318,11 +318,6 @@ static void makeRoom(UIViewController *container) {
 
 static SGRSystemTabBar *makeBar(UIView *stockBar) {
     SGRSystemTabBar *bar = [[SGRSystemTabBar alloc] initWithFrame:stockBar.bounds];
-    // UIKit draws the glass in the appearance the bar inherits, and the bar is outside the navigation
-    // stacks Spotify makes dark itself (-[SPNavigationController viewDidLoad] while +[SPTLiquidGlass
-    // isEnabled]), so a phone in light mode had it light over Spotify's black. Spotify is dark whatever
-    // the system is, and so is the bar.
-    bar.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     bar.delegate = bar;
     bar.stockBar = stockBar;
     UILongPressGestureRecognizer *hold = [[UILongPressGestureRecognizer alloc] initWithTarget:bar action:@selector(held:)];

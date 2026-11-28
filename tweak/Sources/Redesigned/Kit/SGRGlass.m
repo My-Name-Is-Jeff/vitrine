@@ -30,14 +30,13 @@ static UIView *newShape(SGRGlassMode mode) {
             shape = [[SGLegacyGlassView alloc] initWithFrame:CGRectZero];
             break;
         case SGRGlassModeBlur:
-            shape = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThinMaterialDark]];
+            shape = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThinMaterial]];
             break;
         case SGRGlassModeSolid:
             shape = [UIView new];
             shape.backgroundColor = SGRSolidGlassFill();
             break;
     }
-    shape.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     shape.userInteractionEnabled = NO;
     return shape;
 }
@@ -259,7 +258,6 @@ UIView *SGRGlassFloatingCard(UIView *card, const void *glassKey, const void *fil
     BOOL clip = !SGUseLegacyGlass();
     if (card.layer.masksToBounds != clip) card.layer.masksToBounds = clip;
     UIView *glass = SGGlassFor(card, glassKey);
-    if (glass.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     glass.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     if (!CGRectEqualToRect(glass.frame, card.bounds)) glass.frame = card.bounds;
     SGShapeGlass(glass, radius, NO);

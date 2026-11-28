@@ -856,11 +856,10 @@ static BOOL anyUntranslated(NSArray<SGKaraokeLine *> *lines) {
         // The Kit's glass, as the mic across from it has (setExtrasHidden:), which turns solid under Reduce
         // Transparency, with a plain button over it.
         _extrasBox = [[UIView alloc] initWithFrame:CGRectMake(0, 0, kExtrasSide, kExtrasSide)];
-        _extrasBox.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
         UIButtonConfiguration *config = [UIButtonConfiguration plainButtonConfiguration];
         config.image = [UIImage systemImageNamed:@"translate"];
         config.preferredSymbolConfigurationForImage = [UIImageSymbolConfiguration configurationWithPointSize:kExtrasGlyph weight:UIImageSymbolWeightSemibold];
-        config.baseForegroundColor = UIColor.whiteColor;
+        config.baseForegroundColor = SGRPrimary();
         _extras = [UIButton buttonWithConfiguration:config primaryAction:nil];
         _extras.frame = _extrasBox.bounds;
         _extras.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
