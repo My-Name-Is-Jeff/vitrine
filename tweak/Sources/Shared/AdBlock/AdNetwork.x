@@ -278,6 +278,7 @@ static void complete(id<NSURLSessionDataDelegate> delegate, NSURLSession *sessio
     }
 }
 
+%group DataLoader
 %hook SPTDataLoaderService
 - (void)URLSession:(NSURLSession *)session dataTask:(NSURLSessionDataTask *)task didReceiveResponse:(NSURLResponse *)response completionHandler:(void (^)(NSURLSessionResponseDisposition))handler {
     NSHTTPURLResponse *replay = replayFor(task, response);
@@ -294,7 +295,9 @@ static void complete(id<NSURLSessionDataDelegate> delegate, NSURLSession *sessio
     complete((id)self, session, task, error, ^(NSError *passed) { %orig(session, task, passed); });
 }
 %end
+%end
 
+%group HttpClient
 %hook _TtC26Connectivity_HttpClientKit20HttpClientURLSession
 - (void)URLSession:(NSURLSession *)session dataTask:(NSURLSessionDataTask *)task didReceiveResponse:(NSURLResponse *)response completionHandler:(void (^)(NSURLSessionResponseDisposition))handler {
     NSHTTPURLResponse *replay = replayFor(task, response);
@@ -311,10 +314,12 @@ static void complete(id<NSURLSessionDataDelegate> delegate, NSURLSession *sessio
     complete((id)self, session, task, error, ^(NSError *passed) { %orig(session, task, passed); });
 }
 %end
+%end
 
 // The C++ core's requests: most of Spotify's traffic, the access point lookup among it. Only its ad
 // requests are touched. Each gets an empty 200 of the mod's own in place of the server's headers and
 // body. Spoof Premium's rules stay off this path, and a failed request keeps its error.
+%group CoreAdDelegate
 %hook SPTCoreURLSessionDataDelegate
 - (void)URLSession:(NSURLSession *)session dataTask:(NSURLSessionDataTask *)task didReceiveResponse:(NSURLResponse *)response completionHandler:(void (^)(NSURLSessionResponseDisposition))handler {
     NSURL *url = task.currentRequest.URL;
@@ -336,6 +341,7 @@ static void complete(id<NSURLSessionDataDelegate> delegate, NSURLSession *sessio
     }
     %orig;
 }
+%end
 %end
 
 #pragma mark - before a request leaves
@@ -406,13 +412,73 @@ static NSURLRequest *unconditional(NSURLRequest *request) {
 %end
 %end
 
+enum { kDelegateCallbackCount = 3 };
+
+static void delegateCallbacks(SEL callbacks[kDelegateCallbackCount]) {
+    callbacks[0] = @selector(URLSession:dataTask:didReceiveResponse:completionHandler:);
+    callbacks[1] = @selector(URLSession:dataTask:didReceiveData:);
+    callbacks[2] = @selector(URLSession:task:didCompleteWithError:);
+}
+
+static Class checkedDelegate(NSString *name, IMP original[kDelegateCallbackCount]) {
+    Class cls = NSClassFromString(name);
+    if (!cls) {
+        SGLog(@"AdBlock: skipped %@ (class unavailable)", name);
+        return Nil;
+    }
+    SEL callbacks[kDelegateCallbackCount];
+    delegateCallbacks(callbacks);
+    for (NSUInteger i = 0; i < kDelegateCallbackCount; i++) {
+        Method method = class_getInstanceMethod(cls, callbacks[i]);
+        if (!method) {
+            SGLog(@"AdBlock: skipped %@ (missing %@)", name, NSStringFromSelector(callbacks[i]));
+            return Nil;
+        }
+        original[i] = method_getImplementation(method);
+    }
+    return cls;
+}
+
+static void logDelegateHooks(Class cls, const IMP original[kDelegateCallbackCount]) {
+    SEL callbacks[kDelegateCallbackCount];
+    delegateCallbacks(callbacks);
+    NSUInteger installed = 0;
+    for (NSUInteger i = 0; i < kDelegateCallbackCount; i++) {
+        if (class_getMethodImplementation(cls, callbacks[i]) != original[i]) {
+            installed++;
+        } else {
+            SGLog(@"AdBlock: %@ %@ unchanged after hook registration",
+                  NSStringFromClass(cls), NSStringFromSelector(callbacks[i]));
+        }
+    }
+    SGLog(@"AdBlock: %@ delegate hooks active %lu/%d",
+          NSStringFromClass(cls), (unsigned long)installed, kDelegateCallbackCount);
+}
+
 %ctor {
     ads = SGHidden(SGKeyHideAds);
     premium = SGHidden(SGKeyFakePremium);
     if (!ads && !premium) return;
     started = NSDate.date;
     cacheLock = [NSObject new];
-    %init;
+    IMP original[kDelegateCallbackCount];
+    Class dataLoader = checkedDelegate(@"SPTDataLoaderService", original);
+    if (dataLoader) {
+        %init(DataLoader, SPTDataLoaderService = dataLoader);
+        logDelegateHooks(dataLoader, original);
+    }
+    Class httpClient = checkedDelegate(@"_TtC26Connectivity_HttpClientKit20HttpClientURLSession", original);
+    if (httpClient) {
+        %init(HttpClient, _TtC26Connectivity_HttpClientKit20HttpClientURLSession = httpClient);
+        logDelegateHooks(httpClient, original);
+    }
+    if (ads) {
+        Class coreDelegate = checkedDelegate(@"SPTCoreURLSessionDataDelegate", original);
+        if (coreDelegate) {
+            %init(CoreAdDelegate, SPTCoreURLSessionDataDelegate = coreDelegate);
+            logDelegateHooks(coreDelegate, original);
+        }
+    }
     if (premium) {
         %init(Premium);
         %init(PremiumRequests);
@@ -421,16 +487,4 @@ static NSURLRequest *unconditional(NSURLRequest *request) {
         Method own = local ? class_getInstanceMethod(local, selector) : NULL;
         if (own && own != class_getInstanceMethod(NSURLSession.class, selector)) %init(PremiumLocalRequests);
     }
-    // Validate that the hook targets exist at runtime; on future Spotify versions a renamed class
-    // would previously crash via SGRequireClasses. We now log and skip gracefully, matching Eevee's
-    // EeveePremiumForce.x.swift guard pattern for the 9.2.2 AdsProductState rename.
-    NSArray<NSString *> *required = @[@"SPTDataLoaderService",
-                                      @"_TtC26Connectivity_HttpClientKit20HttpClientURLSession",
-                                      @"SPTCoreURLSessionDataDelegate"];
-    for (NSString *cls in required) {
-        if (!NSClassFromString(cls)) {
-            SGLog(@"AdBlock: class %@ not found — hook group skipped (Spotify version mismatch?)", cls);
-        }
-    }
-    SGRequireClasses(required);
 }
