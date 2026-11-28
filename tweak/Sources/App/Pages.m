@@ -1,6 +1,7 @@
 #import "Core/SGCore.h"
 #import "Shared/AppIcon/AppIcon.h"
 #import "Shared/Fonts/Fonts.h"
+#import "Shared/LightMode/LightMode.h"
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
 #import "Redesigned/Player/Player.h"
 #import "Settings/SGModPage.h"
@@ -86,7 +87,8 @@ SGModRow *SGRedesignedUIRow(void) {
 // The stored look's own rows, then the font and the app icon, which work under either look on any iOS.
 // Redesigned UI itself leads Mod Settings' main page.
 UIViewController *SGAppearancePage(void) {
-    NSMutableArray<SGModRow *> *everywhere = [NSMutableArray arrayWithArray:SGAppFontRows()];
+    NSMutableArray<SGModRow *> *everywhere = [NSMutableArray arrayWithObjects:SGLightModeRow(), nil];
+    [everywhere addObjectsFromArray:SGAppFontRows()];
     SGModRow *icon = SGAppIconRow();
     if (icon) [everywhere addObject:icon];
     return [[SGModPage alloc] initWithTitle:@"Appearance" intro:SGRestartNote sections:@[
