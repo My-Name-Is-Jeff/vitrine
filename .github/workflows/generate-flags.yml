@@ -1,0 +1,38 @@
+name: Generate Flag Table
+
+on:
+  workflow_dispatch:
+    inputs:
+      ipa_url:
+        description: "Direct link to a decrypted Spotify IPA"
+        required: true
+        type: string
+
+jobs:
+  generate:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: levibostian/action-hide-sensitive-inputs@v1
+
+      - name: Download IPA
+        run: |
+          mkdir -p ipa
+          curl -fsSL "${{ inputs.ipa_url }}" -o ipa/spotify.ipa
+          case "$(file --mime-type -b ipa/spotify.ipa)" in application/zip|application/x-ios-app) ;; *) echo "::error::Not an IPA"; exit 1 ;; esac
+
+      - name: Extract flag table
+        run: |
+          ./scripts/extract-flags.py ipa/spotify.ipa
+
+      - name: Compress and encode
+        run: |
+          gzip -9c tweak/Sources/Shared/Flags/SGFlagList.m | base64 > sg_flag_list.txt
+          echo "Flag table encoded. Size: $(wc -c < sg_flag_list.txt) bytes"
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: sg-flag-list
+          path: sg_flag_list.txt
+          if-no-files-found: error
