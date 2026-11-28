@@ -10,6 +10,8 @@
 #import "Core/SGCore.h"
 #import "AdBlock.h"
 
+void SGActivateProductStateForce(void);
+
 static BOOL ads, premium;
 static NSDate *started;
 static NSObject *cacheLock;
@@ -482,6 +484,7 @@ static void logDelegateHooks(Class cls, const IMP original[kDelegateCallbackCoun
     if (premium) {
         %init(Premium);
         %init(PremiumRequests);
+        SGActivateProductStateForce();
         SEL selector = @selector(dataTaskWithRequest:);
         Class local = objc_getClass("__NSURLSessionLocal");
         Method own = local ? class_getInstanceMethod(local, selector) : NULL;
