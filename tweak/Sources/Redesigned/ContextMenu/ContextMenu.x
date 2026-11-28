@@ -29,6 +29,7 @@
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/AlbumQueue/AlbumQueue.h"
 #import "Shared/LyricsTranslation/BatchTranslation.h"
+#import "Shared/LightMode/LightMode.h"
 #import "ContextMenu.h"
 
 // After a pick of Spotify's, how long its sheet has to start going, or to push a page of its own (which shows
