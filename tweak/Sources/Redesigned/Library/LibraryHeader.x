@@ -46,6 +46,7 @@
 // places them again.
 
 #import "Core/SGCore.h"
+#import "Core/SGSpotifyBuild.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Library.h"
 #import "Redesigned/Search/Search.h"
@@ -404,6 +405,13 @@ static const CGFloat kGroupPad = -2;
 
 static void layoutRoot(UIView *page) {
     UIView *header = childNamed(page, @"YourLibraryHeaderView");
+    if (!header && SGSpotifyUses922Architecture()) {
+        static char kModernHeaderKey;
+        Class cls = SGRSwiftClass(@"YourLibrary_YourLibraryXImpl", @"YourLibraryHeaderView");
+        header = SGFindRemembered(page, &kModernHeaderKey, ^BOOL(UIView *view) {
+            return cls && [view isKindOfClass:cls];
+        });
+    }
     if (!header) return;
     [header layoutIfNeeded];
     SGRLibraryClearScrim(header);
