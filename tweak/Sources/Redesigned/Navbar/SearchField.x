@@ -29,7 +29,7 @@ static BOOL isSearchField(UIView *button) {
 }
 
 static void whiten(UIView *view) {
-    UIColor *primary = SGRPrimary();
+    UIColor *primary = UITraitCollection.currentTraitCollection.userInterfaceStyle == UIUserInterfaceStyleLight ? UIColor.blackColor : UIColor.whiteColor;
     if ([view isKindOfClass:UILabel.class]) {
         ((UILabel *)view).textColor = primary;
     } else if ([NSStringFromClass(view.class) containsString:@"IconView"]) {

@@ -164,7 +164,7 @@ static UIViewController *modSettingsPage(void) {
 - (void)layoutSubviews {
     [super layoutSubviews];
     _title.font = SGSpotifyListFont(self.drawer);
-    UIColor *primary = SGRPrimary();
+    UIColor *primary = UITraitCollection.currentTraitCollection.userInterfaceStyle == UIUserInterfaceStyleLight ? UIColor.blackColor : UIColor.whiteColor;
     _icon.tintColor = primary;
     _title.textColor = primary;
     _chevron.tintColor = primary;
