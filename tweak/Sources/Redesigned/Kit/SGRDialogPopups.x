@@ -39,6 +39,7 @@
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Settings/SGPageStyle.h"
+#import "Shared/LightMode/LightMode.h"
 
 static const CGFloat kDialogRadius = 35;
 
@@ -299,7 +300,10 @@ static BOOL presentNotification(SGRDialogTake *take, NSDictionary *read) {
     NSString *message = read[@"message"];
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:read[@"title"] message:message.length ? message : nil
                                                             preferredStyle:UIAlertControllerStyleAlert];
-    alert.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    // Only force dark mode when Light Mode is off
+    if (!SGLightModeEnabled()) {
+        alert.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    }
     BOOL haveCancel = NO;
     UIAlertAction *main = nil;
     for (NSDictionary *entry in read[@"buttons"]) {

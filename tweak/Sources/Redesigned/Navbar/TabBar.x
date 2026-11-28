@@ -19,6 +19,7 @@
 #import "Shared/Navigation/TabItems.h"
 #import "Headers/SPTEncoreIconView.h"
 #import "Shared/Navigation/TabIcons.h"
+#import "Shared/LightMode/LightMode.h"
 #import <objc/message.h>
 
 static char kBarKey, kApartBarKey, kHostKey, kFadeKey;
@@ -297,8 +298,10 @@ static void placeFade(UIView *stockBar, CGRect glass, BOOL minimized) {
         fade.userInteractionEnabled = NO;
         CAGradientLayer *layer = (CAGradientLayer *)fade.layer;
         // Eased rather than straight, so the fade has no edge where it starts.
-        layer.colors = @[(id)[UIColor colorWithWhite:0 alpha:0].CGColor, (id)[UIColor colorWithWhite:0 alpha:0.3].CGColor,
-                         (id)[UIColor colorWithWhite:0 alpha:0.5].CGColor];
+        // Use light color in light mode, dark in dark mode
+        UIColor *fadeColor = SGLightModeEnabled() ? [UIColor colorWithWhite:1 alpha:1] : [UIColor colorWithWhite:0 alpha:1];
+        layer.colors = @[(id)[fadeColor colorWithAlphaComponent:0].CGColor, (id)[fadeColor colorWithAlphaComponent:0.3].CGColor,
+                         (id)[fadeColor colorWithAlphaComponent:0.5].CGColor];
         layer.locations = @[@0, @0.5, @1];
         objc_setAssociatedObject(stockBar, &kFadeKey, fade, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }

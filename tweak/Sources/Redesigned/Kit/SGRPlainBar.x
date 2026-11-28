@@ -30,6 +30,7 @@
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Pages/Pages.h"
+#import "Shared/LightMode/LightMode.h"
 
 static Class sg_hosting;
 
@@ -131,7 +132,12 @@ static void clearTopBand(UIView *root) {
 
 static void dress(UIViewController *page) {
     UIView *root = page.viewIfLoaded;
-    if (root.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) root.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    // Only force dark mode when Light Mode is off
+    if (!SGLightModeEnabled() && root.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) {
+        root.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    } else if (SGLightModeEnabled() && root.overrideUserInterfaceStyle != UIUserInterfaceStyleLight) {
+        root.overrideUserInterfaceStyle = UIUserInterfaceStyleLight;
+    }
     if (!isPage(page, 0)) return;
     clearStatsLists(root);
     clearTopBand(root);

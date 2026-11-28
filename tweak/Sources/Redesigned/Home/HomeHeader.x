@@ -22,6 +22,7 @@
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Home.h"
+#import "Shared/LightMode/LightMode.h"
 
 // Tries at finding the tab's name before settling for the English one: a miss walks the window.
 static const NSUInteger kTitleTries = 8;
@@ -185,7 +186,10 @@ static UIButton *pillButton(NSString *symbol, NSString *label) {
     button.tintColor = SGRPrimary();
     button.accessibilityLabel = label;
     // The menu takes the appearance of its button; outside Spotify's navigation stacks that is the system's.
-    button.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    // Respect Light Mode setting
+    if (!SGLightModeEnabled()) {
+        button.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    }
     return button;
 }
 
@@ -349,7 +353,8 @@ static __weak SGRHomeTintView *sg_tintView;
 
 static void paintTint(SGRHomeTintView *tint, BOOL animated) {
     CAGradientLayer *layer = (CAGradientLayer *)tint.layer;
-    UIColor *top = sg_pageTint ?: UIColor.blackColor;
+    // Use light color in light mode, black otherwise
+    UIColor *top = sg_pageTint ?: (SGLightModeEnabled() ? UIColor.whiteColor : UIColor.blackColor);
     NSArray *colors = @[(id)top.CGColor, (id)[top colorWithAlphaComponent:0].CGColor];
     if ([layer.colors isEqualToArray:colors]) return;
     if (animated && tint.window) {

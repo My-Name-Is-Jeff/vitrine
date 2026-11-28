@@ -59,6 +59,21 @@ static CGColorRef copyDarkText(CGColorRef color) {
     %orig(light);
     CGColorRelease(light);
 }
+
+- (void)setShadowColor:(CGColorRef)color {
+    if (!SGFlag(SGKeyLightMode, NO) || !color) {
+        %orig;
+        return;
+    }
+    CGColorRef cgColor = color;
+    if (isDarkBackground(cgColor)) {
+        CGColorRef light = copyLightBackground(cgColor);
+        %orig(light);
+        CGColorRelease(light);
+    } else {
+        %orig;
+    }
+}
 %end
 
 // Hook UIView backgroundColor (wraps CALayer)
@@ -202,6 +217,52 @@ static CGColorRef copyDarkText(CGColorRef color) {
     CGColorRef light = copyLightBackground(cgColor);
     %orig([UIColor colorWithCGColor:light]);
     CGColorRelease(light);
+}
+%end
+
+// Hook UIImageView tintColor (for icons and symbol images)
+%hook UIImageView
+- (void)setTintColor:(UIColor *)color {
+    if (!SGFlag(SGKeyLightMode, NO) || !color) {
+        %orig;
+        return;
+    }
+    CGColorRef cgColor = color.CGColor;
+    if (!isLightText(cgColor)) {
+        %orig;
+        return;
+    }
+    CGColorRef dark = copyDarkText(cgColor);
+    %orig([UIColor colorWithCGColor:dark]);
+    CGColorRelease(dark);
+}
+%end
+
+// Hook CAGradientLayer colors (for gradients that should invert in light mode)
+%hook CAGradientLayer
+- (void)setColors:(NSArray *)colors {
+    if (!SGFlag(SGKeyLightMode, NO) || !colors) {
+        %orig;
+        return;
+    }
+    NSMutableArray *inverted = [NSMutableArray arrayWithCapacity:colors.count];
+    for (id color in colors) {
+        if ([color isKindOfClass:UIColor.class]) {
+            CGColorRef cgColor = ((UIColor *)color).CGColor;
+            if (isDarkBackground(cgColor)) {
+                CGColorRef light = copyLightBackground(cgColor);
+                [inverted addObject:(__bridge_transfer id)light];
+            } else if (isLightText(cgColor)) {
+                CGColorRef dark = copyDarkText(cgColor);
+                [inverted addObject:(__bridge_transfer id)dark];
+            } else {
+                [inverted addObject:color];
+            }
+        } else {
+            [inverted addObject:color];
+        }
+    }
+    %orig(inverted);
 }
 %end
 

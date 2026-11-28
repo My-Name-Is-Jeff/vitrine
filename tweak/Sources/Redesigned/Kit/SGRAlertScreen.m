@@ -2,6 +2,7 @@
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Shared/LightMode/LightMode.h"
 
 // Telegram's AlertComponent, point for point.
 static const CGFloat kAlertWidth = 300;
@@ -201,7 +202,10 @@ static const CGFloat kScrimAlert = 0.3, kScrimSheet = 0.36;
     _alert = alert;
     _style = alert.preferredStyle;
     self.modalPresentationStyle = UIModalPresentationOverFullScreen;
-    self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    // Only force dark mode when Light Mode is off
+    if (!SGLightModeEnabled()) {
+        self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    }
     _feedback = [UISelectionFeedbackGenerator new];
     return self;
 }

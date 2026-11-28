@@ -2,6 +2,7 @@
 #import "Core/SGCore.h"
 #import "SGRTokens.h"
 #import "SGRedesign.h"
+#import "Shared/LightMode/LightMode.h"
 
 // How long a noted control waits for what replaces it: the two are shown and hidden in one pass of Spotify's, a turn of
 // the run loop apart at most, and a morph from a control that went long ago would fly from nowhere.
@@ -95,7 +96,10 @@ void SGRGlassMorphFromLeaving(UIView *to, SGRGlassMaker glass) {
 
         UIView *shape = [[UIView alloc] initWithFrame:start];
         shape.userInteractionEnabled = NO;
-        shape.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+        // Only force dark mode when Light Mode is off
+        if (!SGLightModeEnabled()) {
+            shape.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+        }
         shape.clipsToBounds = YES;
         shape.layer.cornerRadius = startRadius;
         shape.layer.cornerCurve = kCACornerCurveContinuous;

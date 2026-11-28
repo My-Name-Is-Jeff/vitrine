@@ -5,6 +5,7 @@
 #import "Redesigned/Kit/SGRAccent.h"
 #import "Shared/Navigation/AddTabSheet.h"
 #import "Redesigned/Kit/SGRTokens.h"
+#import "Shared/LightMode/LightMode.h"
 
 // What "Add a tab" offers: URIs Spotify's own router resolves to a page of its own, each with the
 // name of the SPTEncoreIcon class method that draws its glyph. Playlists was spotify:collection:playlists
@@ -332,8 +333,10 @@ static UIImage *glyphFor(NSDictionary *entry, BOOL active) {
 
 static UITabBar *previewBar(void) {
     UITabBar *bar = [UITabBar new];
-    // Dark whatever the system is, as TabBar.x's bars are.
-    bar.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    // Dark whatever the system is, as TabBar.x's bars are, unless Light Mode is on
+    if (!SGLightModeEnabled()) {
+        bar.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    }
     bar.userInteractionEnabled = NO;
     bar.tintColor = SGRAccent();
     return bar;

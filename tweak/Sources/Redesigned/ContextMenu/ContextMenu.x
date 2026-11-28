@@ -551,7 +551,10 @@ static SGRSheetWindow *hostWindow(UIWindowScene *scene) {
         root.view.backgroundColor = UIColor.clearColor;
         sg_host.rootViewController = root;
         sg_host.backgroundColor = UIColor.clearColor;
-        sg_host.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+        // Only force dark mode when Light Mode is off
+        if (!SGLightModeEnabled()) {
+            sg_host.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+        }
     }
     sg_host.windowLevel = UIWindowLevelNormal - 1;
     sg_host.hidden = NO;
@@ -1984,7 +1987,10 @@ void SGRSystemMenuWatch(UIView *button, SGRMenuItems items, SGRMenuKind kind) {
         // 2026-10-06; -performPrimaryAction, which the harness tapped with before, opens the menu either way).
         // This one stands in until the touch down asks for the session's (configurationForMenuAtLocation:).
         front.menu = [UIMenu menuWithChildren:@[]];
-        front.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+        // Only force dark mode when Light Mode is off
+        if (!SGLightModeEnabled()) {
+            front.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+        }
         front.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         front.isAccessibilityElement = YES;
         front.accessibilityTraits = UIAccessibilityTraitButton;
@@ -2036,7 +2042,10 @@ static SGRMenuAnchor *anchorIn(UIView *host) {
         // VoiceOver reaches the ⋯ itself, whose tap brings the menu up the same way.
         anchor.isAccessibilityElement = NO;
         anchor.accessibilityElementsHidden = YES;
-        anchor.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+        // Only force dark mode when Light Mode is off
+        if (!SGLightModeEnabled()) {
+            anchor.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+        }
         anchor.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         objc_setAssociatedObject(host, &kAnchorKey, anchor, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }

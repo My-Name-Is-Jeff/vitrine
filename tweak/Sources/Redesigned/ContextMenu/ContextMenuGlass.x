@@ -11,6 +11,7 @@
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/ContextMenu/ContextMenu.h"
+#import "Shared/LightMode/LightMode.h"
 
 // The corners UIKit cuts a menu with. Rounder ones, as iOS 26's menus have, were tried (24 pt): UIKit's own shape under
 // the platter (its shadow and cut-out) kept its 14 pt corners, and the glass's rim light ran round the rounder ones over
@@ -54,7 +55,12 @@ UIView *SGRMenuGlass(UIView *host, const void *key, CGFloat dim) {
 static void glassMenu(UIView *list) {
     UIView *platter = platterIn(list, 0);
     if (!platter || platter.bounds.size.width < 1 || platter.bounds.size.height < 1) return;
-    if (list.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) list.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    // Only force dark mode when Light Mode is off
+    if (!SGLightModeEnabled() && list.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) {
+        list.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    } else if (SGLightModeEnabled() && list.overrideUserInterfaceStyle != UIUserInterfaceStyleLight) {
+        list.overrideUserInterfaceStyle = UIUserInterfaceStyleLight;
+    }
 
     UIView *glass = menuGlass(platter, &kMenuGlassKey, SGRMenuDim, kMenuRadius);
 

@@ -23,6 +23,7 @@
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
+#import "Shared/LightMode/LightMode.h"
 
 static const CGFloat kMaxRadius = 28;
 // The tail: how wide it is at the card's edge and how far it stands out from it, and how far it lies under the card.
@@ -70,7 +71,12 @@ static void dressTail(UIView *container, UIView *card, UIView *arrow, CGFloat ra
     if (!CGRectEqualToRect(tail.frame, frame)) tail.frame = frame;
 
     UIView *glass = SGGlassFor(tail, &kTailGlassKey);
-    if (glass.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    // Only force dark mode when Light Mode is off
+    if (!SGLightModeEnabled() && glass.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) {
+        glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    } else if (SGLightModeEnabled() && glass.overrideUserInterfaceStyle != UIUserInterfaceStyleLight) {
+        glass.overrideUserInterfaceStyle = UIUserInterfaceStyleLight;
+    }
     if (!CGRectEqualToRect(glass.frame, tail.bounds)) glass.frame = tail.bounds;
     SGShapeGlass(glass, 0, NO);
     SGRGlassFilm(tail, &kTailFilmKey, glass, 0);

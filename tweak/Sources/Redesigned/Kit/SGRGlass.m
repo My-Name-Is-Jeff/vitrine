@@ -3,6 +3,7 @@
 #import "SGRTokens.h"
 #import "SGRRestyle.h"
 #import "SGRRepaint.h"
+#import "Shared/LightMode/LightMode.h"
 
 // iOS 26 gets the system's glass. Below it a shape is the legacy approximation when that is on and a thin
 // material blur when it is not; Reduce Transparency gives a solid fill everywhere.
@@ -514,7 +515,12 @@ void SGRDimSheetGlass(UIView *glass, CGFloat alpha) {
 
 UIView *SGRGlassPaneIn(UIView *host, const void *key, CGFloat radius) {
     UIView *glass = SGGlassFor(host, key);
-    if (glass.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    // Only force dark mode when Light Mode is off
+    if (!SGLightModeEnabled() && glass.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) {
+        glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    } else if (SGLightModeEnabled() && glass.overrideUserInterfaceStyle != UIUserInterfaceStyleLight) {
+        glass.overrideUserInterfaceStyle = UIUserInterfaceStyleLight;
+    }
     glass.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     if (!CGRectEqualToRect(glass.frame, host.bounds)) glass.frame = host.bounds;
     SGShapeGlass(glass, radius, NO);
