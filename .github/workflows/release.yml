@@ -43,6 +43,11 @@ jobs:
       - name: Install tools
         run: brew install make dpkg ldid
 
+      - name: Install cyan with Pillow
+        run: |
+          python3 -m pip install --break-system-packages git+https://github.com/asdfzxcvbn/pyzule-rw.git
+          python3 -m pip install --break-system-packages Pillow
+
       # The flag table is read out of Spotify's binary (make flags), so it comes from a secret
       # instead of an IPA: gzip -9c tweak/Sources/Shared/Flags/SGFlagList.m | base64 | gh secret set SG_FLAG_LIST
       - name: Flag table
