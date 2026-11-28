@@ -306,7 +306,13 @@ static void placeFade(UIView *stockBar, CGRect glass, BOOL minimized) {
         objc_setAssociatedObject(stockBar, &kFadeKey, fade, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     CGFloat top = CGRectGetMinY(glass) - kFadeAbove - (minimized ? 0 : SGRNowPlayingStripHeight());
-    CGRect frame = CGRectMake(0, top, stockBar.bounds.size.width, CGRectGetMaxY(glass) - top);
+    // The fade is the window's width and foot, not the bar's: on iPad the stock bar sits in from the
+    // screen's edges, and as the bar's own subview the fade stopped short of both. The bar does not
+    // clip its subviews, so the fade reaches past it.
+    CGRect cover = stockBar.bounds;
+    if (stockBar.window) cover = [stockBar convertRect:stockBar.window.bounds fromView:stockBar.window];
+    CGRect frame = CGRectMake(CGRectGetMinX(cover), top, CGRectGetWidth(cover),
+                              MAX(CGRectGetMaxY(glass), CGRectGetMaxY(cover)) - top);
     if (!CGRectEqualToRect(fade.frame, frame)) fade.frame = frame;
     if (fade.superview != stockBar || stockBar.subviews.firstObject != fade) [stockBar insertSubview:fade atIndex:0];
 }

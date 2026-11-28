@@ -59,7 +59,11 @@ static BOOL sg_showHeading;
 @end
 
 static CGFloat targetWidth(void) {
-    return round(sg_containerWidth * kCardShare);
+    CGFloat width = round(sg_containerWidth * kCardShare);
+    // The card's height is its width plus the footer, so the share alone makes it nearly the screen tall
+    // on iPad's wide page: keep it under 40% of the screen's height however wide the page is.
+    CGFloat cap = UIScreen.mainScreen.bounds.size.height * 0.4 - kFooter;
+    return MAX(kSmallest, MIN(width, cap));
 }
 
 // The large shelf's heading goes, and the band it took with it, unless Show Top picks heading keeps both. Its
