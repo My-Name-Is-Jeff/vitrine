@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.0-beta.20](https://github.com/NexSideloading/NovaSpotify/compare/v1.0.0-beta.19...v1.0.0-beta.20) (2026-11-29)
+
+
+### Fixes
+
+* cover attributed and semantic text in light mode ([d78416d](https://github.com/NexSideloading/NovaSpotify/commit/d78416d666596ff122e0a4d6027ad40ea1abf9ec))
+* make light mode text consistently dark ([f4fd114](https://github.com/NexSideloading/NovaSpotify/commit/f4fd11426b1d0c98fd9c1c3373752a7f012eb120))
+
 ## [1.0.0-beta.19](https://github.com/NexSideloading/NovaSpotify/compare/v1.0.0-beta.18...v1.0.0-beta.19) (2026-11-29)
 
 
