@@ -300,9 +300,11 @@ static BOOL presentNotification(SGRDialogTake *take, NSDictionary *read) {
     NSString *message = read[@"message"];
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:read[@"title"] message:message.length ? message : nil
                                                             preferredStyle:UIAlertControllerStyleAlert];
-    // Only force dark mode when Light Mode is off
-    if (!SGLightModeEnabled()) {
+    // Respect Light Mode setting
+    if (!SGLightModeEnabled() && alert.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) {
         alert.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    } else if (SGLightModeEnabled() && alert.overrideUserInterfaceStyle != UIUserInterfaceStyleLight) {
+        alert.overrideUserInterfaceStyle = UIUserInterfaceStyleLight;
     }
     BOOL haveCancel = NO;
     UIAlertAction *main = nil;

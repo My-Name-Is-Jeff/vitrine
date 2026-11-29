@@ -96,9 +96,11 @@ void SGRGlassMorphFromLeaving(UIView *to, SGRGlassMaker glass) {
 
         UIView *shape = [[UIView alloc] initWithFrame:start];
         shape.userInteractionEnabled = NO;
-        // Only force dark mode when Light Mode is off
-        if (!SGLightModeEnabled()) {
+        // Respect Light Mode setting
+        if (!SGLightModeEnabled() && shape.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) {
             shape.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+        } else if (SGLightModeEnabled() && shape.overrideUserInterfaceStyle != UIUserInterfaceStyleLight) {
+            shape.overrideUserInterfaceStyle = UIUserInterfaceStyleLight;
         }
         shape.clipsToBounds = YES;
         shape.layer.cornerRadius = startRadius;

@@ -552,9 +552,11 @@ static SGRSheetWindow *hostWindow(UIWindowScene *scene) {
         root.view.backgroundColor = UIColor.clearColor;
         sg_host.rootViewController = root;
         sg_host.backgroundColor = UIColor.clearColor;
-        // Only force dark mode when Light Mode is off
-        if (!SGLightModeEnabled()) {
+        // Respect Light Mode setting
+        if (!SGLightModeEnabled() && sg_host.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) {
             sg_host.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+        } else if (SGLightModeEnabled() && sg_host.overrideUserInterfaceStyle != UIUserInterfaceStyleLight) {
+            sg_host.overrideUserInterfaceStyle = UIUserInterfaceStyleLight;
         }
     }
     sg_host.windowLevel = UIWindowLevelNormal - 1;
@@ -1988,9 +1990,11 @@ void SGRSystemMenuWatch(UIView *button, SGRMenuItems items, SGRMenuKind kind) {
         // 2026-10-06; -performPrimaryAction, which the harness tapped with before, opens the menu either way).
         // This one stands in until the touch down asks for the session's (configurationForMenuAtLocation:).
         front.menu = [UIMenu menuWithChildren:@[]];
-        // Only force dark mode when Light Mode is off
-        if (!SGLightModeEnabled()) {
+        // Respect Light Mode setting
+        if (!SGLightModeEnabled() && front.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) {
             front.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+        } else if (SGLightModeEnabled() && front.overrideUserInterfaceStyle != UIUserInterfaceStyleLight) {
+            front.overrideUserInterfaceStyle = UIUserInterfaceStyleLight;
         }
         front.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         front.isAccessibilityElement = YES;
@@ -2043,9 +2047,11 @@ static SGRMenuAnchor *anchorIn(UIView *host) {
         // VoiceOver reaches the ⋯ itself, whose tap brings the menu up the same way.
         anchor.isAccessibilityElement = NO;
         anchor.accessibilityElementsHidden = YES;
-        // Only force dark mode when Light Mode is off
-        if (!SGLightModeEnabled()) {
+        // Respect Light Mode setting
+        if (!SGLightModeEnabled() && anchor.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) {
             anchor.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+        } else if (SGLightModeEnabled() && anchor.overrideUserInterfaceStyle != UIUserInterfaceStyleLight) {
+            anchor.overrideUserInterfaceStyle = UIUserInterfaceStyleLight;
         }
         anchor.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         objc_setAssociatedObject(host, &kAnchorKey, anchor, OBJC_ASSOCIATION_RETAIN_NONATOMIC);

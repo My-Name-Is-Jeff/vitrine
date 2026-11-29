@@ -202,9 +202,11 @@ static const CGFloat kScrimAlert = 0.3, kScrimSheet = 0.36;
     _alert = alert;
     _style = alert.preferredStyle;
     self.modalPresentationStyle = UIModalPresentationOverFullScreen;
-    // Only force dark mode when Light Mode is off
-    if (!SGLightModeEnabled()) {
+    // Respect Light Mode setting
+    if (!SGLightModeEnabled() && self.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) {
         self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    } else if (SGLightModeEnabled() && self.overrideUserInterfaceStyle != UIUserInterfaceStyleLight) {
+        self.overrideUserInterfaceStyle = UIUserInterfaceStyleLight;
     }
     _feedback = [UISelectionFeedbackGenerator new];
     return self;

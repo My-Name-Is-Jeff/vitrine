@@ -8,7 +8,7 @@
 @class SGModRow;
 SGModRow *SGLightModeRow(void);   // the Light Mode switch, for the Appearance page
 
-// Whether Light Mode is enabled via the setting OR the system is in light mode
+// Whether Light Mode is enabled via the setting
 static inline BOOL SGLightModeEnabled(void) {
-    return SGFlag(SGKeyLightMode, NO) || UITraitCollection.currentTraitCollection.userInterfaceStyle == UIUserInterfaceStyleLight;
+    return SGFlag(SGKeyLightMode, NO);
 }

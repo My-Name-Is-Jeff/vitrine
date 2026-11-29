@@ -24,17 +24,13 @@ static BOOL isDarkBackground(CGColorRef color) {
 }
 
 // Light text: white > 0.65 AND alpha > 0.9
+// In light mode, invert all text colors regardless of brightness
 static BOOL isLightText(CGColorRef color) {
     if (!color || CFGetTypeID(color) != CGColorGetTypeID()) return NO;
     CGFloat alpha = CGColorGetAlpha(color);
     if (alpha < 0.9) return NO;
-    const CGFloat *c = CGColorGetComponents(color);
-    size_t n = CGColorGetNumberOfComponents(color);
-    if (n == 2) return c[0] > 0.65;  // Grayscale
-    if (n < 3) return NO;
-    CGFloat white = (c[0] + c[1] + c[2]) / 3.0;
-    // Check for very light colors (white, near-white, light grays)
-    return white > 0.65;
+    // In light mode, invert all text colors
+    return YES;
 }
 
 // Layers get set from background threads too, so no autoreleased UIColor here.

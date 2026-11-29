@@ -187,8 +187,10 @@ static UIButton *pillButton(NSString *symbol, NSString *label) {
     button.accessibilityLabel = label;
     // The menu takes the appearance of its button; outside Spotify's navigation stacks that is the system's.
     // Respect Light Mode setting
-    if (!SGLightModeEnabled()) {
+    if (!SGLightModeEnabled() && button.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) {
         button.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    } else if (SGLightModeEnabled() && button.overrideUserInterfaceStyle != UIUserInterfaceStyleLight) {
+        button.overrideUserInterfaceStyle = UIUserInterfaceStyleLight;
     }
     return button;
 }
@@ -219,6 +221,12 @@ static UIView *glassIn(UIView *header) {
     }
     if (glass.superview != header) [header insertSubview:glass atIndex:0];
     else if (header.subviews.firstObject != glass) [header sendSubviewToBack:glass];
+    // Respect Light Mode setting
+    if (!SGLightModeEnabled() && glass.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) {
+        glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    } else if (SGLightModeEnabled() && glass.overrideUserInterfaceStyle != UIUserInterfaceStyleLight) {
+        glass.overrideUserInterfaceStyle = UIUserInterfaceStyleLight;
+    }
     return glass;
 }
 

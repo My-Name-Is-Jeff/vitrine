@@ -116,6 +116,12 @@ static UIView *glassInside(UIView *control, const void *key, CGSize size, BOOL c
         SGShapeGlass(shape, MIN(size.width, size.height) / 2, capsule);
     }
     keepFilm(shape, prominent, mode);
+    // Respect Light Mode setting
+    if (!SGLightModeEnabled() && shape.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) {
+        shape.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    } else if (SGLightModeEnabled() && shape.overrideUserInterfaceStyle != UIUserInterfaceStyleLight) {
+        shape.overrideUserInterfaceStyle = UIUserInterfaceStyleLight;
+    }
     // Every glass inside a control answers a press below iOS 26, as UIGlassEffect.isInteractive does on it.
     if (mode == SGRGlassModeLegacy) SGGlassInteractive(control, shape);
     CGPoint middle = CGPointMake(CGRectGetMidX(control.bounds), CGRectGetMidY(control.bounds));
