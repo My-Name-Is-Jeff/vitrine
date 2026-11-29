@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0-beta.21](https://github.com/NexSideloading/NovaSpotify/compare/v1.0.0-beta.20...v1.0.0-beta.21) (2026-11-29)
+
+
+### Fixes
+
+* upload versioned NovaSpotify IPA ([5c8f733](https://github.com/NexSideloading/NovaSpotify/commit/5c8f733f618e8844b14f6d0e755818df55de9f51))
+
 ## [1.0.0-beta.20](https://github.com/NexSideloading/NovaSpotify/compare/v1.0.0-beta.19...v1.0.0-beta.20) (2026-11-29)
 
 
