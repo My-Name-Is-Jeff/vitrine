@@ -109,7 +109,8 @@ static BOOL hasLikedTracksRow(NSArray *components) {
         if (![value isKindOfClass:NSDictionary.class]) continue;
         NSDictionary *component = value;
         if ([component[@"id"] isEqual:@"artist-entity-view-liked-tracks-row"]) return YES;
-        for (NSString *key in childKeys) {
+        for (size_t i = 0; i < COUNT(childKeys); i++) {
+            NSString *key = childKeys[i];
             id children = component[key];
             if ([children isKindOfClass:NSArray.class] && hasLikedTracksRow(children)) return YES;
         }
