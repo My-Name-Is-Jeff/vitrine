@@ -1,8 +1,9 @@
-// Light Mode: inverts Spotify's dark theme to light mode. Dark backgrounds become light (#F5F5F5)
-// and light text becomes dark (#333333), while preserving album art and images by checking alpha values.
-// Avoids affecting transparent views (alpha < 0.9). Works under both Native and Redesigned looks.
+// Light Mode: turn Spotify's dark presentation into a light one while keeping text readable.
+// Semantic UIKit colours follow a light trait environment; explicit and attributed text colours are
+// normalised separately because an attributed run takes precedence over UILabel.textColor.
 #import "Core/SGCore.h"
 #import "LightMode.h"
+#import <CoreText/CoreText.h>
 
 // Light gray for backgrounds: #F5F5F5 (RGB: 245/255 ≈ 0.96)
 static const CGFloat kLightBgWhite = 0.96;
@@ -13,24 +14,19 @@ static const CGFloat kDarkTextWhite = 0.20;
 static BOOL isDarkBackground(CGColorRef color) {
     if (!color || CFGetTypeID(color) != CGColorGetTypeID()) return NO;
     CGFloat alpha = CGColorGetAlpha(color);
-    if (alpha < 0.9) return NO;  // Skip transparent views (preserve images)
+    if (alpha < 0.9) return NO;
     const CGFloat *c = CGColorGetComponents(color);
     size_t n = CGColorGetNumberOfComponents(color);
-    if (n == 2) return c[0] < 0.35;  // Grayscale
+    if (n == 2) return c[0] < 0.35;
     if (n < 3) return NO;
     CGFloat white = (c[0] + c[1] + c[2]) / 3.0;
-    // Check for very dark colors, not just grayscale - Spotify's dark theme uses mostly grays but also some dark saturated colors
     return white < 0.35;
 }
 
-// Light text: white > 0.65 AND alpha > 0.9
-// In light mode, invert all text colors regardless of brightness
+// The image/icon path keeps its existing opacity test; text has its own unconditional conversion below.
 static BOOL isLightText(CGColorRef color) {
     if (!color || CFGetTypeID(color) != CGColorGetTypeID()) return NO;
-    CGFloat alpha = CGColorGetAlpha(color);
-    if (alpha < 0.9) return NO;
-    // In light mode, invert all text colors
-    return YES;
+    return CGColorGetAlpha(color) >= 0.9;
 }
 
 // Layers get set from background threads too, so no autoreleased UIColor here.
@@ -44,7 +40,111 @@ static CGColorRef copyDarkText(CGColorRef color) {
     return CGColorCreateGenericGray(kDarkTextWhite, alpha);
 }
 
-// Hook CALayer backgroundColor
+static UIColor *darkTextColor(UIColor *color) {
+    if (!color) return nil;
+    return [UIColor colorWithWhite:kDarkTextWhite alpha:CGColorGetAlpha(color.CGColor)];
+}
+
+static NSString *coreTextForegroundKey(void) {
+    return (__bridge NSString *)kCTForegroundColorAttributeName;
+}
+
+// UIKit stores NSForegroundColorAttributeName as UIColor. Core Text stores
+// kCTForegroundColorAttributeName as CGColorRef. Keep the two representations intact.
+static id darkTextAttributeValue(NSString *key, id value) {
+    if (!value || value == NSNull.null) return value;
+
+    if ([key isEqualToString:NSForegroundColorAttributeName]) {
+        if ([value isKindOfClass:UIColor.class]) return darkTextColor((UIColor *)value);
+        return value;
+    }
+
+    if ([key isEqualToString:coreTextForegroundKey()]) {
+        if ([value isKindOfClass:UIColor.class]) return darkTextColor((UIColor *)value);
+        CGColorRef color = (__bridge CGColorRef)value;
+        return CFBridgingRelease(copyDarkText(color));
+    }
+
+    return value;
+}
+
+static NSDictionary *darkTextAttributes(NSDictionary *attributes) {
+    if (![attributes isKindOfClass:NSDictionary.class] || attributes.count == 0) return attributes ?: @{};
+    NSMutableDictionary *result = [attributes mutableCopy];
+
+    id foreground = result[NSForegroundColorAttributeName];
+    if (foreground) {
+        result[NSForegroundColorAttributeName] = darkTextAttributeValue(NSForegroundColorAttributeName, foreground);
+    }
+
+    NSString *coreTextKey = coreTextForegroundKey();
+    id coreTextForeground = result[coreTextKey];
+    if (coreTextForeground) {
+        result[coreTextKey] = darkTextAttributeValue(coreTextKey, coreTextForeground);
+    }
+
+    return result;
+}
+
+// Work on a copy: Spotify can reuse its source attributed string elsewhere, and mutating it here
+// would unexpectedly change text outside the label or control that is being displayed.
+static NSAttributedString *darkAttributedText(NSAttributedString *text) {
+    if (![text isKindOfClass:NSAttributedString.class] || text.length == 0) return text;
+
+    NSMutableAttributedString *result = [text mutableCopy];
+    NSArray<NSString *> *keys = @[NSForegroundColorAttributeName, coreTextForegroundKey()];
+    NSRange fullRange = NSMakeRange(0, text.length);
+
+    for (NSString *key in keys) {
+        [text enumerateAttribute:key inRange:fullRange options:0 usingBlock:^(id value, NSRange range, BOOL *stop) {
+            if (!value) return;
+            id dark = darkTextAttributeValue(key, value);
+            if (dark && dark != value) [result addAttribute:key value:dark range:range];
+        }];
+    }
+
+    return result;
+}
+
+static void applyLightAppearanceToWindows(void) {
+    if (!SGFlag(SGKeyLightMode, NO)) return;
+
+    UIApplication *application = UIApplication.sharedApplication;
+    for (UIScene *scene in application.connectedScenes) {
+        if (![scene isKindOfClass:UIWindowScene.class]) continue;
+
+        UIWindowScene *windowScene = (UIWindowScene *)scene;
+        for (UIWindow *window in windowScene.windows) {
+            window.overrideUserInterfaceStyle = UIUserInterfaceStyleLight;
+            window.rootViewController.overrideUserInterfaceStyle = UIUserInterfaceStyleLight;
+        }
+    }
+}
+
+static void installLightAppearanceObservers(void) {
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    NSArray<NSNotificationName> *names = @[
+        UIApplicationDidFinishLaunchingNotification,
+        UIApplicationDidBecomeActiveNotification,
+        UISceneDidActivateNotification
+    ];
+
+    // Use queue:nil and hop to main. Spotify can post notifications from a worker thread, and
+    // waiting synchronously for main from that thread can deadlock launch.
+    for (NSNotificationName name in names) {
+        [center addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                applyLightAppearanceToWindows();
+            });
+        }];
+    }
+
+    dispatch_async(dispatch_get_main_queue(), ^{
+        applyLightAppearanceToWindows();
+    });
+}
+
+// CALayer backgroundColor
 %hook CALayer
 - (void)setBackgroundColor:(CGColorRef)color {
     if (!SGFlag(SGKeyLightMode, NO) || !isDarkBackground(color)) {
@@ -57,23 +157,25 @@ static CGColorRef copyDarkText(CGColorRef color) {
 }
 
 - (void)setShadowColor:(CGColorRef)color {
-    if (!SGFlag(SGKeyLightMode, NO) || !color) {
+    if (!SGFlag(SGKeyLightMode, NO) || !color || !isDarkBackground(color)) {
         %orig;
         return;
     }
-    CGColorRef cgColor = color;
-    if (isDarkBackground(cgColor)) {
-        CGColorRef light = copyLightBackground(cgColor);
-        %orig(light);
-        CGColorRelease(light);
-    } else {
-        %orig;
-    }
+    CGColorRef light = copyLightBackground(color);
+    %orig(light);
+    CGColorRelease(light);
 }
 %end
 
-// Hook UIView backgroundColor (wraps CALayer)
+// UIKit's semantic colours (label, secondaryLabel, systemBackground, etc.) must resolve in
+// light mode too. Force dark overrides back to light on both views and controllers, not just
+// the app's first window. The window pass also handles windows made before the first layout.
 %hook UIView
+- (void)setOverrideUserInterfaceStyle:(UIUserInterfaceStyle)style {
+    if (SGFlag(SGKeyLightMode, NO)) style = UIUserInterfaceStyleLight;
+    %orig(style);
+}
+
 - (void)setBackgroundColor:(UIColor *)color {
     if (!SGFlag(SGKeyLightMode, NO) || !color) {
         %orig;
@@ -90,157 +192,261 @@ static CGColorRef copyDarkText(CGColorRef color) {
 }
 %end
 
-// Hook UILabel textColor
+%hook UIViewController
+- (void)setOverrideUserInterfaceStyle:(UIUserInterfaceStyle)style {
+    if (SGFlag(SGKeyLightMode, NO)) style = UIUserInterfaceStyleLight;
+    %orig(style);
+}
+
+- (void)viewDidLoad {
+    %orig;
+    if (SGFlag(SGKeyLightMode, NO)) self.overrideUserInterfaceStyle = UIUserInterfaceStyleLight;
+}
+%end
+
+%hook UIWindow
+- (void)makeKeyAndVisible {
+    %orig;
+    if (SGFlag(SGKeyLightMode, NO)) {
+        self.overrideUserInterfaceStyle = UIUserInterfaceStyleLight;
+        self.rootViewController.overrideUserInterfaceStyle = UIUserInterfaceStyleLight;
+    }
+}
+%end
+
+// Plain UIKit text colours. Every explicit text colour becomes dark, including Spotify's
+// bright accent-coloured text. Attributed runs are handled separately below.
 %hook UILabel
 - (void)setTextColor:(UIColor *)color {
-    if (!SGFlag(SGKeyLightMode, NO) || !color) {
-        %orig;
-        return;
-    }
-    CGColorRef cgColor = color.CGColor;
-    if (!isLightText(cgColor)) {
-        %orig;
-        return;
-    }
-    CGColorRef dark = copyDarkText(cgColor);
-    %orig([UIColor colorWithCGColor:dark]);
-    CGColorRelease(dark);
+    %orig(SGFlag(SGKeyLightMode, NO) && color ? darkTextColor(color) : color);
+}
+
+- (void)setAttributedText:(NSAttributedString *)text {
+    %orig(SGFlag(SGKeyLightMode, NO) ? darkAttributedText(text) : text);
 }
 %end
 
-// Hook UITextView textColor
 %hook UITextView
 - (void)setTextColor:(UIColor *)color {
-    if (!SGFlag(SGKeyLightMode, NO) || !color) {
-        %orig;
-        return;
-    }
-    CGColorRef cgColor = color.CGColor;
-    if (!isLightText(cgColor)) {
-        %orig;
-        return;
-    }
-    CGColorRef dark = copyDarkText(cgColor);
-    %orig([UIColor colorWithCGColor:dark]);
-    CGColorRelease(dark);
+    %orig(SGFlag(SGKeyLightMode, NO) && color ? darkTextColor(color) : color);
+}
+
+- (void)setAttributedText:(NSAttributedString *)text {
+    %orig(SGFlag(SGKeyLightMode, NO) ? darkAttributedText(text) : text);
+}
+
+- (void)setLinkTextAttributes:(NSDictionary *)attributes {
+    %orig(SGFlag(SGKeyLightMode, NO) ? darkTextAttributes(attributes) : attributes);
+}
+
+- (void)setTypingAttributes:(NSDictionary *)attributes {
+    %orig(SGFlag(SGKeyLightMode, NO) ? darkTextAttributes(attributes) : attributes);
 }
 %end
 
-// Hook UITextField textColor
 %hook UITextField
 - (void)setTextColor:(UIColor *)color {
-    if (!SGFlag(SGKeyLightMode, NO) || !color) {
-        %orig;
-        return;
-    }
-    CGColorRef cgColor = color.CGColor;
-    if (!isLightText(cgColor)) {
-        %orig;
-        return;
-    }
-    CGColorRef dark = copyDarkText(cgColor);
-    %orig([UIColor colorWithCGColor:dark]);
-    CGColorRelease(dark);
+    %orig(SGFlag(SGKeyLightMode, NO) && color ? darkTextColor(color) : color);
+}
+
+- (void)setAttributedText:(NSAttributedString *)text {
+    %orig(SGFlag(SGKeyLightMode, NO) ? darkAttributedText(text) : text);
+}
+
+- (void)setAttributedPlaceholder:(NSAttributedString *)text {
+    %orig(SGFlag(SGKeyLightMode, NO) ? darkAttributedText(text) : text);
+}
+
+- (void)setDefaultTextAttributes:(NSDictionary *)attributes {
+    %orig(SGFlag(SGKeyLightMode, NO) ? darkTextAttributes(attributes) : attributes);
 }
 %end
 
-// Hook UIButton setTitleColor:forState:
 %hook UIButton
 - (void)setTitleColor:(UIColor *)color forState:(UIControlState)state {
+    %orig(SGFlag(SGKeyLightMode, NO) && color ? darkTextColor(color) : color, state);
+}
+
+- (void)setAttributedTitle:(NSAttributedString *)title forState:(UIControlState)state {
+    %orig(SGFlag(SGKeyLightMode, NO) ? darkAttributedText(title) : title, state);
+}
+%end
+
+// Text attributes are stored on bar/segmented-control appearance objects rather than labels.
+// Normalise them at assignment so UIKit cannot reintroduce white text when it builds a title view.
+%hook UIBarItem
+- (void)setTitleTextAttributes:(NSDictionary *)attributes forState:(UIControlState)state {
+    %orig(SGFlag(SGKeyLightMode, NO) ? darkTextAttributes(attributes) : attributes, state);
+}
+%end
+
+%hook UIBarButtonItemStateAppearance
+- (void)setTitleTextAttributes:(NSDictionary *)attributes {
+    %orig(SGFlag(SGKeyLightMode, NO) ? darkTextAttributes(attributes) : attributes);
+}
+%end
+
+%hook UITabBarItemStateAppearance
+- (void)setTitleTextAttributes:(NSDictionary *)attributes {
+    %orig(SGFlag(SGKeyLightMode, NO) ? darkTextAttributes(attributes) : attributes);
+}
+%end
+
+%hook UINavigationBarAppearance
+- (void)setTitleTextAttributes:(NSDictionary *)attributes {
+    %orig(SGFlag(SGKeyLightMode, NO) ? darkTextAttributes(attributes) : attributes);
+}
+
+- (void)setLargeTitleTextAttributes:(NSDictionary *)attributes {
+    %orig(SGFlag(SGKeyLightMode, NO) ? darkTextAttributes(attributes) : attributes);
+}
+
+- (void)setSubtitleTextAttributes:(NSDictionary *)attributes {
+    %orig(SGFlag(SGKeyLightMode, NO) ? darkTextAttributes(attributes) : attributes);
+}
+
+- (void)setLargeSubtitleTextAttributes:(NSDictionary *)attributes {
+    %orig(SGFlag(SGKeyLightMode, NO) ? darkTextAttributes(attributes) : attributes);
+}
+%end
+
+%hook UISegmentedControl
+- (void)setTitleTextAttributes:(NSDictionary *)attributes forState:(UIControlState)state {
+    %orig(SGFlag(SGKeyLightMode, NO) ? darkTextAttributes(attributes) : attributes, state);
+}
+%end
+
+// Text rendered directly by Core Animation does not pass through UILabel at all.
+%hook CATextLayer
+- (void)setForegroundColor:(CGColorRef)color {
     if (!SGFlag(SGKeyLightMode, NO) || !color) {
         %orig;
         return;
     }
-    CGColorRef cgColor = color.CGColor;
-    if (!isLightText(cgColor)) {
-        %orig;
-        return;
-    }
-    CGColorRef dark = copyDarkText(cgColor);
-    %orig([UIColor colorWithCGColor:dark], state);
+    CGColorRef dark = copyDarkText(color);
+    %orig(dark);
     CGColorRelease(dark);
 }
+
+- (void)setString:(id)string {
+    if (SGFlag(SGKeyLightMode, NO) && [string isKindOfClass:NSAttributedString.class]) {
+        string = darkAttributedText((NSAttributedString *)string);
+    }
+    %orig(string);
+}
 %end
 
-// Hook UITableView backgroundColor
+// Catch attributed strings at creation and mutation, including the TextKit storage path.
+%hook NSAttributedString
+- (instancetype)initWithString:(NSString *)string attributes:(NSDictionary *)attributes {
+    return %orig(string, SGFlag(SGKeyLightMode, NO) ? darkTextAttributes(attributes) : attributes);
+}
+%end
+
+%hook NSMutableAttributedString
+- (instancetype)initWithString:(NSString *)string attributes:(NSDictionary *)attributes {
+    return %orig(string, SGFlag(SGKeyLightMode, NO) ? darkTextAttributes(attributes) : attributes);
+}
+
+- (void)addAttribute:(NSString *)name value:(id)value range:(NSRange)range {
+    if (SGFlag(SGKeyLightMode, NO)) value = darkTextAttributeValue(name, value);
+    %orig(name, value, range);
+}
+
+- (void)addAttributes:(NSDictionary *)attributes range:(NSRange)range {
+    %orig(SGFlag(SGKeyLightMode, NO) ? darkTextAttributes(attributes) : attributes, range);
+}
+
+- (void)setAttributes:(NSDictionary *)attributes range:(NSRange)range {
+    %orig(SGFlag(SGKeyLightMode, NO) ? darkTextAttributes(attributes) : attributes, range);
+}
+
+- (void)appendAttributedString:(NSAttributedString *)text {
+    %orig(SGFlag(SGKeyLightMode, NO) ? darkAttributedText(text) : text);
+}
+
+- (void)setAttributedString:(NSAttributedString *)text {
+    %orig(SGFlag(SGKeyLightMode, NO) ? darkAttributedText(text) : text);
+}
+%end
+
+%hook NSTextStorage
+- (void)addAttribute:(NSString *)name value:(id)value range:(NSRange)range {
+    if (SGFlag(SGKeyLightMode, NO)) value = darkTextAttributeValue(name, value);
+    %orig(name, value, range);
+}
+
+- (void)addAttributes:(NSDictionary *)attributes range:(NSRange)range {
+    %orig(SGFlag(SGKeyLightMode, NO) ? darkTextAttributes(attributes) : attributes, range);
+}
+
+- (void)setAttributes:(NSDictionary *)attributes range:(NSRange)range {
+    %orig(SGFlag(SGKeyLightMode, NO) ? darkTextAttributes(attributes) : attributes, range);
+}
+
+- (void)setAttributedString:(NSAttributedString *)text {
+    %orig(SGFlag(SGKeyLightMode, NO) ? darkAttributedText(text) : text);
+}
+%end
+
+// Existing background conversions remain selective: dark opaque surfaces turn light, while transparent
+// views and image content keep their original appearance.
 %hook UITableView
 - (void)setBackgroundColor:(UIColor *)color {
-    if (!SGFlag(SGKeyLightMode, NO) || !color) {
+    if (!SGFlag(SGKeyLightMode, NO) || !color || !isDarkBackground(color.CGColor)) {
         %orig;
         return;
     }
-    CGColorRef cgColor = color.CGColor;
-    if (!isDarkBackground(cgColor)) {
-        %orig;
-        return;
-    }
-    CGColorRef light = copyLightBackground(cgColor);
+    CGColorRef light = copyLightBackground(color.CGColor);
     %orig([UIColor colorWithCGColor:light]);
     CGColorRelease(light);
 }
 %end
 
-// Hook UICollectionView backgroundColor
 %hook UICollectionView
 - (void)setBackgroundColor:(UIColor *)color {
-    if (!SGFlag(SGKeyLightMode, NO) || !color) {
+    if (!SGFlag(SGKeyLightMode, NO) || !color || !isDarkBackground(color.CGColor)) {
         %orig;
         return;
     }
-    CGColorRef cgColor = color.CGColor;
-    if (!isDarkBackground(cgColor)) {
-        %orig;
-        return;
-    }
-    CGColorRef light = copyLightBackground(cgColor);
+    CGColorRef light = copyLightBackground(color.CGColor);
     %orig([UIColor colorWithCGColor:light]);
     CGColorRelease(light);
 }
 %end
 
-// Hook UISwitch onTintColor (the thumb track color when on)
 %hook UISwitch
 - (void)setOnTintColor:(UIColor *)color {
-    if (!SGFlag(SGKeyLightMode, NO) || !color) {
+    if (!SGFlag(SGKeyLightMode, NO) || !color || !isDarkBackground(color.CGColor)) {
         %orig;
         return;
     }
-    CGColorRef cgColor = color.CGColor;
-    if (!isDarkBackground(cgColor)) {
-        %orig;
-        return;
-    }
-    CGColorRef light = copyLightBackground(cgColor);
+    CGColorRef light = copyLightBackground(color.CGColor);
     %orig([UIColor colorWithCGColor:light]);
     CGColorRelease(light);
 }
 %end
 
-// Hook UIImageView tintColor (for icons and symbol images)
+// Image tint is separate from text: keep the existing light-icon-to-dark-icon behaviour.
 %hook UIImageView
 - (void)setTintColor:(UIColor *)color {
-    if (!SGFlag(SGKeyLightMode, NO) || !color) {
+    if (!SGFlag(SGKeyLightMode, NO) || !color || !isLightText(color.CGColor)) {
         %orig;
         return;
     }
-    CGColorRef cgColor = color.CGColor;
-    if (!isLightText(cgColor)) {
-        %orig;
-        return;
-    }
-    CGColorRef dark = copyDarkText(cgColor);
+    CGColorRef dark = copyDarkText(color.CGColor);
     %orig([UIColor colorWithCGColor:dark]);
     CGColorRelease(dark);
 }
 %end
 
-// Hook CAGradientLayer colors (for gradients that should invert in light mode)
 %hook CAGradientLayer
 - (void)setColors:(NSArray *)colors {
     if (!SGFlag(SGKeyLightMode, NO) || !colors) {
         %orig;
         return;
     }
+
     NSMutableArray *inverted = [NSMutableArray arrayWithCapacity:colors.count];
     for (id color in colors) {
         if ([color isKindOfClass:UIColor.class]) {
@@ -265,6 +471,7 @@ static CGColorRef copyDarkText(CGColorRef color) {
 %ctor {
     if (SGFlag(SGKeyLightMode, NO)) {
         %init;
+        installLightAppearanceObservers();
         SGLog(@"Light Mode enabled");
     }
 }
