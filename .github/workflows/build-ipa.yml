@@ -11,7 +11,7 @@ on:
         description: "Where to put the result"
         default: artifacts
         type: choice
-        options: [artifacts, filebin, both]
+        options: [artifacts]
 
 env:
   THEOS: ${{ github.workspace }}/theos
@@ -46,22 +46,10 @@ jobs:
           curl -fsSL "${{ inputs.ipa_url }}" -o ipa/spotify.ipa
           case "$(file --mime-type -b ipa/spotify.ipa)" in application/zip|application/x-ios-app) ;; *) echo "::error::Not an IPA"; exit 1 ;; esac
 
-      - run: make release
+      - run: make release DEV_NAME=NovaSpotify DEV_ICON=icons/NovaSpotify.png -o out/novaspotify.ipa
 
       - uses: actions/upload-artifact@v5
-        if: inputs.upload_method != 'filebin'
         with:
-          name: vitrine.ipa
-          path: out/*.ipa
+          name: novaspotify.ipa
+          path: out/novaspotify.ipa
           if-no-files-found: error
-
-      - name: Upload to filebin.net
-        if: inputs.upload_method != 'artifacts'
-        run: |
-          BIN="vitrine-${{ github.run_id }}"
-          echo "### filebin.net download" >> "$GITHUB_STEP_SUMMARY"
-          for f in out/*.ipa; do
-            curl -fsS -X POST -H "Content-Type: application/octet-stream" --data-binary "@$f" "https://filebin.net/$BIN/$(basename "$f")" >/dev/null
-            echo "- https://filebin.net/$BIN/$(basename "$f")" >> "$GITHUB_STEP_SUMMARY"
-          done
-          echo "- _filebin deletes bins after a few days of inactivity, download promptly._" >> "$GITHUB_STEP_SUMMARY"
