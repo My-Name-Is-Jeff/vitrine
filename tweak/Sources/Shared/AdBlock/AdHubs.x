@@ -20,7 +20,7 @@ static NSString *const surfaceWords[] = {@"banner", @"card", @"popup", @"pop-up"
 
 #define COUNT(list) (sizeof(list) / sizeof(list[0]))
 
-static BOOL ads, upsells;
+static BOOL ads, upsells, premium;
 
 static BOOL containsAny(NSString *text, NSString *const words[], size_t count) {
     for (size_t i = 0; i < count; i++) {
@@ -103,6 +103,68 @@ static NSArray *filtered(NSArray *components) {
     return changed ? kept : components;
 }
 
+
+static BOOL hasLikedTracksRow(NSArray *components) {
+    for (id value in components) {
+        if (![value isKindOfClass:NSDictionary.class]) continue;
+        NSDictionary *component = value;
+        if ([component[@"id"] isEqual:@"artist-entity-view-liked-tracks-row"]) return YES;
+        for (NSString *key in childKeys) {
+            id children = component[key];
+            if ([children isKindOfClass:NSArray.class] && hasLikedTracksRow(children)) return YES;
+        }
+    }
+    return NO;
+}
+
+// EeveeSpotify's artist-page addition: put Spotify's Liked Songs row above the artist's tracks.
+static void addLikedTracksRow(NSMutableDictionary *dictionary) {
+    if (![dictionary[@"id"] isEqual:@"artist-entity-view"]) return;
+    NSArray *body = dictionary[@"body"];
+    if (![body isKindOfClass:NSArray.class] || hasLikedTracksRow(body)) return;
+
+    NSDictionary *row = @{
+        @"id": @"artist-entity-view-liked-tracks-row",
+        @"text": @{@"title": @"Liked Songs"}
+    };
+    NSMutableArray *components = [body mutableCopy];
+    for (NSUInteger index = 0; index < components.count; index++) {
+        id value = components[index];
+        if (![value isKindOfClass:NSDictionary.class]) continue;
+        NSDictionary *component = value;
+        if ([component[@"id"] isEqual:@"artist-entity-view-artist-tab-container"]) {
+            NSMutableArray *children = [component[@"children"] isKindOfClass:NSArray.class]
+                ? [component[@"children"] mutableCopy] : nil;
+            if (!children.count || ![children[0] isKindOfClass:NSDictionary.class]) break;
+
+            NSMutableDictionary *firstChild = [children[0] mutableCopy];
+            NSMutableArray *innerChildren = [firstChild[@"children"] isKindOfClass:NSArray.class]
+                ? [firstChild[@"children"] mutableCopy] : nil;
+            if (!innerChildren) break;
+
+            [innerChildren insertObject:row atIndex:0];
+            firstChild[@"children"] = innerChildren;
+            children[0] = firstChild;
+            NSMutableDictionary *container = [component mutableCopy];
+            container[@"children"] = children;
+            components[index] = container;
+            dictionary[@"body"] = components;
+            return;
+        }
+    }
+
+    // Older Hub layouts expose the combined top-tracks component directly.
+    for (NSUInteger index = 0; index < components.count; index++) {
+        id value = components[index];
+        if (![value isKindOfClass:NSDictionary.class]) continue;
+        if ([value[@"id"] isEqual:@"artist-entity-view-top-tracks-combined"]) {
+            [components insertObject:row atIndex:index];
+            dictionary[@"body"] = components;
+            return;
+        }
+    }
+}
+
 %hook HUBViewModelBuilderImplementation
 - (void)addJSONDictionary:(NSDictionary *)dictionary {
     if (![dictionary isKindOfClass:NSDictionary.class]) {
@@ -110,20 +172,23 @@ static NSArray *filtered(NSArray *components) {
         return;
     }
     NSMutableDictionary *copy = [dictionary mutableCopy];
-    for (NSString *key in @[@"body", @"overlays", @"sections"]) {
-        if (copy[key]) copy[key] = filtered(copy[key]);
-    }
-    NSDictionary *header = copy[@"header"];
-    if ([header isKindOfClass:NSDictionary.class]) {
-        if (isAd(header)) {
-            SGAdBlockCountOne(@"Page components");
-            [copy removeObjectForKey:@"header"];
-        } else if (header[@"children"]) {
-            NSMutableDictionary *headerCopy = [header mutableCopy];
-            headerCopy[@"children"] = filtered(header[@"children"]);
-            copy[@"header"] = headerCopy;
+    if (ads || upsells) {
+        for (NSString *key in @[@"body", @"overlays", @"sections"]) {
+            if (copy[key]) copy[key] = filtered(copy[key]);
+        }
+        NSDictionary *header = copy[@"header"];
+        if ([header isKindOfClass:NSDictionary.class]) {
+            if (isAd(header)) {
+                SGAdBlockCountOne(@"Page components");
+                [copy removeObjectForKey:@"header"];
+            } else if (header[@"children"]) {
+                NSMutableDictionary *headerCopy = [header mutableCopy];
+                headerCopy[@"children"] = filtered(header[@"children"]);
+                copy[@"header"] = headerCopy;
+            }
         }
     }
+    if (premium) addLikedTracksRow(copy);
     %orig(copy);
 }
 %end
@@ -131,7 +196,8 @@ static NSArray *filtered(NSArray *components) {
 %ctor {
     ads = SGHidden(SGKeyHideAds);
     upsells = SGHidden(SGKeyHideUpsells);
-    if (!ads && !upsells) return;
+    premium = SGHidden(SGKeyFakePremium);
+    if (!ads && !upsells && !premium) return;
     %init;
     SGRequireClasses(@[@"HUBViewModelBuilderImplementation"]);
 }
