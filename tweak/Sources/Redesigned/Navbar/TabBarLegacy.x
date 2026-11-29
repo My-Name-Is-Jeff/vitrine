@@ -998,7 +998,10 @@ static void paintGlyphs(UITabBar *bar) {
             UILabel *name = (UILabel *)v;
             if (![name.textColor isEqual:tint]) name.textColor = tint;
         }
-        if (native) native.hidden = YES;
+        // UIKit may install a second swappable image during an interrupted
+        // selection transition. Only the overlay should draw its glyph.
+        for (UIView *view in button.subviews)
+            if (view != overlay && [view isKindOfClass:UIImageView.class]) view.hidden = YES;
     }
 }
 
@@ -1893,9 +1896,10 @@ static UIImageView *beginUnfoldGlyph(SGRLegacyTabBar *bar, UIView *host, SGRLega
     if (!target || target.hidden || CGRectIsEmpty(target.bounds)) return nil;
     *destination = [target.superview convertPoint:target.center toView:host];
     *destinationBounds = target.bounds;
-    UIImageView *moving = [[UIImageView alloc] initWithImage:lead.glyph.image];
+    UIColor *tint = lead.glyph.tintColor ?: UIColor.whiteColor;
+    UIImage *movingImage = [templateOf(lead.glyph.image) imageWithTintColor:tint renderingMode:UIImageRenderingModeAlwaysOriginal];
+    UIImageView *moving = [[UIImageView alloc] initWithImage:movingImage];
     moving.contentMode = lead.glyph.contentMode;
-    moving.tintColor = lead.glyph.tintColor;
     moving.userInteractionEnabled = NO;
     moving.accessibilityElementsHidden = YES;
     moving.accessibilityIdentifier = @"Vitrine.LegacyTabBarRollGlyph";
