@@ -28,9 +28,9 @@ static void glassGifSearch(UIView *view) {
     if (!SGRedesignedUI() || !SGBelowiOS26()) return;
     Class search = SGRSwiftClass(@"Campfire_ChatGifPickerPageImpl", @"ChatGifSearchElementUI");
     if (search) SGRPassView(search, ^(UIView *view) { glassGifSearch(view); });
-    SGRPassView(UITextField.class, ^(UIView *v) {
+    if (search) SGRPassView(UITextField.class, ^(UIView *v) {
         for (UIView *up = v.superview; up && ![up isKindOfClass:UIWindow.class]; up = up.superview) {
-            if ([NSStringFromClass(up.class) containsString:@"Campfire_ChatGifPickerPageImpl.ChatGifSearchElementUI"]) {
+            if ([up isKindOfClass:search]) {
                 glassGifSearch(up);
                 return;
             }

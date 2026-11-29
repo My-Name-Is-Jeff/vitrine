@@ -15,9 +15,9 @@ static void entitySearch(UIView *search) {
     if (search) SGRPassView(search, ^(UIView *view) { entitySearch(view); });
     // The search element frequently changes its field without relaying out
     // itself. Follow UITextField's own layout, scoped to this exact picker.
-    SGRPassView(UITextField.class, ^(UIView *v) {
+    if (search) SGRPassView(UITextField.class, ^(UIView *v) {
         for (UIView *up = v.superview; up && ![up isKindOfClass:UIWindow.class]; up = up.superview) {
-            if ([NSStringFromClass(up.class) containsString:@"Campfire_ChatEntityPickerPageImpl.SearchQueryElementUI"]) {
+            if ([up isKindOfClass:search]) {
                 entitySearch(up);
                 return;
             }
