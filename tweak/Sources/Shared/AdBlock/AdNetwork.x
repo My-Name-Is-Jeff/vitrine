@@ -291,6 +291,18 @@ static void complete(id<NSURLSessionDataDelegate> delegate, NSURLSession *sessio
 // of their own that the delegate hooks do not see; they are canceled at the task. login5 and the
 // Google token stay: blocking those was a crash loop.
 %group Premium
+// EeveeSpotify's 9.1 artist-page hook: Spotify moved this initializer onto UIView.
+// Keep the trackRowsEnabled argument enabled so artist hubs expose their track list.
+%hook UIView
+- (id)initWithViewURI:(NSURL *)uri
+         onDemandSet:(id)onDemandSet
+ onDemandTrialService:(id)onDemandTrialService
+     trackRowsEnabled:(BOOL)trackRowsEnabled
+         productState:(id)productState {
+    return %orig(uri, onDemandSet, onDemandTrialService, YES, productState);
+}
+%end
+
 %hook NSURLSessionTask
 - (void)resume {
     NSURL *url = self.currentRequest.URL ?: self.originalRequest.URL;
