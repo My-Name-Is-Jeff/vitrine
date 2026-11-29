@@ -211,6 +211,25 @@ if [ ${#ICONS[@]} -gt 0 ]; then
   rm -rf "$PATCH"
 fi
 
+# cyan points iOS at freshly generated icon files, but leaves the decrypted app's old AppIcon PNGs
+# in place. They are not selected anymore, but keeping the old Spotify artwork inside the bundle is
+# misleading when inspecting the app. Reuse the chosen primary icon at each original file's size.
+if [ -n "$ICON" ]; then
+  APP_ICON_FILES=()
+  while IFS= read -r path; do
+    [[ "$path" == "$APP_DIR"AppIcon*.png ]] && APP_ICON_FILES+=("$path")
+  done < <(unzip -Z1 "$OUT")
+  if [ ${#APP_ICON_FILES[@]} -gt 0 ]; then
+    echo "==> replacing ${#APP_ICON_FILES[@]} leftover AppIcon PNGs with the NovaSpotify icon"
+    ICON_PATCH="$(mktemp -d)"
+    unzip -q "$OUT" "${APP_ICON_FILES[@]}" -d "$ICON_PATCH"
+    python3 "$ROOT/scripts/replace-app-icons.py" "$ICON" "$ICON_PATCH/$APP_DIR"
+    OUT_ABS="$(cd "$(dirname "$OUT")" && pwd)/$(basename "$OUT")"
+    (cd "$ICON_PATCH" && zip -q "$OUT_ABS" "${APP_ICON_FILES[@]}")
+    rm -rf "$ICON_PATCH"
+  fi
+fi
+
 # Music Haptics > Everywhere plays outside Spotify through an add-on in SpringBoard (addons/haptics), which a jailbroken
 # phone installs with its package manager. Its .deb goes inside Spotify.app, where the Vibrations page hands it to Sileo
 # or Filza (Shared/Haptics/SGHapticRelay.h): the add-on is installed from the app, and nowhere else.
