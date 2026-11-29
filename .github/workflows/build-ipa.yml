@@ -46,10 +46,13 @@ jobs:
           curl -fsSL "${{ inputs.ipa_url }}" -o ipa/spotify.ipa
           case "$(file --mime-type -b ipa/spotify.ipa)" in application/zip|application/x-ios-app) ;; *) echo "::error::Not an IPA"; exit 1 ;; esac
 
-      - run: make release DEV_NAME=NovaSpotify DEV_ICON=icons/NovaSpotify.png -o out/novaspotify.ipa
+      - name: Build NovaSpotify
+        run: make release DEV_NAME=NovaSpotify DEV_ICON=icons/NovaSpotify.png
 
-      - uses: actions/upload-artifact@v5
+      - name: Upload IPA
+        uses: actions/upload-artifact@v5
         with:
           name: novaspotify.ipa
-          path: out/novaspotify.ipa
+          path: out/novaspotify-*.ipa
           if-no-files-found: error
+          compression-level: 0
