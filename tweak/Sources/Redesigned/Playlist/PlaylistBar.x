@@ -34,7 +34,6 @@ static void maskAway(UIView *view) {
 }
 
 static BOOL isDressedPage(UIView *bar);
-
 static BOOL isLikedSongs(UIViewController *headerVC) {
     SEL controllerSel = NSSelectorFromString(@"headerController"), modelSel = NSSelectorFromString(@"defaultHeaderViewModel"),
         typeSel = NSSelectorFromString(@"formatListType");
@@ -90,7 +89,6 @@ static BOOL handles(UIView *bar) {
 
 static void apply(UIView *bar) {
     if (!handles(bar)) return;
-
     for (UIView *sub in bar.subviews) {
         if ([NSStringFromClass(sub.class) containsString:@"GradientView"]) maskAway(sub);
     }
@@ -106,9 +104,33 @@ static void apply(UIView *bar) {
     // large, leaving the name where Spotify had it, 2pt low. The layout hook below puts the transform back to
     // identity before Spotify lays out, so what is read here is always the layout's own centre, and the move
     // is written only then: a pass of ours with a move on already (didMoveToWindow, a gradient added) leaves it.
+    // Recompute from Spotify's *untransformed* layout every pass. Earlier
+    // versions only applied a shift when transform was identity: the first
+    // premature call could leave an old shift stuck for the rest of a scroll.
+    CGAffineTransform before = title.transform;
+    BOOL translationOnly = fabs(before.a - 1) < 0.001 && fabs(before.d - 1) < 0.001 &&
+        fabs(before.b) < 0.001 && fabs(before.c) < 0.001;
+    if (!translationOnly) return;
+    if (!CGAffineTransformIsIdentity(before)) title.transform = CGAffineTransformIdentity;
     CGFloat middle = [title.superview convertPoint:title.center toView:nil].y;
-    CGFloat shift = (bar.window.safeAreaInsets.top + SGRGlassCircleSize / 2) - middle;
-    if (title.transform.ty == 0 && shift != 0 && fabs(shift) < 20) title.transform = CGAffineTransformMakeTranslation(0, shift);
+    CGFloat target = bar.window.safeAreaInsets.top + SGRGlassCircleSize / 2;
+    BOOL pinnedArtist = NO;
+    UIView *artistPage = SGRArtistPageOf(bar);
+    SGRMirrorButton *back = SGRPinnedBackIn(artistPage);
+    if (back.window && back.superview && !back.hidden) {
+        target = [back.superview convertPoint:back.center toView:nil].y;
+        pinnedArtist = YES;
+    }
+    CGFloat shift = target - middle;
+    CGFloat limit = pinnedArtist ? 52 : 20;
+    if (fabs(shift) > 0.5 && fabs(shift) < limit) {
+        title.transform = CGAffineTransformMakeTranslation(0, shift);
+        if (pinnedArtist) {
+            // The 64pt title holder moved down inside a 100pt bar can extend
+            // ~6pt below it. Never cut its 44pt glass at the bottom edge.
+            SGRUnclipUpTo(title, ^BOOL(UIView *v) { return v == bar; });
+        }
+    }
     SGRGlassTitleCapsule(title, &kBubbleKey, SGRTitleWidth(text), title.bounds.size.width, nil);
 }
 
