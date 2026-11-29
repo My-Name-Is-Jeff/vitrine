@@ -3,6 +3,7 @@
 // normalised separately because an attributed run takes precedence over UILabel.textColor.
 #import "Core/SGCore.h"
 #import "LightMode.h"
+#import "Headers/SPTEncoreIconView.h"
 #import <CoreText/CoreText.h>
 
 // Light gray for backgrounds: #F5F5F5 (RGB: 245/255 ≈ 0.96)
