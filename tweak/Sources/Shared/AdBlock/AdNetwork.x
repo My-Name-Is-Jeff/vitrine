@@ -291,7 +291,36 @@ static void complete(id<NSURLSessionDataDelegate> delegate, NSURLSession *sessio
 // of their own that the delegate hooks do not see; they are canceled at the task. login5 and the
 // Google token stay: blocking those was a crash loop.
 %group Premium
-// EeveeSpotify's 9.1 artist-page hook: Spotify moved this initializer onto UIView.
+// EeveeSpotify's Siri integration: remove the station restriction from Spotify play commands
+// before Siri hands them back to the app, so an artist/track request is not forced into radio.
+%hook INMediaItem
+- (NSString *)identifier {
+    NSString *identifier = %orig;
+    if (![identifier isKindOfClass:NSString.class] || ![identifier containsString:@"play-command"]) return identifier;
+
+    NSArray<NSString *> *parts = [identifier componentsSeparatedByString:@":"];
+    if (parts.count < 3) return identifier;
+    NSData *data = [[NSData alloc] initWithBase64EncodedString:parts[2] options:0];
+    if (!data) return identifier;
+
+    NSMutableDictionary *command = [NSJSONSerialization JSONObjectWithData:data options:NSJSONReadingMutableContainers error:nil];
+    if (![command isKindOfClass:NSDictionary.class]) return identifier;
+    NSDictionary *feedback = command[@"feedback_details"];
+    if (![feedback[@"restriction"] isEqual:@"play-as-radio"]) return identifier;
+
+    NSMutableDictionary *context = [command[@"context"] mutableCopy];
+    NSString *url = context[@"url"];
+    if (![url isKindOfClass:NSString.class] || ![url containsString:@":station"]) return identifier;
+    context[@"url"] = [url stringByReplacingOccurrencesOfString:@":station" withString:@""];
+    command[@"context"] = context;
+
+    NSData *rewritten = [NSJSONSerialization dataWithJSONObject:command options:0 error:nil];
+    if (!rewritten) return identifier;
+    return [NSString stringWithFormat:@"%@:%@:%@", parts[0], parts[1], [rewritten base64EncodedStringWithOptions:0]];
+}
+%end
+
+// EeveeSpotify's 9.1 artist-page hook: Spotify moved this initializer onto UIView. Spotify moved this initializer onto UIView.
 // Keep the trackRowsEnabled argument enabled so artist hubs expose their track list.
 %hook UIView
 - (id)initWithViewURI:(NSURL *)uri
