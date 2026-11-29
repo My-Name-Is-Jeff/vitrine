@@ -5,6 +5,8 @@
 #import "LightMode.h"
 #import "Headers/SPTEncoreIconView.h"
 #import <CoreText/CoreText.h>
+#import <math.h>
+#import <string.h>
 
 // Light gray for backgrounds: #F5F5F5 (RGB: 245/255 ≈ 0.96)
 static const CGFloat kLightBgWhite = 0.96;
@@ -51,6 +53,100 @@ static CGColorRef copyDarkText(CGColorRef color) {
 static UIColor *darkTextColor(UIColor *color) {
     if (!color) return nil;
     return [UIColor colorWithWhite:kDarkTextWhite alpha:CGColorGetAlpha(color.CGColor)];
+}
+
+static BOOL hasVisibleColor(CGColorRef color) {
+    return color && CFGetTypeID(color) == CGColorGetTypeID() && CGColorGetAlpha(color) >= 0.05;
+}
+
+// Spotify, UIKit and SwiftUI can deliver glyphs as template symbols, original-rendered
+// PNGs, or single-colour custom images. Detect the latter from a tiny sample of the image,
+// including coloured monochrome glyphs, without treating album art or multicolour artwork
+// as an icon.
+static BOOL isMonochromeIconImage(UIImage *image) {
+    if (!image) return NO;
+    if (image.isSymbolImage || image.renderingMode == UIImageRenderingModeAlwaysTemplate) return YES;
+
+    CGSize size = image.size;
+    if (size.width <= 0 || size.height <= 0 || size.width > 160 || size.height > 160) return NO;
+
+    CGImageRef source = image.CGImage;
+    if (!source) return NO;
+
+    enum { sampleSide = 20, sampleCount = sampleSide * sampleSide };
+    uint8_t pixels[sampleCount * 4];
+    memset(pixels, 0, sizeof(pixels));
+
+    CGColorSpaceRef colorSpace = CGColorSpaceCreateDeviceRGB();
+    if (!colorSpace) return NO;
+    CGContextRef context = CGBitmapContextCreate(
+        pixels, sampleSide, sampleSide, 8, sampleSide * 4, colorSpace,
+        kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big
+    );
+    CGColorSpaceRelease(colorSpace);
+    if (!context) return NO;
+
+    CGContextSetBlendMode(context, kCGBlendModeCopy);
+    CGContextDrawImage(context, CGRectMake(0, 0, sampleSide, sampleSide), source);
+    CGContextRelease(context);
+
+    CGFloat chroma[sampleCount][3];
+    CGFloat average[3] = {0, 0, 0};
+    NSUInteger transparent = 0, samples = 0;
+
+    for (NSUInteger i = 0; i < sampleCount; i++) {
+        CGFloat alpha = pixels[i * 4 + 3] / 255.0;
+        if (alpha < 0.08) {
+            transparent++;
+            continue;
+        }
+
+        CGFloat red = MIN(1, (pixels[i * 4] / 255.0) / alpha);
+        CGFloat green = MIN(1, (pixels[i * 4 + 1] / 255.0) / alpha);
+        CGFloat blue = MIN(1, (pixels[i * 4 + 2] / 255.0) / alpha);
+        CGFloat maximum = MAX(red, MAX(green, blue));
+
+        // Normalising by brightness makes the comparison work for both dark and light glyphs.
+        // Pure black pixels are treated as neutral monochrome.
+        if (maximum < 0.005) red = green = blue = maximum = 1;
+        chroma[samples][0] = red / maximum;
+        chroma[samples][1] = green / maximum;
+        chroma[samples][2] = blue / maximum;
+        average[0] += chroma[samples][0];
+        average[1] += chroma[samples][1];
+        average[2] += chroma[samples][2];
+        samples++;
+    }
+
+    // Opaque photographs and square artwork are not glyph masks. Real icon images normally
+    // have transparent padding; template and SF Symbol images were accepted above.
+    if (transparent < sampleCount * 0.04 || samples < 4) return NO;
+    for (NSUInteger channel = 0; channel < 3; channel++) average[channel] /= samples;
+
+    CGFloat totalDeviation = 0, maximumDeviation = 0;
+    for (NSUInteger i = 0; i < samples; i++) {
+        CGFloat deviation = MAX(
+            fabs(chroma[i][0] - average[0]),
+            MAX(fabs(chroma[i][1] - average[1]), fabs(chroma[i][2] - average[2]))
+        );
+        totalDeviation += deviation;
+        maximumDeviation = MAX(maximumDeviation, deviation);
+    }
+
+    return totalDeviation / samples <= 0.08 && maximumDeviation <= 0.28;
+}
+
+static UIImage *lightModeIconImage(UIImage *image) {
+    return SGFlag(SGKeyLightMode, NO) && isMonochromeIconImage(image)
+        ? [image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate]
+        : image;
+}
+
+static BOOL isIconShapeLayer(CAShapeLayer *layer) {
+    if (!layer.path) return NO;
+    CGRect bounds = CGPathGetBoundingBox(layer.path);
+    return !CGRectIsNull(bounds) && !CGRectIsInfinite(bounds)
+        && bounds.size.width <= 160 && bounds.size.height <= 160;
 }
 
 static NSString *coreTextForegroundKey(void) {
@@ -200,7 +296,7 @@ static void installLightAppearanceObservers(void) {
 }
 
 - (void)setTintColor:(UIColor *)color {
-    if (SGFlag(SGKeyLightMode, NO) && color && isLightText(color.CGColor)) {
+    if (SGFlag(SGKeyLightMode, NO) && color && hasVisibleColor(color.CGColor)) {
         color = darkTextColor(color);
     }
     %orig(color);
@@ -292,8 +388,14 @@ static void installLightAppearanceObservers(void) {
 // Text attributes are stored on bar/segmented-control appearance objects rather than labels.
 // Normalise them at assignment so UIKit cannot reintroduce white text when it builds a title view.
 %hook UIBarItem
+- (void)setImage:(UIImage *)image {
+    BOOL icon = SGFlag(SGKeyLightMode, NO) && isMonochromeIconImage(image);
+    %orig(icon ? lightModeIconImage(image) : image);
+    if (icon) self.tintColor = darkTextColor(self.tintColor ?: UIColor.blackColor);
+}
+
 - (void)setTintColor:(UIColor *)color {
-    %orig(SGFlag(SGKeyLightMode, NO) && color && isLightText(color.CGColor) ? darkTextColor(color) : color);
+    %orig(SGFlag(SGKeyLightMode, NO) && color ? darkTextColor(color) : color);
 }
 
 - (void)setTitleTextAttributes:(NSDictionary *)attributes forState:(UIControlState)state {
@@ -448,40 +550,84 @@ static void installLightAppearanceObservers(void) {
 }
 %end
 
-// Image tint is separate from text: preserve coloured artwork and accents, but invert neutral white glyphs.
+// Re-render monochrome image assets as template glyphs. This catches Spotify's own assets,
+// SF Symbols and single-colour custom images even when the source UIImage is AlwaysOriginal.
 %hook UIImageView
+- (void)setImage:(UIImage *)image {
+    BOOL icon = SGFlag(SGKeyLightMode, NO) && isMonochromeIconImage(image);
+    %orig(icon ? lightModeIconImage(image) : image);
+    if (icon) self.tintColor = darkTextColor(self.tintColor ?: UIColor.blackColor);
+}
+
+- (void)setHighlightedImage:(UIImage *)image {
+    BOOL icon = SGFlag(SGKeyLightMode, NO) && isMonochromeIconImage(image);
+    %orig(icon ? lightModeIconImage(image) : image);
+    if (icon) self.tintColor = darkTextColor(self.tintColor ?: UIColor.blackColor);
+}
+
 - (void)setTintColor:(UIColor *)color {
-    if (!SGFlag(SGKeyLightMode, NO) || !color || !isLightText(color.CGColor)) {
-        %orig;
-        return;
+    BOOL icon = SGFlag(SGKeyLightMode, NO) && isMonochromeIconImage(self.image);
+    if (icon || (SGFlag(SGKeyLightMode, NO) && color && isLightText(color.CGColor))) {
+        color = darkTextColor(color ?: UIColor.blackColor);
     }
-    CGColorRef dark = copyDarkText(color.CGColor);
-    %orig([UIColor colorWithCGColor:dark]);
-    CGColorRelease(dark);
+    %orig(color);
 }
 %end
 
-// Spotify uses UIButton tint for several sidebar and player controls rather than UIImageView tint.
+// Spotify buttons often use an original-rendered UIImage or a UIButtonConfiguration rather than
+// an image view's tint. Normalise those images at the point they enter the control.
 %hook UIButton
-- (void)setTintColor:(UIColor *)color {
-    if (!SGFlag(SGKeyLightMode, NO) || !color || !isLightText(color.CGColor)) {
-        %orig;
-        return;
+- (void)setImage:(UIImage *)image forState:(UIControlState)state {
+    BOOL icon = SGFlag(SGKeyLightMode, NO) && isMonochromeIconImage(image);
+    %orig(icon ? lightModeIconImage(image) : image, state);
+    if (icon) self.tintColor = darkTextColor(self.tintColor ?: UIColor.blackColor);
+}
+
+- (void)setConfiguration:(UIButtonConfiguration *)configuration {
+    if (SGFlag(SGKeyLightMode, NO) && configuration.image && isMonochromeIconImage(configuration.image)) {
+        UIButtonConfiguration *updated = [configuration copy];
+        updated.image = lightModeIconImage(configuration.image);
+        updated.baseForegroundColor = darkTextColor(updated.baseForegroundColor ?: UIColor.blackColor);
+        configuration = updated;
     }
-    CGColorRef dark = copyDarkText(color.CGColor);
-    %orig([UIColor colorWithCGColor:dark]);
-    CGColorRelease(dark);
+    %orig(configuration);
+}
+
+- (void)setTintColor:(UIColor *)color {
+    BOOL icon = SGFlag(SGKeyLightMode, NO) && isMonochromeIconImage(self.currentImage);
+    if (icon || (SGFlag(SGKeyLightMode, NO) && color && isLightText(color.CGColor))) {
+        color = darkTextColor(color ?: UIColor.blackColor);
+    }
+    %orig(color);
+}
+%end
+
+// Navigation and tab-bar items carry their own images and tint, independently of UIImageView.
+
+%hook UITabBarItem
+- (void)setSelectedImage:(UIImage *)image {
+    BOOL icon = SGFlag(SGKeyLightMode, NO) && isMonochromeIconImage(image);
+    %orig(icon ? lightModeIconImage(image) : image);
+    if (icon) self.tintColor = darkTextColor(self.tintColor ?: UIColor.blackColor);
+}
+%end
+
+%hook UISegmentedControl
+- (void)setImage:(UIImage *)image forSegmentAtIndex:(NSUInteger)segment {
+    BOOL icon = SGFlag(SGKeyLightMode, NO) && isMonochromeIconImage(image);
+    %orig(icon ? lightModeIconImage(image) : image, segment);
+    if (icon) self.tintColor = darkTextColor(self.tintColor ?: UIColor.blackColor);
 }
 %end
 
 // Encore's vector icons bypass UIImageView/UIButton tint and carry their own foreground colours.
 %hook SPTEncoreIconView
 - (void)setForegroundColor:(UIColor *)color {
-    if (SGFlag(SGKeyLightMode, NO) && color && isLightText(color.CGColor)) color = darkTextColor(color);
+    if (SGFlag(SGKeyLightMode, NO) && color && hasVisibleColor(color.CGColor)) color = darkTextColor(color);
     %orig(color);
 }
 - (void)setActiveForegroundColor:(UIColor *)color {
-    if (SGFlag(SGKeyLightMode, NO) && color && isLightText(color.CGColor)) color = darkTextColor(color);
+    if (SGFlag(SGKeyLightMode, NO) && color && hasVisibleColor(color.CGColor)) color = darkTextColor(color);
     %orig(color);
 }
 %end
@@ -490,7 +636,9 @@ static void installLightAppearanceObservers(void) {
 // The Now Playing view also draws its seek bar and small glyphs directly with Core Animation.
 %hook CAShapeLayer
 - (void)setStrokeColor:(CGColorRef)color {
-    if (!SGFlag(SGKeyLightMode, NO) || !isLightText(color)) {
+    // SwiftUI and Spotify draw many glyphs as vector paths rather than UIImageViews. Their
+    // glyphs can use arbitrary colours, so convert every visible colour on icon-sized paths.
+    if (!SGFlag(SGKeyLightMode, NO) || !isIconShapeLayer(self) || !hasVisibleColor(color)) {
         %orig;
         return;
     }
@@ -499,7 +647,7 @@ static void installLightAppearanceObservers(void) {
     CGColorRelease(dark);
 }
 - (void)setFillColor:(CGColorRef)color {
-    if (!SGFlag(SGKeyLightMode, NO) || !isLightText(color)) {
+    if (!SGFlag(SGKeyLightMode, NO) || !isIconShapeLayer(self) || !hasVisibleColor(color)) {
         %orig;
         return;
     }
