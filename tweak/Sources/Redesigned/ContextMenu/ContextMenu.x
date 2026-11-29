@@ -1744,7 +1744,7 @@ static void rememberPage(NSString *kind) {
 }
 
 // Spotify's sheet as it would have been: what the menu falls back to, and what a row that opens a page of
-// the sheet's own leads to. Speed and pitch's block comes back into it (SGPlayerMenuReplacedIOS26).
+// the sheet's own leads to. Speed and pitch's block comes back into it (SGPlayerMenuReplaced).
 // The sheet unseen and out of the way of touches, so one left up for any reason never stands between a finger
 // and the player.
 - (void)hide {
@@ -1779,7 +1779,7 @@ static SGR26MenuSession *sessionFor(UIViewController *controller, BOOL fresh) {
     return nil;
 }
 
-BOOL SGPlayerMenuReplacedIOS26(UIViewController *menu) {
+BOOL SGPlayerMenuReplaced(UIViewController *menu) {
     SGR26MenuSession *session = sessionFor(menu, NO);
     return session && !session.revealed;
 }
