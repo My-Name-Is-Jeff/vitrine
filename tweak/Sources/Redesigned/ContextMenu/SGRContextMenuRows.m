@@ -199,18 +199,17 @@ NSArray<SGRSheetRow *> *SGRReadLibraryCreateRows(UIView *root) {
         if (![view isKindOfClass:UIControl.class] ||
             ![view.accessibilityIdentifier isEqualToString:@"Components.UI.CreateMenuItemRow"] ||
             !SGRContextMenuShowsIn(view, root)) return;
-        // The Create sheet can put a Beta badge before or after its title. It is
-        // not an action or a description and must not become a system menu label.
+        // Skip promotional badges while choosing the action title.
         NSArray<UILabel *> *labels = [SGRContextMenuLabels(view) filteredArrayUsingPredicate:
             [NSPredicate predicateWithBlock:^BOOL(UILabel *label, NSDictionary *bindings) {
                 NSString *text = [label.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-                return [text caseInsensitiveCompare:@"Beta"] != NSOrderedSame;
+                return text.length && [text caseInsensitiveCompare:@"Beta"] != NSOrderedSame &&
+                       [text caseInsensitiveCompare:@"New"] != NSOrderedSame;
             }]];
         if (!labels.count) return;
         SGRSheetRow *row = [SGRSheetRow new];
         row.control = (UIControl *)view;
         row.title = labels.firstObject.text;
-        row.subtitle = labels.count > 1 ? labels[1].text : nil;
         row.image = SGRContextMenuGlyph(view, row.title);
         row.enabled = row.control.enabled;
         [rows addObject:row];
