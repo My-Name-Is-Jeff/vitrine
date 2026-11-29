@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.0.0-beta.22](https://github.com/NexSideloading/NovaSpotify/compare/v1.0.0-beta.21...v1.0.0-beta.22) (2026-11-29)
+
+
+### Fixes
+
+* adapt glass surfaces for light mode ([b71a3e3](https://github.com/NexSideloading/NovaSpotify/commit/b71a3e350e2b6c54d8138683f522c8bf15395913))
+* correct light mode home and player contrast ([78bc142](https://github.com/NexSideloading/NovaSpotify/commit/78bc14248e41a274e1ed4c447e1df7896606de1d))
+* correct light mode hook boundaries ([b623d99](https://github.com/NexSideloading/NovaSpotify/commit/b623d99e703a02a01065d3669673314e22f85b9c))
+* import Encore icon declarations for light mode ([7ab10c0](https://github.com/NexSideloading/NovaSpotify/commit/7ab10c0c7cbc6323d5e92fa4239a8812899abce6))
+* improve light mode icon contrast ([8534e16](https://github.com/NexSideloading/NovaSpotify/commit/8534e16f4697b96ee4679b4ae858a059e833116f))
+* invert light player controls and progress indicators ([04cc999](https://github.com/NexSideloading/NovaSpotify/commit/04cc999af0f60391fe3c546e2e09319d7e568ee0))
+* iterate childKeys C array by index ([dd52845](https://github.com/NexSideloading/NovaSpotify/commit/dd52845e7eab5df0d6d48a25016bcbd4001f5a84))
+* keep home title readable in light mode ([4551454](https://github.com/NexSideloading/NovaSpotify/commit/455145485af5070d31cc7470d99c953dbf0838c4))
+* keep update alerts and remove automatic what's new sheets ([4053889](https://github.com/NexSideloading/NovaSpotify/commit/40538893856bb6370f3ca3dfc05c8a8b2f20ca55))
+* mark release pipeline executable ([22e7ff5](https://github.com/NexSideloading/NovaSpotify/commit/22e7ff5b31436482ba57be4962c0cb7645eec048))
+* preserve contrast on dynamic home title ([a6be4a2](https://github.com/NexSideloading/NovaSpotify/commit/a6be4a2152c057c2c464dcf91b26336213e44349))
+* refresh glass contrast when appearance changes ([fd60e16](https://github.com/NexSideloading/NovaSpotify/commit/fd60e16df9059d452d37523720c9a9fbb33604e8))
+* replace leftover app icons with NovaSpotify branding ([00a4bd4](https://github.com/NexSideloading/NovaSpotify/commit/00a4bd42b31ecd057058198dc90523a36e63ac14))
+* skip first-launch look picker ([6a382da](https://github.com/NexSideloading/NovaSpotify/commit/6a382dab7a766c061e96d01d2e5f4274b046d3f4))
+
 ## [1.0.0-beta.21](https://github.com/NexSideloading/NovaSpotify/compare/v1.0.0-beta.20...v1.0.0-beta.21) (2026-11-29)
 
 
