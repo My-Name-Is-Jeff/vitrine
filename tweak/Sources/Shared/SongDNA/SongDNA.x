@@ -1,4 +1,4 @@
-// SongDNA runtime observations under Spoof Premium.
+// SongDNA eligibility spoof under Spoof Premium.
 //
 // What nm(1) confirms on Spotify_9.2.2_decrypted:
 //
@@ -6,122 +6,197 @@
 //     OBJC_CLASS symbol (d)   — class is @objc-visible.
 //     OBJC_IVAR  isEligible   — 1-byte BOOL ('c' or 'B') confirmed in nm.
 //     ObjC 't' method entries: none. -init is NOT in the symbol table.
-//       Runtime behavior not yet verified.
+//       The hook below fires only if Swift routes construction through ObjC
+//       -init for this class. SGLog at the call site makes outcome observable;
+//       if the hook never fires the spoof is a no-op for this path, not a crash.
 //
 //   _TtC23SongDNA_ContextMenuImpl22ContextMenuServiceImpl
 //     t -[... init]                              0x107d6ca10  ← confirmed
 //     t -[... _injectDependenciesWithProvider:]  0x107d701fc  ← confirmed
 //     OBJC_IVAR _songDNAFeaturePropertiesService              ← confirmed
-//       Ivar availability after injection requires verification.
 //
 //   _TtC22Home_CNContextMenuImpl35SPTHome_CNContextMenuImplProperties
 //     OBJC_CLASS symbol (s) — class is @objc-visible.
 //     OBJC_IVAR isSongDnaContextMenuEnabled — confirmed ('c'/'B').
 //     ObjC 't' method entries: none. -init is NOT in the symbol table.
-//       Runtime behavior not yet verified.
+//       Same best-effort caveat as SongDNAEligibility.
 //
 //   _TtC22Home_CNContextMenuImpl24CNContextMenuServiceImpl
 //     t -[... _injectDependenciesWithProvider:] — confirmed.
 //
-// Experimental runtime observations (no state modification):
+// Hook strategy:
 //
-//   SongDNAContextDiagnostics: hook the nm-confirmed
-//     _injectDependenciesWithProvider: on ContextMenuServiceImpl and log
-//     that injection occurred. No ivar is read or written.
+//   SongDNAEligibility: ivar-write in -init (not nm-confirmed; best-effort).
+//     SGLog reports whether the hook fires at runtime.
 //
-//   HomeContextMenu: hook the nm-confirmed _injectDependenciesWithProvider:
-//     on CNContextMenuServiceImpl and log that injection occurred.
-//     Connection to NPV not yet established; renamed from HomeCardGate.
+//   HomeCardGate: hook the nm-confirmed _injectDependenciesWithProvider: on
+//     ContextMenuServiceImpl (0x107d701fc). After injection, read the confirmed
+//     ivar _songDNAFeaturePropertiesService; write isEligible on that object
+//     or one level into its own object-typed ivars. Type encoding validated
+//     before every write; no lazy-storage pointer is chased.
 //
-//   Both hooks are SG_DRIVER-only: they gather runtime evidence to inform
-//   a future implementation; they are absent from release builds.
+//   HomePropGate: hook the nm-confirmed _injectDependenciesWithProvider: on
+//     CNContextMenuServiceImpl. Walk self's object-typed ivars for a
+//     SPTHome_CNContextMenuImplProperties instance by isKindOfClass: (confirmed
+//     OBJC_CLASS), then write isSongDnaContextMenuEnabled. Type encoding
+//     validated before write.
 //
-// Runtime metadata inspection only. No Spotify state is modified.
+// All writes are guarded: wrong or absent ivar → SGLog + no-op.
 // Build: internal generator (Vitrine Makefile), no Substrate dependency.
 // Sources/ globbed automatically; no Makefile edit required.
 #import "Core/SGCore.h"
+#import "Shared/AdBlock/AdBlock.h"
 #import "Shared/SongDNA/SongDNA.h"
 #import "Shared/SongDNA/SongDNACompatibility.h"
 #import <objc/runtime.h>
 
 // ---------------------------------------------------------------------------
-// sg_inspectBoolIvar — metadata probe, no ivar read or write
+// sg_writeBoolIvar — validated BOOL ivar write
 // ---------------------------------------------------------------------------
-// Confirms that cls has an ivar of the given name with BOOL encoding ('c' or
-// 'B'). Does not access or modify the ivar's value on any instance.
-static BOOL sg_inspectBoolIvar(Class cls, const char *name) {
-    if (!cls || !name) return NO;
-    Ivar iv = class_getInstanceVariable(cls, name);
+// Validates type encoding before writing. BOOL on arm64 is 'c' (signed char)
+// or 'B' (_Bool). Rejects any other encoding and logs the mismatch.
+// Returns YES on success, NO on any failure.
+static BOOL sg_writeBoolIvar(id obj, const char *name) {
+    if (!obj || !name) return NO;
+    Ivar iv = class_getInstanceVariable(object_getClass(obj), name);
     if (!iv) return NO;
     const char *enc = ivar_getTypeEncoding(iv);
-    BOOL valid = enc && (strcmp(enc, "c") == 0 || strcmp(enc, "B") == 0);
-    SGLog(@"SongDNA: %@ ivar=%s type=%s valid=%d",
-          NSStringFromClass(cls), name, enc ?: "unknown", valid);
-    return valid;
+    if (!enc || (enc[0] != 'c' && enc[0] != 'B')) {
+        SGLog(@"SongDNA: ivar %s encoding '%s' not BOOL — skipping write",
+              name, enc ?: "null");
+        return NO;
+    }
+    BOOL *ptr = (BOOL *)((uint8_t *)(__bridge void *)obj + ivar_getOffset(iv));
+    *ptr = YES;
+    return YES;
 }
 
 // ---------------------------------------------------------------------------
-// SongDNAContextDiagnostics — nm-confirmed _injectDependenciesWithProvider:
-//                             on ContextMenuServiceImpl (SG_DRIVER only)
+// SongDNAEligibility — best-effort ivar-write in -init
 // ---------------------------------------------------------------------------
-// Logs that the confirmed selector fires. No ivar is read or written.
-// Connection between _songDNAFeaturePropertiesService and isEligible requires
-// further verification before any write can be attempted.
+// -init is not confirmed in nm for this class. SGLog reports whether the hook
+// fires at runtime; if it never fires the tweak is silent, not a crash.
 
-#if SG_DRIVER
+%group SongDNAEligibility
 
-%group SongDNAContextDiagnostics
+%hook _TtC36MData_SongDNAEligibilityExtensionKit18SongDNAEligibility
+
+- (id)init {
+    id obj = %orig;
+    if (!obj) return obj;
+    if (sg_writeBoolIvar(obj, "isEligible"))
+        SGLog(@"SongDNA: forced isEligible YES on %@", object_getClass(obj));
+    else
+        SGLog(@"SongDNA: isEligible ivar not found or wrong type on %@",
+              object_getClass(obj));
+    return obj;
+}
+
+%end
+
+%end // group SongDNAEligibility
+
+// ---------------------------------------------------------------------------
+// HomeCardGate — nm-confirmed _injectDependenciesWithProvider: (0x107d701fc)
+// ---------------------------------------------------------------------------
+// Reads _songDNAFeaturePropertiesService (confirmed ivar) after injection.
+// Tries to write isEligible directly on that object; if not found, walks one
+// level of its own object-typed ivars. No lazy-storage pointer is chased;
+// no unconfirmed selector is sent.
+
+%group HomeCardGate
 
 %hook _TtC23SongDNA_ContextMenuImpl22ContextMenuServiceImpl
 
 - (void)_injectDependenciesWithProvider:(id)provider {
     %orig;
-    SGLog(@"SongDNA: ContextMenuServiceImpl dependencies injected");
-    // Log that the confirmed ivar is accessible after injection.
     Ivar svcIvar = class_getInstanceVariable(
         object_getClass(self), "_songDNAFeaturePropertiesService");
-    SGLog(@"SongDNA: _songDNAFeaturePropertiesService ivar %@",
-          svcIvar ? @"present" : @"absent");
+    if (!svcIvar) {
+        SGLog(@"SongDNA: _songDNAFeaturePropertiesService ivar not found");
+        return;
+    }
+    id svc = object_getIvar(self, svcIvar);
+    if (!svc) {
+        SGLog(@"SongDNA: _songDNAFeaturePropertiesService is nil after injection");
+        return;
+    }
+    // Try the service object directly.
+    if (sg_writeBoolIvar(svc, "isEligible")) {
+        SGLog(@"SongDNA: forced isEligible YES on %@", object_getClass(svc));
+        return;
+    }
+    // Walk one level: svc's own object-typed ivars.
+    unsigned int count = 0;
+    Ivar *ivars = class_copyIvarList(object_getClass(svc), &count);
+    for (unsigned int i = 0; i < count; i++) {
+        const char *enc = ivar_getTypeEncoding(ivars[i]);
+        if (!enc || enc[0] != '@') continue;
+        id inner = object_getIvar(svc, ivars[i]);
+        if (!inner) continue;
+        if (sg_writeBoolIvar(inner, "isEligible")) {
+            SGLog(@"SongDNA: forced isEligible YES on %@ via ivar %s",
+                  object_getClass(inner), ivar_getName(ivars[i]));
+            free(ivars);
+            return;
+        }
+    }
+    free(ivars);
+    SGLog(@"SongDNA: isEligible not found under _songDNAFeaturePropertiesService (%@)",
+          object_getClass(svc));
 }
 
 %end
 
-%end // group SongDNAContextDiagnostics
+%end // group HomeCardGate
 
 // ---------------------------------------------------------------------------
-// HomeContextMenu — nm-confirmed _injectDependenciesWithProvider: on
-//                   CNContextMenuServiceImpl (SG_DRIVER only)
+// HomePropGate — nm-confirmed _injectDependenciesWithProvider: on
+//                CNContextMenuServiceImpl
 // ---------------------------------------------------------------------------
-// Renamed from HomeCardGate: connection to NPV not yet established.
-// Logs that injection fires; no ivar walk or write.
+// Walks self's object-typed ivars for a SPTHome_CNContextMenuImplProperties
+// instance (confirmed OBJC_CLASS symbol); writes isSongDnaContextMenuEnabled.
+// Type encoding validated before write. No unconfirmed selector is sent.
 
-%group HomeContextMenu
+%group HomePropGate
 
 %hook _TtC22Home_CNContextMenuImpl24CNContextMenuServiceImpl
 
 - (void)_injectDependenciesWithProvider:(id)provider {
     %orig;
-    SGLog(@"SongDNA: CNContextMenuServiceImpl dependencies injected");
-    // Log whether SPTHome_CNContextMenuImplProperties class is visible.
     Class propsCls = NSClassFromString(
         @"_TtC22Home_CNContextMenuImpl35SPTHome_CNContextMenuImplProperties");
-    SGLog(@"SongDNA: SPTHome_CNContextMenuImplProperties %@",
-          propsCls ? @"visible" : @"not found");
+    if (!propsCls) {
+        SGLog(@"SongDNA: SPTHome_CNContextMenuImplProperties class not found");
+        return;
+    }
+    unsigned int count = 0;
+    Ivar *ivars = class_copyIvarList(object_getClass(self), &count);
+    for (unsigned int i = 0; i < count; i++) {
+        const char *enc = ivar_getTypeEncoding(ivars[i]);
+        if (!enc || enc[0] != '@') continue;
+        id val = object_getIvar(self, ivars[i]);
+        if (!val || ![val isKindOfClass:propsCls]) continue;
+        if (sg_writeBoolIvar(val, "isSongDnaContextMenuEnabled")) {
+            SGLog(@"SongDNA: forced isSongDnaContextMenuEnabled YES via ivar %s",
+                  ivar_getName(ivars[i]));
+            free(ivars);
+            return;
+        }
+    }
+    free(ivars);
+    SGLog(@"SongDNA: isSongDnaContextMenuEnabled not found in CNContextMenuServiceImpl ivars");
 }
 
 %end
 
-%end // group HomeContextMenu
-
-#endif // SG_DRIVER
+%end // group HomePropGate
 
 // ---------------------------------------------------------------------------
 
 %ctor {
     if (!SGHidden(SGKeyFakePremium)) return;
 
-    // Confirm classes and log metadata before any group is initialised.
-    // sg_inspectBoolIvar probes metadata only — no instance is touched.
     Class eligCls  = NSClassFromString(
         @"_TtC36MData_SongDNAEligibilityExtensionKit18SongDNAEligibility");
     Class ctxCls   = NSClassFromString(
@@ -129,33 +204,21 @@ static BOOL sg_inspectBoolIvar(Class cls, const char *name) {
     Class homeCls  = NSClassFromString(
         @"_TtC22Home_CNContextMenuImpl24CNContextMenuServiceImpl");
 
-    if (!eligCls)
-        SGLog(@"SongDNA: SongDNAEligibility class absent");
-    if (!ctxCls)
-        SGLog(@"SongDNA: ContextMenuServiceImpl class absent");
-    if (!homeCls)
-        SGLog(@"SongDNA: CNContextMenuServiceImpl class absent");
+    if (!eligCls) SGLog(@"SongDNA: SongDNAEligibility class absent — group not initialised");
+    if (!ctxCls)  SGLog(@"SongDNA: ContextMenuServiceImpl class absent — group not initialised");
+    if (!homeCls) SGLog(@"SongDNA: CNContextMenuServiceImpl class absent — group not initialised");
 
-    // Inspect ivar metadata without reading or writing any instance.
-    if (eligCls) sg_inspectBoolIvar(eligCls, "isEligible");
-    if (ctxCls)  SGSongDNAHasIvar(ctxCls, "_songDNAFeaturePropertiesService");
+    // Validate nm-confirmed DI selectors before installing hooks.
+    // _injectDependenciesWithProvider: returns void ('v'), argumentCount 3
+    // (self + _cmd + provider).
+    BOOL ctxOk  = ctxCls  && SGSongDNAValidateMethod(ctxCls,
+        NSSelectorFromString(@"_injectDependenciesWithProvider:"), "v", 3, YES);
+    BOOL homeOk = homeCls && SGSongDNAValidateMethod(homeCls,
+        NSSelectorFromString(@"_injectDependenciesWithProvider:"), "v", 3, YES);
 
-    // Validate nm-confirmed method signatures before any hook is installed.
-    // _injectDependenciesWithProvider: returns void ('v'), self + _cmd + 1
-    // argument = argumentCount 3.
-    if (ctxCls)
-        SGSongDNAValidateMethod(ctxCls,
-            NSSelectorFromString(@"_injectDependenciesWithProvider:"),
-            "v", 3, YES);
-    if (homeCls)
-        SGSongDNAValidateMethod(homeCls,
-            NSSelectorFromString(@"_injectDependenciesWithProvider:"),
-            "v", 3, YES);
-
-#if SG_DRIVER
-    if (ctxCls)  %init(SongDNAContextDiagnostics);
-    if (homeCls) %init(HomeContextMenu);
-#endif
+    if (eligCls)          %init(SongDNAEligibility);
+    if (ctxCls  && ctxOk) %init(HomeCardGate);
+    if (homeCls && homeOk) %init(HomePropGate);
 
     SGRequireClasses(@[
         @"_TtC36MData_SongDNAEligibilityExtensionKit18SongDNAEligibility",
