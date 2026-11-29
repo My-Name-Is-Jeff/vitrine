@@ -25,8 +25,15 @@ static BOOL isDarkBackground(CGColorRef color) {
 
 // The image/icon path keeps its existing opacity test; text has its own unconditional conversion below.
 static BOOL isLightText(CGColorRef color) {
-    if (!color || CFGetTypeID(color) != CGColorGetTypeID()) return NO;
-    return CGColorGetAlpha(color) >= 0.9;
+    if (!color || CFGetTypeID(color) != CGColorGetTypeID() || CGColorGetAlpha(color) < 0.9) return NO;
+    const CGFloat *components = CGColorGetComponents(color);
+    size_t count = CGColorGetNumberOfComponents(color);
+    if (count == 2) return components[0] >= 0.82;
+    if (count < 3) return NO;
+    // Preserve Spotify's coloured glyphs; only neutral white/light-grey artwork needs inversion.
+    CGFloat high = MAX(components[0], MAX(components[1], components[2]));
+    CGFloat low = MIN(components[0], MIN(components[1], components[2]));
+    return low >= 0.82 && high - low <= 0.12;
 }
 
 // Layers get set from background threads too, so no autoreleased UIColor here.
@@ -427,7 +434,7 @@ static void installLightAppearanceObservers(void) {
 }
 %end
 
-// Image tint is separate from text: keep the existing light-icon-to-dark-icon behaviour.
+// Image tint is separate from text: preserve coloured artwork and accents, but invert neutral white glyphs.
 %hook UIImageView
 - (void)setTintColor:(UIColor *)color {
     if (!SGFlag(SGKeyLightMode, NO) || !color || !isLightText(color.CGColor)) {
@@ -437,6 +444,31 @@ static void installLightAppearanceObservers(void) {
     CGColorRef dark = copyDarkText(color.CGColor);
     %orig([UIColor colorWithCGColor:dark]);
     CGColorRelease(dark);
+}
+%end
+
+// Spotify uses UIButton tint for several sidebar and player controls rather than UIImageView tint.
+%hook UIButton
+- (void)setTintColor:(UIColor *)color {
+    if (!SGFlag(SGKeyLightMode, NO) || !color || !isLightText(color.CGColor)) {
+        %orig;
+        return;
+    }
+    CGColorRef dark = copyDarkText(color.CGColor);
+    %orig([UIColor colorWithCGColor:dark]);
+    CGColorRelease(dark);
+}
+%end
+
+// Encore's vector icons bypass UIImageView/UIButton tint and carry their own foreground colours.
+%hook SPTEncoreIconView
+- (void)setForegroundColor:(UIColor *)color {
+    if (SGFlag(SGKeyLightMode, NO) && color && isLightText(color.CGColor)) color = darkTextColor(color);
+    %orig(color);
+}
+- (void)setActiveForegroundColor:(UIColor *)color {
+    if (SGFlag(SGKeyLightMode, NO) && color && isLightText(color.CGColor)) color = darkTextColor(color);
+    %orig(color);
 }
 %end
 
