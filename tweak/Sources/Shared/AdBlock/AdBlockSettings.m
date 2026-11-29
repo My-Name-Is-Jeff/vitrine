@@ -78,7 +78,8 @@ UIViewController *SGAdsSettingsPage(void) {
         ], @"Skips segments submitted to sponsor.ajay.app. Changes take effect immediately."),
         SGNotedSection(@"Premium", @[
             SGWithSymbol(fakePremium, @"crown"),
-        ], @"Free accounts only."),
+            SGWithSymbol(SGOptionRow(@"True Shuffle", @"Keep shuffle within the selected playlist", SGKeyTrueShuffle), @"shuffle"),
+        ], @"Free accounts only. True Shuffle prevents recommended tracks from being added while shuffling."),
         SGPrivacySection(),
         SGNotedSection(@"Ads blocked so far", counts,
                        @"\"3 of 214\" is 3 stopped of 214 checked. 0 of 0 means Spotify never asked, so that part does nothing on this version."),

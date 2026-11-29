@@ -13,6 +13,7 @@
 #define SGKeyHideUpsells @"spotifyglass.adblock.upsells"
 #define SGKeyFakePremium @"spotifyglass.adblock.premium"
 #define SGKeyHideSearchVideos @"spotifyglass.adblock.searchVideos"
+#define SGKeyTrueShuffle @"spotifyglass.adblock.trueShuffle"
 
 // What a switch turning Spoof Premium on is told first.
 extern NSString *const SGFakePremiumWarning;
@@ -37,6 +38,11 @@ void SGResetAdBlock(void);
 // Premium account's. nil when the bytes do not parse.
 NSData *SGPatchCustomize(NSData *body);
 NSData *SGPatchBootstrap(NSData *body);
+
+// Premium account surfaces: the plan row, badge and plan overview shown in Spotify Settings.
+NSData *SGPatchPremiumPlanRow(NSData *body);
+NSData *SGPatchPremiumBadge(NSData *body);
+NSData *SGPatchPlanOverview(NSData *body);
 
 // Feeds.m: a browsita, casita or scrollsita feed with its ad sections taken out; nil when there
 // were none, or the bytes were not the shape expected.

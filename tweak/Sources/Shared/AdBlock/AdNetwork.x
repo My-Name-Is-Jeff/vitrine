@@ -8,6 +8,8 @@
 // the real state back are canceled before they leave. Feeds go through Feeds.m. Everything here is
 // EeveeSpotify's, less its Ably hooks, which it does not turn on for 9.1 either.
 #import "Core/SGCore.h"
+#import <objc/runtime.h>
+#import <stdlib.h>
 #import "AdBlock.h"
 
 static BOOL ads, premium;
@@ -28,6 +30,11 @@ static BOOL has(NSString *text, NSString *needle) {
 
 static BOOL isBootstrap(NSString *path) { return has(path, @"v1/bootstrap"); }
 static BOOL isCustomize(NSString *path) { return has(path, @"v1/customize"); }
+
+// The account page asks for these separately from bootstrap/customize.
+static BOOL isPremiumPlanRow(NSString *path) { return has(path, @"v1/getpremiumplanrow"); }
+static BOOL isPremiumBadge(NSString *path) { return has(path, @"getyourpremiumbadge"); }
+static BOOL isPlanOverview(NSString *path) { return has(path, @"getplanoverview"); }
 
 // The feeds Home, Search and the page under the player are built from. casita/v1/feeds is the flat
 // list of tab chips, not sections.
@@ -94,7 +101,7 @@ static unsigned kindOf(NSURL *url) {
     NSString *path = url.path.lowercaseString ?: @"";
     return ((premium && isLogout(path)) || (ads && isAd(url, path)) ? kBlocked : 0)
          | (premium && isRefetch(path) ? kRefetch : 0)
-         | ((premium && (isBootstrap(path) || isCustomize(path))) || (ads && isFeed(path)) ? kPatched : 0);
+         | ((premium && (isBootstrap(path) || isCustomize(path) || isPremiumPlanRow(path) || isPremiumBadge(path) || isPlanOverview(path))) || (ads && isFeed(path)) ? kPatched : 0);
 }
 
 // The thirty seconds are read at each call, as the task's data and its end arrive.
@@ -134,7 +141,12 @@ static NSData *patched(NSURL *url, NSData *body) {
     NSString *path = url.path.lowercaseString ?: @"";
     if (isFeed(path)) return SGStripFeed(body);
     SGAdBlockSawOne(@"Config rewrites");
-    NSData *result = isBootstrap(path) ? SGPatchBootstrap(body) : SGPatchCustomize(body);
+    NSData *result = nil;
+    if (isBootstrap(path)) result = SGPatchBootstrap(body);
+    else if (isCustomize(path)) result = SGPatchCustomize(body);
+    else if (isPremiumPlanRow(path)) result = SGPatchPremiumPlanRow(body);
+    else if (isPremiumBadge(path)) result = SGPatchPremiumBadge(body);
+    else if (isPlanOverview(path)) result = SGPatchPlanOverview(body);
     if (!result) {
         SGLog(@"could not rewrite %@, passed through", path);
         return nil;
@@ -281,6 +293,47 @@ static void complete(id<NSURLSessionDataDelegate> delegate, NSURLSession *sessio
 // of their own that the delegate hooks do not see; they are canceled at the task. login5 and the
 // Google token stay: blocking those was a crash loop.
 %group Premium
+// EeveeSpotify's Siri integration: remove the station restriction from Spotify play commands
+// before Siri hands them back to the app, so an artist/track request is not forced into radio.
+%hook INMediaItem
+- (NSString *)identifier {
+    NSString *identifier = %orig;
+    if (![identifier isKindOfClass:NSString.class] || ![identifier containsString:@"play-command"]) return identifier;
+
+    NSArray<NSString *> *parts = [identifier componentsSeparatedByString:@":"];
+    if (parts.count < 3) return identifier;
+    NSData *data = [[NSData alloc] initWithBase64EncodedString:parts[2] options:0];
+    if (!data) return identifier;
+
+    NSMutableDictionary *command = [NSJSONSerialization JSONObjectWithData:data options:NSJSONReadingMutableContainers error:nil];
+    if (![command isKindOfClass:NSDictionary.class]) return identifier;
+    NSDictionary *feedback = command[@"feedback_details"];
+    if (![feedback[@"restriction"] isEqual:@"play-as-radio"]) return identifier;
+
+    NSMutableDictionary *context = [command[@"context"] mutableCopy];
+    NSString *url = context[@"url"];
+    if (![url isKindOfClass:NSString.class] || ![url containsString:@":station"]) return identifier;
+    context[@"url"] = [url stringByReplacingOccurrencesOfString:@":station" withString:@""];
+    command[@"context"] = context;
+
+    NSData *rewritten = [NSJSONSerialization dataWithJSONObject:command options:0 error:nil];
+    if (!rewritten) return identifier;
+    return [NSString stringWithFormat:@"%@:%@:%@", parts[0], parts[1], [rewritten base64EncodedStringWithOptions:0]];
+}
+%end
+
+// EeveeSpotify's 9.1 artist-page hook: Spotify moved this initializer onto UIView.
+// Keep the trackRowsEnabled argument enabled so artist hubs expose their track list.
+%hook UIView
+- (id)initWithViewURI:(NSURL *)uri
+         onDemandSet:(id)onDemandSet
+ onDemandTrialService:(id)onDemandTrialService
+     trackRowsEnabled:(BOOL)trackRowsEnabled
+         productState:(id)productState {
+    return %orig(uri, onDemandSet, onDemandTrialService, YES, productState);
+}
+%end
+
 %hook NSURLSessionTask
 - (void)resume {
     NSURL *url = self.currentRequest.URL ?: self.originalRequest.URL;
@@ -307,7 +360,7 @@ static void complete(id<NSURLSessionDataDelegate> delegate, NSURLSession *sessio
 // go out without the question, and the server always answers in full.
 static NSURLRequest *unconditional(NSURLRequest *request) {
     NSString *host = request.URL.host.lowercaseString ?: @"", *path = request.URL.path.lowercaseString ?: @"";
-    if (!(has(host, @"spotify") || has(host, @"spclient")) || !(isBootstrap(path) || isCustomize(path))) return nil;
+    if (!(has(host, @"spotify") || has(host, @"spclient")) || !(isBootstrap(path) || isCustomize(path) || isPremiumPlanRow(path) || isPremiumBadge(path) || isPlanOverview(path))) return nil;
     if (![request valueForHTTPHeaderField:@"If-None-Match"] && ![request valueForHTTPHeaderField:@"If-Modified-Since"]) return nil;
     NSMutableURLRequest *plain = [request mutableCopy];
     [plain setValue:nil forHTTPHeaderField:@"If-None-Match"];
@@ -335,10 +388,49 @@ static NSURLRequest *unconditional(NSURLRequest *request) {
 %end
 %end
 
+static void installTrueShuffle(void) {
+    // EeveeSpotify's optional True Shuffle: don't inject recommended tracks into a playlist shuffle.
+    Class targetClass = Nil;
+    int totalClasses = objc_getClassList(NULL, 0);
+    if (totalClasses > 0) {
+        Class *classes = (__unsafe_unretained Class *)calloc((size_t)totalClasses, sizeof(Class));
+        if (classes) {
+            int foundClasses = objc_getClassList(classes, totalClasses);
+            for (int i = 0; i < foundClasses; i++) {
+                const char *name = class_getName(classes[i]);
+                if (name && [@(name) hasSuffix:@".SmartShuffleHandlerImplementation"]) {
+                    targetClass = classes[i];
+                    break;
+                }
+            }
+            free(classes);
+        }
+    }
+    SEL recommendations = NSSelectorFromString(@"checkRecommendationsEnabled");
+    SEL addingTrack = NSSelectorFromString(@"recommendationIsBeingAddedWithTrackID:");
+    Method recommendationsMethod = targetClass ? class_getInstanceMethod(targetClass, recommendations) : NULL;
+    Method addingTrackMethod = targetClass ? class_getInstanceMethod(targetClass, addingTrack) : NULL;
+    if (recommendationsMethod && addingTrackMethod
+        && method_getNumberOfArguments(recommendationsMethod) == 2
+        && method_getNumberOfArguments(addingTrackMethod) == 3) {
+        IMP noRecommendations = imp_implementationWithBlock(^BOOL(id target) { return NO; });
+        IMP noRecommendationTrack = imp_implementationWithBlock(^BOOL(id target, id trackID) { return NO; });
+        method_setImplementation(recommendationsMethod, noRecommendations);
+        method_setImplementation(addingTrackMethod, noRecommendationTrack);
+        SGLog(@"true shuffle: disabled smart-shuffle recommendations");
+    } else {
+        SGLog(@"true shuffle: Spotify's SmartShuffleHandler API was not found; leaving it unchanged");
+    }
+}
+
 %ctor {
     ads = SGHidden(SGKeyHideAds);
     premium = SGHidden(SGKeyFakePremium);
-    if (!ads && !premium) return;
+    BOOL trueShuffle = SGHidden(SGKeyTrueShuffle);
+    if (!ads && !premium) {
+        if (trueShuffle) installTrueShuffle();
+        return;
+    }
     started = NSDate.date;
     cacheLock = [NSObject new];
     %init;
@@ -350,6 +442,7 @@ static NSURLRequest *unconditional(NSURLRequest *request) {
         Method own = local ? class_getInstanceMethod(local, selector) : NULL;
         if (own && own != class_getInstanceMethod(NSURLSession.class, selector)) %init(PremiumLocalRequests);
     }
+    if (trueShuffle) installTrueShuffle();
     SGRequireClasses(@[@"SPTDataLoaderService", @"_TtC26Connectivity_HttpClientKit20HttpClientURLSession",
                        @"SPTCoreURLSessionDataDelegate"]);
 }
