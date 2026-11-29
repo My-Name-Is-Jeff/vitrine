@@ -588,7 +588,7 @@ NSData *SGPatchPlanOverview(NSData *body) {
     NSMutableArray<SGPBField *> *noticeFields =
         (notice && notice.wire == 2) ? SGPBParse(notice.payload) : nil;
     if (!noticeFields) noticeFields = [NSMutableArray array];
-    replaceStringField(noticeFields, 1, @"payment_notice");
+    replaceStringField(noticeFields, 1, @"EeveeSpotify applies patches to unlock certain Premium features. It's free.");
     replaceVarintField(noticeFields, 7, 2);
 
     NSData *noticeData = SGPBSerialize(noticeFields);
