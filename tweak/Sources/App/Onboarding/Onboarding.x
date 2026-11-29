@@ -1,23 +1,23 @@
-// The tour goes up the first time Home appears, not at launch: a fresh sideload lands on the login
-// screen first, and a tour over that is wrong. A moment after, so Home has drawn under the glass.
+// Fresh installs go straight into Spotify with NovaSpotify's recommended defaults. The welcome tour
+// remains available from Mod Settings, but it no longer interrupts the first launch.
 #import "Core/SGCore.h"
 #import "Onboarding.h"
-
-%hook _TtC19Home_FunkisPageImpl20FunkisViewController
-- (void)viewDidAppear:(BOOL)animated {
-    %orig;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            if (!SGFlag(SGKeyOnboardingSeen, NO)) SGShowOnboarding();
-        });
-    });
-}
-%end
+#import "Shared/AdBlock/AdBlock.h"
 
 %ctor {
+    if (!SGFlag(SGKeyOnboardingSeen, NO)) {
+        NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+
+        // Only seed unset preferences, so an install with existing choices keeps them.
+        // Store the redesign preference even below iOS 26: SGUIMode keeps it inactive until
+        // the Liquid Glass APIs are available, then enables it without accepting an unsafe warning.
+        for (NSString *key in @[SGKeyRedesign, SGKeyHideAds, SGKeyHideUpsells, SGKeyFakePremium]) {
+            if (![defaults objectForKey:key]) SGSetEnabled(key, YES);
+        }
+
+        // SponsorBlock is intentionally not enabled; its unset preference defaults to off.
+        SGSetEnabled(SGKeyOnboardingSeen, YES);
+    }
+
     SGCheckEnvironmentOnce();
-    if (SGFlag(SGKeyOnboardingSeen, NO)) return;
-    %init;
-    SGRequireClasses(@[@"_TtC19Home_FunkisPageImpl20FunkisViewController"]);
 }
