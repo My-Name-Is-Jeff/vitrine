@@ -225,7 +225,8 @@ static void installLightAppearanceObservers(void) {
 // bright accent-coloured text. Attributed runs are handled separately below.
 %hook UILabel
 - (void)setTextColor:(UIColor *)color {
-    %orig(SGFlag(SGKeyLightMode, NO) && color ? darkTextColor(color) : color);
+    BOOL dynamicHomeTitle = [self.accessibilityIdentifier isEqualToString:@"SGRHomeDynamicTitle"];
+    %orig(SGFlag(SGKeyLightMode, NO) && color && !dynamicHomeTitle ? darkTextColor(color) : color);
 }
 
 - (void)setAttributedText:(NSAttributedString *)text {
