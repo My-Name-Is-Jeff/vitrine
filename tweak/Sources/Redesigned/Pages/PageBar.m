@@ -313,6 +313,16 @@ static void pinTrailing(UIView *view, UIView *more, UIView *extra) {
         moreGlyph = [UIImage systemImageNamed:@"ellipsis"];
         closeGlyph = [UIImage systemImageNamed:@"xmark"];
     }
+    // UIButtonBarStackView's subview order is not a semantic order. SongDNA
+    // can expose Close before Share there, even though Share is the inner
+    // control and Close sits at the corner. Keep the X bound to Close by
+    // identifying Share from its own control instead of assuming which
+    // subview UIKit put first.
+    if (extra && !isShare(more) && isShare(extra)) {
+        UIView *close = more;
+        more = extra;
+        extra = close;
+    }
     BOOL share = more && isShare(more);
     conceal(more);
     if (extra) {
