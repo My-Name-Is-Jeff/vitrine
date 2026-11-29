@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0-beta.23](https://github.com/NexSideloading/NovaSpotify/compare/v1.0.0-beta.22...v1.0.0-beta.23) (2026-11-29)
+
+
+### Fixes
+
+* import light mode preference key ([db13c5d](https://github.com/NexSideloading/NovaSpotify/commit/db13c5d17cb229dd08e99e83026b3218f4909e3c))
+
 ## [1.0.0-beta.22](https://github.com/NexSideloading/NovaSpotify/compare/v1.0.0-beta.21...v1.0.0-beta.22) (2026-11-29)
 
 
