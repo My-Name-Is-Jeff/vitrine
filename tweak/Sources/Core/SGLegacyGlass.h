@@ -1,6 +1,6 @@
 // The pre-iOS 26 stand-in for UIGlassEffect: a CABackdropLayer, blurred and saturated, displaced by a
 // mesh so its edges refract the way real glass does. Geometry and filter values are ported from
-// Telegram-iOS's GlassBackgroundComponent and MeshTransform (GPLv2); no Telegram code is kept verbatim.
+// third-party GPLv2 glass and mesh references; the implementation is original.
 //
 // CABackdropLayer and CAMutableMeshTransform are private API Apple can remove at any point, so the
 // whole thing sits behind SGLegacyGlassAvailable() and the "legacy glass" switch (SGKeyLegacyGlass),
@@ -12,13 +12,24 @@
 // Cached after the first call.
 BOOL SGLegacyGlassAvailable(void);
 
+// Root-menu content only: normalized, nonlinear inverse sampling grid.
+// Returns nil when the legacy mesh API is unavailable.
+id _Nullable SGLegacyPlayerContentMesh(CGFloat amount);
+
+// Single-pass refraction of transparent tab artwork, not a backdrop sample.
+// Coordinates are in the artwork's unscaled bounds; opticalSize is the
+// unscaled lens size used by the original backdrop. The outer capsule mask
+// is applied by its parent after the mesh has rendered the glyphs.
+id _Nullable SGLegacyTabArtworkMesh(CGSize size, CGRect lens, CGSize opticalSize, CGFloat leftGuard,
+                                     CGFloat rightGuard, CGFloat amount);
+
 // One pane per call site, like UIVisualEffectView. It keeps its own backdrop layer and mesh sized to
 // its bounds, so a pane resized by autoresizing or Auto Layout follows with no help from the caller.
 @interface SGLegacyGlassView : UIView
 
 // Where a caller puts its own content, like UIVisualEffectView.contentView: the backdrop and the mesh
 // live behind it.
-@property (nonatomic, strong, readonly) UIView *contentView;
+@property (nonatomic, strong, readonly) UIView * _Nonnull contentView;
 
 // Corner radius of the glass. Ignored while `capsule` is set, which rounds to half the shorter side.
 @property (nonatomic) CGFloat cornerRadius;
@@ -29,7 +40,7 @@ BOOL SGLegacyGlassAvailable(void);
 @property (nonatomic) CGFloat blurRadius;
 
 // Whether the pane wears the glass as it first was: YES for a big pane (a shorter side of 100 pt and more: the queue, the
-// sheets, the menus, the dialogs), with Telegram's lens, bent hard over a thin band at the edge, and its diagonal glare.
+// sheets, the menus, the dialogs), with the classic lens, bent hard over a thin band at the edge, and its diagonal glare.
 // The measured lens of the small controls spreads over a wide band with a faint rim, which on a sheet read as a blur.
 @property (nonatomic, readonly) BOOL classic;
 
@@ -53,13 +64,38 @@ BOOL SGLegacyGlassAvailable(void);
 // No light along the rim: for a pane whose owner draws its own (a held switch's lens, lit on two arcs only). NO by default.
 @property (nonatomic) BOOL rimless;
 
+// Opt-in for a single prepared menu transition. Retain its warm mesh while
+// following the moving bounds/rim; rebuild exactly once when it settles.
+@property (nonatomic) BOOL geometryTransitionActive;
+// Optional owner-supplied gain for prepared optical frames.
+// Zero means the default gain of one.
+@property (nonatomic) CGFloat geometryTransitionLensMultiplier;
+// Optional reduction of compact-frame refraction gain; zero preserves other owners.
+@property (nonatomic) CGFloat geometryTransitionCompactGainReduction;
+// Root-player morph only: prepare optical keyframes before the display link.
+// Each index addresses a single live backdrop, never a second glass pane.
+- (void)prepareGeometryTransitionSizes:(NSArray<NSValue *> * _Nullable)sizes
+                                 radii:(NSArray<NSNumber *> * _Nullable)radii
+                        compactAmounts:(NSArray<NSNumber *> * _Nullable)compactAmounts;
+- (void)applyGeometryTransitionMeshAtIndex:(NSUInteger)index;
+
+// Lateral refractive crescents for the Legacy tab lens only. The upper and
+// lower edge and the central channel stay unwarped; other panes are unchanged.
+@property (nonatomic) BOOL lateralRefraction;
+// Extra vertical displacement near the LEFT/RIGHT crescents, for the tab
+// platter's top/bottom border. Zero by default (sheets/controls unchanged).
+@property (nonatomic) CGFloat lateralVerticalReach;
+
+// Suppress backdrop refraction at an outside edge of a split/compact tab
+// circle, like the full tab lens's outer-edge guard. This masks ONLY the
+// sampled backdrop, not the black content, circle rim or specular highlights.
+// No guard is applied until explicitly requested by a caller.
+- (void)setBackdropOuterEdgeGuardLeft:(BOOL)left right:(BOOL)right;
+
 @end
 
-// The light the system's glass draws along its rim: a thin white line whose brightness follows which way the rim faces,
-// brightest towards the top left, faint across from it (as adaptive_liquid_glass measured it). Kept as one sublayer of
-// `host`, made on the first call and set to `bounds` and `radius` on every one; a pane draws its own (SGLegacyGlassView)
-// and a film over a pane calls this too, as it covers the pane's. Does nothing on iOS 26 and later, where the system's
-// glass has its own.
-void SGLegacyGlassSpecular(CALayer *host, CGRect bounds, CGFloat radius);
-// The classic pane's rim (SGLegacyGlassView.classic), the same way: its diagonal glare, in place of the other.
-void SGLegacyGlassClassicSpecular(CALayer *host, CGRect bounds, CGFloat radius);
+// Unified three-part directional rim: same diagonal glare, fine perimeter and
+// long specular on all Legacy panes, their films, and detached compact controls.
+// The host-layer variant supports shapes whose backdrop is hidden temporarily.
+void SGLegacyGlassSpecular(CALayer * _Nullable host, CGRect bounds, CGFloat radius);
+void SGLegacyGlassSetSpecularHidden(CALayer * _Nullable host, BOOL hidden);
