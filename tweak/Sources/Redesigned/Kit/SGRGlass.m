@@ -492,13 +492,15 @@ void SGRThickenSheetGlass(UIView *glass, CGFloat cornerRadius) {
     if ([glass isKindOfClass:SGLegacyGlassView.class]) ((SGLegacyGlassView *)glass).blurRadius = kSheetBlur;
     UIView *host = glassContent(glass);
     UIView *body = bodyLayer(host, &kSheetBodyKey);
-    UIColor *tint = SGRReduceTransparency() ? SGRSolidGlassFill() : [UIColor colorWithWhite:1 alpha:0.24];
+    UIColor *tint = SGLightModeEnabled()
+        ? (SGRReduceTransparency() ? [UIColor colorWithWhite:0.96 alpha:1] : [UIColor colorWithWhite:1 alpha:0.38])
+        : (SGRReduceTransparency() ? SGRSolidGlassFill() : [UIColor colorWithWhite:1 alpha:0.24]);
     if (![body.backgroundColor isEqual:tint]) body.backgroundColor = tint;
     // The rim: a hairline of light round the pane, drawn over the body.
     UIView *rim = bodyLayer(host, &kSheetRimKey);
     if (rim.layer.borderWidth == 0) {
         rim.layer.borderWidth = 1.0 / UIScreen.mainScreen.scale;
-        rim.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.28].CGColor;
+        rim.layer.borderColor = [UIColor colorWithWhite:SGLightModeEnabled() ? 0 : 1 alpha:SGLightModeEnabled() ? 0.12 : 0.28].CGColor;
         rim.layer.cornerCurve = kCACornerCurveContinuous;
     }
     if (rim.layer.cornerRadius != cornerRadius) rim.layer.cornerRadius = cornerRadius;
@@ -509,7 +511,9 @@ void SGRThickenSheetGlass(UIView *glass, CGFloat cornerRadius) {
 void SGRDimSheetGlass(UIView *glass, CGFloat alpha) {
     UIView *host = glassContent(glass);
     UIView *dim = bodyLayer(host, &kSheetDimKey);
-    UIColor *tint = SGRReduceTransparency() ? UIColor.blackColor : [UIColor colorWithWhite:0 alpha:alpha];
+    UIColor *tint = SGLightModeEnabled()
+        ? (SGRReduceTransparency() ? [UIColor colorWithWhite:1 alpha:0] : [UIColor colorWithWhite:0 alpha:MIN(alpha, 0.04)])
+        : (SGRReduceTransparency() ? UIColor.blackColor : [UIColor colorWithWhite:0 alpha:alpha]);
     if (![dim.backgroundColor isEqual:tint]) dim.backgroundColor = tint;
     // Over the body, under the rim.
     UIView *body = objc_getAssociatedObject(host, &kSheetBodyKey);
