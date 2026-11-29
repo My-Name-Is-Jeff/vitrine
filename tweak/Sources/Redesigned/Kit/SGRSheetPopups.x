@@ -376,9 +376,10 @@ static void shareMoreGraphicsGlass(UIView *image) {
 }
 
 static void shareActionGlass(UIView *circle) {
-    if (!inNativeShareSection(circle, YES) || !isShareActionRow(circle.superview) ||
+    // The size checks first: this runs for every SwiftUI hit-testing view in the app.
+    if (fabs(circle.bounds.size.width - 56) > 2 || fabs(circle.bounds.size.height - 56) > 2 ||
         (fabs(circle.frame.origin.x - 16) > 2 && fabs(circle.frame.origin.x - 96) > 2) ||
-        fabs(circle.bounds.size.width - 56) > 2 || fabs(circle.bounds.size.height - 56) > 2) return;
+        !isShareActionRow(circle.superview) || !inNativeShareSection(circle, YES)) return;
     // Search (x16) and Create group (x96) are *real* SwiftUI hit-test
     // buttons. Glass these native circles instead of placing a duplicate
     // plate behind Search's opaque #333 fill. Their glyphs stay on top.

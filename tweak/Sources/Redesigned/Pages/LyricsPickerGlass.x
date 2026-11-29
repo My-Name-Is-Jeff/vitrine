@@ -25,9 +25,9 @@ static void lyricsSearch(UIView *search) {
         });
         if (search) lyricsSearch(search);
     });
-    SGRPassView(UITextField.class, ^(UIView *v) {
+    if (field) SGRPassView(UITextField.class, ^(UIView *v) {
         for (UIView *up = v.superview; up && ![up isKindOfClass:UIWindow.class]; up = up.superview) {
-            if ([NSStringFromClass(up.class) containsString:@"Stickers_LyricsStickersPageImpl.LyricsStickerSearchElementUI"]) {
+            if ([up isKindOfClass:field]) {
                 lyricsSearch(up);
                 return;
             }
@@ -43,9 +43,9 @@ static void lyricsSearch(UIView *search) {
     // own layout. Dress every newly inserted chip immediately, including its
     // selected (green) pill, so SGRRepaint can follow later color changes.
     Class chip = NSClassFromString(@"_TtCE15Encore_ChipsKitO16EncoreFoundation6Encore8ChipView");
-    if (chip) SGRPassView(chip, ^(UIView *view) {
+    if (chip && chips) SGRPassView(chip, ^(UIView *view) {
         for (UIView *parent = view.superview; parent && ![parent isKindOfClass:UIWindow.class]; parent = parent.superview) {
-            if ([NSStringFromClass(parent.class) containsString:@"Stickers_LyricsStickersPageImpl.FilterChipsView"]) {
+            if ([parent isKindOfClass:chips]) {
                 SGRGlassChipsIn(view);
                 break;
             }
