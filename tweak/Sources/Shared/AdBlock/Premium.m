@@ -501,3 +501,105 @@ NSData *SGPatchCustomize(NSData *body) {
 NSData *SGPatchBootstrap(NSData *body) {
     return SGPBEdit(body, @[@2, @1, @1, @1], ^NSData *(NSData *ucs) { return patchUcs(ucs); });
 }
+
+// The separate plan endpoints do not use the UCS response above. Keep their protobuf fields
+// intact, changing only the values that identify the plan so Settings reflects the active tweak.
+static void replaceStringField(NSMutableArray<SGPBField *> *fields, uint32_t number, NSString *value) {
+    [fields filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(SGPBField *field, NSDictionary *bindings) {
+        return field.number != number;
+    }]];
+    [fields addObject:SGPBString(number, value)];
+}
+
+static void replaceVarintField(NSMutableArray<SGPBField *> *fields, uint32_t number, uint64_t value) {
+    [fields filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(SGPBField *field, NSDictionary *bindings) {
+        return field.number != number;
+    }]];
+    [fields addObject:SGPBVarint(number, value)];
+}
+
+NSData *SGPatchPremiumPlanRow(NSData *body) {
+    NSMutableArray<SGPBField *> *fields = SGPBParse(body);
+    if (!fields) return nil;
+
+    // pam-view-service/v1/GetPremiumPlanRow:
+    // 3 plan_name, 4 color_code and 18 plan_identifier.
+    replaceStringField(fields, 3, @"NovaSpotify");
+    replaceStringField(fields, 4, @"#4F8CFF");
+    replaceStringField(fields, 18, @"Nova");
+    return SGPBSerialize(fields);
+}
+
+NSData *SGPatchPremiumBadge(NSData *body) {
+    NSMutableArray<SGPBField *> *fields = SGPBParse(body);
+    if (!fields) return nil;
+
+    // GetYourPremiumBadge: 1 name, 2 version, 3 color_code.
+    replaceStringField(fields, 1, @"Nova");
+    replaceVarintField(fields, 2, 2);
+    replaceStringField(fields, 3, @"#4F8CFF");
+    return SGPBSerialize(fields);
+}
+
+static NSData *novaPlanFeature(NSString *description) {
+    return SGPBSerialize(@[
+        SGPBVarint(1, 1),                 // CHECK
+        SGPBString(2, description),
+        SGPBString(4, @"#1ED760")
+    ]);
+}
+
+NSData *SGPatchPlanOverview(NSData *body) {
+    NSMutableArray<SGPBField *> *fields = SGPBParse(body);
+    if (!fields) return nil;
+
+    // SpotifyPlan.subscription = field 1. Keep fields unknown to NovaSpotify intact.
+    SGPBField *subscription = SGPBFirst(fields, 1);
+    NSMutableArray<SGPBField *> *subscriptionFields =
+        (subscription && subscription.wire == 2) ? SGPBParse(subscription.payload) : nil;
+    if (!subscriptionFields) subscriptionFields = [NSMutableArray array];
+
+    // SubscriptionInfo: plan_variant=2, plan_name=3, plan_category=4, color_code=5.
+    replaceVarintField(subscriptionFields, 2, 2);
+    replaceStringField(subscriptionFields, 3, @"NovaSpotify");
+    replaceStringField(subscriptionFields, 4, @"Nova");
+    replaceStringField(subscriptionFields, 5, @"#4F8CFF");
+
+    // Replace the feature list so it describes the same plan shown by the row and badge.
+    [subscriptionFields filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(SGPBField *field, NSDictionary *bindings) {
+        return field.number != 20;
+    }]];
+    [subscriptionFields addObject:SGPBBytes(20, novaPlanFeature(@"Ad-free music listening"))];
+    [subscriptionFields addObject:SGPBBytes(20, novaPlanFeature(@"Play songs in any order"))];
+    [subscriptionFields addObject:SGPBBytes(20, novaPlanFeature(@"Organise your listening queue"))];
+
+    NSData *subscriptionData = SGPBSerialize(subscriptionFields);
+    if (!subscription || subscription.wire != 2) {
+        [fields filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(SGPBField *field, NSDictionary *bindings) {
+            return field.number != 1;
+        }]];
+        [fields addObject:SGPBBytes(1, subscriptionData)];
+    } else {
+        subscription.payload = subscriptionData;
+    }
+
+    // Notice.status=2 denotes a subscription. Preserve other plan-level fields.
+    SGPBField *notice = SGPBFirst(fields, 2);
+    NSMutableArray<SGPBField *> *noticeFields =
+        (notice && notice.wire == 2) ? SGPBParse(notice.payload) : nil;
+    if (!noticeFields) noticeFields = [NSMutableArray array];
+    replaceStringField(noticeFields, 1, @"Provided by NovaSpotify");
+    replaceVarintField(noticeFields, 7, 2);
+
+    NSData *noticeData = SGPBSerialize(noticeFields);
+    if (!notice || notice.wire != 2) {
+        [fields filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(SGPBField *field, NSDictionary *bindings) {
+            return field.number != 2;
+        }]];
+        [fields addObject:SGPBBytes(2, noticeData)];
+    } else {
+        notice.payload = noticeData;
+    }
+
+    return SGPBSerialize(fields);
+}
