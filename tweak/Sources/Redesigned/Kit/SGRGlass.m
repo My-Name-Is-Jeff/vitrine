@@ -500,9 +500,9 @@ void SGRThickenSheetGlass(UIView *glass, CGFloat cornerRadius) {
     UIView *rim = bodyLayer(host, &kSheetRimKey);
     if (rim.layer.borderWidth == 0) {
         rim.layer.borderWidth = 1.0 / UIScreen.mainScreen.scale;
-        rim.layer.borderColor = [UIColor colorWithWhite:SGLightModeEnabled() ? 0 : 1 alpha:SGLightModeEnabled() ? 0.12 : 0.28].CGColor;
         rim.layer.cornerCurve = kCACornerCurveContinuous;
     }
+    rim.layer.borderColor = [UIColor colorWithWhite:SGLightModeEnabled() ? 0 : 1 alpha:SGLightModeEnabled() ? 0.12 : 0.28].CGColor;
     if (rim.layer.cornerRadius != cornerRadius) rim.layer.cornerRadius = cornerRadius;
     if (body.superview == host && host.subviews.firstObject != body) [host sendSubviewToBack:body];
     if (rim.superview == host && host.subviews.lastObject != rim) [host bringSubviewToFront:rim];
