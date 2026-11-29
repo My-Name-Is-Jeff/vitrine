@@ -352,11 +352,7 @@ UIView *SGRGlassFilm(UIView *host, const void *key, UIView *glass, CGFloat radiu
     if (film.superview != host) [host insertSubview:film aboveSubview:glass];
     if (!CGRectEqualToRect(film.frame, glass.frame)) film.frame = glass.frame;
     if (film.layer.cornerRadius != radius) film.layer.cornerRadius = radius;
-    // The film covers its pane, and with it the pane's own highlight, so the film carries one.
-    if ([glass isKindOfClass:SGLegacyGlassView.class]) {
-        if (((SGLegacyGlassView *)glass).classic) SGLegacyGlassClassicSpecular(film.layer, film.bounds, radius);
-        else SGLegacyGlassSpecular(film.layer, film.bounds, radius);
-    }
+    SGLegacyGlassSetSpecularHidden(film.layer, YES);
     return film;
 }
 
@@ -691,4 +687,25 @@ UIView *SGRSheetPaneOfNavigation(UINavigationController *navigation) {
     if (!navigation || !pane || pane.bounds.size.width < 300) return nil;
     if (pane.bounds.size.height >= UIScreen.mainScreen.bounds.size.height - 1) return nil;
     return pane;
+}
+
+void SGRGlassPickerSearch(UIView *search, const void *fieldKey, const void *cancelKey) {
+    if (!search.window) return;
+    UIView *field = SGFindRemembered(search, fieldKey, ^BOOL(UIView *view) {
+        return [view isKindOfClass:UITextField.class];
+    });
+    if (field.bounds.size.width >= 30) {
+        SGRGlassFillBox(field, fieldKey, YES);
+        if (field.backgroundColor && field.backgroundColor != UIColor.clearColor)
+            field.backgroundColor = UIColor.clearColor;
+        SGRHoldClear(field);
+    }
+    UIView *cancel = SGFindRemembered(search, cancelKey, ^BOOL(UIView *view) {
+        return [view.accessibilityIdentifier isEqualToString:@"Encore.Button.Tertiary"] &&
+               [view.accessibilityLabel isEqualToString:@"Cancel"] && !view.hidden && view.bounds.size.width > 1;
+    });
+    if (cancel) {
+        SGRUnclipUpTo(cancel, ^BOOL(UIView *view) { return view == search; });
+        SGRGlassFlatBox(cancel, cancelKey, YES);
+    }
 }
