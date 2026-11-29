@@ -9,15 +9,19 @@
 
 static char kActionGlassKey, kActionDimKey;
 
-static void glassActionChip(UIView *cell) {
-    if (!cell.window || !SGRPlaylistHeaderOf(cell)) return;
-    __block UIView *button = nil;
-    SGForEachView(cell, ^(UIView *view) {
-        if (!button && [view isKindOfClass:UIControl.class] &&
-            [NSStringFromClass(view.superview.class) hasSuffix:@"StandardChipContainerView"])
-            button = view;
-    });
-    if (!button) return;
+static void glassActionChip(UIView *button) {
+    if (!button.window) return;
+    BOOL isToolbarChip = NO;
+    for (UIView *view = button.superview; view; view = view.superview) {
+        NSString *name = NSStringFromClass(view.class);
+        if ([name isEqualToString:@"Toolbar_Core.ToolbarChipCell"] ||
+            [view.accessibilityIdentifier isEqualToString:@"PlaylistCuration.Row.CurationActionsToolbar"]) {
+            isToolbarChip = YES;
+            break;
+        }
+        if ([view isKindOfClass:UIWindow.class]) break;
+    }
+    if (!isToolbarChip || !SGRPlaylistHeaderOf(button)) return;
     UIView *pane = SGRGlassEncoreButton(button, &kActionGlassKey, NO);
     if (!pane) return;
     for (UIView *part in button.subviews) {
@@ -58,7 +62,8 @@ static BOOL isChipsCell(UIView *cell) {
     if (!SGRedesignedUI()) return;
     if (!SGBelowiOS26()) return;
     %init;
-    SGRPassView(NSClassFromString(@"Toolbar_Core.ToolbarChipCell"), ^(UIView *cell) { glassActionChip(cell); });
+    Class actionButton = NSClassFromString(@"_TtCCE16Encore_ButtonKitO16EncoreFoundation6Encore6Button7Primary");
+    SGRPassView(actionButton, ^(UIView *button) { glassActionChip(button); });
     SGRequireClasses(@[@"_TtC35ListUXPlatform_FreeTierPlaylistImpl25ElementCollectionViewCell",
                        @"_TtCE15Encore_ChipsKitO16EncoreFoundation6Encore8ChipView"]);
 }
