@@ -15,7 +15,7 @@ static void glassActionChip(UIView *button) {
     for (UIView *view = button.superview; view; view = view.superview) {
         NSString *name = NSStringFromClass(view.class);
         if ([name isEqualToString:@"Toolbar_Core.ToolbarChipCell"] ||
-            [view.accessibilityIdentifier isEqualToString:@"PlaylistCuration.Row.CurationActionsToolbar"]) {
+            [view.accessibilityIdentifier isEqualToString:SGRPlaylistCurationIdentifier]) {
             isToolbarChip = YES;
             break;
         }
