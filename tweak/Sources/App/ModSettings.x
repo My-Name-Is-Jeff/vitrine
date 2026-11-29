@@ -164,7 +164,8 @@ static UIViewController *modSettingsPage(void) {
 - (void)layoutSubviews {
     [super layoutSubviews];
     _title.font = SGSpotifyListFont(self.drawer);
-    UIColor *primary = UITraitCollection.currentTraitCollection.userInterfaceStyle == UIUserInterfaceStyleLight ? UIColor.blackColor : UIColor.whiteColor;
+    // Follow SpotifyGlass' own appearance setting rather than the presenting controller's current trait.
+    UIColor *primary = SGFlag(SGKeyLightMode, NO) ? UIColor.blackColor : UIColor.whiteColor;
     _icon.tintColor = primary;
     _title.textColor = primary;
     _chevron.tintColor = primary;

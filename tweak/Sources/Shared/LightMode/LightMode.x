@@ -26,15 +26,15 @@ static BOOL isDarkBackground(CGColorRef color) {
 
 // The image/icon path keeps its existing opacity test; text has its own unconditional conversion below.
 static BOOL isLightText(CGColorRef color) {
-    if (!color || CFGetTypeID(color) != CGColorGetTypeID() || CGColorGetAlpha(color) < 0.9) return NO;
+    if (!color || CFGetTypeID(color) != CGColorGetTypeID() || CGColorGetAlpha(color) < 0.05) return NO;
     const CGFloat *components = CGColorGetComponents(color);
     size_t count = CGColorGetNumberOfComponents(color);
-    if (count == 2) return components[0] >= 0.82;
+    if (count == 2) return components[0] >= 0.68;
     if (count < 3) return NO;
     // Preserve Spotify's coloured glyphs; only neutral white/light-grey artwork needs inversion.
     CGFloat high = MAX(components[0], MAX(components[1], components[2]));
     CGFloat low = MIN(components[0], MIN(components[1], components[2]));
-    return low >= 0.82 && high - low <= 0.12;
+    return low >= 0.68 && high - low <= 0.12;
 }
 
 // Layers get set from background threads too, so no autoreleased UIColor here.
@@ -198,6 +198,13 @@ static void installLightAppearanceObservers(void) {
     %orig([UIColor colorWithCGColor:light]);
     CGColorRelease(light);
 }
+
+- (void)setTintColor:(UIColor *)color {
+    if (SGFlag(SGKeyLightMode, NO) && color && isLightText(color.CGColor)) {
+        color = darkTextColor(color);
+    }
+    %orig(color);
+}
 %end
 
 %hook UIViewController
@@ -231,7 +238,8 @@ static void installLightAppearanceObservers(void) {
 }
 
 - (void)setAttributedText:(NSAttributedString *)text {
-    %orig(SGFlag(SGKeyLightMode, NO) ? darkAttributedText(text) : text);
+    BOOL dynamicHomeTitle = [self.accessibilityIdentifier isEqualToString:@"SGRHomeDynamicTitle"];
+    %orig(SGFlag(SGKeyLightMode, NO) && !dynamicHomeTitle ? darkAttributedText(text) : text);
 }
 %end
 
@@ -284,6 +292,10 @@ static void installLightAppearanceObservers(void) {
 // Text attributes are stored on bar/segmented-control appearance objects rather than labels.
 // Normalise them at assignment so UIKit cannot reintroduce white text when it builds a title view.
 %hook UIBarItem
+- (void)setTintColor:(UIColor *)color {
+    %orig(SGFlag(SGKeyLightMode, NO) && color && isLightText(color.CGColor) ? darkTextColor(color) : color);
+}
+
 - (void)setTitleTextAttributes:(NSDictionary *)attributes forState:(UIControlState)state {
     %orig(SGFlag(SGKeyLightMode, NO) ? darkTextAttributes(attributes) : attributes, state);
 }
@@ -494,6 +506,16 @@ static void installLightAppearanceObservers(void) {
     CGColorRef dark = copyDarkText(color);
     %orig(dark);
     CGColorRelease(dark);
+}
+%end
+
+%hook UIProgressView
+- (void)setProgressTintColor:(UIColor *)color {
+    %orig(SGFlag(SGKeyLightMode, NO) && color && isLightText(color.CGColor) ? darkTextColor(color) : color);
+}
+- (void)setTrackTintColor:(UIColor *)color {
+    %orig(SGFlag(SGKeyLightMode, NO) && color && isLightText(color.CGColor)
+        ? [UIColor colorWithWhite:0.72 alpha:CGColorGetAlpha(color.CGColor)] : color);
 }
 %end
 

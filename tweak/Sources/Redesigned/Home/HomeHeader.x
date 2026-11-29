@@ -360,6 +360,27 @@ static CGFloat layoutPill(UIView *header, UIStackView *stack, UIView *face) {
 static UIColor *sg_pageTint;
 static __weak SGRHomeTintView *sg_tintView;
 
+// The artwork tint is deliberately kept very dark, so it takes white text. Before the first cover
+// is read, however, Light Mode starts with a white page and needs a dark Home title.
+static UIColor *homeTitleColor(void) {
+    if (!SGLightModeEnabled()) return UIColor.whiteColor;
+
+    UIColor *surface = sg_pageTint ?: UIColor.whiteColor;
+    CGFloat r = 1, g = 1, b = 1, a = 1;
+    if (![surface getRed:&r green:&g blue:&b alpha:&a]) {
+        CGFloat white = 1;
+        if ([surface getWhite:&white alpha:&a]) r = g = b = white;
+    }
+    CGFloat luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    return luminance >= 0.42 ? [UIColor colorWithWhite:0.16 alpha:1] : UIColor.whiteColor;
+}
+
+static void updateHomeTitleColor(void) {
+    UILabel *title = sg_header ? objc_getAssociatedObject(sg_header, &kTitleKey) : nil;
+    UIColor *color = homeTitleColor();
+    if (title && ![title.textColor isEqual:color]) title.textColor = color;
+}
+
 static void paintTint(SGRHomeTintView *tint, BOOL animated) {
     CAGradientLayer *layer = (CAGradientLayer *)tint.layer;
     // Use light color in light mode, black otherwise
@@ -379,6 +400,7 @@ void SGRHomeSetPageTint(UIColor *color) {
     if (color == sg_pageTint || [color isEqual:sg_pageTint]) return;
     sg_pageTint = color;
     if (sg_tintView) paintTint(sg_tintView, YES);
+    updateHomeTitleColor();
 }
 
 // The gradient at the back of the page's view (HomePageView, which holds the feed), the feed's own black cleared so
@@ -704,9 +726,9 @@ static void layoutHeader(UIViewController *page) {
     }
     UIFont *font = SGRFont(UIFontTextStyleLargeTitle, UIFontWeightBold, UIContentSizeCategoryLarge);
     if (![title.font isEqual:font]) title.font = font;
-    // The artwork-derived page field is deliberately kept dark for contrast in the feed; its title must
-    // stay white in Light Mode instead of inheriting the global dark-text conversion.
-    if (SGLightModeEnabled() && ![title.textColor isEqual:UIColor.whiteColor]) title.textColor = UIColor.whiteColor;
+    // The initial Light Mode surface is white; once the first artwork tint arrives it is dark.
+    // Keep the title paired with that surface as the page's tint changes.
+    updateHomeTitleColor();
 
     CGFloat trailing = pillLeading - SGRGrid;
     CGFloat height = ceil(font.lineHeight);
