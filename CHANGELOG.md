@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0-beta.19](https://github.com/NexSideloading/NovaSpotify/compare/v1.0.0-beta.18...v1.0.0-beta.19) (2026-11-29)
+
+
+### Fixes
+
+* Light mode bug fixes ([b39b7f6](https://github.com/NexSideloading/NovaSpotify/commit/b39b7f62624d0a654527214e11280bd4fb5ee362))
+
 ## [1.0.0-beta.18](https://github.com/NexSideloading/NovaSpotify/compare/v1.0.0-beta.17...v1.0.0-beta.18) (2026-11-28)
 
 
