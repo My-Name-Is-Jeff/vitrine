@@ -29,6 +29,11 @@ static BOOL has(NSString *text, NSString *needle) {
 static BOOL isBootstrap(NSString *path) { return has(path, @"v1/bootstrap"); }
 static BOOL isCustomize(NSString *path) { return has(path, @"v1/customize"); }
 
+// The account page asks for these separately from bootstrap/customize.
+static BOOL isPremiumPlanRow(NSString *path) { return has(path, @"v1/getpremiumplanrow"); }
+static BOOL isPremiumBadge(NSString *path) { return has(path, @"getyourpremiumbadge"); }
+static BOOL isPlanOverview(NSString *path) { return has(path, @"getplanoverview"); }
+
 // The feeds Home, Search and the page under the player are built from. casita/v1/feeds is the flat
 // list of tab chips, not sections.
 static BOOL isFeed(NSString *path) {
@@ -94,7 +99,7 @@ static unsigned kindOf(NSURL *url) {
     NSString *path = url.path.lowercaseString ?: @"";
     return ((premium && isLogout(path)) || (ads && isAd(url, path)) ? kBlocked : 0)
          | (premium && isRefetch(path) ? kRefetch : 0)
-         | ((premium && (isBootstrap(path) || isCustomize(path))) || (ads && isFeed(path)) ? kPatched : 0);
+         | ((premium && (isBootstrap(path) || isCustomize(path) || isPremiumPlanRow(path) || isPremiumBadge(path) || isPlanOverview(path))) || (ads && isFeed(path)) ? kPatched : 0);
 }
 
 // The thirty seconds are read at each call, as the task's data and its end arrive.
@@ -134,7 +139,12 @@ static NSData *patched(NSURL *url, NSData *body) {
     NSString *path = url.path.lowercaseString ?: @"";
     if (isFeed(path)) return SGStripFeed(body);
     SGAdBlockSawOne(@"Config rewrites");
-    NSData *result = isBootstrap(path) ? SGPatchBootstrap(body) : SGPatchCustomize(body);
+    NSData *result = nil;
+    if (isBootstrap(path)) result = SGPatchBootstrap(body);
+    else if (isCustomize(path)) result = SGPatchCustomize(body);
+    else if (isPremiumPlanRow(path)) result = SGPatchPremiumPlanRow(body);
+    else if (isPremiumBadge(path)) result = SGPatchPremiumBadge(body);
+    else if (isPlanOverview(path)) result = SGPatchPlanOverview(body);
     if (!result) {
         SGLog(@"could not rewrite %@, passed through", path);
         return nil;
@@ -307,7 +317,7 @@ static void complete(id<NSURLSessionDataDelegate> delegate, NSURLSession *sessio
 // go out without the question, and the server always answers in full.
 static NSURLRequest *unconditional(NSURLRequest *request) {
     NSString *host = request.URL.host.lowercaseString ?: @"", *path = request.URL.path.lowercaseString ?: @"";
-    if (!(has(host, @"spotify") || has(host, @"spclient")) || !(isBootstrap(path) || isCustomize(path))) return nil;
+    if (!(has(host, @"spotify") || has(host, @"spclient")) || !(isBootstrap(path) || isCustomize(path) || isPremiumPlanRow(path) || isPremiumBadge(path) || isPlanOverview(path))) return nil;
     if (![request valueForHTTPHeaderField:@"If-None-Match"] && ![request valueForHTTPHeaderField:@"If-Modified-Since"]) return nil;
     NSMutableURLRequest *plain = [request mutableCopy];
     [plain setValue:nil forHTTPHeaderField:@"If-None-Match"];
