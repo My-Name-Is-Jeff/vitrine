@@ -22,6 +22,7 @@
 #import "Native/Home/Home.h"
 #import "Redesigned/Home/Home.h"
 #import "Shared/AdBlock/AdBlock.h"
+#import "Shared/LightMode/LightMode.h"
 #import "Shared/Flags/Flags.h"
 #import "Shared/AudioEffects/AudioEffectsPage.h"
 #import "Shared/AutoMix/AutoMix.h"
