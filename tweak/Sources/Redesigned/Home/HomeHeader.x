@@ -93,6 +93,7 @@ static UILabel *titleIn(UIView *header) {
     UILabel *title = objc_getAssociatedObject(header, &kTitleKey);
     if (!title) {
         title = [UILabel new];
+        title.accessibilityIdentifier = @"SGRHomeDynamicTitle";
         title.textColor = SGRPrimary();
         title.accessibilityTraits = UIAccessibilityTraitHeader;
         title.adjustsFontSizeToFitWidth = YES;
@@ -703,6 +704,9 @@ static void layoutHeader(UIViewController *page) {
     }
     UIFont *font = SGRFont(UIFontTextStyleLargeTitle, UIFontWeightBold, UIContentSizeCategoryLarge);
     if (![title.font isEqual:font]) title.font = font;
+    // The artwork-derived page field is deliberately kept dark for contrast in the feed; its title must
+    // stay white in Light Mode instead of inheriting the global dark-text conversion.
+    if (SGLightModeEnabled() && ![title.textColor isEqual:UIColor.whiteColor]) title.textColor = UIColor.whiteColor;
 
     CGFloat trailing = pillLeading - SGRGrid;
     CGFloat height = ceil(font.lineHeight);
