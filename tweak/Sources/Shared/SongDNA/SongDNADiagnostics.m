@@ -1,6 +1,5 @@
 // SongDNA runtime diagnostics — SG_DRIVER builds only.
-// Logs class / method / ivar presence and UIKit controller visibility at load
-// time without touching Spotify state.
+// Logs class / method / ivar presence at load time without touching Spotify state.
 // In release builds this entire file compiles to nothing (SG_DRIVER defaults to 0).
 #if SG_DRIVER
 #import "Core/SGCore.h"
@@ -23,16 +22,24 @@ static void SGSongDNADiagnosticsRun(void) {
     SGLog(@"SongDNA diag: start (Spotify %@)", ver);
 
     // 1. Class availability
+    // FeaturePropGate target (IDA V3, 0x10c67a590)
+    Class featCls  = SGSongDNAFindClass(
+        @"_TtC29SongDNA_FeaturePropertiesImpl35SongDNAFeaturePropertiesServiceImpl");
+    // Properties object (IDA V3, 0x10c67a600)
+    Class propImplCls = SGSongDNAFindClass(
+        @"_TtC29SongDNA_FeaturePropertiesImpl42SPTSongDNA_FeaturePropertiesImplProperties");
+    // Per-track eligibility (nm-confirmed OBJC_CLASS 'd')
     Class eligCls  = SGSongDNAFindClass(
         @"_TtC36MData_SongDNAEligibilityExtensionKit18SongDNAEligibility");
+    // Context menu DI target (nm-confirmed)
     Class ctxCls   = SGSongDNAFindClass(
         @"_TtC23SongDNA_ContextMenuImpl22ContextMenuServiceImpl");
+    // Home context menu DI target (nm-confirmed)
     Class homeCls  = SGSongDNAFindClass(
         @"_TtC22Home_CNContextMenuImpl24CNContextMenuServiceImpl");
-    Class propsCls = SGSongDNAFindClass(
-        @"_TtC22Home_CNContextMenuImpl35SPTHome_CNContextMenuImplProperties");
+    // Home context menu properties (nm-confirmed OBJC_CLASS)
     SGSongDNAFindClass(
-        @"_TtC29SongDNA_FeaturePropertiesImpl35SongDNAFeaturePropertiesServiceImpl");
+        @"_TtC22Home_CNContextMenuImpl35SPTHome_CNContextMenuImplProperties");
 
     // 2. Method declarations (own vs inherited/absent)
     if (eligCls) {
@@ -41,11 +48,10 @@ static void SGSongDNADiagnosticsRun(void) {
         SGSongDNAHasIvar(eligCls, "isEligible");
     }
     if (ctxCls) {
-        // -init confirmed at 0x107d6ca10
         SGSongDNAHasOwnMethod(ctxCls, @selector(init));
-        // _injectDependenciesWithProvider: confirmed at 0x107d701fc
         SGSongDNAHasOwnMethod(ctxCls,
             NSSelectorFromString(@"_injectDependenciesWithProvider:"));
+        // Validate return type and argument count before hook install.
         SGSongDNAValidateMethod(ctxCls,
             NSSelectorFromString(@"_injectDependenciesWithProvider:"),
             "v", 3, YES);
@@ -60,14 +66,18 @@ static void SGSongDNADiagnosticsRun(void) {
     }
 
     // 3. Ivar presence and type encoding
-    if (ctxCls)   SGSongDNAHasIvar(ctxCls,   "_songDNAFeaturePropertiesService");
-    if (propsCls) SGSongDNAHasIvar(propsCls, "isSongDnaContextMenuEnabled");
+    // FeaturePropGate: four BOOL flags confirmed by IDA V3 strings.
+    if (featCls)     SGSongDNAHasIvar(featCls,    "_songDNAFeaturePropertiesService");
+    if (propImplCls) {
+        SGSongDNAHasIvar(propImplCls, "isSongDnaEnabled");
+        SGSongDNAHasIvar(propImplCls, "isSongDnaChipEnabled");
+        SGSongDNAHasIvar(propImplCls, "isSongDnaContextMenuEnabled");
+        SGSongDNAHasIvar(propImplCls, "isSongDnaCreditsEnabled");
+    }
+    if (ctxCls)      SGSongDNAHasIvar(ctxCls,     "_songDNAFeaturePropertiesService");
 
-    // 4. UIKit controller visibility (call from main thread only).
-    // SGSongDNAInspectController is available for use by SG_DRIVER phone commands.
-    // Example — call from scripts/phone.py once the SongDNA page is open:
-    //   UIViewController *top = ...; // resolved via tree server
-    //   SGSongDNAInspectController(top);
+    // 4. UIKit controller visibility (call from main thread via phone commands).
+    // Example: SGSongDNAInspectController(topViewController);
     (void)SGSongDNAInspectController; // suppress unused-function warning
 
     SGLog(@"SongDNA diag: end");
