@@ -8,6 +8,8 @@
 // the real state back are canceled before they leave. Feeds go through Feeds.m. Everything here is
 // EeveeSpotify's, less its Ably hooks, which it does not turn on for 9.1 either.
 #import "Core/SGCore.h"
+#import <objc/runtime.h>
+#import <stdlib.h>
 #import "AdBlock.h"
 
 static BOOL ads, premium;
@@ -389,7 +391,8 @@ static NSURLRequest *unconditional(NSURLRequest *request) {
 %ctor {
     ads = SGHidden(SGKeyHideAds);
     premium = SGHidden(SGKeyFakePremium);
-    if (!ads && !premium) return;
+    BOOL trueShuffle = SGHidden(SGKeyTrueShuffle);
+    if (!ads && !premium && !trueShuffle) return;
     started = NSDate.date;
     cacheLock = [NSObject new];
     %init;
@@ -400,6 +403,40 @@ static NSURLRequest *unconditional(NSURLRequest *request) {
         Class local = objc_getClass("__NSURLSessionLocal");
         Method own = local ? class_getInstanceMethod(local, selector) : NULL;
         if (own && own != class_getInstanceMethod(NSURLSession.class, selector)) %init(PremiumLocalRequests);
+    }
+    if (trueShuffle) {
+        // EeveeSpotify's optional True Shuffle: don't inject recommended tracks into a playlist shuffle.
+        Class targetClass = Nil;
+        int totalClasses = objc_getClassList(NULL, 0);
+        if (totalClasses > 0) {
+            Class *classes = (__unsafe_unretained Class *)calloc((size_t)totalClasses, sizeof(Class));
+            if (classes) {
+                int foundClasses = objc_getClassList(classes, totalClasses);
+                for (int i = 0; i < foundClasses; i++) {
+                    const char *name = class_getName(classes[i]);
+                    if (name && [@(name) hasSuffix:@".SmartShuffleHandlerImplementation"]) {
+                        targetClass = classes[i];
+                        break;
+                    }
+                }
+                free(classes);
+            }
+        }
+        SEL recommendations = NSSelectorFromString(@"checkRecommendationsEnabled");
+        SEL addingTrack = NSSelectorFromString(@"recommendationIsBeingAddedWithTrackID:");
+        Method recommendationsMethod = targetClass ? class_getInstanceMethod(targetClass, recommendations) : NULL;
+        Method addingTrackMethod = targetClass ? class_getInstanceMethod(targetClass, addingTrack) : NULL;
+        if (recommendationsMethod && addingTrackMethod
+            && method_getNumberOfArguments(recommendationsMethod) == 2
+            && method_getNumberOfArguments(addingTrackMethod) == 3) {
+            IMP noRecommendations = imp_implementationWithBlock(^BOOL(id target) { return NO; });
+            IMP noRecommendationTrack = imp_implementationWithBlock(^BOOL(id target, id trackID) { return NO; });
+            method_setImplementation(recommendationsMethod, noRecommendations);
+            method_setImplementation(addingTrackMethod, noRecommendationTrack);
+            SGLog(@"true shuffle: disabled smart-shuffle recommendations");
+        } else {
+            SGLog(@"true shuffle: Spotify's SmartShuffleHandler API was not found; leaving it unchanged");
+        }
     }
     SGRequireClasses(@[@"SPTDataLoaderService", @"_TtC26Connectivity_HttpClientKit20HttpClientURLSession",
                        @"SPTCoreURLSessionDataDelegate"]);
