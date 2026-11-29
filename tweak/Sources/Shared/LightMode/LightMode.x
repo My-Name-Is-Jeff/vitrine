@@ -472,6 +472,43 @@ static void installLightAppearanceObservers(void) {
 }
 %end
 
+%end
+
+// The Now Playing view also draws its seek bar and small glyphs directly with Core Animation.
+%hook CAShapeLayer
+- (void)setStrokeColor:(CGColorRef)color {
+    if (!SGFlag(SGKeyLightMode, NO) || !isLightText(color)) {
+        %orig;
+        return;
+    }
+    CGColorRef dark = copyDarkText(color);
+    %orig(dark);
+    CGColorRelease(dark);
+}
+- (void)setFillColor:(CGColorRef)color {
+    if (!SGFlag(SGKeyLightMode, NO) || !isLightText(color)) {
+        %orig;
+        return;
+    }
+    CGColorRef dark = copyDarkText(color);
+    %orig(dark);
+    CGColorRelease(dark);
+}
+%end
+
+%hook UISlider
+- (void)setMinimumTrackTintColor:(UIColor *)color {
+    %orig(SGFlag(SGKeyLightMode, NO) && color && isLightText(color.CGColor) ? darkTextColor(color) : color);
+}
+- (void)setMaximumTrackTintColor:(UIColor *)color {
+    %orig(SGFlag(SGKeyLightMode, NO) && color && isLightText(color.CGColor)
+        ? [UIColor colorWithWhite:0.72 alpha:CGColorGetAlpha(color.CGColor)] : color);
+}
+- (void)setThumbTintColor:(UIColor *)color {
+    %orig(SGFlag(SGKeyLightMode, NO) && color && isLightText(color.CGColor) ? darkTextColor(color) : color);
+}
+%end
+
 %hook CAGradientLayer
 - (void)setColors:(NSArray *)colors {
     if (!SGFlag(SGKeyLightMode, NO) || !colors) {
