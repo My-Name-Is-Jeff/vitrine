@@ -38,6 +38,11 @@ void SGResetAdBlock(void);
 NSData *SGPatchCustomize(NSData *body);
 NSData *SGPatchBootstrap(NSData *body);
 
+// Premium account surfaces: the plan row, badge and plan overview shown in Spotify Settings.
+NSData *SGPatchPremiumPlanRow(NSData *body);
+NSData *SGPatchPremiumBadge(NSData *body);
+NSData *SGPatchPlanOverview(NSData *body);
+
 // Feeds.m: a browsita, casita or scrollsita feed with its ad sections taken out; nil when there
 // were none, or the bytes were not the shape expected.
 NSData *SGStripFeed(NSData *body);
