@@ -13,3 +13,18 @@ BOOL SGSongDNAHasIvar(Class cls, const char *name);
 
 // Finds class by mangled Swift name; logs and returns Nil when absent.
 Class SGSongDNAFindClass(NSString *mangled);
+
+// Validates that cls's selector has the expected return type encoding and
+// argument count. When requireOwn is YES the selector must be declared
+// directly on cls (not inherited). argumentCount includes the implicit self
+// and _cmd arguments (e.g. plain -init has argumentCount 2, a one-parameter
+// method has 3). Logs and returns NO on any mismatch.
+// Note: does not inspect individual argument types; for methods with
+// parameters, verify argument types separately via method_copyArgumentType.
+BOOL SGSongDNAValidateMethod(
+    Class cls,
+    SEL sel,
+    const char *returnType,
+    unsigned int argumentCount,
+    BOOL requireOwn
+);
