@@ -472,7 +472,6 @@ static void installLightAppearanceObservers(void) {
 }
 %end
 
-%end
 
 // The Now Playing view also draws its seek bar and small glyphs directly with Core Animation.
 %hook CAShapeLayer
