@@ -231,7 +231,7 @@ static NSArray<UIMenuElement *> *menuElements(void) {
             }
             SGRActivate(live);
         }];
-        action.state = [chipID isEqualToString:selected] ? UIMenuElementStateOn : UIMenuElementStateOff;
+        action.state = (legacy ? [chipID isEqualToString:selected] : chosen(chip)) ? UIMenuElementStateOn : UIMenuElementStateOff;
         [filters addObject:action];
     }
     if (filters.count) [elements addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:filters]];
@@ -643,7 +643,7 @@ void SGRHomeSetPageTint(UIColor *color) {
     if (color == sg_pageTint || [color isEqual:sg_pageTint]) return;
     sg_pageTint = color;
     if (sg_tintView) paintTint(sg_tintView, YES);
-    if (!sg_fridayAccent) repaintFridayRing();
+    if (legacyFridayEvidence() && !sg_fridayAccent) repaintFridayRing();
 }
 
 // Music's full-bleed Friday banner isn't a large Top Picks shelf. Without a
@@ -880,7 +880,7 @@ static void layoutTint(UIView *view) {
     // old superview before resolving the page currently attached to `view`.
     if (legacy) page = homePageNear(view, 10);
     if (!page) SGForEachView(view, ^(UIView *v) {
-        if (!page && [v.accessibilityIdentifier hasPrefix:@"HomePageView-"] && v.window) page = v;
+        if (!page && [v.accessibilityIdentifier hasPrefix:legacy ? @"HomePageView-" : @"HomePageView"] && (!legacy || v.window)) page = v;
     });
     if (!page && sg_tintView.superview && [sg_tintView.superview isDescendantOfView:view]
         && sg_tintView.superview.window == view.window) page = sg_tintView.superview;
@@ -891,10 +891,11 @@ static void layoutTint(UIView *view) {
         tint = [SGRHomeTintView new];
         tint.userInteractionEnabled = NO;
         objc_setAssociatedObject(page, &kTintKey, tint, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        if (!legacy) { sg_tintView = tint; paintTint(tint, NO); }
     }
-    sg_tintView = tint;
+    if (legacy) sg_tintView = tint;
     if (tint.superview != page) [page insertSubview:tint atIndex:0];
-    paintTint(tint, NO);
+    if (legacy) paintTint(tint, NO);
     CGRect frame = CGRectMake(0, 0, page.bounds.size.width, kTintHeight);
     if (!CGRectEqualToRect(tint.frame, frame)) tint.frame = frame;
     BOOL bannerVisible = NO;
