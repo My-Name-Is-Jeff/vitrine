@@ -25,7 +25,7 @@ static UILabel *editLabel(UIView *root) {
 void SGRDJQueueDrawNextSet(UIView *page, UIView *edit, BOOL visible, BOOL enabled, BOOL requestMode, NSString *title) {
     if (!page) return;
     UIButton *button = objc_getAssociatedObject(page, &kButtonKey);
-    if (!visible || !edit || page.bounds.size.width < 200) { if (button) button.hidden = YES; return; }
+    if (!visible || !edit || page.bounds.size.width < 200) { if (button) { button.alpha = 0; button.userInteractionEnabled = NO; } return; }
     if (!button) {
         button = [UIButton buttonWithType:UIButtonTypeSystem];
         button.accessibilityIdentifier = @"vitrine-dj-new-segment";
@@ -74,7 +74,8 @@ void SGRDJQueueDrawNextSet(UIView *page, UIView *edit, BOOL visible, BOOL enable
     CGFloat leading = SGDJQueueActionLeadingEdge(page, edit);
     CGFloat available = leading - 108;
     if (available < 100 || CGRectGetMinY(editFrame) < 0 || CGRectGetMaxY(editFrame) > page.bounds.size.height) {
-        button.hidden = YES;
+        button.alpha = 0;
+        button.userInteractionEnabled = NO;
         return;
     }
     CGFloat width = MIN(size.width, available);
@@ -86,6 +87,7 @@ void SGRDJQueueDrawNextSet(UIView *page, UIView *edit, BOOL visible, BOOL enable
     if (button.superview != container) [container addSubview:button];
     if (!CGRectEqualToRect(button.frame, localFrame)) button.frame = localFrame;
     if (container.subviews.lastObject != button) [container bringSubviewToFront:button];
-    button.hidden = NO;
+    button.alpha = 1;
+    button.userInteractionEnabled = YES;
     if (legacy) SGRGlassCapsuleInside(button, &kGlassKey, CGSizeMake(width, kCapsuleHeight), NO);
 }
