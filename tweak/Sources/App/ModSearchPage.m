@@ -263,6 +263,8 @@ static NSInteger score(SGModSearchEntry *entry, NSArray<NSString *> *words, NSSt
 // Use the card's real outer edges when available, not the text-field's own fixed margins.
 // The cached geometry is also used for the empty black search page (which has no rows).
 - (void)updateSearchMargins {
+    // Runs on every layout of the table, which is every step of a scroll: nothing until the field has been pulled out.
+    if (!_searchHeader) return;
     UITableView *table = self.tableView;
     CGFloat width = CGRectGetWidth(table.bounds);
     if (width <= 0) return;

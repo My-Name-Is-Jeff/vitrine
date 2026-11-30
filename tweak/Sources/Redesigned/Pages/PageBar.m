@@ -273,6 +273,19 @@ static void glassTitle(UIView *title) {
             if (!label && [inner isKindOfClass:UILabel.class]) label = (UILabel *)inner;
         }
     }
+    // A one-to-one Campfire chat can carry only a facepile and an empty
+    // Encore label. Treat it as titleless: otherwise the picture fallback
+    // wraps the facepile in an empty capsule. Group chats with a real name
+    // retain their title capsule.
+    __block BOOL chatFaceTitle = NO, chatHasName = NO;
+    SGForEachView(title, ^(UIView *v) {
+        if ([v.accessibilityIdentifier isEqualToString:@"Components.UI.UserFaceButton"]) chatFaceTitle = YES;
+        if ([v isKindOfClass:UILabel.class] && ((UILabel *)v).text.length > 0) chatHasName = YES;
+    });
+    if (chatFaceTitle && !chatHasName) {
+        dropTitleGlass(title);
+        return;
+    }
     CGFloat content;
     if (label) {
         if (!label.text.length) return;
@@ -525,4 +538,21 @@ void SGRDressBarPagesFound(SGRBarPageFind find, SGRBarStyle style) {
         watch.dressed = nil;
         SGRUndressBarPage(dressed);
     });
+}
+
+void SGRClearPageNavigationAppearance(UIViewController *page) {
+    UINavigationItem *item = page.navigationItem;
+    if (!item) return;
+    static char kInstalledKey;
+    NSArray *installed = objc_getAssociatedObject(item, &kInstalledKey);
+    if (installed && item.standardAppearance == installed[0] && item.scrollEdgeAppearance == installed[1] &&
+        item.compactAppearance == installed[2] && item.compactScrollEdgeAppearance == installed[3]) return;
+    UINavigationBarAppearance *clear = [page.navigationController.navigationBar.standardAppearance copy] ?: [UINavigationBarAppearance new];
+    [clear configureWithTransparentBackground];
+    item.standardAppearance = clear;
+    item.scrollEdgeAppearance = clear;
+    item.compactAppearance = clear;
+    item.compactScrollEdgeAppearance = clear;
+    objc_setAssociatedObject(item, &kInstalledKey, @[item.standardAppearance, item.scrollEdgeAppearance,
+        item.compactAppearance, item.compactScrollEdgeAppearance], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
