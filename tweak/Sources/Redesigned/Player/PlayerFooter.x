@@ -15,8 +15,8 @@
 // for the stand-in and Spotify's drawn clear.
 // Connect's glyph follows what the audio plays through, as the Music app's route button does: the system's own name for
 // the active route (fetchAppleRouteSymbol, which asks in Apple's order: Shared Audio, the phone's speaker, then the devices),
-// a guess from the audio session's port where that does not answer, and while Spotify plays on another device, the type it
-// reports for it (connectEntitySymbol), then the device's name.
+// the audio session's port where that does not answer, and while Spotify plays on another device, the type it reports for
+// it (connectEntitySymbol). It is worked out when the route, Spotify's glyph or the device's name changes, not per pass.
 // Spotify has no lyrics control down here, so that one is the Kit's glyph button, and it turns the
 // lyrics in the player on and off (PlayerLyrics.x): filled while they are up, dimmed and dead for a
 // track that has none.
@@ -219,19 +219,12 @@ static UIImage *litImage(SGRGlyphView *glyph, UIImage *symbol, UIColor *color) {
 static NSString *const kSpeakerSymbol = @"hifispeaker.fill";
 static NSHashTable<UIImageView *> *sg_connectViews;
 static NSString *sg_routeSymbol;
-static NSString *sg_routePortName;
-static BOOL sg_routeIsAirPlay;
 static BOOL sg_routeIsLocalAccessory;
 static __weak id sg_connectAggregator;
 // What MediaPlayer names the active route's glyph (fetchAppleRouteSymbol), nil until it answers or when it cannot.
 static NSString *sg_appleRouteSymbol;
 static NSUInteger sg_appleRouteRequest;
 static NSString *sg_routeUID;   // the first output's, to tell another device from the same one with a new category
-
-// NULL-terminated substring -> SF Symbol rule; matched case-insensitively with zero allocations.
-typedef struct {
-    __unsafe_unretained NSString *needle, *primary, *fallback;
-} SGRSymbolRule;
 
 // A symbol by name, drawn in `config`. A public one loads as it always did here; any other (the system loads a route's glyph
 // with _systemImageNamed:, so some are private) goes through the tabs' lookup, with `config` on top, since the Kit's own
@@ -246,106 +239,24 @@ static UIImage *routeGlyph(NSString *name, UIImageSymbolConfiguration *config) {
     return [image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
 }
 
-// Whether a name draws. A hit is remembered: the footer asks on every layout pass.
+// Whether a name draws. Hits and misses are both remembered, so a name this iOS lacks is looked up once.
 static BOOL symbolDraws(NSString *name) {
     if (!name.length) return NO;
-    static NSMutableSet<NSString *> *drawn;
-    if ([drawn containsObject:name]) return YES;
+    static NSMutableDictionary<NSString *, NSNumber *> *draws;
+    NSNumber *known = draws[name];
+    if (known) return known.boolValue;
     UIImage *image = routeGlyph(name, nil);
-    if (!image) return NO;
-    if (!drawn) drawn = [NSMutableSet set];
-    [drawn addObject:name];
-    if (![UIImage systemImageNamed:name]) {
+    if (!draws) draws = [NSMutableDictionary dictionary];
+    draws[name] = @(image != nil);
+    if (image && ![UIImage systemImageNamed:name]) {
         SGLog(@"redesign player: %@ is not a public symbol; loaded %@, symbol image %d", name, NSStringFromCGSize(image.size), image.isSymbolImage);
     }
-    return YES;
-}
-
-static NSString *firstSymbol(NSString *primary, NSString *fallback, NSString *defaultSymbol) {
-    if (symbolDraws(primary)) return primary;
-    if (symbolDraws(fallback)) return fallback;
-    return defaultSymbol;
-}
-
-static NSString *matchSymbol(NSString *haystack, const SGRSymbolRule *rules, NSString *defaultSymbol) {
-    if (!haystack.length) return defaultSymbol;
-    for (const SGRSymbolRule *r = rules; r->needle; r++) {
-        if ([haystack rangeOfString:r->needle options:NSCaseInsensitiveSearch].location != NSNotFound) {
-            return firstSymbol(r->primary, r->fallback, defaultSymbol);
-        }
-    }
-    return defaultSymbol;
-}
-
-// Apple's own per-product symbols (SF Symbols 7), most specific first. The second name is the older spelling, for an iOS
-// without the first. SF Symbols has no Bluetooth glyph and cannot tell a pair of earbuds from a speaker by its port, so any
-// other device gets the speaker the system's picker uses for one it does not know.
-static NSString *bluetoothSymbol(NSString *portName) {
-    static const SGRSymbolRule rules[] = {
-        {@"airpods max",              @"airpods.max",          @"airpodsmax"},
-        {@"airpods pro",              @"airpods.pro",          @"airpodspro"},
-        {@"airpods 4",                @"airpods.gen4",         @"airpods.gen3"},
-        {@"airpods (4",               @"airpods.gen4",         @"airpods.gen3"},
-        {@"airpods 3",                @"airpods.gen3",         nil},
-        {@"airpods (3",               @"airpods.gen3",         nil},
-        {@"airpods",                  @"airpods",              nil},
-        {@"powerbeats pro 2",         @"beats.powerbeats.pro.2", @"beats.powerbeats.pro"},
-        {@"powerbeats pro",           @"beats.powerbeats.pro", @"beats.powerbeatspro"},
-        {@"powerbeats3",              @"beats.powerbeats3",    @"beats.powerbeats"},
-        {@"powerbeats",               @"beats.powerbeats",     @"beats.earphones"},
-        {@"beats fit pro",            @"beats.fit.pro",        @"beats.fitpro"},
-        {@"beats studio buds +",      @"beats.studiobuds.plus", @"beats.studiobudsplus"},
-        {@"beats studio buds+",       @"beats.studiobuds.plus", @"beats.studiobudsplus"},
-        {@"beats studio buds plus",   @"beats.studiobuds.plus", @"beats.studiobudsplus"},
-        {@"beats studio buds",        @"beats.studiobuds",     nil},
-        {@"beats solo buds",          @"beats.solobuds",       nil},
-        {@"beats pill",               @"beats.pill",           nil},
-        {@"beatsx",                   @"beats.earphones",      nil},
-        {@"beats flex",               @"beats.earphones",      nil},
-        {@"beats",                    @"beats.headphones",     nil},
-        {nil, nil, nil}
-    };
-    return matchSymbol(portName, rules, kSpeakerSymbol);
-}
-
-static NSString *connectDeviceSymbol(NSString *deviceName) {
-    static const SGRSymbolRule rules[] = {
-        {@" + ",          @"hifispeaker.2.fill", nil},
-        {@" & ",          @"hifispeaker.2.fill", nil},
-        {@"multi-room",   @"hifispeaker.2.fill", nil},
-        {@"multiroom",    @"hifispeaker.2.fill", nil},
-        {@"everywhere",   @"hifispeaker.2.fill", nil},
-        {@"speakers",     @"hifispeaker.2.fill", nil},
-        {@"group",        @"hifispeaker.2.fill", nil},
-        {@"homepod mini", @"homepodmini.fill",   @"homepod.mini.fill"},
-        {@"homepod",      @"homepod.fill",       nil},
-        {@"apple tv",     @"appletv.fill",       nil},
-        {@"macbook",      @"laptopcomputer",     nil},
-        {@"laptop",       @"laptopcomputer",     nil},
-        {@"imac",         @"desktopcomputer",    nil},
-        {@"mac mini",     @"desktopcomputer",    nil},
-        {@"mac studio",   @"desktopcomputer",    nil},
-        {@"mac pro",      @"desktopcomputer",    nil},
-        {@"desktop",      @"desktopcomputer",    nil},
-        {@"iphone",       @"iphone",             nil},
-        {@"ipad",         @"ipad",               nil},
-        {@"apple watch",  @"applewatch",         nil},
-        {@"playstation",  @"gamecontroller.fill", nil},
-        {@"ps5",          @"gamecontroller.fill", nil},
-        {@"ps4",          @"gamecontroller.fill", nil},
-        {@"xbox",         @"gamecontroller.fill", nil},
-        {@"chromecast",   @"tv.and.mediabox",    nil},
-        {@"fire tv",      @"tv.and.mediabox",    nil},
-        {@"roku",         @"tv.and.mediabox",    nil},
-        {@"shield",       @"tv.and.mediabox",    nil},
-        {@"tv",           @"tv",                 nil},
-        {nil, nil, nil}
-    };
-    return matchSymbol(deviceName, rules, kSpeakerSymbol);
+    return image != nil;
 }
 
 // Spotify's device types: ConnectAggregatorEntityDeviceType's cases in declaration order from 0. The binary does not show
-// the values themselves, so the log below prints the number the entity reports.
+// the values themselves, so the log below prints the number the entity reports. Unconfirmed until those numbers are read
+// off a phone for each type (review of #229, item 5).
 enum {
     kConnectUnknown, kConnectComputer, kConnectTablet, kConnectSmartphone, kConnectSpeaker, kConnectTV, kConnectAVR,
     kConnectSetTopBox, kConnectAudioDongle, kConnectGameConsole, kConnectCastVideo, kConnectCastAudio, kConnectAutomobile,
@@ -358,8 +269,9 @@ enum {
 // tv.and.mediabox, a TV tv, a laptop laptopcomputer, a desktop desktopcomputer, and anything else hifispeaker.fill. Those are
 // used as they are. The types the picker has no glyph for take the symbol of the thing itself (a phone, a tablet, a watch, a
 // car, a console), and a receiver takes the picker's glyph for devices it has no name for, tv.and.hifispeaker.fill
-// (MRUAssetsProvider genericDevices). nil with no entity or a type that says nothing: the name decides then.
-static NSString *connectEntitySymbol(NSString *connectName) {
+// (MRUAssetsProvider genericDevices). An unknown type takes the picker's hifispeaker.fill; nil with no entity, and the route
+// decides. The aggregator, the entity and these selectors are in 9.1.78, 9.1.88 and 9.1.90.
+static NSString *connectEntitySymbol(void) {
     static NSString *const symbols[kConnectTypeCount] = {
         [kConnectComputer] = @"laptopcomputer", [kConnectTablet] = @"ipad", [kConnectSmartphone] = @"iphone",
         [kConnectSpeaker] = @"hifispeaker.fill", [kConnectTV] = @"tv", [kConnectAVR] = @"tv.and.hifispeaker.fill",
@@ -373,107 +285,54 @@ static NSString *connectEntitySymbol(NSString *connectName) {
     if (![entity respondsToSelector:@selector(deviceType)]) return nil;
     NSUInteger type = ((NSUInteger (*)(id, SEL))objc_msgSend)(entity, @selector(deviceType));
     BOOL group = [entity respondsToSelector:@selector(isGroup)] && ((BOOL (*)(id, SEL))objc_msgSend)(entity, @selector(isGroup));
-    NSString *symbol = nil;
-    if (group) {
-        symbol = @"hifispeaker.2.fill";
-    } else if (type < kConnectTypeCount) {
-        symbol = symbols[type];
-        // The name refines the type: a desktop rather than a laptop, an Apple TV rather than a TV.
-        NSString *byName = connectDeviceSymbol(connectName);
-        if (type == kConnectComputer && [byName isEqualToString:@"desktopcomputer"]) symbol = byName;
-        if ((type == kConnectTV || type == kConnectSetTopBox || type == kConnectCastVideo) && [byName isEqualToString:@"appletv.fill"]) symbol = byName;
-    }
+    NSString *symbol = group ? @"hifispeaker.2.fill" : (type < kConnectTypeCount ? symbols[type] : nil) ?: kSpeakerSymbol;
     static NSUInteger loggedType = NSNotFound;
     static BOOL loggedGroup;
     if (type != loggedType || group != loggedGroup) {
         loggedType = type;
         loggedGroup = group;
-        SGLog(@"redesign player: connect device type %lu%@ -> %@", (unsigned long)type, group ? @", group" : @"", symbol ?: @"by name");
+        SGLog(@"redesign player: connect device type %lu%@ -> %@", (unsigned long)type, group ? @", group" : @"", symbol);
     }
-    return symbolDraws(symbol) ? symbol : nil;
+    return symbol;
 }
 
-static NSString *routeSymbolForOutputs(NSArray<AVAudioSessionPortDescription *> *outputs, BOOL *isAirPlay) {
-    if (isAirPlay) *isAirPlay = NO;
-    AVAudioSessionPortDescription *port = outputs.firstObject;
-    if (!port) return kConnectSymbol;
-
-    NSUInteger airplayCount = 0;
-    AVAudioSessionPortDescription *airplayPort = nil;
-    for (AVAudioSessionPortDescription *outPort in outputs) {
-        if ([outPort.portType isEqualToString:AVAudioSessionPortAirPlay]) {
-            airplayCount++;
-            if (!airplayPort) airplayPort = outPort;
-        }
-    }
-    if (airplayCount > 0) {
-        if (isAirPlay) *isAirPlay = YES;
-        if (airplayCount > 1) return firstSymbol(@"hifispeaker.2.fill", nil, kConnectSymbol);
-        static const SGRSymbolRule airplayRules[] = {
-            {@" + ",          @"hifispeaker.2.fill", nil},
-            {@"homepod mini", @"homepodmini.fill",   @"homepod.mini.fill"},
-            {@"homepod",      @"homepod.fill",       nil},
-            {@"apple tv",     @"appletv.fill",       nil},
-            {nil, nil, nil}
-        };
-        return matchSymbol(airplayPort.portName, airplayRules, kConnectSymbol);
-    }
-
-    NSString *type = port.portType;
-    if ([type isEqualToString:AVAudioSessionPortBluetoothA2DP] ||
-        [type isEqualToString:AVAudioSessionPortBluetoothLE] ||
-        [type isEqualToString:AVAudioSessionPortBluetoothHFP]) {
-        return bluetoothSymbol(port.portName);
-    }
+// The port's glyph, for a route the system does not name: a few port types, and AirPlay's glyph for the rest. Bluetooth
+// gets the speaker the system's picker uses for a device it does not know, as a port cannot tell earbuds from a speaker.
+static NSString *routeSymbolForPort(NSString *type) {
+    if ([type isEqualToString:AVAudioSessionPortBluetoothA2DP] || [type isEqualToString:AVAudioSessionPortBluetoothLE] ||
+        [type isEqualToString:AVAudioSessionPortBluetoothHFP]) return kSpeakerSymbol;
     if ([type isEqualToString:AVAudioSessionPortHeadphones]) return @"headphones";
-    if ([type isEqualToString:AVAudioSessionPortCarAudio])   return firstSymbol(@"car.fill", @"car", kConnectSymbol);
-    if ([type isEqualToString:AVAudioSessionPortHDMI] || [type isEqualToString:AVAudioSessionPortDisplayPort])
-        return firstSymbol(@"tv", @"tv.fill", kConnectSymbol);
-    if ([type isEqualToString:AVAudioSessionPortUSBAudio] || [type isEqualToString:AVAudioSessionPortLineOut])
-        return firstSymbol(@"cable.connector", @"headphones", kConnectSymbol);
+    if ([type isEqualToString:AVAudioSessionPortCarAudio]) return @"car.fill";
+    if ([type isEqualToString:AVAudioSessionPortHDMI] || [type isEqualToString:AVAudioSessionPortDisplayPort]) return @"tv";
+    if ([type isEqualToString:AVAudioSessionPortUSBAudio] || [type isEqualToString:AVAudioSessionPortLineOut]) return @"cable.connector";
     return kConnectSymbol;
 }
 
 static void refreshRouteSymbol(void) {
-    NSArray<AVAudioSessionPortDescription *> *outputs = AVAudioSession.sharedInstance.currentRoute.outputs;
-    BOOL isAirPlay = NO;
-    sg_routeSymbol = routeSymbolForOutputs(outputs, &isAirPlay);
-    AVAudioSessionPortDescription *first = outputs.firstObject;
-    sg_routePortName = first.portName;
-    sg_routeIsAirPlay = isAirPlay;
-    NSString *pt = first.portType;
+    NSString *pt = AVAudioSession.sharedInstance.currentRoute.outputs.firstObject.portType;
     sg_routeIsLocalAccessory = pt && ![pt isEqualToString:AVAudioSessionPortBuiltInSpeaker] && ![pt isEqualToString:AVAudioSessionPortBuiltInReceiver];
-    // The system's own name for the glyph outranks the guess from the port; the phone's own speaker keeps AirPlay's glyph.
-    if (sg_appleRouteSymbol.length && sg_routeIsLocalAccessory) sg_routeSymbol = sg_appleRouteSymbol;
+    // The system's own name for the glyph outranks the port's; the phone's own speaker keeps AirPlay's glyph.
+    sg_routeSymbol = sg_appleRouteSymbol.length && sg_routeIsLocalAccessory ? sg_appleRouteSymbol : routeSymbolForPort(pt);
 }
 
-static BOOL isRemoteConnectTarget(NSString *connectName) {
+// Whether Spotify plays on another device. Without the aggregator the glyph follows the route.
+static BOOL isRemoteConnectTarget(void) {
     id aggregator = sg_connectAggregator;
-    if (aggregator && [aggregator respondsToSelector:@selector(isPlayingRemotely)]) {
-        return ((BOOL (*)(id, SEL))objc_msgSend)(aggregator, @selector(isPlayingRemotely));
-    }
-    if (!connectName.length || sg_routeIsAirPlay || sg_routeIsLocalAccessory) return NO;
-    if ([connectName localizedCaseInsensitiveCompare:@"iphone"] == NSOrderedSame ||
-        [connectName localizedCaseInsensitiveCompare:@"this iphone"] == NSOrderedSame) return NO;
-    if (sg_routePortName.length &&
-        ([connectName localizedCaseInsensitiveCompare:sg_routePortName] == NSOrderedSame ||
-         [connectName rangeOfString:sg_routePortName options:NSCaseInsensitiveSearch].location != NSNotFound ||
-         [sg_routePortName rangeOfString:connectName options:NSCaseInsensitiveSearch].location != NSNotFound)) {
-        return NO;
-    }
-    return YES;
+    return [aggregator respondsToSelector:@selector(isPlayingRemotely)] && ((BOOL (*)(id, SEL))objc_msgSend)(aggregator, @selector(isPlayingRemotely));
 }
 
 // What Connect's glyph shows: the device Spotify plays on while it is lit and elsewhere, else what the audio plays through.
-static NSString *connectTargetSymbol(NSString *connectName, BOOL lit) {
-    if (lit && isRemoteConnectTarget(connectName)) return connectEntitySymbol(connectName) ?: connectDeviceSymbol(connectName);
+static NSString *connectTargetSymbol(BOOL lit) {
+    if (lit && isRemoteConnectTarget()) {
+        NSString *device = connectEntitySymbol();
+        if (device) return device;
+    }
     return sg_routeSymbol ?: kConnectSymbol;
 }
 
 static void applyConnectSymbol(UIImageView *drawn, SGRGlyphView *glyph, BOOL lit, UIColor *ink, BOOL animated, BOOL forceRedraw) {
     if (!glyph) return;
-    NSString *connectName = objc_getAssociatedObject(drawn, &kConnectNameKey);
-    NSString *target = connectTargetSymbol(connectName, lit);
+    NSString *target = connectTargetSymbol(lit);
     BOOL wasLit = [objc_getAssociatedObject(drawn, &kConnectLitKey) boolValue];
     if (!forceRedraw && lit == wasLit && [glyph.symbol isEqualToString:target] && glyph.image) return;
     UIImage *symbol = routeGlyph(target, glyph.preferredSymbolConfiguration);
@@ -598,7 +457,8 @@ static BOOL takeConnectImage(UIImageView *drawn) {
 
 // Spotify draws a new glyph when the device changes, with no layout pass of the footer to tell it, so its setImage:
 // tells the stand-in; the clear image set back in reports too, and stops there. Each pass looks too, at the cost of a
-// compare, for a view the image cannot be watched on.
+// compare, for a view the image cannot be watched on. The glyph is worked out again only when Spotify's image, the route
+// (reapplyRouteSymbols) or the device's name changes; the name is a change key only, so a pass costs one compare.
 static void standInForConnect(UIImageView *drawn, NSString *connectName) {
     if (SGRPlayerSpotifyIcons()) return;
     ensureRouteObserver();
@@ -613,7 +473,7 @@ static void standInForConnect(UIImageView *drawn, NSString *connectName) {
     if (![sg_connectViews containsObject:drawn]) [sg_connectViews addObject:drawn];
     BOOL handled = takeConnectImage(drawn);
     if (!made) SGRObserveImage(drawn, ^(UIImageView *view) { takeConnectImage(view); });
-    if (!handled) {
+    if (!handled && (!made || nameChanged)) {
         BOOL lit = [objc_getAssociatedObject(drawn, &kConnectLitKey) boolValue];
         UIColor *ink = objc_getAssociatedObject(drawn, &kConnectInkKey);
         applyConnectSymbol(drawn, glyph, lit, ink, made && nameChanged, nameChanged && lit);
@@ -670,6 +530,19 @@ static UIView *connectGlyphIn(UIView *holder) {
             && view.bounds.size.width > 0 && view.bounds.size.width <= kGlyphMaxWidth) glyph = view;
     });
     return glyph;
+}
+
+// Compact now-playing bar only, on iOS 18 Legacy Glass: draw Apple's AirPlay
+// glyph when "Spotify's icons" is OFF, just like the full player. Preserve
+// Spotify's original Connect graphic when the preference is ON. The original
+// button, action, device status and accessibility remain untouched.
+void SGRPlayerAppleMiniConnectIn(UIView *bar) {
+    if (!bar || !SGBelowiOS26() || !SGUseLegacyGlass() || SGRPlayerSpotifyIcons()) return;
+    static char kMiniConnectKey;
+    UIView *connect = SGRFindByIdentifier(bar, @"Components.ConnectButtonOutputSwitcher", &kMiniConnectKey);
+    if (!connect) return;
+    UIImageView *image = (UIImageView *)connectGlyphIn(connect);
+    if ([image isKindOfClass:UIImageView.class]) standInForConnect(image, nil);
 }
 
 // Connect is Spotify's control as wide as the device's name, with the glyph near its leading edge. With the
