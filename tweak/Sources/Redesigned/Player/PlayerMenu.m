@@ -139,7 +139,7 @@ static UIMenu *ownedLyricsSourceRows(NSString *track) {
     NSArray<SGRSourceRow *> *_rows;
 }
 
-static const CGFloat kSourcePanelWidth = 300;
+static const CGFloat kSourcePanelWidth = 300, kSourcePanelMaxHeight = 440;
 
 - (instancetype)init {
     return [super initWithStyle:UITableViewStylePlain];
@@ -185,8 +185,10 @@ static const CGFloat kSourcePanelWidth = 300;
     [self.tableView layoutIfNeeded];
     // Every responding provider can add or remove a row. The hosted Legacy
     // dropdown follows this intrinsic table height, rather than fixing it to
-    // the first response or truncating it at an arbitrary 440pt.
-    self.preferredContentSize = CGSizeMake(kSourcePanelWidth, MAX(1, self.tableView.contentSize.height));
+    // the first response or truncating it at an arbitrary 440pt. iOS 26's popover keeps its 440pt limit.
+    CGFloat height = MAX(1, self.tableView.contentSize.height);
+    if (!SGBelowiOS26()) height = MIN(height, kSourcePanelMaxHeight);
+    self.preferredContentSize = CGSizeMake(kSourcePanelWidth, height);
     if (SGBelowiOS26()) SGRDropdownRefreshContentSize(self);
 }
 
