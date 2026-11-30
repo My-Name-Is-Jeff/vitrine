@@ -563,27 +563,12 @@ Redesigned:
                   the bars reaches above the strip while the card is above the bar; in the minimized row the card docks as it does outside a Jam and the strip
                   rides above it at its width (harness/tabbar/, jam). Another hat on the bar keeps the card above the tab bar.
                   Follow the cover (Player/PlayerCoverAccent.x) paints the card's lit device and like buttons too
-    ContextMenu/  the ⋯ of the player and the ⋯ pinned over the playlist, album and artist pages open the system menu,
-                  always (ContextMenu.h); below iOS 26 it wears the mod's glass and opens out of a drop (ContextMenuGlass.x).
-                  The player's ⋯ is a pull-down button of the mod's over Spotify's: the menu
-                  opens on touch down with the quick row (Spotify's items 9, 19 and 11), the player's items and More,
-                  waiting on nothing of Spotify's (the button holds a stand-in menu from the start, since UIKit opens
-                  a button's menu on touch down only while it holds one, and the session's replaces it as the touch
-                  asks); Spotify's ⋯ action is then run from code and its sheet presented
-                  in a window of the mod's under the app's (the menu, a presentation of UIKit's from the player,
-                  leaves no room for another there), read, and used to run a pick. More shows the last complete set
-                  of rows stored for that kind of track (spotifyglass.redesign.player.menuRows.<kind>), or the
-                  system's loading row the first time, and is put right in place as the live rows come. A page's ⋯
-                  works the other way round: its tap opens Spotify's sheet, presented unanimated in a container hidden
-                  from the presented controller's viewWillAppear: on, and the menu comes from an invisible button
-                  inside the ⋯ that takes touches only while it is up, opened with -performPrimaryAction (else
-                  UIContextMenuInteraction's private _presentMenuAtLocation:). Spotify's rows, read off the sheet's
-                  cells (words, glyph, grayed out), and the mod's own rows in its header and footer (Sort, Mix, Edit
-                  info) are fired on the hidden sheet once the menu is gone, through the row's own control (scrolled
-                  to when it is below the fold); a row that pushes a page shows the sheet on that page, one that
-                  presents a sheet of its own (Sleep timer) leaves that sheet as Spotify's and the card goes unseen,
-                  and a close with no pick dismisses the hidden sheet. Checked in the simulator against
-                  harness/system-menu/
+    ContextMenu/  the player's ⋯ and the pinned ⋯ on entity pages. On iOS 26 and later, UIKit presents the menus.
+                  Earlier versions use the redesign's own dropdown for button-triggered menus, including an
+                  anchored transition with Legacy Glass enabled. Both read Spotify's hidden sheet for row titles,
+                  glyphs, enabled states and actions. The player's menu opens immediately and fills More from
+                  cached rows until the sheet has loaded. Entity menus open after Spotify supplies their sheet.
+                  Close dismisses the hidden sheet, and picks that open a Spotify sheet keep that presentation.
     Player/       the redesigned full screen player (Player.h lists its files); its more button opens the system
                   menu (ContextMenu/), Spotify's rows and then Speed, Pitch & Reverb, which opens the sliders and
                   Pitch follows speed in a popover from the ⋯ (SpeedPitchMenu.x; below iOS 26 its background is the ⋯ menu's
@@ -685,8 +670,9 @@ Redesigned:
                   app lays one out: the cover full bleed across the top dissolving into the page's field with no seam,
                   the title, the creator and the length centered under it, one row of glass controls (shuffle, a
                   prominent Play capsule taking its glyph and its word from Spotify's own button, add), the find bar
-                  and the curation pills gone, and the track rows on the field with a hairline between them
-                  (Playlist.h lists its files). Sort and Mix, the two of those pills the ⋯ menu does not already offer,
+                  and the curation pills collapsed on iOS 26 and later, and the track rows on the field with a hairline
+                  between them (Playlist.h lists its files). Below iOS 26 the curation row retains Spotify's layout
+                  and uses Legacy Glass. Sort and Mix, the two of those pills the ⋯ menu does not already offer,
                   are put on that menu's own sheet instead, above Spotify's rows, and fire Spotify's own buttons.
                   The page of the songs the user liked by one artist (CollectionArtist) is Liked Songs' header kit
                   with no cover and goes through the same files: the neutral field, the wash and the bar's scrim
@@ -742,7 +728,7 @@ App:
                    page offers both again. Environment.m says once per install state, a few seconds in, when
                    EeveeSpotify is injected too (a dyld image named so, or its settings page's Swift class), or the
                    installed Spotify version is outside both lists in Onboarding.h. SGSpotifySupportedVersions lists
-                   9.1.78 (the target version), 9.1.88, 9.1.90 and 9.2.2. SGSpotifyLikelyWorksVersions is empty.
+                   9.1.78 (the target version), 9.1.88 and 9.1.90. SGSpotifyLikelyWorksVersions lists 9.2.2.
                    Environment.m also reports when a redesign below iOS 26 did not start or when the install lacks the app
                    changes the IPA build makes, as with a .deb injected by hand: Spotify's own glass opt-out set (9.1.88's
                    UIDesignRequiresCompatibility, under the redesign), or NSSupportsLiveActivities or MusicHapticsSupported

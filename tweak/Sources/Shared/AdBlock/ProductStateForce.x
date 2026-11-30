@@ -92,11 +92,13 @@ static NSDictionary *sg_rewriteProductStateDict(NSDictionary *dict) {
 }
 
 - (NSDictionary *)values {
-    return sg_rewriteProductStateDict(%orig);
+    NSDictionary *values = %orig;
+    return sg_rewriteProductStateDict(values);
 }
 
 - (NSDictionary *)originalValues {
-    return sg_rewriteProductStateDict(%orig);
+    NSDictionary *values = %orig;
+    return sg_rewriteProductStateDict(values);
 }
 
 %end

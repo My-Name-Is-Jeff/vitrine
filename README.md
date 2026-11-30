@@ -6,7 +6,7 @@
   <img src="https://img.shields.io/badge/iOS-000000?style=for-the-badge&logo=ios&logoColor=white" alt="iOS">
   <img src="https://img.shields.io/badge/Spotify-9.1.78-1ED760?style=for-the-badge&logo=spotify&logoColor=white" alt="Spotify 9.1.78">
   <img src="https://img.shields.io/badge/9.1.88-supported-555555?style=for-the-badge&logo=spotify&logoColor=white" alt="Spotify 9.1.88 supported">
-  <img src="https://img.shields.io/badge/9.2.2-supported-555555?style=for-the-badge&logo=spotify&logoColor=white" alt="Spotify 9.2.2 supported">
+  <img src="https://img.shields.io/badge/9.2.2-likely%20works-555555?style=for-the-badge&logo=spotify&logoColor=white" alt="Spotify 9.2.2 likely works">
   <img src="https://img.shields.io/badge/Objective--C-3A95E3?style=for-the-badge&logo=apple&logoColor=white" alt="Objective-C">
   <img src="https://img.shields.io/badge/GitHub_Actions-2671E5?style=for-the-badge&logo=githubactions&logoColor=white" alt="GitHub Actions">
   <img src="https://img.shields.io/badge/License-GPL_v3-blue?style=for-the-badge" alt="GPL-3.0">
@@ -32,7 +32,7 @@ decrypted IPA and signed with your own certificate.
 Vitrine is a fork of [spoti.pw](https://github.com/skopevoj/spoti.pw) by Vojtěch Škopek, taken from
 0.21.1 (commit `c790445`, 2026-09-23), the last version released under GPL-3.0, and modified since.
 
-Supported Spotify versions: **9.1.78**, **9.1.88**, **9.1.90** and **9.2.2**.
+Supported Spotify versions: **9.1.78**, **9.1.88** and **9.1.90**. **9.2.2** likely works.
 The mod hooks Spotify's own classes, which change between releases, so any other version may build and then break.
 
 | | |
