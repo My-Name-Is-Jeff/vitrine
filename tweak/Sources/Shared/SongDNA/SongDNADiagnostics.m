@@ -23,15 +23,31 @@ static void SGSongDNADiagnosticsRun(void) {
     SGLog(@"SongDNA diag: start (Spotify %@)", ver);
 
     // 1. Class availability
-    // FeaturePropGate target (IDA V3, 0x10c67a590)
+    // Feature properties service.
     Class featCls  = SGSongDNAFindClass(
         @"_TtC29SongDNA_FeaturePropertiesImpl35SongDNAFeaturePropertiesServiceImpl");
-    // Properties object (IDA V3, 0x10c67a600)
+    // Properties object.
     Class propImplCls = SGSongDNAFindClass(
         @"_TtC29SongDNA_FeaturePropertiesImpl42SPTSongDNA_FeaturePropertiesImplProperties");
     // Per-track eligibility (nm-confirmed OBJC_CLASS 'd')
     Class eligCls  = SGSongDNAFindClass(
         @"_TtC36MData_SongDNAEligibilityExtensionKit18SongDNAEligibility");
+    // Metadata plugin: enumerate only Objective-C-visible methods; absence
+    // is not proof that the corresponding native Swift method is missing.
+    Class pluginCls = SGSongDNAFindClass(
+        @"_TtC50MData_SongDNAEligibilityExtendedMetadataPluginImpl40SongDNAEligibilityExtendedMetadataPlugin");
+    if (pluginCls) {
+        unsigned int count = 0;
+        Method *methods = class_copyMethodList(pluginCls, &count);
+        SGLog(@"SongDNA: metadata plugin own ObjC method count=%u", count);
+        for (unsigned int i = 0; i < count; ++i) {
+            Method method = methods[i];
+            SGLog(@"SongDNA: metadata plugin -%@ encoding=%s",
+                  NSStringFromSelector(method_getName(method)),
+                  method_getTypeEncoding(method) ?: "?");
+        }
+        free(methods);
+    }
     // Context menu DI target (nm-confirmed)
     Class ctxCls   = SGSongDNAFindClass(
         @"_TtC23SongDNA_ContextMenuImpl22ContextMenuServiceImpl");

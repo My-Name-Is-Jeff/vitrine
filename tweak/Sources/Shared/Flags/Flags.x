@@ -22,9 +22,37 @@ static id forced(NSString *key) {
     return value;
 }
 
-static BOOL boolFor(NSString *key, BOOL orig) {
+#if SG_DRIVER
+// Once per key and provider: a registered override alone does not prove that
+// Swift's property initializer actually dispatched through this ObjC method.
+static void songDNAFlagRead(NSString *key, BOOL orig, BOOL result, BOOL observable) {
+    static NSString *const keys[] = {
+        @"ios-songdna-featureproperties.is_song_dna_enabled",
+        @"ios-home-cncontextmenu.is_song_dna_context_menu_enabled",
+        @"ios-lyrics-credits.songdna_chip_enabled",
+        @"ios-lyrics-credits.songdna_credits_enabled",
+    };
+    static _Atomic unsigned seen;
+    for (unsigned i = 0; i < sizeof(keys) / sizeof(keys[0]); ++i) {
+        if (![key isEqualToString:keys[i]]) continue;
+        unsigned bit = 1u << (i + (observable ? 4u : 0u));
+        if (!(atomic_fetch_or_explicit(&seen, bit, memory_order_relaxed) & bit))
+            SGLog(@"SongDNA: config provider=%@ key=%@ original=%d effective=%d",
+                  observable ? @"observable" : @"standard", key, orig, result);
+        break;
+    }
+}
+#endif
+
+static BOOL boolFor(NSString *key, BOOL orig, BOOL observable) {
     id value = forced(key);
-    return value ? [value boolValue] : orig;
+    BOOL result = value ? [value boolValue] : orig;
+#if SG_DRIVER
+    songDNAFlagRead(key, orig, result, observable);
+#else
+    (void)observable;
+#endif
+    return result;
 }
 
 static long intFor(NSString *key, long lower, long upper, long orig) {
@@ -50,7 +78,7 @@ static id enumFor(NSString *key, id orig) {
 %hook _TtC22RemoteConfigurationSDK25ConfigurationProviderImpl
 - (BOOL)boolValueForId:(NSString *)key defaultValue:(BOOL)fallback {
     BOOL orig = %orig;
-    return boolFor(key, orig);
+    return boolFor(key, orig, NO);
 }
 - (long)intValueForId:(NSString *)key lower:(long)lower upper:(long)upper defaultValue:(long)fallback {
     long orig = %orig;
@@ -66,7 +94,7 @@ static id enumFor(NSString *key, id orig) {
 %hook _TtC22RemoteConfigurationSDK35ObservableConfigurationProviderImpl
 - (BOOL)boolValueForId:(NSString *)key defaultValue:(BOOL)fallback {
     BOOL orig = %orig;
-    return boolFor(key, orig);
+    return boolFor(key, orig, YES);
 }
 - (long)intValueForId:(NSString *)key lower:(long)lower upper:(long)upper defaultValue:(long)fallback {
     long orig = %orig;
