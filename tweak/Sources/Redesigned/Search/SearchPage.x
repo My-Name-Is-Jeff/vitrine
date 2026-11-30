@@ -1,6 +1,6 @@
 // Search redesign: the Browse page's header the way Home has it (Redesigned/Home/HomeHeader.x). A large title at the
 // leading edge in place of Spotify's small one; the avatar that opens the side drawer at the trailing edge; the camera
-// that scans Spotify codes gone, and the scrim Spotify lays behind the header, the soft scroll edge
+// that scans Spotify codes is optional. The scrim Spotify lays behind the header goes, the soft scroll edge
 // (Kit/SGREdgeEffect.x) being what keeps the header clear of the cards scrolling under it. The page's layout pass also
 // closes the gap the collapsed sections leave (SearchSections.x).
 //

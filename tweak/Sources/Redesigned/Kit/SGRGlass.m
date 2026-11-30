@@ -768,9 +768,22 @@ UIView *SGRSheetPaneOf(UIView *view) {
     return nil;
 }
 
+// Create is a floating 288pt card inside a taller sheet whose last 83pt
+// forwards taps through to the legacy tab bar. Once its page is present,
+// do not put generic bottom-sheet glass back across that transparent strip.
+static BOOL sheetContainsCreateMenu(UIView *view, NSUInteger depth) {
+    if (!view || depth > 12) return NO;
+    if ([view.accessibilityIdentifier isEqualToString:@"CreateMenu"]) return YES;
+    for (UIView *sub in view.subviews) {
+        if (sheetContainsCreateMenu(sub, depth + 1)) return YES;
+    }
+    return NO;
+}
+
 UIView *SGRGlassSheetChrome(UIView *content) {
     if (@available(iOS 26.0, *)) return nil;
     UIView *pane = SGRSheetPaneOf(content);
+    if (pane && sheetContainsCreateMenu(pane, 0)) return nil;
     return pane ? chromeSheetView(pane) : nil;
 }
 
@@ -828,4 +841,25 @@ UIView *SGRSheetPaneOfNavigation(UINavigationController *navigation) {
     if (!navigation || !pane || pane.bounds.size.width < 300) return nil;
     if (pane.bounds.size.height >= UIScreen.mainScreen.bounds.size.height - 1) return nil;
     return pane;
+}
+
+void SGRGlassPickerSearch(UIView *search, const void *fieldKey, const void *cancelKey) {
+    if (!search.window) return;
+    UIView *field = SGFindRemembered(search, fieldKey, ^BOOL(UIView *view) {
+        return [view isKindOfClass:UITextField.class];
+    });
+    if (field.bounds.size.width >= 30) {
+        SGRGlassFillBox(field, fieldKey, YES);
+        if (field.backgroundColor && field.backgroundColor != UIColor.clearColor)
+            field.backgroundColor = UIColor.clearColor;
+        SGRHoldClear(field);
+    }
+    UIView *cancel = SGFindRemembered(search, cancelKey, ^BOOL(UIView *view) {
+        return [view.accessibilityIdentifier isEqualToString:@"Encore.Button.Tertiary"] &&
+               [view.accessibilityLabel isEqualToString:@"Cancel"] && !view.hidden && view.bounds.size.width > 1;
+    });
+    if (cancel) {
+        SGRUnclipUpTo(cancel, ^BOOL(UIView *view) { return view == search; });
+        SGRGlassFlatBox(cancel, cancelKey, YES);
+    }
 }
