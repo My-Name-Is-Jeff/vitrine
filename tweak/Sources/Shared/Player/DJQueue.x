@@ -499,16 +499,8 @@ static BOOL queueEditActionFrom(UIView *control, UIView *page, NSString *identif
 - (void)getState:(id)request onResponse:(id)onResponse {
     Class requestClass = NSClassFromString(@"ESPGetStateRequest"), optional = NSClassFromString(@"ESPOptionalInt64");
     if (requestClass && optional && [request isKindOfClass:requestClass]) {
-        // Context-bearing requests can safely keep Spotify's native cap outside DJ.
-        // The long-lived subscription carries no context and is established before
-        // DJ starts; do NOT gate that subscription on the currently playing state.
-        id boundContext = [request respondsToSelector:@selector(contextURI)] ? [request valueForKey:@"contextURI"] : nil;
-        NSString *boundURI = SGURIString(boundContext);
-        if (boundURI.length && ![boundURI isEqualToString:kDJContext]) {
-            %orig;
-            return;
-        }
-        // The player retains this subscription when the context changes. Do
+        // GetStateRequest holds only the two caps (es_get_state_request.proto in 9.1.90): no request names its
+        // context, so every one is raised, in every context. The player retains this subscription when the context changes. Do
         // not gate it on today's context: Spotify would not request the missing
         // DJ future tracks when the user switches into DJ later.
         // A message field the request does not have reads as an empty one (value 0): no cap, which is left alone.
