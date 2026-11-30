@@ -34,6 +34,7 @@ static void maskAway(UIView *view) {
 }
 
 static BOOL isDressedPage(UIView *bar);
+
 static BOOL isLikedSongs(UIViewController *headerVC) {
     SEL controllerSel = NSSelectorFromString(@"headerController"), modelSel = NSSelectorFromString(@"defaultHeaderViewModel"),
         typeSel = NSSelectorFromString(@"formatListType");
@@ -89,6 +90,7 @@ static BOOL handles(UIView *bar) {
 
 static void apply(UIView *bar) {
     if (!handles(bar)) return;
+
     for (UIView *sub in bar.subviews) {
         if ([NSStringFromClass(sub.class) containsString:@"GradientView"]) maskAway(sub);
     }
@@ -102,11 +104,8 @@ static void apply(UIView *bar) {
     // frame, and a frame set under a transform moves the centre by the transform's opposite, so the move was
     // worked out from a centre it had itself displaced and grew with every pass until it was dropped as too
     // large, leaving the name where Spotify had it, 2pt low. The layout hook below puts the transform back to
-    // identity before Spotify lays out, so what is read here is always the layout's own centre, and the move
-    // is written only then: a pass of ours with a move on already (didMoveToWindow, a gradient added) leaves it.
-    // Recompute from Spotify's *untransformed* layout every pass. Earlier
-    // versions only applied a shift when transform was identity: the first
-    // premature call could leave an old shift stuck for the rest of a scroll.
+    // identity before Spotify lays out, and every pass of ours takes it off too and works the move out again from
+    // the layout's own centre: one written by a pass before the page had settled stayed for the rest of a scroll.
     CGAffineTransform before = title.transform;
     BOOL translationOnly = fabs(before.a - 1) < 0.001 && fabs(before.d - 1) < 0.001 &&
         fabs(before.b) < 0.001 && fabs(before.c) < 0.001;

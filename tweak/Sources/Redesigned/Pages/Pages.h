@@ -98,4 +98,5 @@ void SGRDressBarPagesFound(SGRBarPageFind find, SGRBarStyle style);
 // Cheap to call again; below iOS 26 only.
 void SGRAIPlaylistDressChat(UIView *page);
 
+void SGRChatComposerFollowTabBar(void);
 void SGRClearPageNavigationAppearance(UIViewController *page);

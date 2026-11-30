@@ -109,7 +109,7 @@ static UIView *containerOf(UIView *header) {
 // the status bar. Pulled down past the top, it grows upward by as much, so the photo stays one piece with the
 // name and the list under it and zooms in, as the Music app's does, rather than sliding down and leaving the
 // field showing above it (issue #169). The photo fills the hero's content, so a pull only resizes it.
-// The base class implements this selector for pull-driven positioning, but
+// The Kit's placement, overridden below to start the hero above the page's top.
 @interface SGRStretchHero (ArtistTopOverscan)
 - (void)sgr_placeForPull:(CGFloat)pull;
 @end
@@ -137,18 +137,17 @@ static UIView *containerOf(UIView *header) {
     return self;
 }
 
-// Extend *only* the picture, behind the rest of the header, past the top
-// edge of its scrolling container. The lower edge remains exactly where the
-// original hero ended, so it cannot put a solid rectangle over the list.
-// Clipping at the page/scroll-view boundary still applies.
+// The hero starts up to 36pt higher than the Kit places it, under the status bar, and is as much taller; its lower
+// edge stays where the Kit puts it, so nothing new covers the list. Placed in one write: the Kit's frame then ours
+// would be two frame changes, and a hero taller than its rest height is placed on every step of the scroll.
 - (void)sgr_placeForPull:(CGFloat)pull {
-    [super sgr_placeForPull:pull];
-    if (!self.window || self.restHeight < 1) return;
-    CGFloat overhang = MIN(36, MAX(0, self.window.safeAreaInsets.top));
-    if (overhang < 1) return;
-    CGRect placed = self.frame; // super starts from restHeight every time
-    placed.origin.y -= overhang;
-    placed.size.height += overhang; // unchanged lower edge
+    UIView *host = self.superview;
+    CGFloat overhang = self.window ? MIN(36, MAX(0, self.window.safeAreaInsets.top)) : 0;
+    if (overhang < 1 || !host || self.restHeight < 1 || host.bounds.size.width < 1) {
+        [super sgr_placeForPull:pull];
+        return;
+    }
+    CGRect placed = CGRectMake(0, -pull - overhang, host.bounds.size.width, self.restHeight + pull + overhang);
     if (!CGRectEqualToRect(self.frame, placed)) self.frame = placed;
 }
 
