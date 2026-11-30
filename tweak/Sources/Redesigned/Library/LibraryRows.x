@@ -42,12 +42,13 @@ static BOOL isLibraryActionRow(UIView *row) {
         || [identifier isEqualToString:@"ImportMusic.Row.Library"];
 }
 
-static UIView *libraryActionRow(UIView *cell) {
-    __block UIView *row = nil;
-    SGForEachView(cell, ^(UIView *view) {
-        if (!row && isLibraryActionRow(view)) row = view;
-    });
-    return row;
+// The action row holding `thumb`, found up from the thumbnail rather than by walking the whole cell: every cell of
+// Library asks on every layout.
+static UIView *libraryActionRow(UIView *cell, UIView *thumb) {
+    for (UIView *v = thumb.superview; v && v != cell.superview; v = v.superview) {
+        if (isLibraryActionRow(v)) return v;
+    }
+    return nil;
 }
 
 static UIView *actionFillInThumb(UIView *thumb) {
@@ -64,11 +65,15 @@ static UIView *actionFillInThumb(UIView *thumb) {
     return nil;
 }
 
-static void glassLibraryAction(UIView *cell) {
-    UIView *row = libraryActionRow(cell);
-    if (!row || !row.window) return;
-    UIView *thumb = SGRFindByIdentifier(row, @"Artwork.Row.Library", &kThumbKey);
-    if (!thumb || fabs(thumb.bounds.size.width - 64) > 2 || fabs(thumb.bounds.size.height - 64) > 2) return;
+static void glassLibraryAction(UIView *cell, UIView *thumb) {
+    UIView *row = thumb ? libraryActionRow(cell, thumb) : nil;
+    if (!row) {
+        // A cell reused from an action row for an item: its artwork has no glass behind it.
+        UIView *left = thumb ? objc_getAssociatedObject(thumb, &kAddRowGlassKey) : nil;
+        if (left.superview) [left removeFromSuperview];
+        return;
+    }
+    if (!row.window || fabs(thumb.bounds.size.width - 64) > 2 || fabs(thumb.bounds.size.height - 64) > 2) return;
 
     UIView *fill = actionFillInThumb(thumb);
     for (UIView *sub in thumb.subviews) {
@@ -134,7 +139,7 @@ static void style(UIView *cell) {
     if (thumb) roundCorners(thumb, SGRRadiusThumb);
     else roundCorners(SGRFindByIdentifier(cell, @"Components.UI.CardLibrary.Artwork", &kCoverKey), SGRRadiusCover);
     hairline(cell, thumb);
-    glassLibraryAction(cell);
+    glassLibraryAction(cell, thumb);
 
     // The first cell that held an artwork, so the line says what was found rather than what had not loaded yet.
     static BOOL logged;
