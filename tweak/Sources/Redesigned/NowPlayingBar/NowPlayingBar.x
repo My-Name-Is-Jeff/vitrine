@@ -30,6 +30,7 @@
 #import "Settings/SGMarquee.h"
 #import "NowPlayingBar.h"
 #import "Redesigned/Navbar/Navbar.h"
+#import "Redesigned/Pages/Pages.h"
 #import "Redesigned/Player/Player.h"
 
 static const CGFloat kCardRadius = 24;
@@ -532,6 +533,7 @@ void SGRNowPlayingBarFollowTabBar(void) {
     [container.view layoutIfNeeded];
     SGRSnackbarFollowNowPlayingBar();
     SGRTooltipFollowNowPlayingBar();
+    SGRChatComposerFollowTabBar();
 }
 
 CGFloat SGRNowPlayingBarInlineShift(void) {

@@ -468,6 +468,7 @@ static const float kCloseSpeed = 1.5;         // how much faster than Spotify's 
 @property (nonatomic) CFTimeInterval lastTick;
 @property (nonatomic) BOOL sped;                     // the container's layer runs at kCloseSpeed until let go
 @property (nonatomic) BOOL closing, wasInteractive;
+@property (nonatomic) BOOL departed;                 // the player has been seen away from the bar
 @end
 
 
@@ -515,7 +516,9 @@ static void runAtSpeed(CALayer *layer, float speed) {
     // A cancelled interactive open can leave a completed UIKit animation key
     // attached even though its presentation has already reached the bar.
     // Never wait for that stale key to disappear before restoring our masks.
-    BOOL atRest = !interactive && self.lastT < 0.003 && fabs(y - rest) < 1.5;
+    // Only once the player has left the bar: an open's first frames sit at the bar too, still easing out.
+    if (self.lastT > 0.05) self.departed = YES;
+    BOOL atRest = self.departed && !interactive && self.lastT < 0.003 && fabs(y - rest) < 1.5;
     BOOL moving = moved || interactive || (!atRest && overlay.layer.animationKeys.count > 0);
     self.lastY = y;
     self.still = moving ? 0 : self.still + 1;

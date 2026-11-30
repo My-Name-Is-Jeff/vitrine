@@ -307,13 +307,14 @@ static void backWithGlass(UIView *snapshot, UIView *source, NSString *what, BOOL
     NSMutableArray<UIView *> *panes = [NSMutableArray array];
     collectPanes(source, panes);
     if (!panes.count) return;
-    objc_setAssociatedObject(snapshot, &kBackedCompactSnapshotKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 
     // The stand-in that follows the player and hides the real bar is for the legacy glass, whose backdrop a
     // snapshot loses. From iOS 26 the system's glass is kept by the snapshot, so nothing is done there.
     BOOL legacy = SGUseLegacyGlass();
     if (![snapshot isKindOfClass:UIImageView.class]) {
         if (!legacy) return;
+        // One follower per snapshot; the image path below dedupes by its subviews.
+        objc_setAssociatedObject(snapshot, &kBackedCompactSnapshotKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         SGStandInGlass *follower = [SGStandInGlass new];
         follower.snapshot = snapshot;
         follower.source = source;
@@ -381,7 +382,7 @@ static void backCompactSnapshots(id transition) {
     // Interactive NPV opens/cancels never pass through animateTransition:
     // on every Spotify build. The snapshot must carry Legacy Glass *before*
     // the finger reverses, otherwise only its avatar/title survive.
-    backCompactSnapshots(self);
+    if (SGBelowiOS26()) backCompactSnapshots(self);
 }
 %end
 
