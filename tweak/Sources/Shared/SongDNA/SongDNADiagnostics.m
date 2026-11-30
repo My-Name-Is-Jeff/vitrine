@@ -6,6 +6,7 @@
 #import "Shared/SongDNA/SongDNACompatibility.h"
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
+#import <stdlib.h>
 
 // Logs whether a view controller is currently visible. Does not modify state.
 static void SGSongDNAInspectController(UIViewController *controller) {
@@ -37,6 +38,10 @@ static void SGSongDNADiagnosticsRun(void) {
     // Home context menu DI target (nm-confirmed)
     Class homeCls  = SGSongDNAFindClass(
         @"_TtC22Home_CNContextMenuImpl24CNContextMenuServiceImpl");
+    // IDA V3 confirms this provider's `songDNAEnabled` ivar and registration
+    // method. Probe the exact runtime surface before choosing it as a hook.
+    Class itemProviderCls = SGSongDNAFindClass(
+        @"_TtC23SongDNA_ContextMenuImpl27ContextMenuItemProviderImpl");
     // Home context menu properties (nm-confirmed OBJC_CLASS)
     SGSongDNAFindClass(
         @"_TtC22Home_CNContextMenuImpl35SPTHome_CNContextMenuImplProperties");
@@ -46,6 +51,23 @@ static void SGSongDNADiagnosticsRun(void) {
         // -init not in nm for this class; result determines whether hooking is viable.
         SGSongDNAHasOwnMethod(eligCls, @selector(init));
         SGSongDNAHasIvar(eligCls, "isEligible");
+        Ivar eligibility = class_getInstanceVariable(eligCls, "isEligible");
+        if (eligibility) {
+            SGLog(@"SongDNA: eligibility ivar offset=%td instanceSize=%zu",
+                  ivar_getOffset(eligibility), class_getInstanceSize(eligCls));
+        }
+        unsigned int methodCount = 0;
+        Method *methods = class_copyMethodList(eligCls, &methodCount);
+        for (unsigned int i = 0; i < methodCount; i++) {
+            Method method = methods[i];
+            SEL selector = method_getName(method);
+            char *returnType = method_copyReturnType(method);
+            SGLog(@"SongDNA: eligibility method -%@ args=%u return=%s",
+                  NSStringFromSelector(selector),
+                  method_getNumberOfArguments(method), returnType ?: "?");
+            free(returnType);
+        }
+        free(methods);
     }
     if (ctxCls) {
         SGSongDNAHasOwnMethod(ctxCls, @selector(init));
@@ -64,6 +86,13 @@ static void SGSongDNADiagnosticsRun(void) {
             NSSelectorFromString(@"_injectDependenciesWithProvider:"),
             "v", 3, YES);
     }
+    if (itemProviderCls) {
+        SGSongDNAHasOwnMethod(itemProviderCls,
+            NSSelectorFromString(@"registerItemsInRegistry:"));
+        SGSongDNAValidateMethod(itemProviderCls,
+            NSSelectorFromString(@"registerItemsInRegistry:"), "v", 3, YES);
+        SGSongDNAHasIvar(itemProviderCls, "songDNAEnabled");
+    }
 
     // 3. Ivar presence and type encoding
     // FeaturePropGate: four BOOL flags confirmed by IDA V3 strings.
@@ -75,6 +104,29 @@ static void SGSongDNADiagnosticsRun(void) {
         SGSongDNAHasIvar(propImplCls, "isSongDnaCreditsEnabled");
     }
     if (ctxCls)      SGSongDNAHasIvar(ctxCls,     "_songDNAFeaturePropertiesService");
+
+    // The IDA audit identifies a lazy `properties` field on this service,
+    // whereas it does not identify `_songDNAFeaturePropertiesService` here.
+    if (featCls) {
+        SGSongDNAHasIvar(featCls, "$__lazy_storage_$_properties");
+        SGSongDNAHasIvar(featCls, "_remoteConfigurationService");
+        SGSongDNAHasOwnMethod(featCls, NSSelectorFromString(@"properties"));
+    }
+    if (propImplCls) {
+        SGSongDNAValidateMethod(propImplCls,
+            NSSelectorFromString(@"initWithConfigurationProvider:"), "@", 3, YES);
+        SGSongDNAHasOwnMethod(propImplCls, NSSelectorFromString(@"isSongDnaEnabled"));
+        SGSongDNAHasOwnMethod(propImplCls, NSSelectorFromString(@"isSongDnaChipEnabled"));
+        SGSongDNAHasOwnMethod(propImplCls, NSSelectorFromString(@"isSongDnaContextMenuEnabled"));
+        SGSongDNAHasOwnMethod(propImplCls, NSSelectorFromString(@"isSongDnaCreditsEnabled"));
+    }
+    Class homePropsCls = NSClassFromString(
+        @"_TtC22Home_CNContextMenuImpl35SPTHome_CNContextMenuImplProperties");
+    if (homePropsCls) {
+        SGSongDNAValidateMethod(homePropsCls,
+            NSSelectorFromString(@"initWithConfigurationProvider:"), "@", 3, YES);
+        SGSongDNAHasIvar(homePropsCls, "isSongDnaContextMenuEnabled");
+    }
 
     // 4. UIKit controller visibility (call from main thread via phone commands).
     // Example: SGSongDNAInspectController(topViewController);

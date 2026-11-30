@@ -1,293 +1,340 @@
-// SongDNA eligibility spoof under Spoof Premium.
+// SongDNA eligibility gates for Spotify 9.2.2.
 //
-// What nm(1) and IDA V3 confirm on Spotify_9.2.2_decrypted:
+// Runtime and IDA confirm these concrete Spotify 9.2.2 surfaces:
+//   SPTSongDNA_FeaturePropertiesImplProperties
+//     native initializer sub_107D7092C writes isSongDnaEnabled from remote config.
+//     Swift calls that implementation directly, bypassing the Objective-C
+//     initWithConfigurationProvider: method hook, so hook the native entry.
+//   SPTHome_CNContextMenuImplProperties
+//     -initWithConfigurationProvider: owns isSongDnaContextMenuEnabled.
+//   ContextMenuItemProviderImpl owns songDNAEnabled and
+//     -registerItemsInRegistry: (void, self + registry).
 //
-//   _TtC36MData_SongDNAEligibilityExtensionKit18SongDNAEligibility
-//     OBJC_CLASS symbol (d) — class is @objc-visible.
-//     OBJC_IVAR  isEligible — 1-byte BOOL ('c'/'B') confirmed in nm.
-//     ObjC 't' method entries: none. -init not in symbol table (best-effort).
-//
-//   _TtC29SongDNA_FeaturePropertiesImpl35SongDNAFeaturePropertiesServiceImpl
-//     OBJC_CLASS symbol confirmed (IDA V3, 0x10c67a590).
-//     IDA V3 strings confirm four BOOL ivars on the Properties object it owns:
-//       isSongDnaEnabled          (0x10c872280) — main page gate
-//       isSongDnaChipEnabled      (0x10c872220) — NPV chip
-//       isSongDnaContextMenuEnabled (0x10c872240) — context menu entry
-//       isSongDnaCreditsEnabled   (0x10c872260) — lyrics credits chip
-//     The Properties object is _TtC29SongDNA_FeaturePropertiesImpl42SPTSongDNA_FeaturePropertiesImplProperties
-//     (0x10c67a600). Its ivar on the ServiceImpl is confirmed as
-//     _songDNAFeaturePropertiesService (0x10c7aa760 / 0x10c0577f0).
-//     ObjC -init for ServiceImpl confirmed at IDA V3 (class present, DI pattern
-//     consistent with other ServiceImpl classes in Vitrine).
-//
-//   _TtC23SongDNA_ContextMenuImpl22ContextMenuServiceImpl
-//     t -[... _injectDependenciesWithProvider:]  0x107d701fc ← nm-confirmed
-//     OBJC_IVAR _songDNAFeaturePropertiesService             ← nm-confirmed
-//
-//   _TtC22Home_CNContextMenuImpl35SPTHome_CNContextMenuImplProperties
-//     OBJC_CLASS confirmed. OBJC_IVAR isSongDnaContextMenuEnabled confirmed.
-//     ObjC -init not in symbol table (best-effort).
-//
-//   _TtC22Home_CNContextMenuImpl24CNContextMenuServiceImpl
-//     t -[... _injectDependenciesWithProvider:] nm-confirmed.
-//
-// Hook strategy (four groups):
-//
-//   FeaturePropGate — primary gate. Hooks -init on
-//     SongDNAFeaturePropertiesServiceImpl and writes all four BOOL flags on
-//     the Properties object it owns. This is the earliest and most complete
-//     unlock: sets the NPV chip, the main page, the context menu and lyrics
-//     credits in one place. All four ivar names confirmed by IDA V3.
-//
-//   SongDNAEligibility — per-track eligibility object. Best-effort ivar-write
-//     in -init (not nm-confirmed; logged at runtime). Needed because the
-//     feature gate alone may not be sufficient if Spotify also checks the
-//     per-track SongDNAEligibility model.
-//
-//   HomeCardGate — context-menu eligibility path. Hooks nm-confirmed
-//     _injectDependenciesWithProvider: on ContextMenuServiceImpl and writes
-//     isEligible on the feature-properties service or one level into its
-//     object-typed ivars. Covers the same path as FeaturePropGate for the
-//     context-menu component specifically.
-//
-//   HomePropGate — Home context-menu properties. Hooks nm-confirmed
-//     _injectDependenciesWithProvider: on CNContextMenuServiceImpl, finds a
-//     SPTHome_CNContextMenuImplProperties instance by isKindOfClass: and
-//     writes isSongDnaContextMenuEnabled.
-//
-// All writes go through sg_writeBoolIvar: type encoding validated before every
-// write. All groups are conditionally %init'd after class presence and (where
-// applicable) signature validation.
-// Build: internal generator (Vitrine Makefile), no Substrate dependency.
-// Sources/ globbed automatically; no Makefile edit required.
+// Swift's Objective-C runtime exposes these ivars without a useful type
+// encoding. Their exact names and BOOL meaning were checked in the Spotify
+// 9.2.2 IDA audit; every write below is restricted to one of those known BOOLs.
+
 #import "Core/SGCore.h"
 #import "Shared/AdBlock/AdBlock.h"
 #import "Shared/SongDNA/SongDNA.h"
 #import "Shared/SongDNA/SongDNACompatibility.h"
+#import "Core/SGRebind.h"
+#import <mach-o/dyld.h>
 #import <objc/runtime.h>
+#import <string.h>
 
-// ---------------------------------------------------------------------------
-// sg_writeBoolIvar — validated BOOL ivar write
-// ---------------------------------------------------------------------------
-// Validates type encoding ('c' or 'B') before writing. Rejects unexpected
-// types and logs the mismatch. Returns YES on success.
-static BOOL sg_writeBoolIvar(id obj, const char *name) {
+static BOOL sg_writeKnownSongDNABool(id obj, const char *name) {
     if (!obj || !name) return NO;
     Ivar iv = class_getInstanceVariable(object_getClass(obj), name);
-    if (!iv) return NO;
-    const char *enc = ivar_getTypeEncoding(iv);
-    if (!enc || (enc[0] != 'c' && enc[0] != 'B')) {
-        SGLog(@"SongDNA: ivar %s encoding '%s' not BOOL — skipping write",
-              name, enc ?: "null");
+    if (!iv) {
+        SGLog(@"SongDNA: confirmed BOOL ivar %s not present on %@",
+              name, object_getClass(obj));
         return NO;
     }
-    BOOL *ptr = (BOOL *)((uint8_t *)(__bridge void *)obj + ivar_getOffset(iv));
-    *ptr = YES;
+
+    const char *encoding = ivar_getTypeEncoding(iv);
+    if (encoding && encoding[0] && encoding[0] != 'c' && encoding[0] != 'B') {
+        SGLog(@"SongDNA: ivar %s encoding '%s' is not BOOL; skipped",
+              name, encoding);
+        return NO;
+    }
+
+    ptrdiff_t offset = ivar_getOffset(iv);
+    size_t instanceSize = class_getInstanceSize(object_getClass(obj));
+    if (offset < 0 || (size_t)offset >= instanceSize) {
+        SGLog(@"SongDNA: ivar %s offset %td outside %@ (%zu bytes); skipped",
+              name, offset, object_getClass(obj), instanceSize);
+        return NO;
+    }
+
+    uint8_t *field = (uint8_t *)((__bridge void *)obj) + offset;
+    *field = 1; // Swift Bool is one byte; this ivar's encoding is empty on 9.2.2.
     return YES;
 }
 
-// ---------------------------------------------------------------------------
-// FeaturePropGate — primary gate: SongDNAFeaturePropertiesServiceImpl -init
-// ---------------------------------------------------------------------------
-// SongDNAFeaturePropertiesServiceImpl owns a Properties object via the
-// confirmed ivar _songDNAFeaturePropertiesService. That Properties object
-// carries four BOOL flags confirmed by IDA V3:
-//   isSongDnaEnabled, isSongDnaChipEnabled,
-//   isSongDnaContextMenuEnabled, isSongDnaCreditsEnabled.
-// Writing all four after -init covers the NPV chip, the main SongDNA page,
-// the context menu entry and lyrics credits in one hook.
-
-%group FeaturePropGate
-
-%hook _TtC29SongDNA_FeaturePropertiesImpl35SongDNAFeaturePropertiesServiceImpl
-
-- (id)init {
-    id obj = %orig;
-    if (!obj) return obj;
-
-    // Locate the Properties object through the confirmed ivar.
-    Ivar svcIvar = class_getInstanceVariable(
-        object_getClass(obj), "_songDNAFeaturePropertiesService");
-    id props = svcIvar ? object_getIvar(obj, svcIvar) : nil;
-
-    // If the Properties object isn't set yet (lazy init), try the object itself.
-    id target = props ?: obj;
-
-    BOOL wroteEnabled   = sg_writeBoolIvar(target, "isSongDnaEnabled");
-    BOOL wroteChip      = sg_writeBoolIvar(target, "isSongDnaChipEnabled");
-    BOOL wroteCtx       = sg_writeBoolIvar(target, "isSongDnaContextMenuEnabled");
-    BOOL wroteCredits   = sg_writeBoolIvar(target, "isSongDnaCreditsEnabled");
-
-    if (wroteEnabled || wroteChip || wroteCtx || wroteCredits)
-        SGLog(@"SongDNA: FeaturePropGate wrote on %@: enabled=%d chip=%d ctx=%d credits=%d",
-              object_getClass(target), wroteEnabled, wroteChip, wroteCtx, wroteCredits);
-    else
-        SGLog(@"SongDNA: FeaturePropGate: no BOOL ivars found on %@ or its _songDNAFeaturePropertiesService",
-              object_getClass(obj));
-
-    return obj;
-}
-
-%end
-
-%end // group FeaturePropGate
-
-// ---------------------------------------------------------------------------
-// SongDNAEligibility — per-track eligibility object, best-effort -init hook
-// ---------------------------------------------------------------------------
-// -init not confirmed in nm for this class; fires only if Swift routes
-// construction through ObjC -init. SGLog makes outcome observable.
-
-%group SongDNAEligibility
-
-%hook _TtC36MData_SongDNAEligibilityExtensionKit18SongDNAEligibility
-
-- (id)init {
-    id obj = %orig;
-    if (!obj) return obj;
-    if (sg_writeBoolIvar(obj, "isEligible"))
-        SGLog(@"SongDNA: forced isEligible YES on %@", object_getClass(obj));
-    else
-        SGLog(@"SongDNA: isEligible ivar not found or wrong type on %@",
-              object_getClass(obj));
-    return obj;
-}
-
-%end
-
-%end // group SongDNAEligibility
-
-// ---------------------------------------------------------------------------
-// HomeCardGate — nm-confirmed _injectDependenciesWithProvider: (0x107d701fc)
-// ---------------------------------------------------------------------------
-// Reads confirmed ivar _songDNAFeaturePropertiesService after injection;
-// writes isEligible on the service object or one level into its ivars.
-
-%group HomeCardGate
-
-%hook _TtC23SongDNA_ContextMenuImpl22ContextMenuServiceImpl
-
-- (void)_injectDependenciesWithProvider:(id)provider {
-    %orig;
-    Ivar svcIvar = class_getInstanceVariable(
-        object_getClass(self), "_songDNAFeaturePropertiesService");
-    if (!svcIvar) {
-        SGLog(@"SongDNA: HomeCardGate: _songDNAFeaturePropertiesService ivar not found");
-        return;
-    }
-    id svc = object_getIvar(self, svcIvar);
-    if (!svc) {
-        SGLog(@"SongDNA: HomeCardGate: _songDNAFeaturePropertiesService is nil after injection");
-        return;
-    }
-    if (sg_writeBoolIvar(svc, "isEligible")) {
-        SGLog(@"SongDNA: HomeCardGate: forced isEligible YES on %@", object_getClass(svc));
-        return;
-    }
-    // Walk one level into svc's object-typed ivars.
-    unsigned int count = 0;
-    Ivar *ivars = class_copyIvarList(object_getClass(svc), &count);
-    for (unsigned int i = 0; i < count; i++) {
-        const char *enc = ivar_getTypeEncoding(ivars[i]);
-        if (!enc || enc[0] != '@') continue;
-        id inner = object_getIvar(svc, ivars[i]);
-        if (!inner) continue;
-        if (sg_writeBoolIvar(inner, "isEligible")) {
-            SGLog(@"SongDNA: HomeCardGate: forced isEligible YES on %@ via ivar %s",
-                  object_getClass(inner), ivar_getName(ivars[i]));
-            free(ivars);
-            return;
+static BOOL sg_spotifyImageSlide(intptr_t *outSlide) {
+    NSString *executable = NSBundle.mainBundle.executablePath;
+    if (!executable.length || !outSlide) return NO;
+    for (uint32_t i = 0; i < _dyld_image_count(); i++) {
+        const char *path = _dyld_get_image_name(i);
+        if (path && executable.fileSystemRepresentation &&
+            strcmp(path, executable.fileSystemRepresentation) == 0) {
+            *outSlide = _dyld_get_image_vmaddr_slide(i);
+            return YES;
         }
     }
-    free(ivars);
-    SGLog(@"SongDNA: HomeCardGate: isEligible not found under _songDNAFeaturePropertiesService (%@)",
-          object_getClass(svc));
+    return NO;
 }
 
-%end
+// Spotify 9.2.2 IDA: sub_1053E8D08 parses the eligibility protobuf, then
+// allocates SongDNAEligibility and unconditionally writes result[16] = 0.
+// This is the actual gate that sends every track to the unavailable sheet.
+// Keep Spotify's parser and error handling; turn on only its successful result.
+static void *(*sg_songDNAEligibilityParserOrig)(void *, uintptr_t);
 
-%end // group HomeCardGate
+static void *sg_songDNAEligibilityParser(void *data, uintptr_t options) {
+    void *result = sg_songDNAEligibilityParserOrig
+        ? sg_songDNAEligibilityParserOrig(data, options) : nil;
+    if (result && sg_writeKnownSongDNABool((__bridge id)result, "isEligible"))
+        SGLog(@"SongDNA: enabled parsed per-track eligibility result");
+    return result;
+}
 
-// ---------------------------------------------------------------------------
-// HomePropGate — nm-confirmed _injectDependenciesWithProvider: on
-//                CNContextMenuServiceImpl
-// ---------------------------------------------------------------------------
-// Walks self's object-typed ivars for a SPTHome_CNContextMenuImplProperties
-// instance; writes isSongDnaContextMenuEnabled.
-
-%group HomePropGate
-
-%hook _TtC22Home_CNContextMenuImpl24CNContextMenuServiceImpl
-
-- (void)_injectDependenciesWithProvider:(id)provider {
-    %orig;
-    Class propsCls = NSClassFromString(
-        @"_TtC22Home_CNContextMenuImpl35SPTHome_CNContextMenuImplProperties");
-    if (!propsCls) {
-        SGLog(@"SongDNA: HomePropGate: SPTHome_CNContextMenuImplProperties class not found");
-        return;
+static BOOL sg_installEligibilityParserHook(void) {
+    NSString *version = [NSBundle.mainBundle
+        objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
+    if (![version isEqualToString:@"9.2.2"]) {
+        SGLog(@"SongDNA: eligibility parser address is only verified for Spotify 9.2.2 (found %@)",
+              version ?: @"unknown");
+        return NO;
     }
-    unsigned int count = 0;
-    Ivar *ivars = class_copyIvarList(object_getClass(self), &count);
-    for (unsigned int i = 0; i < count; i++) {
-        const char *enc = ivar_getTypeEncoding(ivars[i]);
-        if (!enc || enc[0] != '@') continue;
-        id val = object_getIvar(self, ivars[i]);
-        if (!val || ![val isKindOfClass:propsCls]) continue;
-        if (sg_writeBoolIvar(val, "isSongDnaContextMenuEnabled")) {
-            SGLog(@"SongDNA: HomePropGate: forced isSongDnaContextMenuEnabled YES via ivar %s",
-                  ivar_getName(ivars[i]));
-            free(ivars);
-            return;
+
+    NSString *executable = NSBundle.mainBundle.executablePath;
+    if (!executable.length) return NO;
+
+    intptr_t slide = 0;
+    BOOL foundImage = NO;
+    for (uint32_t i = 0; i < _dyld_image_count(); i++) {
+        const char *path = _dyld_get_image_name(i);
+        if (path && executable.fileSystemRepresentation &&
+            strcmp(path, executable.fileSystemRepresentation) == 0) {
+            slide = _dyld_get_image_vmaddr_slide(i);
+            foundImage = YES;
+            break;
         }
     }
-    free(ivars);
-    SGLog(@"SongDNA: HomePropGate: isSongDnaContextMenuEnabled not found in CNContextMenuServiceImpl ivars");
+    if (!foundImage) {
+        SGLog(@"SongDNA: Spotify image not found for eligibility parser hook");
+        return NO;
+    }
+
+    // IDA image base is 0x100000000 for Spotify 9.2.2 arm64.
+    uintptr_t target = (uintptr_t)0x1053E8D08 + (uintptr_t)slide;
+    BOOL installed = SGHookFunctionInline((void *)target,
+                                          (void *)sg_songDNAEligibilityParser,
+                                          (void **)&sg_songDNAEligibilityParserOrig);
+    SGLog(@"SongDNA: eligibility parser hook %@ at %p",
+          installed ? @"installed" : @"unavailable", (void *)target);
+    return installed;
+}
+
+// Swift's direct call enters this native initializer instead of dispatching
+// through the ObjC method-list thunk. It writes isSongDnaEnabled from the
+// remote flag before returning the Properties instance. Force only that
+// confirmed BOOL after Spotify has completed its initializer.
+static void *(*sg_songDNAPropertiesInitializerOrig)(void *, void *);
+
+static void *sg_songDNAPropertiesInitializer(void *self, void *provider) {
+    void *result = sg_songDNAPropertiesInitializerOrig
+        ? sg_songDNAPropertiesInitializerOrig(self, provider) : self;
+    if (result && sg_writeKnownSongDNABool(
+            (__bridge id)result, "isSongDnaEnabled"))
+        SGLog(@"SongDNA: enabled primary feature gate after native initializer");
+    return result;
+}
+
+static BOOL sg_installSongDNAPropertiesInitializerHook(void) {
+    NSString *version = [NSBundle.mainBundle
+        objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
+    if (![version isEqualToString:@"9.2.2"]) {
+        SGLog(@"SongDNA: native Properties initializer is only verified for Spotify 9.2.2 (found %@)",
+              version ?: @"unknown");
+        return NO;
+    }
+
+    if (!NSClassFromString(
+            @"_TtC29SongDNA_FeaturePropertiesImpl42SPTSongDNA_FeaturePropertiesImplProperties")) {
+        SGLog(@"SongDNA: primary Properties class absent; native initializer hook skipped");
+        return NO;
+    }
+
+    NSString *executable = NSBundle.mainBundle.executablePath;
+    if (!executable.length) return NO;
+
+    intptr_t slide = 0;
+    BOOL foundImage = NO;
+    for (uint32_t i = 0; i < _dyld_image_count(); i++) {
+        const char *path = _dyld_get_image_name(i);
+        if (path && executable.fileSystemRepresentation &&
+            strcmp(path, executable.fileSystemRepresentation) == 0) {
+            slide = _dyld_get_image_vmaddr_slide(i);
+            foundImage = YES;
+            break;
+        }
+    }
+    if (!foundImage) {
+        SGLog(@"SongDNA: Spotify image not found for primary Properties initializer hook");
+        return NO;
+    }
+
+    // IDA image base is 0x100000000 for Spotify 9.2.2 arm64.
+    uintptr_t target = (uintptr_t)0x107D7092C + (uintptr_t)slide;
+    BOOL installed = SGHookFunctionInline((void *)target,
+                                          (void *)sg_songDNAPropertiesInitializer,
+                                          (void **)&sg_songDNAPropertiesInitializerOrig);
+    SGLog(@"SongDNA: native Properties initializer hook %@ at %p",
+          installed ? @"installed" : @"unavailable", (void *)target);
+    return installed;
+}
+
+// Home allocates these properties and calls the Swift initializer directly
+// from sub_104080AF8, bypassing the Objective-C init... method-list thunk.
+// Hook the native 9.2.2 initializer so the value is true before the lazy
+// ContextMenuPropertyManagerImpl caches its capability mask.
+static void *(*sg_homePropertiesInitializerOrig)(void *, void *);
+
+static void *sg_homePropertiesInitializer(void *self, void *provider) {
+    void *result = sg_homePropertiesInitializerOrig
+        ? sg_homePropertiesInitializerOrig(self, provider) : self;
+    if (result && sg_writeKnownSongDNABool(
+            (__bridge id)result, "isSongDnaContextMenuEnabled"))
+        SGLog(@"SongDNA: enabled Home context-menu gate before capability caching");
+    return result;
+}
+
+static BOOL sg_installHomePropertiesInitializerHook(void) {
+    NSString *version = [NSBundle.mainBundle
+        objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
+    if (![version isEqualToString:@"9.2.2"]) {
+        SGLog(@"SongDNA: Home initializer address is only verified for Spotify 9.2.2 (found %@)",
+              version ?: @"unknown");
+        return NO;
+    }
+    if (!NSClassFromString(
+            @"_TtC22Home_CNContextMenuImpl35SPTHome_CNContextMenuImplProperties")) {
+        SGLog(@"SongDNA: Home Properties class absent; native initializer hook skipped");
+        return NO;
+    }
+    intptr_t slide = 0;
+    if (!sg_spotifyImageSlide(&slide)) {
+        SGLog(@"SongDNA: Spotify image not found for Home initializer hook");
+        return NO;
+    }
+    uintptr_t target = (uintptr_t)0x1040958C8 + (uintptr_t)slide;
+    BOOL installed = SGHookFunctionInline((void *)target,
+                                          (void *)sg_homePropertiesInitializer,
+                                          (void **)&sg_homePropertiesInitializerOrig);
+    SGLog(@"SongDNA: Home native initializer hook %@ at %p",
+          installed ? @"installed" : @"unavailable", (void *)target);
+    return installed;
+}
+
+// Lyrics has its own remote gates. The initializer copies these two values
+// into TestManagerImplementation before the fullscreen chip factory checks
+// isSongDnaChipEnabled. Force only those confirmed BOOL fields.
+static void *(*sg_lyricsTestManagerInitializerOrig)(void *, void *);
+
+static void *sg_lyricsTestManagerInitializer(void *self, void *provider) {
+    void *result = sg_lyricsTestManagerInitializerOrig
+        ? sg_lyricsTestManagerInitializerOrig(self, provider) : self;
+    if (!result) return result;
+    BOOL chip = sg_writeKnownSongDNABool(
+        (__bridge id)result, "isSongDnaChipEnabled");
+    BOOL credits = sg_writeKnownSongDNABool(
+        (__bridge id)result, "isSongDnaCreditsEnabled");
+    if (chip || credits)
+        SGLog(@"SongDNA: enabled Lyrics chip=%d credits=%d", chip, credits);
+    return result;
+}
+
+static BOOL sg_installLyricsTestManagerInitializerHook(void) {
+    NSString *version = [NSBundle.mainBundle
+        objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
+    if (![version isEqualToString:@"9.2.2"]) {
+        SGLog(@"SongDNA: Lyrics initializer address is only verified for Spotify 9.2.2 (found %@)",
+              version ?: @"unknown");
+        return NO;
+    }
+    if (!NSClassFromString(
+            @"_TtC24Lyrics_ConfigurationImpl25TestManagerImplementation")) {
+        SGLog(@"SongDNA: Lyrics TestManager class absent; initializer hook skipped");
+        return NO;
+    }
+    intptr_t slide = 0;
+    if (!sg_spotifyImageSlide(&slide)) {
+        SGLog(@"SongDNA: Spotify image not found for Lyrics initializer hook");
+        return NO;
+    }
+    uintptr_t target = (uintptr_t)0x1051C7584 + (uintptr_t)slide;
+    BOOL installed = SGHookFunctionInline((void *)target,
+                                          (void *)sg_lyricsTestManagerInitializer,
+                                          (void **)&sg_lyricsTestManagerInitializerOrig);
+    SGLog(@"SongDNA: Lyrics native initializer hook %@ at %p",
+          installed ? @"installed" : @"unavailable", (void *)target);
+    return installed;
+}
+
+// The track context-menu provider has its own confirmed gate. Set it at the
+// last point before the provider registers its items.
+%group SongDNAItemProviderGate
+
+%hook _TtC23SongDNA_ContextMenuImpl27ContextMenuItemProviderImpl
+
+- (void)registerItemsInRegistry:(id)registry {
+    if (sg_writeKnownSongDNABool(self, "songDNAEnabled"))
+        SGLog(@"SongDNA: enabled track context-menu item provider");
+    %orig;
 }
 
 %end
 
-%end // group HomePropGate
+%end // SongDNAItemProviderGate
 
-// ---------------------------------------------------------------------------
+// Temporary runtime visibility for the second stage of the menu action.
+// Spotify 9.2.2 can pass the eligibility parser and still resolve this action
+// to UnavailablePage; record the actual result while diagnosing that route.
+#if SG_DRIVER
+%group SongDNAActionExecutionDiagnostics
 
+%hook _TtC23SongDNA_ContextMenuImpl24SongDNAContextMenuAction
+
+- (id)execute:(id)context {
+    id result = %orig;
+    SGLog(@"SongDNA: execute result class=%@ value=%@",
+          result ? NSStringFromClass(object_getClass(result)) : @"nil",
+          result ? [result description] : @"nil");
+    return result;
+}
+
+%end
+
+%end // SongDNAActionExecutionDiagnostics
+#endif
+
+// The eligibility carrier is a tiny Objective-C-visible Swift object with a
+// single confirmed Bool ivar at offset 16. Swift reads this field directly,
+// so an accessor hook would not affect the context-menu action. Its `init` is
+// inherited; install an override on this subclass and set only this field.
 %ctor {
     if (!SGHidden(SGKeyFakePremium)) return;
 
-    // FeaturePropGate: class confirmed by IDA V3 (0x10c67a590).
-    Class featCls = NSClassFromString(
-        @"_TtC29SongDNA_FeaturePropertiesImpl35SongDNAFeaturePropertiesServiceImpl");
-    // SongDNAEligibility: class confirmed by nm (OBJC_CLASS 'd').
-    Class eligCls = NSClassFromString(
-        @"_TtC36MData_SongDNAEligibilityExtensionKit18SongDNAEligibility");
-    // HomeCardGate: nm-confirmed selector; validate before %init.
-    Class ctxCls  = NSClassFromString(
-        @"_TtC23SongDNA_ContextMenuImpl22ContextMenuServiceImpl");
-    // HomePropGate: nm-confirmed selector; validate before %init.
-    Class homeCls = NSClassFromString(
-        @"_TtC22Home_CNContextMenuImpl24CNContextMenuServiceImpl");
+    Class itemProviderCls = NSClassFromString(
+        @"_TtC23SongDNA_ContextMenuImpl27ContextMenuItemProviderImpl");
+    BOOL itemProviderOK = itemProviderCls && SGSongDNAValidateMethod(
+        itemProviderCls, NSSelectorFromString(@"registerItemsInRegistry:"),
+        "v", 3, YES);
 
-    if (!featCls) SGLog(@"SongDNA: SongDNAFeaturePropertiesServiceImpl absent — FeaturePropGate not installed");
-    if (!eligCls) SGLog(@"SongDNA: SongDNAEligibility absent — group not installed");
-    if (!ctxCls)  SGLog(@"SongDNA: ContextMenuServiceImpl absent — HomeCardGate not installed");
-    if (!homeCls) SGLog(@"SongDNA: CNContextMenuServiceImpl absent — HomePropGate not installed");
+    sg_installSongDNAPropertiesInitializerHook();
+    sg_installHomePropertiesInitializerHook();
+    sg_installLyricsTestManagerInitializerHook();
 
-    // Validate nm-confirmed DI selectors before installing hooks.
-    // _injectDependenciesWithProvider: returns void ('v'), argumentCount 3.
-    BOOL ctxOk  = ctxCls  && SGSongDNAValidateMethod(ctxCls,
-        NSSelectorFromString(@"_injectDependenciesWithProvider:"), "v", 3, YES);
-    BOOL homeOk = homeCls && SGSongDNAValidateMethod(homeCls,
-        NSSelectorFromString(@"_injectDependenciesWithProvider:"), "v", 3, YES);
+    if (itemProviderOK) %init(SongDNAItemProviderGate);
+    else SGLog(@"SongDNA: item provider registration did not validate; gate not installed");
 
-    if (featCls)           %init(FeaturePropGate);
-    if (eligCls)           %init(SongDNAEligibility);
-    if (ctxCls  && ctxOk)  %init(HomeCardGate);
-    if (homeCls && homeOk) %init(HomePropGate);
+#if SG_DRIVER
+    Class actionCls = NSClassFromString(
+        @"_TtC23SongDNA_ContextMenuImpl24SongDNAContextMenuAction");
+    if (actionCls && SGSongDNAValidateMethod(
+            actionCls, NSSelectorFromString(@"execute:"), "@", 3, YES))
+        %init(SongDNAActionExecutionDiagnostics);
+#endif
+
+    sg_installEligibilityParserHook();
 
     SGRequireClasses(@[
-        @"_TtC29SongDNA_FeaturePropertiesImpl35SongDNAFeaturePropertiesServiceImpl",
-        @"_TtC36MData_SongDNAEligibilityExtensionKit18SongDNAEligibility",
-        @"_TtC23SongDNA_ContextMenuImpl22ContextMenuServiceImpl",
-        @"_TtC22Home_CNContextMenuImpl24CNContextMenuServiceImpl",
+        @"_TtC29SongDNA_FeaturePropertiesImpl42SPTSongDNA_FeaturePropertiesImplProperties",
+        @"_TtC22Home_CNContextMenuImpl35SPTHome_CNContextMenuImplProperties",
+        @"_TtC24Lyrics_ConfigurationImpl25TestManagerImplementation",
+        @"_TtC23SongDNA_ContextMenuImpl27ContextMenuItemProviderImpl",
     ]);
 }

@@ -98,6 +98,22 @@ SGLinkRoute SGSpotifyURIRoute(NSURL *uri, NSString **via) {
     }
 }
 
+// SongDNA can be present in the context menu and still resolve to Spotify's
+// unavailable page. Record the exact URI and the registered handler that claims
+// it at the navigation boundary; keep this limited to SongDNA URIs.
+static void sg_logSongDNANavigation(NSString *entry, NSURL *uri) {
+    NSString *absolute = uri.absoluteString ?: @"(nil)";
+    NSString *lower = absolute.lowercaseString;
+    if (![lower containsString:@"song-dna"] &&
+        ![lower containsString:@"songdna"] &&
+        ![lower containsString:@"dna:"]) return;
+
+    NSString *handler = nil;
+    SGLinkRoute route = SGSpotifyURIRoute(uri, &handler);
+    SGLog(@"SongDNA trace: %@ uri=%@ route=%ld handler=%@",
+          entry, absolute, (long)route, handler ?: @"none");
+}
+
 static BOOL stripPrefix(NSString **text, NSString *prefix) {
     NSRange r = [*text rangeOfString:prefix options:NSCaseInsensitiveSearch | NSAnchoredSearch];
     if (r.location == NSNotFound) return NO;
@@ -294,6 +310,7 @@ NSURL *SGSpotifyURIFromText(NSString *text) {
 
 - (void)navigateToURI:(NSURL *)uri options:(long long)options reason:(id)reason completionHandler:(id)completionHandler resultHandler:(id)resultHandler {
     sg_linkDispatcher = (SPTLinkDispatcherImplementation *)self;
+    sg_logSongDNANavigation(@"navigateToURI", uri);
     NSURL *rewritten = rewrittenURI(uri.absoluteString);
     if (rewritten) SGLog(@"links: navigateToURI rewriting %@ -> %@", uri, rewritten);
     %orig(rewritten ?: uri, options, reason, completionHandler, resultHandler);
@@ -301,6 +318,7 @@ NSURL *SGSpotifyURIFromText(NSString *text) {
 
 - (BOOL)navigateToInternalURI:(NSURL *)uri options:(long long)options reason:(id)reason resultHandler:(id)resultHandler {
     sg_linkDispatcher = (SPTLinkDispatcherImplementation *)self;
+    sg_logSongDNANavigation(@"navigateToInternalURI", uri);
     NSURL *rewritten = rewrittenURI(uri.absoluteString);
     if (rewritten) SGLog(@"links: navigateToInternalURI rewriting %@ -> %@", uri, rewritten);
     return %orig(rewritten ?: uri, options, reason, resultHandler);
