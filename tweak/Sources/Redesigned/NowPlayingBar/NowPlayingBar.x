@@ -231,7 +231,7 @@ static void resetArtworkTransform(UIView *card) {
     }
 }
 
-static void restyleCardContent(UIView *card) {
+static void restyleCardContent(UIView *card, CGRect pillRect) {
     if (!card) return;
     BOOL compact = SGRIsEffectiveCompact();
     BOOL isCircle = SGInt(SGRKeyBarArtworkShape, SGRBarArtworkShapeRoundedSquare) == SGRBarArtworkShapeCircle;
@@ -315,18 +315,15 @@ static void restyleCardContent(UIView *card) {
                 progress.transform = CGAffineTransformIdentity;
             }
         } else if (progress.superview) {
-            CGRect cardBounds = card.bounds;
             CGRect rawInSuper = CGRectMake(progress.center.x - progress.bounds.size.width / 2.0,
                                            progress.center.y - progress.bounds.size.height / 2.0,
                                            progress.bounds.size.width,
                                            progress.bounds.size.height);
             CGRect pFrame = [card convertRect:rawInSuper fromView:progress.superview];
-            CGFloat diff = cardBounds.size.height > 50.0 ? (cardBounds.size.height - 48.0) : 0.0;
-            CGFloat pillBottom = round(diff / 2.0) + 48.0;
-            CGFloat targetBottom = MIN(cardBounds.size.height, pillBottom) - 2.0;
-            CGFloat tx = (cardBounds.size.width / 2.0) - CGRectGetMidX(pFrame);
+            CGFloat targetBottom = CGRectGetMaxY(pillRect) - 2.0;
+            CGFloat tx = CGRectGetMidX(pillRect) - CGRectGetMidX(pFrame);
             CGFloat ty = targetBottom - CGRectGetMaxY(pFrame);
-            CGFloat targetMaxWidth = MAX(40.0, cardBounds.size.width - 36.0);
+            CGFloat targetMaxWidth = MAX(40.0, pillRect.size.width - 36.0);
             CGFloat sx = pFrame.size.width > targetMaxWidth ? (targetMaxWidth / pFrame.size.width) : 1.0;
             CGAffineTransform target = CGAffineTransformMakeTranslation(tx, ty);
             if (sx < 0.999) {
@@ -437,9 +434,16 @@ static BOOL hasPlayableNextTrack(SPTPlayerState *state) {
     if (opts.repeatingContext || opts.repeatingTrack) return YES;
     SEL restSel = NSSelectorFromString(@"restrictions");
     id restrictions = [state respondsToSelector:restSel] ? ((id (*)(id, SEL))objc_msgSend)(state, restSel) : nil;
-    SEL disallowSel = NSSelectorFromString(@"disallowSkippingToNextTrack");
-    if (restrictions && [restrictions respondsToSelector:disallowSel]) {
-        if (((BOOL (*)(id, SEL))objc_msgSend)(restrictions, disallowSel)) return NO;
+    if (restrictions) {
+        SEL disallowReasonsSel = NSSelectorFromString(@"disallowSkippingToNextTrackReasons");
+        if ([restrictions respondsToSelector:disallowReasonsSel]) {
+            id reasons = ((id (*)(id, SEL))objc_msgSend)(restrictions, disallowReasonsSel);
+            if ([reasons respondsToSelector:@selector(count)] && [reasons count] > 0) return NO;
+        }
+        SEL disallowSel = NSSelectorFromString(@"disallowSkippingToNextTrack");
+        if ([restrictions respondsToSelector:disallowSel]) {
+            if (((BOOL (*)(id, SEL))objc_msgSend)(restrictions, disallowSel)) return NO;
+        }
     }
     id future = [state respondsToSelector:@selector(future)] ? state.future : nil;
     if ([future isKindOfClass:NSArray.class]) {
@@ -572,6 +576,8 @@ static UIImageView *makeSkipArrow(void) {
     UIImageView *iv = [[UIImageView alloc] initWithImage:img];
     iv.tintColor = SGRPrimary();
     iv.contentMode = UIViewContentModeCenter;
+    iv.isAccessibilityElement = NO;
+    iv.accessibilityElementsHidden = YES;
     [iv sizeToFit];
     return iv;
 }
@@ -581,6 +587,7 @@ static UIImageView *makeSkipArrow(void) {
     btn.frame = CGRectMake(0, 0, 42, 44);
     btn->_glyphHost = [[UIView alloc] initWithFrame:btn.bounds];
     btn->_glyphHost.userInteractionEnabled = NO;
+    btn->_glyphHost.accessibilityElementsHidden = YES;
     btn->_glyphHost.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     [btn addSubview:btn->_glyphHost];
     btn->_incomingArrow = makeSkipArrow();
@@ -591,8 +598,15 @@ static UIImageView *makeSkipArrow(void) {
     [btn->_glyphHost addSubview:btn->_leftArrow];
     [btn->_glyphHost addSubview:btn->_rightArrow];
     [btn resetArrows];
+    btn.isAccessibilityElement = YES;
     btn.accessibilityIdentifier = @"SPTNowPlayingNextTrackButton";
     btn.accessibilityLabel = @"Next";
+    btn.accessibilityHint = @"Skips to the next track";
+    btn.accessibilityTraits = UIAccessibilityTraitButton;
+    btn.showsLargeContentViewer = YES;
+    btn.largeContentTitle = @"Next";
+    btn.largeContentImage = [UIImage systemImageNamed:@"forward.fill"] ?: btn->_leftArrow.image;
+    [btn addInteraction:[UILargeContentViewerInteraction new]];
     [btn addTarget:btn action:@selector(sgr_skipNext) forControlEvents:UIControlEventTouchUpInside];
     return btn;
 }
@@ -600,6 +614,12 @@ static UIImageView *makeSkipArrow(void) {
 - (void)layoutSubviews {
     [super layoutSubviews];
     if (_incomingArrow.alpha < 0.01) [self resetArrows];
+}
+
+- (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event {
+    CGRect bounds = self.bounds;
+    CGFloat dx = MAX(0, (44.0 - bounds.size.width) / 2.0), dy = MAX(0, (44.0 - bounds.size.height) / 2.0);
+    return CGRectContainsPoint(CGRectInset(bounds, -dx, -dy), point);
 }
 
 - (void)resetArrows {
@@ -618,6 +638,7 @@ static UIImageView *makeSkipArrow(void) {
 }
 
 - (void)animateSkip {
+    if (SGRReduceMotion()) return;
     NSUInteger token = ++_animToken;
     CGPoint mid = CGPointMake(CGRectGetMidX(_glyphHost.bounds), CGRectGetMidY(_glyphHost.bounds));
     CGPoint leftPos = CGPointMake(mid.x - kSkipArrowOffset, mid.y);
@@ -642,6 +663,11 @@ static UIImageView *makeSkipArrow(void) {
             [s resetArrows];
         }];
     }];
+}
+
+- (void)setEnabled:(BOOL)enabled {
+    [super setEnabled:enabled];
+    self.accessibilityTraits = enabled ? UIAccessibilityTraitButton : UIAccessibilityTraitButton | UIAccessibilityTraitNotEnabled;
 }
 
 - (void)updateAvailability:(BOOL)animated {
@@ -761,6 +787,21 @@ static SGRBarNextButton *ensureNextButton(UIView *bar) {
 // Player page's Device button asks for it (SGRKeyBarInlineConnect). Only what this hid is shown again.
 static NSHashTable<UIView *> *sg_tucked;
 
+static UIView *barExtraStackItem(UIView *v, UIView *bar, BOOL includeAddTo, BOOL *isConnectOut) {
+    if (insideInformationContainer(v, bar)) return nil;
+    NSString *name = v.accessibilityIdentifier;
+    Class cls = v.class;
+    BOOL connect = [name isEqualToString:@"Components.ConnectButtonOutputSwitcher"] ||
+                   SGClassNamed(cls, @"ConnectButtonView") || SGClassNamed(cls, @"ConnectStateView");
+    if (!connect && !(includeAddTo && [name isEqualToString:@"Components.UI.AddToButton"])) return nil;
+    UIView *item = v;
+    while (item.superview && item.superview != bar && ![item.superview isKindOfClass:UIStackView.class]) item = item.superview;
+    if (![item.superview isKindOfClass:UIStackView.class] || insideInformationContainer(item, bar)) return nil;
+    if (item.bounds.size.width > 64) return nil;
+    if (isConnectOut) *isConnectOut = connect;
+    return item;
+}
+
 static void tuckExtras(UIView *bar, BOOL tuck) {
     if (!bar) return;
     if (!sg_tucked) sg_tucked = [NSHashTable weakObjectsHashTable];
@@ -797,16 +838,8 @@ static void tuckExtras(UIView *bar, BOOL tuck) {
                 }
             }
             SGForEachView(bar, ^(UIView *v) {
-                if (insideInformationContainer(v, bar)) return;
-                NSString *name = v.accessibilityIdentifier;
-                Class cls = v.class;
-                BOOL connect = [name isEqualToString:@"Components.ConnectButtonOutputSwitcher"] ||
-                               SGClassNamed(cls, @"ConnectButtonView") || SGClassNamed(cls, @"ConnectStateView");
-                if (!connect) return;
-                UIView *item = v;
-                while (item.superview && item.superview != bar && ![item.superview isKindOfClass:UIStackView.class]) item = item.superview;
-                if (![item.superview isKindOfClass:UIStackView.class] || insideInformationContainer(item, bar)) return;
-                if (item.bounds.size.width > 64) return;
+                UIView *item = barExtraStackItem(v, bar, NO, NULL);
+                if (!item) return;
                 if (hideFullConnect) {
                     item.hidden = YES;
                     item.alpha = 0;
@@ -841,19 +874,12 @@ static void tuckExtras(UIView *bar, BOOL tuck) {
             }
         }
 
+        // Never touch ConnectStateView inside InformationContainer (the "playing on..." subtitle row):
+        // walking up from it reaches InformationContainer itself and collapses the entire text column.
         SGForEachView(bar, ^(UIView *v) {
-            // Never touch ConnectStateView inside InformationContainer (the "playing on..." subtitle row):
-            // walking up from it reaches InformationContainer itself and collapses the entire text column.
-            if (insideInformationContainer(v, bar)) return;
-            NSString *name = v.accessibilityIdentifier;
-            Class cls = v.class;
-            BOOL connect = [name isEqualToString:@"Components.ConnectButtonOutputSwitcher"] ||
-                           SGClassNamed(cls, @"ConnectButtonView") || SGClassNamed(cls, @"ConnectStateView");
-            if (!connect && ![name isEqualToString:@"Components.UI.AddToButton"]) return;
-            UIView *item = v;
-            while (item.superview && item.superview != bar && ![item.superview isKindOfClass:UIStackView.class]) item = item.superview;
-            if (![item.superview isKindOfClass:UIStackView.class] || insideInformationContainer(item, bar)) return;
-            if (item.bounds.size.width > 64) return;
+            BOOL connect = NO;
+            UIView *item = barExtraStackItem(v, bar, YES, &connect);
+            if (!item) return;
             if (connect && keepInlineConnect && !compact) {
                 if (item.hidden) {
                     item.hidden = NO;
@@ -874,7 +900,6 @@ static void tuckExtras(UIView *bar, BOOL tuck) {
 // so the text is read from them and drawn over them page by page. The page reads its own VoiceOver label.
 @interface SGRBarText : UIView
 @property (nonatomic, readonly) SGMarqueeLabel *title, *artists;
-@property (nonatomic) BOOL inRow;
 @end
 
 @implementation SGRBarText
@@ -1011,7 +1036,6 @@ static void placeText(UIView *page) {
     CGFloat height = page.bounds.size.height > 8.0 ? page.bounds.size.height : (SGRIsEffectiveCompact() ? 48.0 : 56.0);
     CGFloat unitY = SGFrameIn(unit, page).origin.y;
     CGRect frame = CGRectMake(0, -unitY, width, height);
-    BOOL inRow = sg_inline != nil;
     void (^place)(void) = ^{
         if (text.superview != unit) [unit addSubview:text];
         else if (unit.subviews.lastObject != text) [unit bringSubviewToFront:text];
@@ -1019,7 +1043,6 @@ static void placeText(UIView *page) {
         text.title.text = title;
         text.artists.text = artists ?: @"";
         // Every pass: the artists can come in after the title.
-        text.inRow = inRow;
         [text setNeedsLayout];
         [text layoutIfNeeded];
     };
@@ -1068,7 +1091,8 @@ static BOOL edgesTo(UIView *bar, CGRect r, CGPoint origin) {
 // pulls slightly down toward the tab bar with physical rubber-band resistance alongside the tab bar.
 static CGAffineTransform uninlineTransform(UIView *bar) {
     BOOL compact = SGRIsEffectiveCompact();
-    CGFloat dy = (compact && bar && bar.bounds.size.height > 48.0) ? round((bar.bounds.size.height - 48.0) / 2.0) : 0;
+    CGFloat trackH = bar ? MAX(0, bar.bounds.size.height - SGRNowPlayingStripHeight()) : 0;
+    CGFloat dy = (compact && trackH > 48.0 && trackH <= 80.0) ? round((trackH - 48.0) / 2.0) : 0;
     CGFloat r = (!sg_inline && sg_scrollSquish > 0) ? (sg_scrollSquish / (1.0 + 0.45 * sg_scrollSquish)) : 0;
     CGFloat scale = 1.0 - 0.036 * r;
     CGFloat totalDy = dy + 4.0 * r;
@@ -1122,8 +1146,8 @@ static void placeInline(UIViewController *container) {
     }
     CGAffineTransform move = CGAffineTransformMakeTranslation(0, CGRectGetMidY(slot) - origin.y - CGRectGetMidY(track));
     if (!CGAffineTransformEqualToTransform(view.transform, move)) view.transform = move;
-    tuckExtras(bar, YES);
     sg_inline = view;
+    tuckExtras(bar, YES);
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         NSMutableString *clips = [NSMutableString string];
@@ -1333,7 +1357,8 @@ static void styleNowPlayingBar(UIViewController *container) {
     CGFloat radius = MIN(kCardRadius, frame.size.height / 2);
     if (card) {
         roundView(card, radius);
-        restyleCardContent(card);
+        CGRect pillInCard = [card convertRect:frame fromView:container.view];
+        restyleCardContent(card, pillInCard);
     }
     if (sg_barPlayView) {
         styleBarPlayButton(sg_barPlayView);
