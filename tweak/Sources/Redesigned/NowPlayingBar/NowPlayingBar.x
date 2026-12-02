@@ -53,6 +53,10 @@ BOOL SGRIsBarNextButtonEnabled(void) {
     return SGFlag(SGRKeyBarNextButton, SGRIsBarCompact());
 }
 
+BOOL SGRIsBarProgressEnabled(void) {
+    return SGFlag(SGRKeyBarProgress, !SGRIsBarCompact());
+}
+
 static const CGFloat kCardRadius = 24;
 static const CGFloat kCompactArtScale = 0.80;          // 40 pt -> 32 pt inside the 48 pt compact card
 static const CGFloat kCompactArtShiftX = 2.0;          // 14 pt leading inset inside the 48 pt capsule
@@ -307,7 +311,7 @@ static void restyleCardContent(UIView *card, CGRect pillRect) {
         sg_progress = progress;
     }
     if (progress) {
-        BOOL showProgress = !compact || (SGRIsBarCompact() ? SGHidden(SGRKeyBarCompactProgress) : YES);
+        BOOL showProgress = SGRIsBarProgressEnabled();
         progress.hidden = !showProgress;
         progress.alpha = showProgress ? 1.0 : 0.0;
         if (!showProgress || !compact) {
