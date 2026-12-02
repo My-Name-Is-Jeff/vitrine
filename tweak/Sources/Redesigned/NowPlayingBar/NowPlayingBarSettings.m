@@ -21,8 +21,8 @@ NSArray<SGModRow *> *SGRNowPlayingBarRows(void) {
     SGModRow *compactBar = SGSwitchRow(@"Compact mini player", @"48 pt pill with 32 pt artwork", SGRKeyBarCompact);
     compactBar.changed = ^(BOOL on) {
         nextButton.defaultOn = on;
-        SGRNowPlayingBarFollowTabBar();
         SGRRefreshTabBar();
+        SGRNowPlayingBarFollowTabBar();
     };
     SGModRow *compactProgress = SGOptionRow(@"Progress bar", @"Playback progress line along the compact pill", SGRKeyBarCompactProgress);
     compactProgress.waitsOn = SGRKeyBarCompact;

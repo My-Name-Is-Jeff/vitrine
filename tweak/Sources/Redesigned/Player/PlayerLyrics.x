@@ -68,6 +68,7 @@ static NSTimer *sg_rest;
 static __weak UIGestureRecognizer *sg_wake; // on the player, on while alone: the tap that brings the controls back
 static CGRect sg_lastValidCoverFrame;       // fallback while the player's cover list is hidden or laying out
 static BOOL sg_thumbKeptHidden;             // hidden by PlayerMorph while a stand-in cover flies to/from it
+static __weak UIView *sg_coverList;         // Spotify's cover carousel hidden while lyrics are open, kept weak so closing offscreen still restores it
 
 SGRLyricsHide SGRLyricsHideMode(void) {
     NSInteger stored = SGInt(SGRKeyLyricsAutoHide, -1);
@@ -670,7 +671,7 @@ static void setOpen(BOOL open, BOOL animated) {
     SGRPlayerLyricsChanged();
 
     SGRPlayerLyricsOverlay *overlay = overlayIn(host);
-    place(overlay, host, l);
+    if (l.ok) place(overlay, host, l);
     CGAffineTransform away = thumbTransform(l);
     // Over an animated artwork the cover is hidden, so the thumbnail fades where it sits rather than flying
     // to or from an empty slot.
@@ -696,7 +697,11 @@ static void setOpen(BOOL open, BOOL animated) {
         // Spotify's cover goes the moment the redesign's own takes its place: the same picture at the
         // same size with the same corners, so there is nothing to see in the swap. Coming back it waits
         // for the thumbnail to land on it, or the two would be on screen at once, one of them half size.
-        SGRPlayerCoverList().alpha = 0;
+        UIView *coverList = SGRPlayerCoverList();
+        if (coverList) {
+            sg_coverList = coverList;
+            coverList.alpha = 0;
+        }
     }
 
     // Moves and fades apart, as in setAlone: Reduce Motion takes the move and keeps the thumbnail's fade over
@@ -717,7 +722,9 @@ static void setOpen(BOOL open, BOOL animated) {
     void (^settled)(BOOL) = ^(BOOL finished) {
         sg_moving = NO;
         if (sg_open) return;   // opened again while it was going away
-        SGRPlayerCoverList().alpha = 1;
+        UIView *coverList = SGRPlayerCoverList() ?: sg_coverList;
+        coverList.alpha = 1;
+        sg_coverList = nil;
         [overlay removeFromSuperview];
     };
 
@@ -765,7 +772,13 @@ static void replace(void) {
     if (sg_open && !l.ok) return;
     placeTitleRow(l);
     sg_floating.viewIfLoaded.alpha = sg_open ? 0 : 1;
-    if (!sg_open) return;
+    if (!sg_open) {
+        if (sg_coverList) {
+            sg_coverList.alpha = 1;
+            sg_coverList = nil;
+        }
+        return;
+    }
     SGRPlayerLyricsOverlay *overlay = overlayIn(host);
     if (!overlay.superview) return;
     if (overlay.superview == host && host.subviews.lastObject != overlay) [host bringSubviewToFront:overlay];
@@ -795,7 +808,11 @@ static void replace(void) {
         };
     }
     overlay.lyrics.frame = overlay.stage.bounds;
-    SGRPlayerCoverList().alpha = 0;
+    UIView *coverList = SGRPlayerCoverList();
+    if (coverList) {
+        sg_coverList = coverList;
+        coverList.alpha = 0;
+    }
 }
 
 #pragma mark - the units

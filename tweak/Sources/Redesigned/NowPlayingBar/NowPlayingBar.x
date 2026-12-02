@@ -430,8 +430,6 @@ static BOOL setEdges(UIView *bar, CGFloat left, CGFloat right) {
 
 static BOOL hasPlayableNextTrack(SPTPlayerState *state) {
     if (!state) return YES;
-    SPTPlayerOptions *opts = [state respondsToSelector:@selector(options)] ? state.options : nil;
-    if (opts.repeatingContext || opts.repeatingTrack) return YES;
     SEL restSel = NSSelectorFromString(@"restrictions");
     id restrictions = [state respondsToSelector:restSel] ? ((id (*)(id, SEL))objc_msgSend)(state, restSel) : nil;
     if (restrictions) {
@@ -445,6 +443,8 @@ static BOOL hasPlayableNextTrack(SPTPlayerState *state) {
             if (((BOOL (*)(id, SEL))objc_msgSend)(restrictions, disallowSel)) return NO;
         }
     }
+    SPTPlayerOptions *opts = [state respondsToSelector:@selector(options)] ? state.options : nil;
+    if (opts.repeatingContext || opts.repeatingTrack) return YES;
     id future = [state respondsToSelector:@selector(future)] ? state.future : nil;
     if ([future isKindOfClass:NSArray.class]) {
         Class trackClass = objc_getClass("SPTPlayerTrack");
@@ -830,8 +830,9 @@ static void tuckExtras(UIView *bar, BOOL tuck) {
                     next.alpha = 0;
                     next.hidden = NO;
                     if (![restored containsObject:next]) [restored addObject:next];
-                } else if (![restored containsObject:next] && next.alpha < 1.0 && ![next.layer animationForKey:@"opacity"]) {
-                    [restored addObject:next];
+                } else if (![restored containsObject:next] && ![next.layer animationForKey:@"opacity"]) {
+                    CGFloat targetAlpha = hasPlayableNextTrack(SGPlayerState()) ? 1.0 : 0.35;
+                    if (fabs(next.alpha - targetAlpha) > 0.01) [restored addObject:next];
                 }
                 if (next.fallbackPlayView) {
                     next.fallbackPlayView.transform = showNext ? CGAffineTransformMakeTranslation(-42.0, 0) : CGAffineTransformIdentity;
@@ -1135,8 +1136,8 @@ static void placeInline(UIViewController *container) {
     // Where the view stands untransformed, in the slot's coordinates.
     CGPoint origin = CGPointMake(view.center.x - view.bounds.size.width / 2, view.center.y - view.bounds.size.height / 2);
     if (!edgesTo(bar, slot, origin)) {
-        tuckExtras(bar, NO);
         sg_inline = nil;
+        tuckExtras(bar, NO);
         // Above the bar the card takes the glass row's edges (SGRTabBarGlassRow).
         CGRect row = bar && bar.superview == view ? SGRTabBarGlassRow(view.superview) : CGRectNull;
         if (!edgesTo(bar, row, origin)) restoreEdges(bar);

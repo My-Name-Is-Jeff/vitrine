@@ -327,7 +327,10 @@ static CGFloat screenRadius(void) {
         if (!self->_follows) overlay.alpha = ramp(0.08, 0.55, t);
 
         UIColor *fieldColor = SGRPlayerField().fieldColor;
-        if (fieldColor) self->_sheet.backgroundColor = fieldColor;
+        if (fieldColor) {
+            if (self->_miniMorph) self->_fieldFill.backgroundColor = fieldColor;
+            else self->_sheet.backgroundColor = fieldColor;
+        }
         self->_sheet.frame = sheet;
         self->_sheet.layer.cornerRadius = radius;
         if (self->_miniMorph) {

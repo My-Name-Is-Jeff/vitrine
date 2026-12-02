@@ -444,6 +444,9 @@ static void orientationChanged(void) {
     dispatch_async(dispatch_get_main_queue(), ^{
         [UIDevice.currentDevice beginGeneratingDeviceOrientationNotifications];
         [NSNotificationCenter.defaultCenter addObserverForName:UIDeviceOrientationDidChangeNotification object:nil queue:nil
-                                                    usingBlock:^(NSNotification *note) { orientationChanged(); }];
+                                                    usingBlock:^(NSNotification *note) {
+            if (NSThread.isMainThread) orientationChanged();
+            else dispatch_async(dispatch_get_main_queue(), ^{ orientationChanged(); });
+        }];
     });
 }
