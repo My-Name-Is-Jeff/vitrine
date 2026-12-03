@@ -41,12 +41,12 @@ static inline BOOL SGRIsBarCompact(void) {
     return SGHidden(SGRKeyBarCompact);
 }
 
-#ifndef SGRKeyNavbarCompact
-#define SGRKeyNavbarCompact @"spotifyglass.redesign.navbar.compact"
-#endif
-
 static inline BOOL SGRIsSandwichCompact(void) {
+#ifdef SGRKeyNavbarCompact
     return SGRIsBarCompact() || SGHidden(SGRKeyNavbarCompact);
+#else
+    return SGRIsBarCompact();
+#endif
 }
 
 // Compact 48pt card styling applies whenever Compact mini player is on, or when minimized into a compact sandwich.
@@ -1185,6 +1185,12 @@ void SGRNowPlayingBarSetScrollSquish(CGFloat progress) {
     CGAffineTransform rest = uninlineTransform(bar);
     if (!CGAffineTransformEqualToTransform(container.view.transform, rest)) container.view.transform = rest;
 }
+
+@interface SGRBarSquishTarget : NSObject
+@end
+@implementation SGRBarSquishTarget
++ (void)setScrollSquish:(CGFloat)progress { SGRNowPlayingBarSetScrollSquish(progress); }
+@end
 
 static void placeInline(UIViewController *container) {
     UIView *view = container.view;

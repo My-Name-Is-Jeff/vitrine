@@ -15,7 +15,6 @@
 #import "Navbar.h"
 #import "Redesigned/Kit/SGRTokens.h"
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
-__attribute__((weak)) void SGRNowPlayingBarSetScrollSquish(CGFloat progress);
 #import "Settings/SGPage.h"
 #import "Shared/Navigation/TabItems.h"
 #import "Headers/SPTEncoreIconView.h"
@@ -27,7 +26,11 @@ static inline BOOL SGRIsNavbarCompact(void) {
 }
 
 static inline BOOL SGRIsSandwichCompact(void) {
+#ifdef SGRKeyBarCompact
     return SGRIsNavbarCompact() || SGHidden(SGRKeyBarCompact);
+#else
+    return SGRIsNavbarCompact();
+#endif
 }
 
 static inline BOOL SGRIsBarAutoSplit(void) {
@@ -885,6 +888,21 @@ static void applyScrollSquish(UIView *host, CGFloat progress) {
     }
 }
 
+typedef void (*SGRBarSquishIMP)(id, SEL, CGFloat);
+
+static void syncNowPlayingScrollSquish(CGFloat progress) {
+    static SGRBarSquishIMP fn;
+    static Class cls;
+    static SEL sel;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        cls = NSClassFromString(@"SGRBarSquishTarget");
+        sel = NSSelectorFromString(@"setScrollSquish:");
+        if (cls && [cls respondsToSelector:sel]) fn = (SGRBarSquishIMP)[cls methodForSelector:sel];
+    });
+    if (fn) fn(cls, sel, progress);
+}
+
 void SGRSetTabBarScrollSquish(CGFloat progress, BOOL animated) {
     if (SGRLegacyTabBarOn()) return;
     progress = MIN(1.0, MAX(0.0, progress));
@@ -895,7 +913,7 @@ void SGRSetTabBarScrollSquish(CGFloat progress, BOOL animated) {
     UIView *host = stockBar ? objc_getAssociatedObject(stockBar, &kHostKey) : nil;
     void (^apply)(void) = ^{
         applyScrollSquish(host, progress);
-        if (SGRNowPlayingBarSetScrollSquish) SGRNowPlayingBarSetScrollSquish(progress);
+        syncNowPlayingScrollSquish(progress);
     };
     if (animated && host.window) {
         SGRAnimate(SGRIsSandwichCompact() ? SGRMotionCompactBar : SGRMotionBar, apply, nil);
@@ -903,6 +921,14 @@ void SGRSetTabBarScrollSquish(CGFloat progress, BOOL animated) {
         [UIView performWithoutAnimation:apply];
     }
 }
+
+@interface SGRTabBarMotionBridge : NSObject
+@end
+@implementation SGRTabBarMotionBridge
++ (BOOL)minimizedTarget { return SGRTabBarMinimizedTarget(); }
++ (BOOL)isTransitioning { return SGRTabBarIsTransitioning(); }
++ (void)setScrollSquish:(CGFloat)progress animated:(BOOL)animated { SGRSetTabBarScrollSquish(progress, animated); }
+@end
 
 #pragma mark - one move
 
@@ -1310,7 +1336,7 @@ static void setMinimized(BOOL minimized, BOOL animated) {
         if (!animated) {
             sg_scrollSquish = 0;
             applyScrollSquish(host, 0);
-            if (SGRNowPlayingBarSetScrollSquish) SGRNowPlayingBarSetScrollSquish(0);
+            syncNowPlayingScrollSquish(0);
             SGRNowPlayingBarFollowTabBar();
         }
     }];
@@ -1327,7 +1353,7 @@ static void setMinimized(BOOL minimized, BOOL animated) {
     moveFrom(host, before, bar, apartName, splitTransition, ^{
         sg_scrollSquish = 0;
         applyScrollSquish(host, 0);
-        if (SGRNowPlayingBarSetScrollSquish) SGRNowPlayingBarSetScrollSquish(0);
+        syncNowPlayingScrollSquish(0);
         SGRNowPlayingBarFollowTabBar();
     }, ^(BOOL finished) {
         SGRNowPlayingBarMoving(NO);
