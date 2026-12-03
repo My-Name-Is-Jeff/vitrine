@@ -908,7 +908,7 @@ typedef NS_ENUM(NSInteger, SGRNavbarSection) {
             SGFillCell(cell, title, subtitle, nil, nil);
             UISwitch *toggle = [UISwitch new];
             toggle.onTintColor = SGGreen();
-            toggle.on = SGEnabled(isCompactRow ? SGRKeyNavbarCompact : SGRKeyNavbarAutoSplit);
+            toggle.on = SGHidden(isCompactRow ? SGRKeyNavbarCompact : SGRKeyNavbarAutoSplit);
             toggle.accessibilityLabel = title;
             toggle.accessibilityHint = subtitle;
             [toggle addTarget:self action:(isCompactRow ? @selector(compactToggled:) : @selector(autoSplitToggled:)) forControlEvents:UIControlEventValueChanged];

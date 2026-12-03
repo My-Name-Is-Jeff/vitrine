@@ -194,6 +194,10 @@ static CGFloat screenRadius(void) {
     _card = card;
     _cardRadius = radius;
     _barArtwork = SGRNowPlayingArtworkFrameIn(container);
+#ifndef SGRKeyBarArtworkShape
+#define SGRKeyBarArtworkShape @"spotifyglass.redesign.nowPlayingBar.artworkShape"
+enum { SGRBarArtworkShapeRoundedSquare = 0, SGRBarArtworkShapeCircle = 1 };
+#endif
     _barArtworkCircle = SGInt(SGRKeyBarArtworkShape, SGRBarArtworkShapeRoundedSquare) == SGRBarArtworkShapeCircle;
     _spotifyAlpha = overlay.alpha;
 

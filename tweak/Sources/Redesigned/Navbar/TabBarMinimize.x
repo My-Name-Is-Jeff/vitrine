@@ -12,6 +12,9 @@
 #import "Navbar.h"
 #import "MinimizeStep.h"
 #import "Shared/Player/PlayerEvents.h"
+__attribute__((weak)) BOOL SGRTabBarMinimizedTarget(void);
+__attribute__((weak)) BOOL SGRTabBarIsTransitioning(void);
+__attribute__((weak)) void SGRSetTabBarScrollSquish(CGFloat progress, BOOL animated);
 
 static Class sg_containerClass;
 static __weak UIScrollView *sg_page, *sg_other;
@@ -69,7 +72,7 @@ static void scrolled(UIScrollView *scrollView, CGFloat before) {
     if (minimized == currentMinimized || (minimized && !allowMinimize)) {
         if (minimized && !allowMinimize) sg_track.minimized = currentMinimized;
         sg_answering = YES;
-        SGRSetTabBarScrollSquish(minimized ? 0 : progress, !scrollView.isTracking);
+        if (SGRSetTabBarScrollSquish) SGRSetTabBarScrollSquish(minimized ? 0 : progress, !scrollView.isTracking);
         sg_answering = NO;
         return;
     }
@@ -84,32 +87,31 @@ static void scrolled(UIScrollView *scrollView, CGFloat before) {
     sg_answering = NO;
 }
 
-%hook UIScrollView
-- (void)setContentOffset:(CGPoint)offset {
-    CGFloat before = self.contentOffset.y;
-    %orig;
-    if (!sg_answering && !SGRTabBarIsTransitioning()) scrolled(self, before);
-}
-%end
-
-static void releaseSquishIfIdle(UIGestureRecognizer *recognizer) {
-    if (!sg_page || recognizer.view != sg_page || SGRLegacyTabBarOn()) return;
+static void releaseSquishIfIdle(UIScrollView *scrollView) {
+    if (!scrollView || scrollView != sg_page || SGRLegacyTabBarOn()) return;
     dispatch_async(dispatch_get_main_queue(), ^{
-        if (sg_page && !sg_page.isTracking && !SGRTabBarMinimizedTarget()) {
+        if (sg_page && !sg_page.isTracking && (!SGRTabBarMinimizedTarget || !SGRTabBarMinimizedTarget())) {
             if (!sg_page.isDecelerating) sg_track.turn = sg_page.contentOffset.y;
-            SGRSetTabBarScrollSquish(0, YES);
+            if (SGRSetTabBarScrollSquish) SGRSetTabBarScrollSquish(0, YES);
         }
     });
 }
 
-%hook UIPanGestureRecognizer
+%hook UIScrollView
+- (void)setContentOffset:(CGPoint)offset {
+    CGFloat before = self.contentOffset.y;
+    %orig;
+    if (!sg_answering && (!SGRTabBarIsTransitioning || !SGRTabBarIsTransitioning())) scrolled(self, before);
+}
+
 - (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
     %orig;
-    releaseSquishIfIdle((UIGestureRecognizer *)self);
+    if (self == sg_page) releaseSquishIfIdle((UIScrollView *)self);
 }
+
 - (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
     %orig;
-    releaseSquishIfIdle((UIGestureRecognizer *)self);
+    if (self == sg_page) releaseSquishIfIdle((UIScrollView *)self);
 }
 %end
 

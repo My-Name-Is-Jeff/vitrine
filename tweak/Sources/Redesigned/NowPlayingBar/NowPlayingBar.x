@@ -37,11 +37,15 @@
 #import <objc/message.h>
 
 static inline BOOL SGRIsBarCompact(void) {
-    return SGEnabled(SGRKeyBarCompact);
+    return SGHidden(SGRKeyBarCompact);
 }
 
+#ifndef SGRKeyNavbarCompact
+#define SGRKeyNavbarCompact @"spotifyglass.redesign.navbar.compact"
+#endif
+
 static inline BOOL SGRIsSandwichCompact(void) {
-    return SGRIsBarCompact() || SGEnabled(SGRKeyNavbarCompact);
+    return SGRIsBarCompact() || SGHidden(SGRKeyNavbarCompact);
 }
 
 // Compact 48pt card styling applies whenever Compact mini player is on, or when minimized into a compact sandwich.
@@ -50,11 +54,11 @@ static inline BOOL SGRIsEffectiveCompact(void) {
 }
 
 BOOL SGRIsBarNextButtonEnabled(void) {
-    return SGFlag(SGRKeyBarNextButton, SGRIsBarCompact());
+    return SGHidden(SGRKeyBarNextButton);
 }
 
 BOOL SGRIsBarProgressEnabled(void) {
-    return SGFlag(SGRKeyBarProgress, !SGRIsBarCompact());
+    return SGEnabled(SGRKeyBarProgress);
 }
 
 static const CGFloat kCardRadius = 24;
@@ -314,7 +318,7 @@ static void restyleCardContent(UIView *card, CGRect pillRect) {
         BOOL showProgress = SGRIsBarProgressEnabled();
         progress.hidden = !showProgress;
         progress.alpha = showProgress ? 1.0 : 0.0;
-        if (!showProgress || !compact) {
+        if (!showProgress) {
             if (!CGAffineTransformIsIdentity(progress.transform)) {
                 progress.transform = CGAffineTransformIdentity;
             }

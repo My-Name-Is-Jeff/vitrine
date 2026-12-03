@@ -13,20 +13,16 @@ NSArray<SGModRow *> *SGRNowPlayingBarRows(void) {
         SGRRefreshTabBar();
         SGRNowPlayingBarFollowTabBar();
     };
-    SGModRow *nextButton = SGSwitchRow(@"Next button", @"Skip forward button next to play", SGRKeyBarNextButton);
-    nextButton.defaultOn = SGEnabled(SGRKeyBarCompact);
+    SGModRow *nextButton = SGOptionRow(@"Next button", @"Skip forward button next to play", SGRKeyBarNextButton);
     nextButton.changed = ^(BOOL on) {
         SGRNowPlayingBarFollowTabBar();
     };
     SGModRow *progressBar = SGSwitchRow(@"Progress bar", @"Playback progress line along the bottom edge", SGRKeyBarProgress);
-    progressBar.defaultOn = !SGEnabled(SGRKeyBarCompact);
     progressBar.changed = ^(BOOL on) {
         SGRNowPlayingBarFollowTabBar();
     };
-    SGModRow *compactBar = SGSwitchRow(@"Compact mini player", @"48 pt pill with 32 pt artwork", SGRKeyBarCompact);
+    SGModRow *compactBar = SGOptionRow(@"Compact mini player", @"48 pt pill with 32 pt artwork", SGRKeyBarCompact);
     compactBar.changed = ^(BOOL on) {
-        nextButton.defaultOn = on;
-        progressBar.defaultOn = !on;
         SGRRefreshTabBar();
         SGRNowPlayingBarFollowTabBar();
     };

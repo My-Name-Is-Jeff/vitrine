@@ -15,6 +15,7 @@
 #import "Navbar.h"
 #import "Redesigned/Kit/SGRTokens.h"
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
+__attribute__((weak)) void SGRNowPlayingBarSetScrollSquish(CGFloat progress);
 #import "Settings/SGPage.h"
 #import "Shared/Navigation/TabItems.h"
 #import "Headers/SPTEncoreIconView.h"
@@ -22,15 +23,15 @@
 #import <objc/message.h>
 
 static inline BOOL SGRIsNavbarCompact(void) {
-    return SGEnabled(SGRKeyNavbarCompact);
+    return SGHidden(SGRKeyNavbarCompact);
 }
 
 static inline BOOL SGRIsSandwichCompact(void) {
-    return SGRIsNavbarCompact() || SGEnabled(SGRKeyBarCompact);
+    return SGRIsNavbarCompact() || SGHidden(SGRKeyBarCompact);
 }
 
 static inline BOOL SGRIsBarAutoSplit(void) {
-    return SGEnabled(SGRKeyNavbarAutoSplit);
+    return SGHidden(SGRKeyNavbarAutoSplit);
 }
 
 static char kBarKey, kApartBarKey, kHostKey, kFadeKey, kTabNameKey, kPlatterSubKey;
@@ -894,10 +895,10 @@ void SGRSetTabBarScrollSquish(CGFloat progress, BOOL animated) {
     UIView *host = stockBar ? objc_getAssociatedObject(stockBar, &kHostKey) : nil;
     void (^apply)(void) = ^{
         applyScrollSquish(host, progress);
-        SGRNowPlayingBarSetScrollSquish(progress);
+        if (SGRNowPlayingBarSetScrollSquish) SGRNowPlayingBarSetScrollSquish(progress);
     };
     if (animated && host.window) {
-        SGRAnimate(SGRMotionBar, apply, nil);
+        SGRAnimate(SGRIsSandwichCompact() ? SGRMotionCompactBar : SGRMotionBar, apply, nil);
     } else {
         [UIView performWithoutAnimation:apply];
     }
@@ -1116,7 +1117,7 @@ static void moveFrom(UIView *host, SGRBarState before, UIView *bar, NSString *ap
         for (UIView *v in faded) v.alpha = 0;
         for (UIView *picture in gone) [host addSubview:picture];
     }];
-    SGRAnimate(SGRMotionBar, ^{
+    SGRAnimate(SGRIsSandwichCompact() ? SGRMotionCompactBar : SGRMotionBar, ^{
         for (NSUInteger i = 0; i < moved.count; i++) moved[i].frame = targets[i].CGRectValue;
         if (along) along();
     }, completion);
@@ -1309,7 +1310,7 @@ static void setMinimized(BOOL minimized, BOOL animated) {
         if (!animated) {
             sg_scrollSquish = 0;
             applyScrollSquish(host, 0);
-            SGRNowPlayingBarSetScrollSquish(0);
+            if (SGRNowPlayingBarSetScrollSquish) SGRNowPlayingBarSetScrollSquish(0);
             SGRNowPlayingBarFollowTabBar();
         }
     }];
@@ -1326,7 +1327,7 @@ static void setMinimized(BOOL minimized, BOOL animated) {
     moveFrom(host, before, bar, apartName, splitTransition, ^{
         sg_scrollSquish = 0;
         applyScrollSquish(host, 0);
-        SGRNowPlayingBarSetScrollSquish(0);
+        if (SGRNowPlayingBarSetScrollSquish) SGRNowPlayingBarSetScrollSquish(0);
         SGRNowPlayingBarFollowTabBar();
     }, ^(BOOL finished) {
         SGRNowPlayingBarMoving(NO);

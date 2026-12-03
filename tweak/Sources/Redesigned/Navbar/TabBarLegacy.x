@@ -50,7 +50,7 @@ static const CGFloat kNavCircleSide = 48;   // fallback size for an apart circle
 static const CGFloat kNavCompactCircleSide = 62; // native compact platter: 54pt rest / 70pt pressed
 
 static inline BOOL SGRIsSandwichCompact(void) {
-    return SGEnabled(SGRKeyNavbarCompact) || SGEnabled(SGRKeyBarCompact);
+    return SGHidden(SGRKeyNavbarCompact) || SGHidden(SGRKeyBarCompact);
 }
 static const CGFloat kNavItemWidth = 90;    // fixed, so the capsule hugs its items instead of stretching them
 static const CGFloat kSelPillInset = 4;     // a slightly taller bubble with more tab title headroom
@@ -2268,7 +2268,7 @@ static void syncBar(UIView *stockBar) {
         syncBarCore(stockBar, NO);
         return;
     }
-    BOOL autoSplit = SGEnabled(SGRKeyNavbarAutoSplit);
+    BOOL autoSplit = SGHidden(SGRKeyNavbarAutoSplit);
     UIView *trailSig = trailingSource(all) ?: (autoSplit ? autoSplitTrailingSource(all) : nil);
     NSString *sig = [NSString stringWithFormat:@"%lu|%p|%d|%d|%d|%d", (unsigned long)all.count, trailSig,
                      SGHidden(SGRKeyNavbarHideLabels) ? 1 : 0, sg_minimized ? 1 : 0, SGRIsSandwichCompact() ? 1 : 0, autoSplit ? 1 : 0];
@@ -2338,7 +2338,7 @@ static void syncBarCore(UIView *stockBar, BOOL rescanSelection) {
     if (!allSources.count) return;
     // The apart tab is on a button of its own, so the capsule holds the others.
     UIView *apartSource = trailingSource(allSources);
-    BOOL autoSplitFold = !apartSource && SGEnabled(SGRKeyNavbarAutoSplit) && allSources.count >= 2;
+    BOOL autoSplitFold = !apartSource && SGHidden(SGRKeyNavbarAutoSplit) && allSources.count >= 2;
     if (autoSplitFold) apartSource = autoSplitTrailingSource(allSources);
     // With few tabs (or when auto-split is active only while minimized) the apart one stays inside the capsule
     // while expanded, and only the minimized bar gives it its round trailing button (placeCompact).
