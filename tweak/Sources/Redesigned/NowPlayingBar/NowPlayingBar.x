@@ -35,6 +35,7 @@
 #import "Redesigned/Pages/Pages.h"
 #import "Redesigned/Player/Player.h"
 #import <objc/message.h>
+#import <QuartzCore/QuartzCore.h>
 
 static inline BOOL SGRIsBarCompact(void) {
     return SGHidden(SGRKeyBarCompact);
@@ -73,7 +74,7 @@ static NSString *const kUnitId = @"Components.UI.PageInformationUnitNowPlayingBa
 static NSString *const kPageId = @"now-playing-bar-page";
 static NSString *const kDeviceLineId = @"now-plaging-bar-connect-content";   // Spotify's spelling
 static NSString *const kBullet = @" • ";
-static char kGlassKey, kStripGlassKey, kStripFilmKey, kNextButtonKey, kPlayGlyphKey, kPlayTapHookedKey, kTextKey, kArtLockKey;
+static char kGlassKey, kStripGlassKey, kStripFilmKey, kNextButtonKey, kPlayGlyphKey, kPlayTapHookedKey, kTextKey, kArtLockKey, kProgressMaskKey, kProgressMaskSigKey;
 static __weak UIView *sg_card;
 static CGRect sg_stripFrame;
 static __weak UIView *sg_cardGlass;
@@ -239,6 +240,10 @@ static void resetArtworkTransform(UIView *card) {
     }
 }
 
+typedef struct {
+    CGFloat pillW, pillH, boundsW, boundsH, scaleX, scaleY, radius;
+} SGRProgressMaskKey;
+
 static void restyleCardContent(UIView *card, CGRect pillRect) {
     if (!card) return;
     BOOL compact = SGRIsEffectiveCompact();
@@ -318,27 +323,85 @@ static void restyleCardContent(UIView *card, CGRect pillRect) {
         BOOL showProgress = SGRIsBarProgressEnabled();
         progress.hidden = !showProgress;
         progress.alpha = showProgress ? 1.0 : 0.0;
-        if (!showProgress) {
+        CAShapeLayer *ownedMask = objc_getAssociatedObject(progress, &kProgressMaskKey);
+        if (!showProgress || !compact) {
             if (!CGAffineTransformIsIdentity(progress.transform)) {
                 progress.transform = CGAffineTransformIdentity;
             }
-        } else if (progress.superview) {
-            CGRect rawInSuper = CGRectMake(progress.center.x - progress.bounds.size.width / 2.0,
-                                           progress.center.y - progress.bounds.size.height / 2.0,
-                                           progress.bounds.size.width,
-                                           progress.bounds.size.height);
-            CGRect pFrame = [card convertRect:rawInSuper fromView:progress.superview];
-            CGFloat targetBottom = CGRectGetMaxY(pillRect) - 2.0;
-            CGFloat tx = CGRectGetMidX(pillRect) - CGRectGetMidX(pFrame);
-            CGFloat ty = targetBottom - CGRectGetMaxY(pFrame);
-            CGFloat targetMaxWidth = MAX(40.0, pillRect.size.width - 36.0);
-            CGFloat sx = pFrame.size.width > targetMaxWidth ? (targetMaxWidth / pFrame.size.width) : 1.0;
-            CGAffineTransform target = CGAffineTransformMakeTranslation(tx, ty);
-            if (sx < 0.999) {
-                target = CGAffineTransformConcat(CGAffineTransformMakeScale(sx, 1.0), target);
+            if (ownedMask && progress.layer.mask == ownedMask) {
+                progress.layer.mask = nil;
             }
-            if (!CGAffineTransformEqualToTransform(progress.transform, target)) {
-                progress.transform = target;
+        } else if (progress.superview && !CGRectIsNull(pillRect) && pillRect.size.width > 1.0 && pillRect.size.height > 1.0) {
+            CGSize pBounds = progress.bounds.size;
+            CGRect rawInSuper = CGRectMake(progress.center.x - pBounds.width / 2.0,
+                                           progress.center.y - pBounds.height / 2.0,
+                                           pBounds.width,
+                                           pBounds.height);
+            CGRect pFrame = [card convertRect:rawInSuper fromView:progress.superview];
+            if (pBounds.width > 1.0 && pBounds.height > 0.1 && pFrame.size.width > 1.0 && pFrame.size.height > 0.1) {
+                CGFloat targetBottom = CGRectGetMaxY(pillRect);
+                CGFloat tx = CGRectGetMidX(pillRect) - CGRectGetMidX(pFrame);
+                CGFloat ty = targetBottom - CGRectGetMaxY(pFrame);
+                CGFloat rawScaleX = pillRect.size.width / pFrame.size.width;
+                CGFloat sx = fabs(rawScaleX - 1.0) > 0.001 ? rawScaleX : 1.0;
+                CGAffineTransform target = CGAffineTransformMakeTranslation(tx, ty);
+                if (sx != 1.0) {
+                    target = CGAffineTransformConcat(CGAffineTransformMakeScale(sx, 1.0), target);
+                }
+                if (!CGAffineTransformEqualToTransform(progress.transform, target)) {
+                    progress.transform = target;
+                }
+
+                // In compact mode the 48pt glass pill sits centered inside Spotify's 56pt card, so clip the
+                // stretched progress bar directly to the pill's 24pt continuous silhouette.
+                CGFloat radius = MIN(kCardRadius, pillRect.size.height / 2.0);
+                CGFloat renderedScaleX = (pFrame.size.width * sx) / pBounds.width;
+                CGFloat renderedScaleY = pFrame.size.height / pBounds.height;
+                if (renderedScaleX > 0.001 && renderedScaleY > 0.001) {
+                    if (!ownedMask) {
+                        ownedMask = [CAShapeLayer layer];
+                        ownedMask.fillColor = UIColor.whiteColor.CGColor;
+                        objc_setAssociatedObject(progress, &kProgressMaskKey, ownedMask, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                    }
+                    SGRProgressMaskKey cur = {
+                        pillRect.size.width, pillRect.size.height,
+                        pBounds.width, pBounds.height,
+                        renderedScaleX, renderedScaleY, radius
+                    };
+                    NSValue *prevVal = objc_getAssociatedObject(ownedMask, &kProgressMaskSigKey);
+                    BOOL needsUpdate = YES;
+                    if (prevVal) {
+                        SGRProgressMaskKey prev;
+                        [prevVal getValue:&prev];
+                        needsUpdate = fabs(prev.pillW - cur.pillW) > 0.01
+                                   || fabs(prev.pillH - cur.pillH) > 0.01
+                                   || fabs(prev.boundsW - cur.boundsW) > 0.01
+                                   || fabs(prev.boundsH - cur.boundsH) > 0.01
+                                   || fabs(prev.scaleX - cur.scaleX) > 0.001
+                                   || fabs(prev.scaleY - cur.scaleY) > 0.001
+                                   || fabs(prev.radius - cur.radius) > 0.01;
+                    }
+                    if (needsUpdate) {
+                        UIBezierPath *bp = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(0, 0, cur.pillW, cur.pillH)
+                                                                      cornerRadius:radius];
+                        CGAffineTransform toBounds = CGAffineTransformMakeTranslation(-cur.pillW / 2.0,
+                                                                                     -(cur.pillH - pFrame.size.height));
+                        toBounds = CGAffineTransformConcat(toBounds, CGAffineTransformMakeScale(1.0 / renderedScaleX, 1.0 / renderedScaleY));
+                        toBounds = CGAffineTransformConcat(toBounds, CGAffineTransformMakeTranslation(pBounds.width / 2.0, 0.0));
+                        [bp applyTransform:toBounds];
+                        [CATransaction begin];
+                        [CATransaction setDisableActions:YES];
+                        ownedMask.frame = progress.bounds;
+                        ownedMask.path = bp.CGPath;
+                        [CATransaction commit];
+                        objc_setAssociatedObject(ownedMask, &kProgressMaskSigKey,
+                                                 [NSValue valueWithBytes:&cur objCType:@encode(SGRProgressMaskKey)],
+                                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                    }
+                    if (progress.layer.mask != ownedMask) {
+                        progress.layer.mask = ownedMask;
+                    }
+                }
             }
         }
     }
