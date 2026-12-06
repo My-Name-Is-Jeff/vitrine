@@ -22,6 +22,7 @@
 #import "ModSearchPage.h"
 #import "Native/Home/Home.h"
 #import "Redesigned/Home/Home.h"
+#import "Redesigned/Library/Library.h"
 #import "Shared/AdBlock/AdBlock.h"
 #import "Shared/Flags/Flags.h"
 #import "Shared/AudioEffects/AudioEffectsPage.h"
@@ -45,7 +46,10 @@ static char kRowKey, kInsetKey;
 
 // Each part of Spotify on a tile of its own color, as Settings lists its own, so a row is found by its color.
 static SGModRow *pageRow(NSString *title, NSString *symbol, UIColor *color, UIViewController *(^page)(void)) {
-    return SGWithTile(SGIndexedPageRow(title, page), symbol, color);
+    SGModRow *row = SGWithTile(SGIndexedPageRow(title, page), symbol, color);
+    row.isNew = ^BOOL { return SGSettingsPageIsNew(title); };
+    row.opened = ^{ SGSettingsPageOpened(title); };
+    return row;
 }
 
 static UIViewController *modSettingsPage(void) {
@@ -88,8 +92,11 @@ static UIViewController *modSettingsPage(void) {
     home.visible = native;
     SGModRow *redesignedHome = pageRow(@"Home", @"house.fill", UIColor.systemBrownColor, ^UIViewController *{ return SGRHomeSettingsPage(); });
     redesignedHome.visible = redesigned;
+    SGModRow *redesignedLibrary = pageRow(@"Library", @"books.vertical.fill", UIColor.systemIndigoColor, ^UIViewController *{ return SGRLibrarySettingsPage(); });
+    redesignedLibrary.visible = redesigned;
     [sections addObject:SGSection(nil, @[
         redesignedHome,
+        redesignedLibrary,
         home,
         pageRow(@"Player", @"play.fill", UIColor.systemPinkColor, ^UIViewController *{ return SGPlayerSettingsPage(); }),
         pageRow(@"Lyrics", @"quote.bubble.fill", UIColor.systemOrangeColor, ^UIViewController *{ return SGLyricsSettingsPage(); }),
@@ -149,7 +156,7 @@ static UIViewController *modSettingsPage(void) {
             row.searchChildren = NO;
             row.searchAliases = @[@"Flag overrides", @"Remote config"];
         } else if ([row.title isEqualToString:@"Player"] && SGRedesignedUIStored()) {
-            row.searchAliases = @[@"Background", @"Fluid", @"Animated", @"Visualizer", @"Still", @"Colors"];
+            row.searchAliases = @[@"Background", @"Fluid", @"Animated", @"Visualizer", @"Black", @"Still", @"Colors"];
         }
     }
     SGModPage *page = [[SGModSearchPage alloc] initWithTitle:@"Vitrine" intro:nil sections:sections footer:nil];

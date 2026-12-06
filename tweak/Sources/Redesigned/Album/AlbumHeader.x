@@ -41,7 +41,7 @@ static const CGFloat kSquareRadius = 4;
 
 static char kHeaderKey, kCoverKey, kTitleKey, kParentKey, kMetaKey, kAddKey, kDownloadKey, kPlayKey, kShuffleKey;
 static char kHeroKey, kHeroHeightKey, kHeaderHeightKey, kInfoKey, kHeaderWatchedKey, kRetryKey;
-static char kExploreKey, kRowWatchedKey, kMoreKey, kPinnedMoreKey;
+static char kExploreKey, kRowWatchedKey, kMoreKey, kPinnedMoreKey, kFollowKey, kBellKey, kSettingsKey;
 
 #pragma mark - moving Spotify's views
 
@@ -487,7 +487,14 @@ static NSString *metadataText(UIView *metadata) {
         return ax < bx ? NSOrderedAscending : (ax > bx ? NSOrderedDescending : NSOrderedSame);
     }];
     NSMutableArray<NSString *> *parts = [NSMutableArray array];
-    for (UILabel *label in labels) [parts addObject:trimmed(label.text)];
+    // The release date, the cell after the kind and its bullet, as its year: Spotify gives it already formatted.
+    static NSRegularExpression *year;
+    if (!year) year = [NSRegularExpression regularExpressionWithPattern:@"(?<!\\d)\\d{4}(?!\\d)" options:0 error:nil];
+    for (UILabel *label in labels) {
+        NSString *text = trimmed(label.text);
+        NSTextCheckingResult *found = parts.count ? [year firstMatchInString:text options:0 range:NSMakeRange(0, text.length)] : nil;
+        [parts addObject:found ? [text substringWithRange:found.range] : text];
+    }
     return parts.count ? [parts componentsJoinedByString:@" "] : nil;
 }
 
@@ -551,8 +558,34 @@ static SGRHeaderInfo *applyInfo(UIView *header, UIView *page, NSString **artist,
     UIView *shuffle = floatingIn(page, @"Components.UI.ShuffleButton", &kShuffleKey);
     UIView *add = SGRFindByIdentifier(header, @"Components.UI.AddToButton", &kAddKey);
     UIView *download = add ? nil : SGRFindByIdentifier(header, @"DownloadButton.Granular*", &kDownloadKey);
-    [info showShuffle:shuffle play:play trailing:add ?: download
-     trailingFallback:[UIImage systemImageNamed:add ? @"plus" : @"arrow.down"] playColor:SGRAlbumFieldColor(header)];
+    // A show has none of those. Its row is settings, Follow and the new episodes bell, which were blanked with the
+    // rest and left the page with no way to follow it: Follow takes the capsule, its word Spotify's, and the bell
+    // says on or off by being selected. Explore, the video feed's door, is left out.
+    UIView *follow = add || download ? nil : SGRFindByIdentifier(header, @"Curation.FollowButtonElementKit.FollowButton", &kFollowKey);
+    // The template serves playlists and episodes too: only a show's row has the bell or settings beside Follow.
+    UIView *bell = follow ? SGRFindByIdentifier(header, @"Components.UI.NotificationButton", &kBellKey) : nil;
+    UIView *settings = follow ? SGRFindByIdentifier(header, @"SettingsButton", &kSettingsKey) : nil;
+    if (bell || settings) {
+        if (!info.trailingState) {
+            info.leadingFallback = [UIImage systemImageNamed:@"gearshape"];
+            info.trailingOffSymbol = @"bell";
+            info.trailingOnSymbol = @"bell.fill";
+            __weak UIView *weakHeader = header;
+            info.trailingState = ^BOOL(BOOL *on) {
+                UIControl *shown = (UIControl *)SGRFindByIdentifier(weakHeader, @"Components.UI.NotificationButton", &kBellKey);
+                if (![shown isKindOfClass:UIControl.class]) return NO;
+                *on = shown.selected;
+                return YES;
+            };
+        }
+        [info showShuffle:settings play:follow trailing:bell.hidden ? nil : bell
+         trailingFallback:nil playColor:SGRAlbumFieldColor(header)];
+    } else {
+        info.trailingState = nil;
+        info.leadingFallback = nil;
+        [info showShuffle:shuffle play:play trailing:add ?: download
+         trailingFallback:[UIImage systemImageNamed:add ? @"plus" : @"arrow.down"] playColor:SGRAlbumFieldColor(header)];
+    }
     // Only what the two floating buttons draw goes: a concealed layer still sends the actions the row fires.
     if (play) conceal(wrapperFor(play, page));
     if (shuffle) conceal(wrapperFor(shuffle, page));
@@ -562,7 +595,7 @@ static SGRHeaderInfo *applyInfo(UIView *header, UIView *page, NSString **artist,
     // row drew download on Play's right, or nothing, until the page was opened again (issue #19). So the row's
     // own pass is watched, a plain UIStackView, as the artist page's is, found from whichever of Spotify's
     // buttons is in it already.
-    UIView *inRow = add ?: download ?: SGRFindByIdentifier(header, @"Components.UI.WatchFeedEntityExplorerButton", &kExploreKey);
+    UIView *inRow = add ?: download ?: follow ?: SGRFindByIdentifier(header, @"Components.UI.WatchFeedEntityExplorerButton", &kExploreKey);
     __weak UIView *weakHeader = header, *weakPage = page;
     watch(rowOf(inRow, header), &kRowWatchedKey, ^(UIView *view) {
         if (weakHeader && weakPage) applyHeader(weakHeader, weakPage);

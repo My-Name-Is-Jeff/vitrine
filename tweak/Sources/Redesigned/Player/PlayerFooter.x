@@ -183,6 +183,7 @@ SGRGlyphButton *SGRPlayerLyricsGlyphIn(UIView *host) {
         glyph = [SGRGlyphButton buttonWithSymbol:kLyricsSymbol pointSize:kLyricsGlyphSize title:@"Lyrics"];
         glyph.glyph.tintColor = SGRSecondary();
         glyph.onTap = ^{ SGRPlayerToggleLyrics(); };
+        SGRPlayerLyricsMenuWatch(glyph);
         objc_setAssociatedObject(host, &kLyricsGlyphKey, glyph, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if (glyph.superview != host) [host addSubview:glyph];
@@ -839,6 +840,52 @@ static char kGlyphSeenKey;
     SGRPlayerVolumeSliderSet(self);
 }
 %end
+
+%hook _TtC18Connect_VolumeImpl17VolumeServiceImpl
+- (id)provideVolumeImpl {
+    id volume = %orig;
+    SGRPlayerConnectVolumeProvided(volume);
+    return volume;
+}
+%end
+
+%hook _TtC18Connect_VolumeImpl10VolumeImpl
+- (void)add:(id)observer {
+    %orig;
+    SGRPlayerConnectVolumeProvided(self);
+}
+%end
+
+%hook _TtC18Connect_VolumeImpl21AggregatorEventSource
+- (void)aggregator:(id)aggregator didUpdateActiveConnectEntity:(id)entity {
+    %orig;
+    SGRPlayerConnectEntityChanged(aggregator, entity);
+}
+%end
+
+%hook _TtC20Connect_VolumeUXImpl21VolumeUXPresenterImpl
+- (void)systemVolumeChangedTo:(double)volume {
+    if (SGRPlayerConnectVolumeActive()) return;
+    %orig;
+}
+%end
+
+%hook _TtC20Connect_VolumeUXImpl28SmartControlVolumeController
+- (void)systemVolumeChangedTo:(double)volume {
+    if (SGRPlayerConnectVolumeActive()) return;
+    %orig;
+}
+%end
+
+%end
+
+%group RemoteVolumePopup
+%hook _TtC20Connect_VolumeUXImpl27RemoteVolumePopupController
+- (void)remoteMediaSessionVolumeDidChangeToValue:(double)volume {
+    if (SGRPlayerConnectVolumeActive()) return;
+    %orig;
+}
+%end
 %end
 
 %group ConnectAggregator
@@ -846,6 +893,7 @@ static char kGlyphSeenKey;
 - (id)provideConnectAggregatorLegacyAPI {
     id aggregator = %orig;
     sg_connectAggregator = aggregator;
+    if (SGRPlayerVolumeOn()) SGRPlayerConnectAggregatorProvided(aggregator);
     return aggregator;
 }
 %end
@@ -854,7 +902,21 @@ static char kGlyphSeenKey;
 %ctor {
     if (!SGRedesignedUI()) return;
     %init;
-    if (SGRPlayerVolumeOn()) %init(VolumeSlider);
+    if (SGRPlayerVolumeOn()) {
+        %init(VolumeSlider);
+        if (NSClassFromString(@"_TtC20Connect_VolumeUXImpl27RemoteVolumePopupController")) {
+            %init(RemoteVolumePopup);
+        }
+        SGRPlayerConnectVolumeInit();
+        SGRequireClasses(@[
+            @"_TtC18Connect_VolumeImpl10VolumeImpl",
+            @"_TtC18Connect_VolumeImpl17VolumeServiceImpl",
+            @"_TtC18Connect_VolumeImpl21AggregatorEventSource",
+            @"_TtC20Connect_VolumeUXImpl21VolumeUXPresenterImpl",
+            @"_TtC20Connect_VolumeUXImpl28SmartControlVolumeController",
+            @"_TtC22Connect_AggregatorImpl24ConnectAggregatorService",
+        ]);
+    }
     if (NSClassFromString(@"_TtC22Connect_AggregatorImpl24ConnectAggregatorService")) %init(ConnectAggregator);
     SGRequireClasses(@[@"_TtC20NowPlaying_ModesImpl18FooterElementsUnit", @"SPTEncoreIconView"]);
 }

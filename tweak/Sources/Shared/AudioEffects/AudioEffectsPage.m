@@ -7,6 +7,7 @@
 #import "Settings/SGPage.h"
 #import "Settings/SGPageStyle.h"
 #import "AudioEffectsPage.h"
+#import "AudioEffectsPresets.h"
 #import "SGDSPCurveView.h"
 
 typedef NS_ENUM(NSInteger, SGDSPRowKind) {
@@ -14,6 +15,7 @@ typedef NS_ENUM(NSInteger, SGDSPRowKind) {
     SGDSPRowChoice,   // one of a list of names, stored as its index
     SGDSPRowPage,     // a page of its own, its value beside the chevron
     SGDSPRowCurve,    // the equalizer's or the compressor's gains
+    SGDSPRowNote,     // a line of gray text, its words from `value`
 };
 
 @interface SGDSPRow : NSObject
@@ -24,6 +26,11 @@ typedef NS_ENUM(NSInteger, SGDSPRowKind) {
 @property (nonatomic, copy) NSArray<NSString *> *names;   // a choice's, or what a slider's steps read as
 @property (nonatomic) double scale;                        // what a slider's stored number is shown times
 @property (nonatomic, copy) NSString *(^value)(void);
+// A slider whose number is not a dsp key: -100 ... 100, read and stored through these, and shown by `text`.
+// A choice with them reads and stores its index through them instead of the key.
+@property (nonatomic, copy) double (^get)(void);
+@property (nonatomic, copy) void (^set)(double);
+@property (nonatomic, copy) NSString *(^text)(double);
 @property (nonatomic, copy) UIViewController *(^page)(void);
 @end
 
@@ -58,9 +65,61 @@ static SGDSPRow *slider(NSString *title, NSString *key, NSString *unit) {
     return r;
 }
 
+// The output playing now's balance, which each output keeps for itself (AudioEffectsPresets.h).
+static SGDSPRow *balanceRow(void) {
+    SGDSPRow *r = row(SGDSPRowSlider, @"Balance", nil);
+    r.get = ^double { return (double)SGAutoEqBalance(); };
+    r.set = ^(double percent) { SGAutoEqSetBalance((NSInteger)lround(percent)); };
+    r.text = ^NSString *(double percent) {
+        NSInteger p = (NSInteger)lround(percent);
+        return p == 0 ? @"Center" : [NSString stringWithFormat:@"%@ %ld", p < 0 ? @"L" : @"R", (long)labs(p)];
+    };
+    return r;
+}
+
+static SGDSPRow *balanceNote(void) {
+    SGDSPRow *r = row(SGDSPRowNote, nil, nil);
+    r.value = ^NSString *{
+        NSString *name = SGAutoEqOutputName();
+        return [NSString stringWithFormat:@"Applies to %@. Each output keeps its own balance.", name.length ? name : @"the output playing now"];
+    };
+    return r;
+}
+
 static SGDSPRow *choice(NSString *title, NSString *key, NSArray<NSString *> *names) {
     SGDSPRow *r = row(SGDSPRowChoice, title, key);
     r.names = names;
+    return r;
+}
+
+static NSInteger choiceIndex(SGDSPRow *row) {
+    return (NSInteger)lround(row.get ? row.get() : SGDSPNumber(row.key));
+}
+
+// The preset that the output playing now loads when audio moves to it, or None: the built-in ones, then the
+// user's. One of the user's with a built-in one's name is listed once, and is the one that loads. None is
+// index 0 whatever the presets are named, so one of the user's called None is a preset like any other.
+static SGDSPRow *presetRow(void) {
+    NSMutableOrderedSet<NSString *> *presets = [NSMutableOrderedSet orderedSetWithArray:SGDSPBuiltInPresetNames()];
+    [presets addObjectsFromArray:SGDSPUserPresetNames()];
+    [presets removeObject:SGDSPBeforePresets];   // rewritten by the Presets page: not a preset to tie an output to
+    NSArray<NSString *> *names = [@[@"None"] arrayByAddingObjectsFromArray:presets.array];
+    SGDSPRow *r = choice(@"Preset for this output", nil, names);
+    r.get = ^double {
+        NSString *preset = SGAutoEqOutputPreset();
+        NSUInteger index = preset ? [presets indexOfObject:preset] : NSNotFound;
+        return index == NSNotFound ? 0 : (double)index + 1;
+    };
+    r.set = ^(double index) { SGAutoEqSetOutputPreset(index > 0 ? names[(NSUInteger)index] : nil); };
+    return r;
+}
+
+static SGDSPRow *presetNote(void) {
+    SGDSPRow *r = row(SGDSPRowNote, nil, nil);
+    r.value = ^NSString *{
+        NSString *name = SGAutoEqOutputName();
+        return [NSString stringWithFormat:@"Applies to %@. Its preset loads whenever audio moves to it.", name.length ? name : @"the output playing now"];
+    };
     return r;
 }
 
@@ -108,10 +167,14 @@ static NSArray<SGDSPEffect *> *effects(void) {
     SGDSPRow *width = slider(@"Width", SGKeyDSPStereoWideLevel, @"%");
     width.scale = 2;
     return @[
-        effect(nil, @"Output control", @"Gain and limiter, always on", @[
+        effect(nil, @"Output control", @"Gain, balance and limiter, always on", @[
             slider(@"Post gain", SGKeyDSPPostGain, @" dB"),
             slider(@"Limiter threshold", SGKeyDSPLimiterThreshold, @" dB"),
             slider(@"Limiter release", SGKeyDSPLimiterRelease, @" ms"),
+            balanceRow(),
+            balanceNote(),
+            presetRow(),
+            presetNote(),
         ]),
         effect(SGKeyDSPCompander, @"Multiband compander", @"Evens out or livens up the dynamics", @[
             row(SGDSPRowCurve, nil, SGKeyDSPCompanderGains),
@@ -180,8 +243,12 @@ NSString *SGDSPSummary(void) {
 #pragma mark - numbers
 
 // On the step's grid (every range starts on it), without the float noise of getting there.
-static double snapped(NSString *key, double value) {
-    SGDSPRange range = SGDSPRangeFor(key);
+// A row's range: its key's, or the balance's, whose number is not a dsp key.
+static SGDSPRange rangeOf(SGDSPRow *row) {
+    return row.set ? (SGDSPRange){-100, 100, 0, 1} : SGDSPRangeFor(row.key);
+}
+
+static double snapped(SGDSPRange range, double value) {
     if (range.step > 0) value = round(round(value / range.step) * range.step * 1e6) / 1e6;
     return MAX(range.min, MIN(range.max, value));
 }
@@ -193,6 +260,7 @@ static NSString *numberText(SGDSPRow *row, double value) {
         NSInteger index = (NSInteger)lround(value);
         return row.names[(NSUInteger)MAX(0, MIN((NSInteger)row.names.count - 1, index))];
     }
+    if (row.text) return row.text(value);
     SGDSPRange range = SGDSPRangeFor(row.key);
     double step = range.step * row.scale;
     value *= row.scale;
@@ -266,7 +334,7 @@ static UIFont *tabular(UIFont *font) {
 
 - (void)showRow:(SGDSPRow *)row {
     _row = row;
-    SGDSPRange range = SGDSPRangeFor(row.key);
+    SGDSPRange range = rangeOf(row);
     NSInteger count = range.step > 0 ? (NSInteger)lround((range.max - range.min) / range.step) : 0;
     _detents = count > 0 && count <= 24;
     _title.font = SGTitleFont();
@@ -275,9 +343,11 @@ static UIFont *tabular(UIFont *font) {
     _slider.minimumTrackTintColor = SGGreen();
     _slider.minimumValue = (float)range.min;
     _slider.maximumValue = (float)range.max;
-    _slider.spokenStep = (float)(count > 0 && count <= 40 ? range.step : snapped(row.key, range.min + (range.max - range.min) / 20) - range.min);
-    _shown = SGDSPNumber(row.key);
+    _slider.spokenStep = (float)(count > 0 && count <= 40 ? range.step : snapped(range, range.min + (range.max - range.min) / 20) - range.min);
+    _shown = row.get ? row.get() : SGDSPNumber(row.key);
     _slider.value = (float)_shown;
+    // The balance is kept per output, so with none known yet there is nowhere to keep it.
+    _slider.enabled = !row.set || SGAutoEqOutputUID().length > 0;
     _slider.accessibilityLabel = row.title;
     [self showValue];
 }
@@ -296,11 +366,14 @@ static UIFont *tabular(UIFont *font) {
 }
 
 - (void)moved {
-    double value = snapped(_row.key, _slider.value);
-    if (_detents) _slider.value = (float)value;
+    double value = snapped(rangeOf(_row), _slider.value);
+    // The balance catches on the middle, so Center is easy to find again.
+    if (_row.set && fabs(value) <= 3) value = 0;
+    if (_detents || (_row.set && value == 0)) _slider.value = (float)value;
     if (value == _shown) return;
     _shown = value;
-    SGDSPSetNumber(_row.key, value);
+    if (_row.set) _row.set(value);
+    else SGDSPSetNumber(_row.key, value);
     [self showValue];
 }
 
@@ -371,7 +444,7 @@ static UIFont *tabular(UIFont *font) {
     UITableViewCell *cell = SGDequeueCell(table, @"choice");
     SGFillCell(cell, _row.names[(NSUInteger)path.row], nil, nil, nil);
     cell.selectionStyle = UITableViewCellSelectionStyleDefault;
-    BOOL chosen = path.row == (NSInteger)lround(SGDSPNumber(_row.key));
+    BOOL chosen = path.row == choiceIndex(_row);
     if (chosen) {
         UIImageView *tick = SGSymbolView(@"checkmark", 13, UIImageSymbolWeightSemibold, 16);
         tick.tintColor = SGGreen();
@@ -383,7 +456,8 @@ static UIFont *tabular(UIFont *font) {
 
 - (void)tableView:(UITableView *)table didSelectRowAtIndexPath:(NSIndexPath *)path {
     [table deselectRowAtIndexPath:path animated:YES];
-    SGDSPSetNumber(_row.key, path.row);
+    if (_row.set) _row.set(path.row);
+    else SGDSPSetNumber(_row.key, path.row);
     [table reloadRowsAtIndexPaths:table.indexPathsForVisibleRows withRowAnimation:UITableViewRowAnimationNone];
 }
 
@@ -419,6 +493,15 @@ static UIFont *tabular(UIFont *font) {
     self.tableView.tableHeaderView = _intro;
     [self buildCredits];
     self.tableView.tableFooterView = _credits;
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(outputsChanged) name:SGAutoEqOutputsChangedNotification object:nil];
+}
+
+// Audio went to another output: its balance, its name and the preset it may have loaded replace the last
+// one's, so the switches, open cards and values are read again.
+- (void)outputsChanged {
+    if (!self.isViewLoaded || !self.view.window) return;
+    [self readState];
+    [self.tableView reloadData];
 }
 
 // The libraries two of the effects run on, in the gray of a note with the names as links.
@@ -467,7 +550,9 @@ static UIFont *tabular(UIFont *font) {
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
-    // A choice, a file or the GraphicEQ text may have changed on the page this one opened.
+    // A choice, a file or the GraphicEQ text may have changed on the page this one opened, and the presets
+    // on the Presets page.
+    _effects = effects();
     [self readState];
     [self.tableView reloadData];
     // A canceled back swipe appears the page again without it ever disappearing, so the old timer goes first.
@@ -611,12 +696,21 @@ static UIFont *tabular(UIFont *font) {
             return cell;
         }
         case SGDSPRowChoice: {
-            NSInteger index = (NSInteger)lround(SGDSPNumber(row.key));
+            NSInteger index = choiceIndex(row);
             NSString *name = index >= 0 && index < (NSInteger)row.names.count ? row.names[(NSUInteger)index] : row.names.firstObject;
             return [self valueCell:table title:row.title value:name];
         }
         case SGDSPRowPage:
             return [self valueCell:table title:row.title value:row.value()];
+        case SGDSPRowNote: {
+            UITableViewCell *cell = SGDequeueCell(table, @"note");
+            SGFillCell(cell, row.value(), nil, SGGrey(), nil);
+            UIListContentConfiguration *content = (UIListContentConfiguration *)cell.contentConfiguration;
+            content.textProperties.font = SGSubtitleFont();
+            cell.contentConfiguration = content;
+            cell.separatorInset = UIEdgeInsetsMake(0, 16, 0, 0);
+            return cell;
+        }
     }
     return SGDequeueCell(table, @"row");
 }

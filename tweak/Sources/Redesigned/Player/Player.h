@@ -10,6 +10,7 @@
 //     PlayerHeader.x     glass behind the close and more buttons
 //     PlayerControls.x   previous, play and next as bare glyphs, shuffle and repeat hidden on request, monospaced times
 //     PlayerFooter.x     share gone, lyrics, Connect and queue as one row of three glyphs
+//     PlayerVolume.m     the volume slider between the controls and the footer: this iPhone's, or the Connect device's
 //     DJPlayer.x         the AI DJ's player (its own units): skip glyphs, a four glyph footer row, over the shared
 //                        play glyph, lowered row and Connect of PlayerControls.x and PlayerFooter.x
 //     PlayerCards.x      every card under the player collapsed, so the list closes up
@@ -47,8 +48,9 @@ typedef NS_ENUM(NSInteger, SGRPlayerBackgroundKind) {
     SGRPlayerBackgroundFluid,      // the artwork itself blurred and turning (SGRFluid.h)
     SGRPlayerBackgroundAnimated,   // the track's Canvas or Apple Music's animated cover, over Fluid (PlayerMotion.x)
     SGRPlayerBackgroundVisualiser, // a spectrum of the song over Fluid held still (PlayerVisualiser.m)
+    SGRPlayerBackgroundBlack,      // plain black, nothing moving; last, so stored choices keep their meaning
 };
-// The player's ⋯ menu switches between the last three, which share the Fluid field, without a restart.
+// The player's ⋯ menu switches between the last four, which share the field of the Fluid launch, without a restart.
 SGRPlayerBackgroundKind SGRPlayerBackground(void);
 // The names of the choices, in order.
 NSArray<NSString *> *SGRPlayerBackgroundNames(void);
@@ -58,6 +60,10 @@ SGRArtworkField *SGRPlayerField(void);
 // Holds the field still, or lets it move, for what is over it now: a paused song, an Animated artwork clip, the
 // Visualizer (PlayerField.x).
 void SGRPlayerHoldField(void);
+// Sets the field up again for the background chosen, after the ⋯ menu switched it (PlayerField.x).
+void SGRPlayerFieldApplyBackground(void);
+// Sets a field up as `background`: Colors flows, the last three kinds before Black are the Fluid field, Black is plain.
+void SGRPlayerFieldSetBackground(SGRArtworkField *field, SGRPlayerBackgroundKind background);
 
 #pragma mark - the cover (PlayerArtwork.x)
 
@@ -114,7 +120,7 @@ SGRLyricsHide SGRLyricsHideMode(void);
 // The Lyrics page's choice of it (PlayerSettings.m).
 SGModRow *SGRLyricsHideRow(void);
 
-// A volume slider under the controls (PlayerVolume.m), the system's: this iPhone's, or the Connect device's.
+// A volume slider under the controls (PlayerVolume.m): this iPhone's, or the Connect device's.
 // On until switched off. Placed by the footer's layout, between the controls (`controls`) and the footer row
 // (`row`), both arranged in Spotify's bottom stack, `margin` in from each side.
 #define SGRKeyPlayerVolume @"spotifyglass.redesign.player.volume"
@@ -123,6 +129,14 @@ BOOL SGRPlayerVolumeOn(void);
 BOOL SGRPlayerPlaceVolume(UIView *stack, UIView *controls, UIView *row, CGFloat margin);
 // Called after any slider's setValue:animated: (PlayerFooter.x), so the row follows its hidden system slider.
 void SGRPlayerVolumeSliderSet(UISlider *slider);
+// Spotify's Connect volume service (`_TtC18Connect_VolumeImpl10VolumeImpl`) and aggregator
+// (`_TtC22Connect_AggregatorImpl24ConnectAggregatorService`), handed over from PlayerFooter.x so the row
+// shows and moves the Connect device's volume while one plays.
+void SGRPlayerConnectVolumeInit(void);
+void SGRPlayerConnectVolumeProvided(id volume);
+void SGRPlayerConnectAggregatorProvided(id aggregator);
+void SGRPlayerConnectEntityChanged(id aggregator, id entity);
+BOOL SGRPlayerConnectVolumeActive(void);
 
 // Follow the cover (PlayerCoverAccent.x): the player's lit controls painted in the cover's color instead of the accent.
 // Off until switched on, read at launch. The cover's color (a gray one gives the accent back), and a paint of Spotify's
@@ -157,6 +171,9 @@ UIView *SGRPlayerEncoreGlyphIn(SGRGlyphButton *button, NSString *name);
 // The lyrics turn sideways with the phone onto a landscape screen of their own (PlayerLandscape.x). On
 // until switched off. Shown or put away by hand for the harness.
 #define SGRKeyLyricsLandscape @"spotifyglass.redesign.lyrics.landscape"
+// The screen stays on while the lyrics are open and a song plays (PlayerLyrics.x). On until switched off. Applies when the
+// lyrics next open or the player next changes.
+#define SGRKeyLyricsKeepAwake @"spotifyglass.redesign.lyrics.keepAwake"
 void SGRPlayerShowLandscape(BOOL show);
 // The playing track's lines came in, or turned out to be none: the landscape screen lays out for it.
 void SGRPlayerLandscapeLinesChanged(void);
@@ -170,6 +187,9 @@ void SGRPlayerMotionCoverLaidOut(void);
 // A clip is playing in place of the cover, which is then hidden: the lyrics' thumbnail and the open's
 // flown cover fade where they are rather than flying to or from it.
 BOOL SGRPlayerMotionShowing(void);
+// Lets the playing track's clip go, and looks it up again when the background is now Animated. For the ⋯ menu's
+// switches, after they store the background.
+void SGRPlayerMotionFollowBackground(void);
 // A view of its own playing that clip, drawn as the player draws it (its foot, the blur under the controls),
 // for the Player page's showcase. It plays only in a window, like the player's. While the player has no clip
 // it is the playing track's, which the page looks up itself, by the player's sources and Low Data Mode, into
@@ -193,8 +213,8 @@ BOOL SGRPlayerVisualiserShowing(void);
 void SGRPlayerVisualiserUpdate(void);
 // A view of its own drawing the same hills, for the Player page's showcase. It moves only in a window.
 UIView *SGRPlayerVisualiserPreview(void);
-// Switches the background to `kind` from the ⋯ menu, at once: Fluid, Animated or Visualizer, while it is one of
-// them (SGPlayerMenuOffersAnimatedArtwork); nothing otherwise.
+// Switches the background to `kind` from the ⋯ menu, at once: Fluid, Animated, Visualizer or Black, while it is
+// one of them (SGPlayerMenuOffersAnimatedArtwork); nothing otherwise.
 void SGRPlayerMenuSetBackground(SGRPlayerBackgroundKind kind);
 
 #pragma mark - Mod Settings (PlayerSettings.m)
@@ -243,5 +263,7 @@ CGFloat SGRSeekShareAt(UISlider *slider, CGPoint point);
 // The more button's menu opens as the system menu with the player's own items (PlayerMenu.m). Called from
 // PlayerHeader.x with Spotify's more button on every pass; watching it again changes nothing.
 void SGRPlayerMenuWatch(UIView *button);
+// A hold on the footer's lyrics button brings up the song's Lyrics Source and Lyrics timing (PlayerMenu.m).
+void SGRPlayerLyricsMenuWatch(UIView *button);
 // The same for the AI DJ's player, whose sheet has rows of its own.
 void SGRDJPlayerMenuWatch(UIView *button);
