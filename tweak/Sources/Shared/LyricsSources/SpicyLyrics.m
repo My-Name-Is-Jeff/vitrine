@@ -18,7 +18,8 @@
 #import "LyricsSources.h"
 
 static NSString *const kAPI = @"https://api.spicylyrics.org/v1/lyrics/";
-static NSString *const kDashboard = @"https://developers.spicylyrics.org/dashboard";
+// The list, not Vitrine's own page: its address is only known once the template is approved (issue #259).
+static NSString *const kCatalog = @"https://developers.spicylyrics.org/catalog";
 #ifndef SG_VERSION
 #define SG_VERSION "dev"
 #endif
@@ -454,8 +455,8 @@ void SGSpicyLyricsForgetKey(void) {
 }
 
 static void askForKey(NSString *problem) {
-    NSString *how = @"Sign up at Spicy Lyrics for Developers, create an application, turn on client access with "
-                    @"No origin header allowed, and paste its publishable key (sl_pk_). The key stays on this iPhone.";
+    NSString *how = @"Open the Spicy Lyrics app catalog, add Vitrine to your account, and paste the key it gives "
+                    @"you (sl_pk_). The key stays on this iPhone.";
     NSString *refused = SGSpicyLyricsKeySet() ? SGSpicyLyricsStatus() : nil;
     NSString *lead = problem ?: refused ? [refused stringByAppendingString:@"."] : nil;
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Spicy Lyrics Key"
@@ -477,8 +478,8 @@ static void askForKey(NSString *problem) {
         else setKey(key);
     }];
     [alert addAction:save];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Open Dashboard" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
-        [UIApplication.sharedApplication openURL:[NSURL URLWithString:kDashboard] options:@{} completionHandler:nil];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Open Catalog" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+        [UIApplication.sharedApplication openURL:[NSURL URLWithString:kCatalog] options:@{} completionHandler:nil];
     }]];
     if (SGSpicyLyricsKeySet()) {
         [alert addAction:[UIAlertAction actionWithTitle:@"Remove" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
