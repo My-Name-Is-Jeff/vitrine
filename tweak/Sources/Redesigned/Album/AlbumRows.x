@@ -138,6 +138,29 @@ static BOOL restoreCredit(UIView *cell) {
     return YES;
 }
 
+static UIView *titleViewByClass(UIView *row);
+
+// The view that holds the row's title, and in `own` whether it is of the kind Spotify 9.1.90 and later draw
+// (titleViewByClass). Asked of each row: the rows of a loading page are of the older kind on every version. The view
+// kept by class comes first, as a miss by identifier walks the row on every pass.
+static UIView *titleViewOf(UIView *row, BOOL *own) {
+    UIView *view = objc_getAssociatedObject(row, &kTitleViewKey);
+    *own = [view isDescendantOfView:row];
+    if (*own) return view;
+    view = SGRFindByIdentifier(row, @"EncoreConsumerMobile.View.Granular.Title", &kTitleKey);
+    if (view) return view;
+    view = titleViewByClass(row);
+    *own = view != nil;
+    return view;
+}
+
+// The view that holds the row's artists, `own` as titleViewOf gives it: on Spotify 9.1.90 and later the label
+// RetrievalRowElementUI.Subtitle.Label. One lookup for the color and for the artist line, which keep the view under
+// one key.
+static UIView *subtitleViewOf(UIView *row, BOOL own) {
+    return SGRFindByIdentifier(row, own ? @"RetrievalRowElementUI.Subtitle.Label" : @"EncoreConsumerMobile.View.Granular.Subtitle", &kSubtitleKey);
+}
+
 void SGRAlbumSetArtist(UIView *view, NSString *artist) {
     UIView *page = SGRAlbumPageOf(view);
     NSString *known = objc_getAssociatedObject(page, &kArtistKey);
@@ -156,14 +179,17 @@ static void applyCredit(UIView *cell, UIView *row, UIView *page, CGFloat inset) 
     if (!album) return;
     // The content's own pass first: a new row has no size in its text before it.
     [((UICollectionViewCell *)cell).contentView layoutIfNeeded];
-    UIView *subtitle = SGRFindByIdentifier(row, @"EncoreConsumerMobile.View.Granular.Subtitle", &kSubtitleKey);
-    UILabel *title = onlyLabel(SGRFindByIdentifier(row, @"EncoreConsumerMobile.View.Granular.Title", &kTitleKey));
+    BOOL own;
+    UILabel *title = onlyLabel(titleViewOf(row, &own));
+    UIView *subtitle = subtitleViewOf(row, own);
     UILabel *artist = onlyLabel(subtitle);
     if (!title || !artist || !SGRCreditRepeatsAlbum(album, artist.text, title.text)) return;
     // Mid animation the title's frame is not where it is going.
     if (!CGAffineTransformIsIdentity(title.transform) || title.layer.animationKeys.count) return;
 
-    UIView *badge = SGRFindByIdentifier(row, @"Components.UI.ExplicitIcon", &kBadgeKey);
+    // Tree of 9.1.90's album page: the badge is a view of the class …BadgesView.ExplicitBadge beside the artists.
+    UIView *badge = own ? SGFindRemembered(row, &kBadgeKey, ^BOOL(UIView *v) { return SGClassNamed(v.class, @"ExplicitBadge"); })
+                        : SGRFindByIdentifier(row, @"Components.UI.ExplicitIcon", &kBadgeKey);
     if (badge && (badge.hidden || badge.alpha < 0.01 || CGRectIsEmpty(badge.bounds))) badge = nil;
     CGRect frame = title.frame;
     // The drawn badge sits on the row, out of the text's mask: the title ends before the masked width as well, or a
@@ -237,11 +263,10 @@ static void restoreNumber(UIView *row) {
     [(UIView *)objc_getAssociatedObject(row, &kNumberKey) removeFromSuperview];
 }
 
-// Spotify 9.2.4 draws the row with views of its own that carry no identifier (RetrievalRowElementUI.TitleView in the
-// tree of its album page): the title's is found by its class, and kept on the row.
+// Spotify 9.1.90 and later draw the row with views of their own that carry no identifier
+// (RetrievalRowElementUI.TitleView in the tree of their album page): the title's is found by its class, and kept on
+// the row, where titleViewOf reads it first.
 static UIView *titleViewByClass(UIView *row) {
-    UIView *kept = objc_getAssociatedObject(row, &kTitleViewKey);
-    if (kept && [kept isDescendantOfView:row]) return kept;
     __block UIView *found = nil;
     SGForEachView(row, ^(UIView *v) {
         if (!found && [NSStringFromClass(v.class) hasSuffix:@"RetrievalRowElementUI9TitleView"]) found = v;
@@ -303,10 +328,8 @@ static CGFloat applyNumber(UICollectionViewCell *cell, UIView *row, UIView *page
     // A podcast's episode page is the same template, and has no artist line for the header to have read.
     if (numbersOn() && objc_getAssociatedObject(page, &kArtistKey)) {
         path = [list isKindOfClass:UICollectionView.class] ? [list indexPathForCell:cell] : nil;
-        // The view found by class first where it is kept: a miss by identifier walks the row on every pass.
-        UIView *kept = objc_getAssociatedObject(row, &kTitleViewKey);
-        if (![kept isDescendantOfView:row]) kept = SGRFindByIdentifier(row, @"EncoreConsumerMobile.View.Granular.Title", &kTitleKey) ?: titleViewByClass(row);
-        title = onlyLabel(kept);
+        BOOL own;
+        title = onlyLabel(titleViewOf(row, &own));
     }
     // The text's own stack: the widest box around the title that is still narrower than the row's content, which
     // holds ⋯ as well. Before the row's first layout there is none to tell.
@@ -388,7 +411,9 @@ static void applyRow(UIView *cell, UIView *page) {
         if (v == cell) break;
     }
 
-    UIView *subtitle = SGRFindByIdentifier(row, @"EncoreConsumerMobile.View.Granular.Subtitle", &kSubtitleKey);
+    BOOL own;
+    titleViewOf(row, &own);
+    UIView *subtitle = subtitleViewOf(row, own);
     SGForEachView(subtitle, ^(UIView *v) {
         if (![v isKindOfClass:UILabel.class]) return;
         UILabel *label = (UILabel *)v;
