@@ -1,100 +1,114 @@
-<h1 align="center">Vitrine</h1>
+#import "SGLanguage.h"
+#import "SGPrefs.h"
 
-<p align="center">Spotify, in glass.</p>
+// Each table is English text and its translation by turns, ended by 0 (Core/Languages/<code>.m).
+// scripts/check-languages.py holds them to one set of English lines and to the same format specifiers.
+extern const char *const SGLanguage_zh_Hans[], *const SGLanguage_nl[], *const SGLanguage_fr[], *const SGLanguage_de[],
+    *const SGLanguage_it[], *const SGLanguage_ko[], *const SGLanguage_pt_BR[], *const SGLanguage_ru[], *const SGLanguage_es[], *const SGLanguage_vi[];
 
-<p align="center">
-  <img src="https://img.shields.io/badge/iOS-000000?style=for-the-badge&logo=ios&logoColor=white" alt="iOS">
-  <img src="https://img.shields.io/badge/Spotify-9.1.78-1ED760?style=for-the-badge&logo=spotify&logoColor=white" alt="Spotify 9.1.78">
-  <img src="https://img.shields.io/badge/9.1.88-supported-555555?style=for-the-badge&logo=spotify&logoColor=white" alt="Spotify 9.1.88 supported">
-  <img src="https://img.shields.io/badge/9.2.2%20%7C%209.2.4-likely%20works-555555?style=for-the-badge&logo=spotify&logoColor=white" alt="Spotify 9.2.2 and 9.2.4 likely work">
-  <img src="https://img.shields.io/badge/Objective--C-3A95E3?style=for-the-badge&logo=apple&logoColor=white" alt="Objective-C">
-  <img src="https://img.shields.io/badge/GitHub_Actions-2671E5?style=for-the-badge&logo=githubactions&logoColor=white" alt="GitHub Actions">
-  <img src="https://img.shields.io/badge/License-GPL_v3-blue?style=for-the-badge" alt="GPL-3.0">
-</p>
+static const struct { const char *code, *name, *english; const char *const *pairs; } kLanguages[] = {
+    {"zh-Hans", "简体中文", "Chinese, Simplified", SGLanguage_zh_Hans},
+    {"nl", "Nederlands", "Dutch", SGLanguage_nl},
+    {"fr", "Français", "French", SGLanguage_fr},
+    {"de", "Deutsch", "German", SGLanguage_de},
+    {"it", "Italiano", "Italian", SGLanguage_it},
+    {"ko", "한국어", "Korean", SGLanguage_ko},
+    {"pt-BR", "Português (Brasil)", "Portuguese, Brazil", SGLanguage_pt_BR},
+    {"ru", "Русский", "Russian", SGLanguage_ru},
+    {"es", "Español", "Spanish", SGLanguage_es},
+    {"vi", "Tiếng Việt", "Vietnamese", SGLanguage_vi},
+};
+static const NSUInteger kLanguageCount = sizeof(kLanguages) / sizeof(kLanguages[0]);
 
-<p align="center">
-  <a href="#build-it">Build it</a> ·
-  <a href="docs/tweaks.md">Hack on it</a>
-</p>
+static NSInteger indexOf(NSString *code) {
+    for (NSUInteger i = 0; i < kLanguageCount; i++) {
+        if ([code isEqualToString:@(kLanguages[i].code)]) return (NSInteger)i;
+    }
+    return -1;
+}
 
-<p align="center">
-  <img src="docs/screenshots/now-playing.webp" width="16%" alt="Full screen player with lyrics">
-  <img src="docs/screenshots/album.webp" width="16%" alt="Album">
-  <img src="docs/screenshots/playlist.webp" width="16%" alt="Playlist">
-  <img src="docs/screenshots/queue.webp" width="16%" alt="Queue">
-  <img src="docs/screenshots/live-activity.webp" width="16%" alt="Live Activity on the lock screen">
-  <img src="docs/screenshots/home.webp" width="16%" alt="Home">
-</p>
+NSArray<NSString *> *SGLanguageCodes(void) {
+    NSMutableArray *codes = [NSMutableArray array];
+    for (NSUInteger i = 0; i < kLanguageCount; i++) [codes addObject:@(kLanguages[i].code)];
+    return codes;
+}
 
-A no-jailbreak Theos tweak that rebuilds Spotify for iOS in Liquid Glass, injected into your own
-decrypted IPA and signed with your own certificate.
+NSString *SGLanguageName(NSString *code) {
+    NSInteger i = indexOf(code);
+    return i < 0 ? nil : @(kLanguages[i].name);
+}
 
-Vitrine is a fork of [spoti.pw](https://github.com/skopevoj/spoti.pw) by Vojtěch Škopek, taken from
-0.21.1 (commit `c790445`, 2026-09-23), the last version released under GPL-3.0, and modified since.
+NSString *SGLanguageEnglishName(NSString *code) {
+    NSInteger i = indexOf(code);
+    return i < 0 ? nil : @(kLanguages[i].english);
+}
 
-Supported Spotify versions: **9.1.78**, **9.1.88** and **9.1.90**. **9.2.2** and **9.2.4** likely work.
-The mod hooks Spotify's own classes, which change between releases, so any other version may build and then break.
+NSString *SGLanguageOfSpotify(void) {
+    // The .lproj Spotify loaded: "de", "fr-CA", "es-419", "pt" (Brazil's) and "pt-PT", "zh-Hans" and "zh-Hant".
+    NSString *spotify = NSBundle.mainBundle.preferredLocalizations.firstObject;
+    if (!spotify) return nil;
+    if (indexOf(spotify) >= 0) return spotify;
+    // A regional form reads the table of its language. Chinese does not: the traditional script is another table.
+    NSString *language = [spotify componentsSeparatedByString:@"-"].firstObject;
+    if ([language isEqualToString:@"zh"]) return nil;
+    for (NSUInteger i = 0; i < kLanguageCount; i++) {
+        NSString *code = @(kLanguages[i].code);
+        if ([[code componentsSeparatedByString:@"-"].firstObject isEqualToString:language]) return code;
+    }
+    return nil;
+}
 
-| | |
-|---|---|
-| The redesign | **iOS 26+** |
-| Legacy look | iOS 16.1+ |
-| Live Activity | iOS 17+ |
+#if SG_DRIVER
+// A driver build tests the pages with the language "x-test": every text that is asked for comes back in
+// brackets, so text left bare on a page never reached SGL, and each one the German table has no line for is
+// written once to tmp/sg-language-missed.txt.
+static BOOL pseudo;
+static void noteMissed(NSString *english) {
+    static NSMutableSet *seen;
+    static NSFileHandle *file;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        seen = [NSMutableSet set];
+        NSString *path = [NSTemporaryDirectory() stringByAppendingPathComponent:@"sg-language-missed.txt"];
+        [NSFileManager.defaultManager createFileAtPath:path contents:nil attributes:nil];
+        file = [NSFileHandle fileHandleForWritingAtPath:path];
+    });
+    @synchronized (seen) {
+        if ([seen containsObject:english]) return;
+        [seen addObject:english];
+        NSDictionary *line = @{@"missed": english};
+        [file writeData:[NSJSONSerialization dataWithJSONObject:line options:0 error:nil]];
+        [file writeData:[@"\n" dataUsingEncoding:NSUTF8StringEncoding]];
+    }
+}
+#endif
 
-The redesign is `UIGlassEffect`, which only exists from iOS 26. Below that the Redesigned UI switch
-turns it on only after a warning that it is untested there, and a launch with it that hangs goes back
-to Spotify's own screens with everything else the mod adds on top. Both live in Settings → Mod Settings.
+static NSDictionary<NSString *, NSString *> *table(void) {
+    static NSDictionary *lines;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSString *code = SGString(SGKeyLanguage) ?: SGLanguageOfSpotify();
+#if SG_DRIVER
+        pseudo = [code isEqualToString:@"x-test"];
+        if (pseudo) code = @"de";
+#endif
+        NSInteger i = code ? indexOf(code) : -1;
+        if (i < 0) return;
+        NSMutableDictionary *built = [NSMutableDictionary dictionary];
+        for (const char *const *pair = kLanguages[i].pairs; pair[0] && pair[1]; pair += 2) built[@(pair[0])] = @(pair[1]);
+        lines = built;
+    });
+    return lines;
+}
 
-## Build it
-
-No IPA is distributed. Bring a decrypted **Spotify 9.1.78**, **9.1.88**, **9.1.90**, **9.2.2** or **9.2.4** IPA; you get an unsigned
-`vitrine-<mod version>.ipa` to sign with SideStore, Feather or any certificate signer. Releases have no `.deb`:
-injected by hand, the tweak alone misses the app changes the redesign needs (its glass tab bar), the Live
-Activity, Music Haptics in the background and Connect's local discovery, so build the IPA instead.
-
-### Build with GitHub Actions
-
-Fork the repo, enable Actions, run **Build IPA from your own Spotify IPA**. It takes a direct link to
-your decrypted `.ipa` and hands the built IPA back as a workflow artifact. No Mac needed; the link is
-masked in the log and the result stays in your fork.
-
-### Build on a Mac
-
-Theos in `~/theos` and Xcode with an iPhoneOS 26+ SDK (`xcode-select` it). An SDK in `~/theos/sdks`
-alone builds too, but without the Live Activity. Then:
-
-    brew install make ldid dpkg zsign libimobiledevice
-    uv tool install "cyan @ git+https://github.com/asdfzxcvbn/pyzule-rw"
-
-Put the decrypted `.ipa` in `ipa/`, then:
-
-    make release    # out/vitrine-<version>.ipa, ready to sign
-    make install    # the same, signed with your certificate and installed over USB or Wi-Fi
-
-`scripts/pipeline.sh <ipa> --no-flex --keep-watch` keeps Spotify's Apple Watch app (**untested**). Only its
-arm64 build survives decryption on an iPhone, so it can run only on an Apple Watch Series 9, Ultra 2 or newer, and
-it needs a signer that renames the Watch app to your App ID and signs it with a profile of its own that includes the
-Watch. `make install` does not do that yet.
-
-`make install` reads `SIGN_P12`, `SIGN_PROFILE` and `SIGN_P12_PASSWORD` from `.signing.env`; copy
-`.signing.env.example` and fill it in.
-
-The first build spends a minute reading Spotify's flags out of your IPA. `make flags` regenerates it.
-
-### Signing
-
-Sign with a bundle id matching your certificate's App ID. If it doesn't match, the app still works
-but tapping the player on the lock screen won't open it — and it tells you on first launch which id
-to use. In Feather, copy the App ID into **Identifier** and leave **PPQ protection** off; AltStore,
-SideStore and Sideloadly get this right on their own.
-
-The app keeps Spotify's bundle id, so it installs over the real Spotify.
-
-## Credits
-
-[cyan](https://github.com/asdfzxcvbn/pyzule-rw) injects, [Theos](https://theos.dev) builds, and
-[FLEX](https://github.com/FLEXTool/FLEX), as hopeless's AutoFLEX build in `vendor/`, is the inspector
-the view trees are read through. The ad blocking, the Premium state, and SponsorBlock are ported from
-[EeveeSpotify Reincarnated](https://github.com/SideloadLabs/EeveeSpotifyReincarnated).
-
-GPL-3.0. Not affiliated with Spotify.
+NSString *SGL(NSString *english) {
+    if (!english.length) return english;
+    NSString *line = table()[english];
+#if SG_DRIVER
+    if (pseudo) {
+        if (!line) noteMissed(english);
+        return [NSString stringWithFormat:@"[%@]", english];
+    }
+#endif
+    return line ?: english;
+}
