@@ -9,6 +9,9 @@ static const NSUInteger kMostPages = 5, kPerPage = 50;
 // Shorter than this, a fragment found inside a line is more likely a common phrase than the line.
 static const NSUInteger kLeastContained = 10;
 static const double kLeastShared = 0.75;
+// Tracks whose meanings stay in memory. Each holds up to kMostPages * kPerPage annotations, so a long session would
+// otherwise keep every song it played. Emptied when full, as the lyrics sources keep theirs.
+static const NSUInteger kKeptTracks = 40;
 
 @implementation SGLyricsMeaning
 @end
@@ -149,7 +152,10 @@ static NSMutableDictionary<NSString *, NSArray<SGLyricsMeaning *> *> *sg_meaning
 static NSMutableDictionary<NSString *, NSMutableArray *> *sg_waiting;
 
 static void answer(NSString *trackID, NSArray<SGLyricsMeaning *> *meanings, BOOL keep) {
-    if (keep) sg_meanings[trackID] = meanings;
+    if (keep) {
+        if (sg_meanings.count >= kKeptTracks) [sg_meanings removeAllObjects];
+        sg_meanings[trackID] = meanings;
+    }
     NSArray *waiting = sg_waiting[trackID];
     [sg_waiting removeObjectForKey:trackID];
     for (void (^each)(NSArray<SGLyricsMeaning *> *) in waiting) each(meanings);
