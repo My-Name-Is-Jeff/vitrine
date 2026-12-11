@@ -46,6 +46,7 @@ NSURL *SGMotionCanvasIn(NSDictionary *metadata) {
 // askers waiting on an answer in flight. A request that failed is not kept, so the next walk asks again.
 static NSMutableDictionary<NSString *, id> *sg_answers;
 static NSMutableDictionary<NSString *, NSMutableArray *> *sg_asking;
+static const NSUInteger kKeptAnswers = 100;
 
 static void canvasFromService(NSString *uri, void (^done)(NSURL *canvas)) {
     // Songs only: a local file, an episode or an ad has no Canvas to ask for.
@@ -87,7 +88,10 @@ static void canvasFromService(NSString *uri, void (^done)(NSURL *canvas)) {
         dispatch_async(dispatch_get_main_queue(), ^{
             static NSUInteger logged;
             if (logged++ < 5 || status != 200) SGLog(@"motion: Canvas service for %@: %ld, %@", uri, (long)status, address ? @"a video" : @"none");
-            if (status == 200) sg_answers[uri] = address ?: (id)NSNull.null;
+            if (status == 200) {
+                if (sg_answers.count >= kKeptAnswers && !sg_answers[uri]) [sg_answers removeAllObjects];
+                sg_answers[uri] = address ?: (id)NSNull.null;
+            }
             NSArray *waiting = sg_asking[uri];
             [sg_asking removeObjectForKey:uri];
             for (void (^waiter)(NSURL *) in waiting) waiter(address ? [NSURL URLWithString:address] : nil);

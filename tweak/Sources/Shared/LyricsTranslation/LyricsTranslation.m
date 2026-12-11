@@ -596,6 +596,8 @@ static void send(const SGAIProvider *p, NSURLRequest *request, NSURLRequest *pla
 // Per launch, by "track|language|" and then the provider, server, model, Gemini's thinking and prompt: a translation asked again
 // after any of them changed is a new one.
 static NSMutableDictionary<NSString *, NSArray<NSString *> *> *sg_done;
+// Translations kept in memory. SavedTranslations.m keeps every one on disk, so this is only the recent few.
+static const NSUInteger kKeptTranslations = 40;
 
 void SGLyricsForgetAITranslation(NSString *trackID, NSString *languageTag) {
     if (!trackID) {
@@ -646,7 +648,10 @@ void SGLyricsTranslateWithAI(NSString *trackID, NSArray<SGKaraokeLine *> *lines,
         NSArray *translations = SGAITranslationsIn(p->tag, root, status, error, texts.count, &problem);
         SGLog(@"ai: %@ %@ lines into %@: %@", p->tag, @(texts.count), languageTag, translations ? @"translated" : problem);
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (translations && trackID) sg_done[memo] = translations;
+            if (translations && trackID) {
+                if (sg_done.count >= kKeptTranslations && !sg_done[memo]) [sg_done removeAllObjects];
+                sg_done[memo] = translations;
+            }
             done(translations, problem);
         });
     });
