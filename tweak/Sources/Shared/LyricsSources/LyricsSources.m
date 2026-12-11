@@ -7,6 +7,7 @@
 // went on through every source for word timing took three seconds and more, and the card never came.
 // So the order is the priority, as it reads on the Lyrics page: a source further down is only asked
 // when those above it had nothing timed, and then only for what they lacked.
+#import "Core/SGLRU.h"
 #import "Core/SGCore.h"
 #import "LyricsSources.h"
 #import "Shared/Lyrics/Lyrics.h"
@@ -313,16 +314,16 @@ static void learnFrom(SGLyricsQuery *query, SGLyricsResult *result) {
 
 #pragma mark - the walk
 
-// Main queue only, except sg_missing, sg_credits and sg_spotifyHas. sg_credits is an NSCache: past its limit entries
-// go one at a time (NSCache picks which), and more when iOS runs low. sg_kept stays a dictionary that empties when
-// full, so a walk forgets its answers at a known point (harness/lyrics-walk relies on it).
+// Main queue only, except sg_missing, sg_credits and sg_spotifyHas. sg_credits is an SGLRU: past its limit the least
+// recently used goes. Not an NSCache, which iOS empties when Spotify goes to the background. sg_kept stays a
+// dictionary that empties when full, so a walk forgets its answers at a known point (harness/lyrics-walk relies on it).
 static NSMutableDictionary<NSString *, id> *sg_kept;
 static NSMutableDictionary<NSString *, NSMutableArray *> *sg_waiting;
 static NSMutableSet<NSString *> *sg_missing;
-static NSCache<NSString *, NSString *> *sg_credits;
+static SGLRU<NSString *, NSString *> *sg_credits;
 // Spotify's own has_lyrics per track, as its metadata said. The player's metadata is read many
 // times a second while a list scrolls, so a value already noted costs one lookup and no write. A dictionary, not
-// an NSCache: the metadata hook notes a track again only after SGLyricsNotesEmptied, which an NSCache's silent
+// an NSCache: the metadata hook notes a track again only after SGLyricsNotesEmptied, which a silent
 // eviction would never call.
 static NSMutableDictionary<NSString *, NSNumber *> *sg_spotifyHas;
 static const NSUInteger kNotedTracks = 200;
@@ -333,8 +334,7 @@ static void setUp(void) {
         sg_kept = [NSMutableDictionary dictionary];
         sg_waiting = [NSMutableDictionary dictionary];
         sg_missing = [NSMutableSet set];
-        sg_credits = [NSCache new];
-        sg_credits.countLimit = kKeptTracks;
+        sg_credits = [[SGLRU alloc] initWithLimit:kKeptTracks];
         sg_spotifyHas = [NSMutableDictionary dictionary];
     });
 }

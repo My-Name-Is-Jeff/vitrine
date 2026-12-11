@@ -1,3 +1,4 @@
+#import "Core/SGLRU.h"
 #import <CommonCrypto/CommonDigest.h>
 #import <NaturalLanguage/NaturalLanguage.h>
 #import <Security/Security.h>
@@ -596,9 +597,9 @@ static void send(const SGAIProvider *p, NSURLRequest *request, NSURLRequest *pla
 
 // Per launch, by "track|language|" and then the provider, server, model, Gemini's thinking and prompt: a translation asked again
 // after any of them changed is a new one.
-// One entry a song, so a song's are forgotten together; an NSCache, which lets songs go past kKeptTranslations.
+// One entry a song, so a song's are forgotten together; past kKeptTranslations the least recently used song goes.
 // SavedTranslations.m keeps every translation on disk, so memory holds only the recent few.
-static NSCache<NSString *, NSDictionary<NSString *, NSArray<NSString *> *> *> *sg_done;
+static SGLRU<NSString *, NSDictionary<NSString *, NSArray<NSString *> *> *> *sg_done;
 static const NSUInteger kKeptTranslations = 40;
 
 void SGLyricsForgetAITranslation(NSString *trackID, NSString *languageTag) {
@@ -618,8 +619,7 @@ void SGLyricsTranslateWithAI(NSString *trackID, NSArray<SGKaraokeLine *> *lines,
         return;
     }
     if (!sg_done) {
-        sg_done = [NSCache new];
-        sg_done.countLimit = kKeptTranslations;
+        sg_done = [[SGLRU alloc] initWithLimit:kKeptTranslations];
     }
     NSString *song = [NSString stringWithFormat:@"%@|%@|", trackID, languageTag];
     NSString *memo = [NSString stringWithFormat:@"%@|%@|%@|%@|%@", p->tag,

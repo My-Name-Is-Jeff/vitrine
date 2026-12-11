@@ -4,6 +4,7 @@
 // account. It is the one source that matches by Spotify's own track id, so it never has to guess at
 // a title, and what it learns about the track is passed to the sources asked after it. A local file has
 // no id, so for one the matcher searches by its names and length (q_track, q_artist, q_album, q_duration).
+#import "Core/SGLRU.h"
 #import "Core/SGCore.h"
 #import "LyricsSources.h"
 #import "Shared/LocalFiles/LocalFiles.h"
@@ -18,29 +19,26 @@ static const NSTimeInterval kTokenPause = 600;
 static const NSInteger kBreakMs = 3000;
 static const NSUInteger kKeptTracks = 40;
 
-// Main queue only. NSNull is kept for a track Musixmatch has nothing for. The answers are NSCaches: entries go one
-// at a time past kKeptTracks (NSCache picks which), and more when iOS runs low; a track let go is asked again.
-static NSCache<NSString *, id> *sg_kept;
+// Main queue only. NSNull is kept for a track Musixmatch has nothing for. The answers are SGLRUs: past kKeptTracks the
+// least recently used goes, and a track let go is asked again. Not NSCaches, which iOS empties in the background.
+static SGLRU<NSString *, id> *sg_kept;
 static NSMutableDictionary<NSString *, NSMutableArray *> *sg_waiting;
 static NSMutableArray<void (^)(NSString *)> *sg_tokenWaiting;
 static NSDate *sg_tokenRefused;
 // Musixmatch's own id of a track, by Spotify's, as the lyrics call matched it; translations go by it.
-static NSCache<NSString *, NSString *> *sg_commontracks;
+static SGLRU<NSString *, NSString *> *sg_commontracks;
 // The community translations, by track and language: those answered, and those still being asked for.
-static NSCache<NSString *, NSDictionary *> *sg_translations;
+static SGLRU<NSString *, NSDictionary *> *sg_translations;
 static NSMutableDictionary<NSString *, NSMutableArray *> *sg_translationsWaiting;
 
 static void setUp(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        sg_kept = [NSCache new];
-        sg_kept.countLimit = kKeptTracks;
+        sg_kept = [[SGLRU alloc] initWithLimit:kKeptTracks];
         sg_waiting = [NSMutableDictionary dictionary];
         sg_tokenWaiting = [NSMutableArray array];
-        sg_commontracks = [NSCache new];
-        sg_commontracks.countLimit = kKeptTracks;
-        sg_translations = [NSCache new];
-        sg_translations.countLimit = kKeptTracks;
+        sg_commontracks = [[SGLRU alloc] initWithLimit:kKeptTracks];
+        sg_translations = [[SGLRU alloc] initWithLimit:kKeptTracks];
         sg_translationsWaiting = [NSMutableDictionary dictionary];
     });
 }

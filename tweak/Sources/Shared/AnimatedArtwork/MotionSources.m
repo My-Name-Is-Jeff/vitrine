@@ -4,6 +4,7 @@
 //
 // A track whose metadata names no Canvas has it asked of Spotify's Canvas service, the way Spotify's own
 // player is told of one, as the signed-in app (SGSpclientHeaders).
+#import "Core/SGLRU.h"
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
 #import "Settings/SGSourcesPage.h"
@@ -44,7 +45,7 @@ NSURL *SGMotionCanvasIn(NSDictionary *metadata) {
 
 // What the service answered for each track this launch, its Canvas's address or NSNull for none, and the
 // askers waiting on an answer in flight. A request that failed is not kept, so the next walk asks again.
-static NSCache<NSString *, id> *sg_answers;   // entries go one at a time past kKeptAnswers
+static SGLRU<NSString *, id> *sg_answers;   // past kKeptAnswers the least recently used goes
 static NSMutableDictionary<NSString *, NSMutableArray *> *sg_asking;
 static const NSUInteger kKeptAnswers = 100;
 
@@ -72,8 +73,7 @@ static void canvasFromService(NSString *uri, void (^done)(NSURL *canvas)) {
         return;
     }
     if (!sg_answers) {
-        sg_answers = [NSCache new];
-        sg_answers.countLimit = kKeptAnswers;
+        sg_answers = [[SGLRU alloc] initWithLimit:kKeptAnswers];
     }
     if (!sg_asking) sg_asking = [NSMutableDictionary dictionary];
     sg_asking[uri] = [NSMutableArray arrayWithObject:[done copy]];

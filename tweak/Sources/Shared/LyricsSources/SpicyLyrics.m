@@ -11,6 +11,7 @@
 // An app ships its key to every user, so it takes a publishable key (sl_pk_) with the No origin header
 // entry allowed, as the API's docs ask; a secret key is for a server. Answers and misses are kept per
 // track for the session, a rate limit is waited out, and a refused key is not tried again for a while.
+#import "Core/SGLRU.h"
 #import <Security/Security.h>
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
@@ -280,7 +281,7 @@ SGLyricsResult *SGSpicyLyricsResult(id root) {
 #pragma mark - asking
 
 // Main queue only, as the walk asks and the reply calls back there.
-static NSCache<NSString *, id> *sg_answers;   // a result, or NSNull for "none"; NSCache lets them go one at a time past kKeptTracks
+static SGLRU<NSString *, id> *sg_answers;   // a result, or NSNull for "none"; the least recently used goes past kKeptTracks
 static NSTimeInterval sg_waitUntil;   // a rate limit's end, by the system's uptime
 static NSString *sg_refused;          // the error code of the last 401 or 403, "" when it gave none
 static NSTimeInterval sg_refusedUntil;
@@ -356,8 +357,7 @@ static NSString *errorCodeIn(id root) {
 
 static void keepAnswer(NSString *trackID, id answer) {
     if (!sg_answers) {
-        sg_answers = [NSCache new];
-        sg_answers.countLimit = kKeptTracks;
+        sg_answers = [[SGLRU alloc] initWithLimit:kKeptTracks];
     }
     [sg_answers setObject:answer forKey:trackID];
 }
