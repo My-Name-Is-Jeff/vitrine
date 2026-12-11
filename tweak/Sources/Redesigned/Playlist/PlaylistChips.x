@@ -7,7 +7,7 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Playlist.h"
 
-static char kActionGlassKey, kActionDimKey, kToolbarFadeKey, kToolbarFadeStateKey;
+static char kActionGlassKey, kActionDimKey, kToolbarFadeKey, kToolbarFadeStateKey, kToolbarFindKey;
 @interface SGRToolbarFadeState : NSObject
 @property(nonatomic, copy) NSIndexPath *path;
 @property(nonatomic) CGFloat threshold, width;
@@ -94,7 +94,7 @@ static void glassToolbarChip(UIView *button) {
             if ([NSStringFromClass(part.class) containsString:@"Loading"]) continue;
             part.backgroundColor = UIColor.clearColor;
             for (UIView *sub in part.subviews)
-                if ([sub isKindOfClass:UIVisualEffectView.class]) sub.hidden = YES;
+                if ([sub isKindOfClass:UIVisualEffectView.class]) SGRConceal(sub);
         }
         SGRDarkenGlass(glass, &kActionDimKey, button.bounds.size.height / 2, SGRBarDim);
     }
@@ -105,12 +105,10 @@ static void glassToolbarChip(UIView *button) {
     SGRFollowOffset(list, &kToolbarFadeKey, ^(UIScrollView *scroll) {
         UIView *owner = weakPage;
         if (!owner || !scroll.window) return;
-        for (UIView *cell in ((UICollectionView *)scroll).visibleCells) {
-            SGForEachView(cell, ^(UIView *v) {
-                if ([NSStringFromClass(v.class) isEqualToString:@"Toolbar_Core.ToolbarBarView"])
-                    fadeToolbar(v, scroll, owner);
-            });
-        }
+        UIView *toolbar = SGFindRemembered(scroll, &kToolbarFindKey, ^BOOL(UIView *v) {
+            return SGClassNamed(v.class, @"Toolbar_Core.ToolbarBarView");
+        });
+        if (toolbar) fadeToolbar(toolbar, scroll, owner);
     });
 }
 
