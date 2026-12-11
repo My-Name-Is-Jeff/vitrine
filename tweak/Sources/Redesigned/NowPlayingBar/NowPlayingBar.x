@@ -335,6 +335,7 @@ static void restyleCardContent(UIView *card, BOOL nativeDuration) {
         self.until = CACurrentMediaTime() + MAX(0.85, UIView.inheritedAnimationDuration + 0.2);
         if (!self.link) {
             self.link = [CADisplayLink displayLinkWithTarget:self selector:@selector(tick:)];
+            self.link.preferredFrameRateRange = CAFrameRateRangeMake(80, 120, 120);
             [self.link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
         }
     }
