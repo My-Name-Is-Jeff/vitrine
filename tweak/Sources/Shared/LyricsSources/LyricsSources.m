@@ -313,8 +313,8 @@ static void learnFrom(SGLyricsQuery *query, SGLyricsResult *result) {
 
 #pragma mark - the walk
 
-// Main queue only, except sg_missing, sg_credits and sg_spotifyHas. The caches are NSCaches: past their limit the
-// oldest go one at a time, and all of them when iOS runs low; a track let go is asked again.
+// Main queue only, except sg_missing, sg_credits and sg_spotifyHas. The caches are NSCaches: past their limit
+// entries go one at a time (NSCache picks which), and more when iOS runs low; a track let go is asked again.
 static NSCache<NSString *, id> *sg_kept;
 static NSMutableDictionary<NSString *, NSMutableArray *> *sg_waiting;
 static NSMutableSet<NSString *> *sg_missing;

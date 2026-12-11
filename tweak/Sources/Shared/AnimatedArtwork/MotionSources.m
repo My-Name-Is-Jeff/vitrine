@@ -44,7 +44,7 @@ NSURL *SGMotionCanvasIn(NSDictionary *metadata) {
 
 // What the service answered for each track this launch, its Canvas's address or NSNull for none, and the
 // askers waiting on an answer in flight. A request that failed is not kept, so the next walk asks again.
-static NSCache<NSString *, id> *sg_answers;   // the oldest go past kKeptAnswers
+static NSCache<NSString *, id> *sg_answers;   // entries go one at a time past kKeptAnswers
 static NSMutableDictionary<NSString *, NSMutableArray *> *sg_asking;
 static const NSUInteger kKeptAnswers = 100;
 

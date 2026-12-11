@@ -9,8 +9,8 @@ static const NSUInteger kMostPages = 5, kPerPage = 50;
 // Shorter than this, a fragment found inside a line is more likely a common phrase than the line.
 static const NSUInteger kLeastContained = 10;
 static const double kLeastShared = 0.75;
-// Tracks whose meanings stay in memory, the oldest going first: a long listening session would otherwise keep every
-// song's annotations.
+// Tracks whose meanings stay in memory, past which NSCache lets them go one at a time: a long listening session
+// would otherwise keep every song's annotations.
 static const NSUInteger kKeptTracks = 40;
 
 @implementation SGLyricsMeaning

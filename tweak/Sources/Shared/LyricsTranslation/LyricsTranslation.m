@@ -595,7 +595,7 @@ static void send(const SGAIProvider *p, NSURLRequest *request, NSURLRequest *pla
 
 // Per launch, by "track|language|" and then the provider, server, model, Gemini's thinking and prompt: a translation asked again
 // after any of them changed is a new one.
-// One entry a song, so a song's are forgotten together; an NSCache, whose oldest songs go past kKeptTranslations.
+// One entry a song, so a song's are forgotten together; an NSCache, which lets songs go past kKeptTranslations.
 // SavedTranslations.m keeps every translation on disk, so memory holds only the recent few.
 static NSCache<NSString *, NSDictionary<NSString *, NSArray<NSString *> *> *> *sg_done;
 static const NSUInteger kKeptTranslations = 40;

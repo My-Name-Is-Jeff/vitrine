@@ -280,7 +280,7 @@ SGLyricsResult *SGSpicyLyricsResult(id root) {
 #pragma mark - asking
 
 // Main queue only, as the walk asks and the reply calls back there.
-static NSCache<NSString *, id> *sg_answers;   // a result, or NSNull for "none"; the oldest go past kKeptTracks
+static NSCache<NSString *, id> *sg_answers;   // a result, or NSNull for "none"; NSCache lets them go one at a time past kKeptTracks
 static NSTimeInterval sg_waitUntil;   // a rate limit's end, by the system's uptime
 static NSString *sg_refused;          // the error code of the last 401 or 403, "" when it gave none
 static NSTimeInterval sg_refusedUntil;

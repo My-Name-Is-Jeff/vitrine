@@ -18,8 +18,8 @@ static const NSTimeInterval kTokenPause = 600;
 static const NSInteger kBreakMs = 3000;
 static const NSUInteger kKeptTracks = 40;
 
-// Main queue only. NSNull is kept for a track Musixmatch has nothing for. The answers are NSCaches: the oldest go
-// one at a time past kKeptTracks, and all of them when iOS runs low; a track let go is asked again.
+// Main queue only. NSNull is kept for a track Musixmatch has nothing for. The answers are NSCaches: entries go one
+// at a time past kKeptTracks (NSCache picks which), and more when iOS runs low; a track let go is asked again.
 static NSCache<NSString *, id> *sg_kept;
 static NSMutableDictionary<NSString *, NSMutableArray *> *sg_waiting;
 static NSMutableArray<void (^)(NSString *)> *sg_tokenWaiting;
