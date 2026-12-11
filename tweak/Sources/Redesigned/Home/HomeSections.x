@@ -114,20 +114,6 @@ static BOOL isSection(UIView *content) {
     return contentNames(content, @"Home_EvoPageImpl13HomeStructure");
 }
 
-// Said once per verdict and class of root (Nil for no root). Every sizing pass asks, so the set goes by the class's
-// address and the line is only made the first time.
-static void logOnce(SGRHomeKind kind, Class root) {
-    static CFMutableSetRef logged[3];   // bare pointers: no callbacks, so nothing is retained or hashed by value
-    if (!logged[kind]) logged[kind] = CFSetCreateMutable(NULL, 0, NULL);
-    const void *key = root ? (__bridge const void *)root : (const void *)&logged;
-    if (CFSetContainsValue(logged[kind], key)) return;
-    CFSetAddValue(logged[kind], key);
-    NSString *name = root ? NSStringFromClass(root) : @"no root";
-    if (kind == SGRHomeKindDrop) SGLog(@"redesign home: dropped a section of %@", name);
-    else if (kind == SGRHomeKindKeep) SGLog(@"redesign home: kept a section of %@", name);
-    else SGLog(@"redesign home: sized a section before its root was in, left as it is: %@", name);
-}
-
 // The shortcuts grid names no identifier; episode cards and whatever else comes as a bare list do.
 static SGRHomeKind gridKind(UICollectionView *grid) {
     if (grid.accessibilityIdentifier.length) return SGRHomeKindDrop;
@@ -137,16 +123,16 @@ static SGRHomeKind gridKind(UICollectionView *grid) {
     return SGHidden(SGRKeyHomeHideShortcuts) ? SGRHomeKindDrop : SGRHomeKindKeep;
 }
 
-// The previews (a video or a playlist playing as Home scrolls) are medium density cards, on their own or under a
-// heading; the song suggestions are Spotify's content evaluation carousel. Each stays only when asked for.
-// DJ is its own Home section, even when Spotify exposes its MDC view/element directly instead of the older
-// Discovery_DJElementKit wrapper. Classes are tested through SGClassNamed's answers, worked out once per class.
 static BOOL isDJClass(Class cls) {
     return SGClassNamed(cls, @"Discovery_DJElementKit") || SGClassNamed(cls, @"DJMDCElement") || SGClassNamed(cls, @"DJMDCView");
 }
 
+// The previews (a video or a playlist playing as Home scrolls) are medium density cards, on their own or under a
+// heading; the song suggestions are Spotify's content evaluation carousel. Each stays only when asked for.
 static SGRHomeKind optionalKind(Class cls) {
-    // Preview hiding must not suppress DJ's transcript, animation or original navigation action.
+    // DJ is its own Home section, even when Spotify exposes its MDC view/element
+    // directly instead of the older Discovery_DJElementKit wrapper. Preview hiding
+    // must not suppress its transcript, animation or original navigation action.
     if (isDJClass(cls)) return SGHidden(SGRKeyHomeHideDJ) ? SGRHomeKindDrop : SGRHomeKindKeep;
     if (SGClassNamed(cls, @"MediumDensityCard") || SGClassNamed(cls, @"Discovery_Preview")) {
         return SGHidden(SGRKeyHomePreviews) ? SGRHomeKindKeep : SGRHomeKindDrop;
@@ -176,13 +162,13 @@ static NSUInteger djRootShape(UIView *root) {
     }
     return shape;
 }
+static void invalidateDJSectionCache(UICollectionViewCell *cell) {
+    if (objc_getAssociatedObject(cell, &kDJCheckKey)) objc_setAssociatedObject(cell, &kDJCheckKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
 static BOOL sectionContainsDJ(UICollectionViewCell *cell, UIView *root) {
-    SGRDJCheck *check = objc_getAssociatedObject(cell, &kDJCheckKey);
-    if (!root) {
-        if (check) objc_setAssociatedObject(cell, &kDJCheckKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        return NO;
-    }
+    if (!root) { invalidateDJSectionCache(cell); return NO; }
     NSUInteger shape = djRootShape(root);
+    SGRDJCheck *check = objc_getAssociatedObject(cell, &kDJCheckKey);
     CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
     if (check && check->root == root && check->shape == shape && (check->found || now - check->checkedAt < 0.25)) return check->found;
     BOOL found = containsDJCard(root);
@@ -239,14 +225,27 @@ static SGRHomeKind kindOf(UIView *content, Class *rootClass, BOOL isDJ) {
     if (!root) return SGRHomeKindPending;
     *rootClass = root.class;
     if (isDJ) return SGHidden(SGRKeyHomeHideDJ) ? SGRHomeKindDrop : SGRHomeKindKeep;
-    if (SGClassNamed(root.class, @"Discovery_BannerKit.FullBleedBannerElementView") &&
+    if (SGClassNamed(*rootClass, @"Discovery_BannerKit.FullBleedBannerElementView") &&
         isNewMusicFridayBanner(root)) return SGRHomeKindKeep;
     static Class shelf;
     if (!shelf) shelf = NSClassFromString(@"_TtC16Home_CarouselKit29TouchCancellingCollectionView");
     if (shelf && [root isKindOfClass:shelf]) return shelfKind(root);
     if ([root isKindOfClass:UICollectionView.class]) return gridKind((UICollectionView *)root);
     if ([root isKindOfClass:UIStackView.class]) return stackKind((UIStackView *)root);
-    return optionalKind(root.class);
+    return optionalKind(*rootClass);
+}
+
+// One line for each kind of root, the string made only the first time a class is seen for that kind.
+static void logKind(SGRHomeKind kind, Class root) {
+    static NSMutableSet *seen[3];
+    if (!seen[kind]) seen[kind] = [NSMutableSet set];
+    id key = root ? (id)root : NSNull.null;
+    if ([seen[kind] containsObject:key]) return;
+    [seen[kind] addObject:key];
+    NSString *name = root ? NSStringFromClass(root) : nil;
+    if (kind == SGRHomeKindDrop) SGLog(@"redesign home: dropped a section of %@", name);
+    else if (kind == SGRHomeKindKeep) SGLog(@"redesign home: kept a section of %@", name);
+    else SGLog(@"redesign home: sized a section before its root was in, left as it is: %@", name ?: @"no root");
 }
 
 void SGRHomeMeasureAgain(UIView *view) {
@@ -314,7 +313,7 @@ static void expand(UICollectionViewCell *cell) {
     // only then must the new root be classified afresh.
     UIView *rootAfter = content.subviews.firstObject.subviews.firstObject;
     if (rootAfter != rootBefore) isDJ = sectionContainsDJ(cell, rootAfter);
-    Class rootClass = Nil;
+    Class rootClass = nil;
     SGRHomeKind kind = kindOf(content, &rootClass, isDJ);
     if (kind == SGRHomeKindDrop && SGRHomeFollowingFeed(cell)) kind = SGRHomeKindKeep;
     BOOL collapsed = objc_getAssociatedObject(cell, &kCollapsedKey) != nil;
@@ -322,7 +321,6 @@ static void expand(UICollectionViewCell *cell) {
         collapse(cell, MAX(1, result.size.height));
         result.size = CGSizeMake(result.size.width, 0);
         markDropped(cell, attributes.indexPath.section, YES);
-        logOnce(kind, rootClass);
     } else if (kind == SGRHomeKindKeep) {
         // Cells are reused across kinds: one collapsed before holds a section to keep now.
         if (collapsed) expand(cell);
@@ -330,10 +328,8 @@ static void expand(UICollectionViewCell *cell) {
         UIView *root = content.subviews.firstObject.subviews.firstObject;
         if (SGRHomeLook() && [root isKindOfClass:UICollectionView.class] && ![root.backgroundColor isEqual:UIColor.clearColor]) root.backgroundColor = UIColor.clearColor;
         markDropped(cell, attributes.indexPath.section, NO);
-        logOnce(kind, rootClass);
-    } else {
-        logOnce(kind, rootClass);
     }
+    logKind(kind, rootClass);
     SGRHomeProbeEnd(SGRHomeProbeSections, began);
     return result;
 }

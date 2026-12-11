@@ -263,7 +263,7 @@ static CGFloat trailingEdgeIn(UIView *info) {
 static void clipTitle(UIView *element, CGFloat width) {
     CGRect bounds = element.bounds;
     if (width >= bounds.size.width - 0.5 || bounds.size.height < 1) {
-        element.layer.mask = nil;
+        if (element.layer.mask) element.layer.mask = nil;
         return;
     }
     CAGradientLayer *mask = [element.layer.mask isKindOfClass:CAGradientLayer.class] ? (CAGradientLayer *)element.layer.mask : nil;
@@ -752,7 +752,6 @@ static void setOpen(BOOL open, BOOL animated) {
         settled(YES);
     } else {
         sg_moving = YES;
-        // Settled once both the layout transition and the fade are done.
         __block NSInteger running = 2;
         void (^done)(BOOL) = ^(BOOL finished) {
             if (--running == 0) settled(finished);
@@ -883,7 +882,6 @@ static void durationUnitLaidOut(UIViewController *unit) {
 }
 %end
 
-// The DJ player units are other classes, hooked only when the build has them (see %ctor).
 %group SGRDJInformationHooks
 %hook SGRDJInformationUnit
 - (void)viewDidLayoutSubviews {
@@ -893,7 +891,6 @@ static void durationUnitLaidOut(UIViewController *unit) {
 %end
 %end
 
-// The DJ's header row fades with the rest while the lines are alone.
 %group SGRDJHeaderFadeHooks
 %hook SGRDJHeaderFadeUnit
 - (void)viewDidLayoutSubviews {

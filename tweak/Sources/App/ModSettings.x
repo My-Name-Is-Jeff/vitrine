@@ -53,7 +53,6 @@ static SGModRow *pageRow(NSString *title, NSString *symbol, UIColor *color, UIVi
 }
 
 static UIViewController *modSettingsPage(void) {
-    // Opening the page is the only thing that asks; the cache keeps it to once every six hours.
     SGCheckForUpdate(NO);
     NSMutableArray<SGModSection *> *sections = [NSMutableArray array];
     // A build the lock screen cannot open leads the page, above the tweaks: it is the one thing here
@@ -298,6 +297,9 @@ static BOOL isSettingsRoot(UIViewController *list) {
     return YES;
 }
 
+// The class of the list the settings row was put on, so other lists' layouts can pass it by.
+static Class sg_settingsList;
+
 %hook _TtC21Settings_PlatformImpl26SettingsListViewController
 - (void)viewDidLayoutSubviews {
     %orig;
@@ -313,6 +315,7 @@ static BOOL isSettingsRoot(UIViewController *list) {
             continue;
         }
         if (row) continue;
+        sg_settingsList = sub.class;
         row = [[SGModSettingsRow alloc] initWithFrame:CGRectZero];
         objc_setAssociatedObject(sub, &kRowKey, row, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         [sub addSubview:row];
@@ -356,7 +359,9 @@ static void attachDrawerRow(UICollectionView *list) {
 %hook UICollectionView
 - (void)layoutSubviews {
     %orig;
-    if (sg_drawerList && [self isKindOfClass:sg_drawerList]) attachDrawerRow(self);
+    BOOL drawer = sg_drawerList && [self isKindOfClass:sg_drawerList];
+    if (!drawer && !(sg_settingsList && [self isKindOfClass:sg_settingsList])) return;
+    if (drawer) attachDrawerRow(self);
     SGModSettingsRow *row = objc_getAssociatedObject(self, &kRowKey);
     if (!row) return;
     if (row.superview != self) [self addSubview:row];
