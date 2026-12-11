@@ -595,8 +595,9 @@ static void send(const SGAIProvider *p, NSURLRequest *request, NSURLRequest *pla
 
 // Per launch, by "track|language|" and then the provider, server, model, Gemini's thinking and prompt: a translation asked again
 // after any of them changed is a new one.
-static NSMutableDictionary<NSString *, NSArray<NSString *> *> *sg_done;
-// Translations kept in memory. SavedTranslations.m keeps every one on disk, so this is only the recent few.
+// One entry a song, so a song's are forgotten together; an NSCache, whose oldest songs go past kKeptTranslations.
+// SavedTranslations.m keeps every translation on disk, so memory holds only the recent few.
+static NSCache<NSString *, NSDictionary<NSString *, NSArray<NSString *> *> *> *sg_done;
 static const NSUInteger kKeptTranslations = 40;
 
 void SGLyricsForgetAITranslation(NSString *trackID, NSString *languageTag) {
@@ -604,8 +605,7 @@ void SGLyricsForgetAITranslation(NSString *trackID, NSString *languageTag) {
         [sg_done removeAllObjects];
         return;
     }
-    NSString *song = [NSString stringWithFormat:@"%@|%@|", trackID, languageTag];
-    for (NSString *memo in sg_done.allKeys) if ([memo hasPrefix:song]) [sg_done removeObjectForKey:memo];
+    [sg_done removeObjectForKey:[NSString stringWithFormat:@"%@|%@|", trackID, languageTag]];
 }
 
 void SGLyricsTranslateWithAI(NSString *trackID, NSArray<SGKaraokeLine *> *lines, NSString *languageTag,
@@ -616,12 +616,17 @@ void SGLyricsTranslateWithAI(NSString *trackID, NSArray<SGKaraokeLine *> *lines,
         done(nil, [NSString stringWithFormat:@"Add a %@ API key%@ in Mod Settings > Lyrics first.", p->name, modelID ? @"" : @" and choose a model"]);
         return;
     }
-    if (!sg_done) sg_done = [NSMutableDictionary dictionary];
-    NSString *memo = [NSString stringWithFormat:@"%@|%@|%@|%@|%@|%@|%@", trackID, languageTag, p->tag,
+    if (!sg_done) {
+        sg_done = [NSCache new];
+        sg_done.countLimit = kKeptTranslations;
+    }
+    NSString *song = [NSString stringWithFormat:@"%@|%@|", trackID, languageTag];
+    NSString *memo = [NSString stringWithFormat:@"%@|%@|%@|%@|%@", p->tag,
                       isOpenAI(p) ? openAIServer() : @"", modelID,
                       [p->tag isEqualToString:@"gemini"] ? geminiThinkingLevel() : @"", template];
-    if (trackID && sg_done[memo].count == lines.count) {
-        done(sg_done[memo], nil);
+    NSArray<NSString *> *known = trackID ? [sg_done objectForKey:song][memo] : nil;
+    if (known && known.count == lines.count) {
+        done(known, nil);
         return;
     }
     NSMutableArray<NSString *> *texts = [NSMutableArray arrayWithCapacity:lines.count];
@@ -649,8 +654,9 @@ void SGLyricsTranslateWithAI(NSString *trackID, NSArray<SGKaraokeLine *> *lines,
         SGLog(@"ai: %@ %@ lines into %@: %@", p->tag, @(texts.count), languageTag, translations ? @"translated" : problem);
         dispatch_async(dispatch_get_main_queue(), ^{
             if (translations && trackID) {
-                if (sg_done.count >= kKeptTranslations && !sg_done[memo]) [sg_done removeAllObjects];
-                sg_done[memo] = translations;
+                NSMutableDictionary *kept = [[sg_done objectForKey:song] mutableCopy] ?: [NSMutableDictionary dictionary];
+                kept[memo] = translations;
+                [sg_done setObject:kept forKey:song];
             }
             done(translations, problem);
         });
