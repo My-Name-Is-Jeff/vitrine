@@ -8,7 +8,6 @@
 #import "SGHangSampler.h"
 
 static const double kThreshold = 0.12, kInterval = 0.08;
-static const useconds_t kTick = 10000;
 enum { kMaxFrames = 40, kMaxSamplesPerStall = 12 };
 // Return addresses signed by pointer authentication keep their address in the low bits.
 static const uintptr_t kAddressMask = 0x0000007FFFFFFFFFull;
@@ -16,8 +15,11 @@ static const uintptr_t kAddressMask = 0x0000007FFFFFFFFFull;
 static mach_port_t sg_main;
 static uintptr_t sg_stackLow, sg_stackHigh;
 static atomic_int sg_watches;
-static atomic_uint_fast64_t sg_pending;   // mach time of the ping not answered yet, 0 when none
-static atomic_bool sg_running;
+// Mach time of the main run loop's last step while it works, 0 while it sleeps: an observer on the main
+// run loop writes it, so nothing is posted to main and a main thread at rest wakes no one.
+static atomic_uint_fast64_t sg_busy;
+static atomic_bool sg_running, sg_parked;
+static dispatch_semaphore_t sg_wake;
 static NSString *sg_reason;
 
 static double seconds(uint64_t mach) {
@@ -75,35 +77,51 @@ static void logSample(uintptr_t frames[kMaxFrames], int count, double stalled, i
     SGLogLong([NSString stringWithFormat:@"hang %@", reason], text);
 }
 
+static void sleepFor(double seconds) {
+    if (seconds > 0) usleep((useconds_t)MIN(seconds * 1e6, 1e6));
+}
+
+// Parks until the main run loop wakes to work (or the last watch closes); a stamp written before the park
+// was announced is seen by the second look, and a signal sent after it is taken by the wait.
+static void park(void) {
+    atomic_store(&sg_parked, true);
+    if (atomic_load(&sg_busy) || atomic_load(&sg_watches) <= 0) {
+        if (atomic_exchange(&sg_parked, false)) return;
+    }
+    dispatch_semaphore_wait(sg_wake, DISPATCH_TIME_FOREVER);
+}
+
+// Wakes only when the main thread has been working without a step for kThreshold, never on a timer of its
+// own: at rest it sleeps on the semaphore, and while main works it sleeps to the moment a stall would begin.
 static void *watch(void *unused) {
     uint64_t sampledStall = 0;
     int samples = 0;
     double lastSample = 0;
     for (;;) {
     while (atomic_load(&sg_watches) > 0) {
-        uint64_t pending = atomic_load(&sg_pending);
-        uint64_t now = mach_absolute_time();
-        if (!pending) {
-            atomic_store(&sg_pending, now);
-            dispatch_async(dispatch_get_main_queue(), ^{ atomic_store(&sg_pending, 0); });
-        } else {
-            double stalled = seconds(now - pending);
-            if (stalled >= kThreshold) {
-                if (sampledStall != pending) {
-                    sampledStall = pending;
-                    samples = 0;
-                    lastSample = 0;
-                }
-                if (samples < kMaxSamplesPerStall && stalled - lastSample >= kInterval) {
-                    uintptr_t frames[kMaxFrames];
-                    int count = walk(frames);
-                    samples++;
-                    lastSample = stalled;
-                    if (count) logSample(frames, count, stalled, samples, sg_reason);
-                }
-            }
+        uint64_t busy = atomic_load(&sg_busy);
+        if (!busy) {
+            park();
+            continue;
         }
-        usleep(kTick);
+        double stalled = seconds(mach_absolute_time() - busy);
+        if (stalled < kThreshold) {
+            sleepFor(kThreshold - stalled);
+            continue;
+        }
+        if (sampledStall != busy) {
+            sampledStall = busy;
+            samples = 0;
+            lastSample = 0;
+        }
+        if (samples < kMaxSamplesPerStall && stalled - lastSample >= kInterval) {
+            uintptr_t frames[kMaxFrames];
+            int count = walk(frames);
+            samples++;
+            lastSample = stalled;
+            if (count) logSample(frames, count, stalled, samples, sg_reason);
+        }
+        sleepFor(kInterval);
     }
     atomic_store(&sg_running, false);
     // A watch opened while this thread was on its way out finds it still marked running and starts none.
@@ -113,6 +131,18 @@ static void *watch(void *unused) {
     return NULL;
 }
 
+// Every step of the main run loop is progress; only its going to sleep clears the stamp. The first step after
+// a sleep wakes a parked watcher. The callback runs a few times per run loop pass and does two atomics.
+static void observe(CFRunLoopObserverRef observer, CFRunLoopActivity activity, void *info) {
+    if (atomic_load_explicit(&sg_watches, memory_order_relaxed) <= 0) return;
+    if (activity == kCFRunLoopBeforeWaiting) {
+        atomic_store(&sg_busy, 0);
+        return;
+    }
+    atomic_store(&sg_busy, mach_absolute_time());
+    if (atomic_load_explicit(&sg_parked, memory_order_relaxed) && atomic_exchange(&sg_parked, false)) dispatch_semaphore_signal(sg_wake);
+}
+
 void SGHangSamplerStart(NSString *reason, NSTimeInterval duration) {
     if (!NSThread.isMainThread) return;
     if (!sg_main) {
@@ -120,7 +150,13 @@ void SGHangSamplerStart(NSString *reason, NSTimeInterval duration) {
         pthread_t main = pthread_self();
         sg_stackHigh = (uintptr_t)pthread_get_stackaddr_np(main);
         sg_stackLow = sg_stackHigh - pthread_get_stacksize_np(main);
+        sg_wake = dispatch_semaphore_create(0);
+        CFRunLoopObserverRef observer = CFRunLoopObserverCreate(NULL, kCFRunLoopAllActivities, true, 0, observe, NULL);
+        CFRunLoopAddObserver(CFRunLoopGetMain(), observer, kCFRunLoopCommonModes);
+        CFRelease(observer);
     }
+    // Called on main, which is at work: the stamp starts here, not at the observer's next step.
+    atomic_store(&sg_busy, mach_absolute_time());
     sg_reason = [reason copy];
     atomic_fetch_add(&sg_watches, 1);
     if (!atomic_exchange(&sg_running, true)) {
@@ -135,5 +171,7 @@ void SGHangSamplerStart(NSString *reason, NSTimeInterval duration) {
 }
 
 void SGHangSamplerStop(void) {
-    if (atomic_load(&sg_watches) > 0) atomic_fetch_sub(&sg_watches, 1);
+    if (atomic_load(&sg_watches) > 0 && atomic_fetch_sub(&sg_watches, 1) == 1 && atomic_exchange(&sg_parked, false)) {
+        dispatch_semaphore_signal(sg_wake);
+    }
 }

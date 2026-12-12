@@ -68,6 +68,9 @@ __attribute__((constructor)) static void start(void) {
             BOOL changed = speed && (nextSpeed != speed || nextPitch != pitch || nextFollows != follows);
             speed = nextSpeed; pitch = nextPitch; follows = nextFollows;
             if (changed) SGPlayerInvalidateSource();
+            // A paused or stopped player has no anchor to drift: its once-a-second line said the same thing.
+            SPTPlayerState *state = SGPlayerState();
+            if (!changed && (!state.isPlaying || state.isPaused)) return;
             SGAnchorLog(changed ? @"speed_pitch" : @"sample", changed ? @"polled" : @"timer",
                         SGPlayerSourceEpoch(), mach_absolute_time());
         });
