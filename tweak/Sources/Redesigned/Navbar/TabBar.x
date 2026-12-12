@@ -175,7 +175,7 @@ static BOOL appleIconsOn(void) {
 // Every glyph image is the same outer size in both states, 24 pt as Spotify draws its icon views, so UIKit's
 // measure of the bar (SGRTabBarGlassHeight) never changes with them: a 26.5 and 28 pt image changing as the bar
 // minimized moved the room under Spotify's bar from inside -setContentOffset: and the page scrolled against it
-// for good (the freeze of c52af73). The glyph grows inside its canvas instead, to the Music app's weight: 1.12
+// for good, freezing the page. The glyph grows inside its canvas instead, to the Music app's weight: 1.12
 // on the full bar (Search 21.6 pt against the Music app's 21.7) and 1.22 in a minimized circle.
 static const CGFloat kGlyphCanvas = 24, kGlyphScale = 1.12, kMinimizedGlyphScale = 1.22;
 
