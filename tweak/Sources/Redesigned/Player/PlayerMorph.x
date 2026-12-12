@@ -107,15 +107,14 @@ static UIImage *captureMiniContent(UIView *container, CGRect cardInContainer, CG
     return image ?: validCachedMiniContent(cardSize, uri);
 }
 
-static void captureMiniContentBeforeTransition(id<UIViewControllerContextTransitioning> context) {
-    if (SGRReduceMotion() || !context || !SGRNowPlayingBarGlassPane()) return;
-    if (!SGRTabBarMinimized() && SGRNowPlayingStripHeight() > 0) return;
+static UIImage *captureMiniContentBeforeTransition(id<UIViewControllerContextTransitioning> context) {
+    if (SGRReduceMotion() || !context || !SGRTabBarMinimized() || !SGRNowPlayingBarGlassPane()) return nil;
     UIView *container = context.containerView;
-    if (!container) return;
+    if (!container) return nil;
     CGFloat radius = 0;
     CGRect card = SGRNowPlayingCardFrameIn(container, &radius);
     CGRect art = SGRNowPlayingArtworkFrameIn(container);
-    captureMiniContent(container, card, art);
+    return captureMiniContent(container, card, art);
 }
 
 static CGFloat lerp(CGFloat a, CGFloat b, CGFloat t) {
@@ -303,7 +302,7 @@ static void syncHostLayer(CALayer *dst, CALayer *src) {
     UIView *_miniFilm;
     CGFloat _lastGlassRadius;
     UIImageView *_miniContent;
-    BOOL _savedBarHidden;
+    CGFloat _savedBarAlpha;
     BOOL _hidBar;
     BOOL _savedOverlayClips;
     BOOL _miniMorph;
@@ -461,9 +460,11 @@ static void syncHostLayer(CALayer *dst, CALayer *src) {
         _miniContent.clipsToBounds = YES;
         [_sheet addSubview:_miniContent];
     }
-    if (_bar && _follows && (SGRTabBarMinimized() || image != nil)) {
-        _savedBarHidden = _bar.hidden;
-        _bar.hidden = YES;
+    if (_bar && _follows && _miniMorph) {
+        _savedBarAlpha = _bar.alpha;
+        [UIView performWithoutAnimation:^{
+            _bar.alpha = 0;
+        }];
         _hidBar = YES;
     }
 }
@@ -486,12 +487,12 @@ static void syncHostLayer(CALayer *dst, CALayer *src) {
     _barArtwork = SGRNowPlayingArtworkFrameIn(container);
     _spotifyAlpha = overlay.alpha;
 
-    // On 9.1.90 (follows == YES), miniMorph covers all normal mini player modes (compact/non-compact x sandwiched/unsandwiched);
-    // on 9.1.78/9.1.88 (follows == NO), BarTransition.x already backs barSnapshotView with copyGlass(sg_cardGlass) when expanded,
-    // so _miniMorph only runs when the bar is minimized.
+    // _miniMorph runs only when minimized: on Legacy Glass (both paths), and on iOS 26 when staying
+    // minimized through a 9.1.90 player transition (follows == YES). When expanded, BarTransition.x
+    // backs Spotify's stand-in with live glass so it stays left to Spotify.
     _miniMorph = follows
-        ? ((SGRNowPlayingBarGlassPane() != nil) && (SGRTabBarMinimized() || SGRNowPlayingStripHeight() <= 0))
-        : (SGUseLegacyGlass() && SGRTabBarMinimized());
+        ? (SGRTabBarMinimized() && SGRNowPlayingBarGlassPane() != nil)
+        : (SGUseLegacyGlass() && SGRLegacyTabBarMinimized());
     UIColor *opaqueFieldColor = [self opaqueFieldColor:SGRPlayerField().fieldColor];
     _sheet = [[UIView alloc] initWithFrame:card];
     _sheet.userInteractionEnabled = NO;
@@ -786,7 +787,7 @@ static void syncHostLayer(CALayer *dst, CALayer *src) {
         _miniContent = nil;
     }
     if (_hidBar && _bar) {
-        _bar.hidden = _savedBarHidden;
+        _bar.alpha = _savedBarAlpha;
         _hidBar = NO;
     }
     [_sheetHost.layer removeAllAnimations];
@@ -951,7 +952,7 @@ static void runAtSpeed(CALayer *layer, float speed) {
                   NSStringFromCGRect(self.morph.card), self.morph.restY, self.lastT);
         });
     }
-    BOOL cancelledIntoMini = SGUseLegacyGlass() && self.lastT < 0.025 && self.morph != nil;
+    BOOL cancelledIntoMini = SGUseLegacyGlass() && SGRLegacyTabBarMinimized() && self.lastT < 0.025 && self.morph != nil;
     [self.morph tearDown];
     self.morph = nil;
     if (cancelledIntoMini) SGRNowPlayingBarRestoreLegacyCard();
@@ -985,7 +986,7 @@ static CGRect rectIvarOf(id object, const char *name) {
     return CGRectNull;
 }
 
-static void followTransition(id transition, id<UIViewControllerContextTransitioning> context) {
+static void followTransition(id transition, id<UIViewControllerContextTransitioning> context, UIImage *miniContent) {
     if (SGRReduceMotion() || !context) return;
     UIView *container = context.containerView;
     if (container.traitCollection.horizontalSizeClass == UIUserInterfaceSizeClassRegular) return;
@@ -999,12 +1000,7 @@ static void followTransition(id transition, id<UIViewControllerContextTransition
     if (!morph) return;
     morph.closing = !to.isBeingPresented;
     [morph followFrom:ivarOf(transition, "npbView") npbFrame:npbFrame];
-    if (SGRTabBarMinimized() || SGRNowPlayingStripHeight() <= 0) {
-        CGFloat radius = 0;
-        CGRect card = SGRNowPlayingCardFrameIn(container, &radius);
-        CGRect art = SGRNowPlayingArtworkFrameIn(container);
-        [morph attachMiniContent:captureMiniContent(container, card, art)];
-    }
+    if (SGRTabBarMinimized()) [morph attachMiniContent:miniContent];
     UIView *tabStandIn = ivarOf(transition, "tabBarSnapshotView");
     tabStandIn.alpha = 0;
     tabStandIn.hidden = YES;   // its alpha is Spotify's to animate as well
@@ -1035,14 +1031,14 @@ static void followTransition(id transition, id<UIViewControllerContextTransition
 
 %hook _TtC19MainUI_TabBarUIImpl24CompactOverlayTransition
 - (void)animateTransition:(id<UIViewControllerContextTransitioning>)context {
-    captureMiniContentBeforeTransition(context);
+    UIImage *miniContent = captureMiniContentBeforeTransition(context);
     %orig;
-    followTransition(self, context);
+    followTransition(self, context, miniContent);
 }
 - (void)startInteractiveTransition:(id<UIViewControllerContextTransitioning>)context {
-    captureMiniContentBeforeTransition(context);
+    UIImage *miniContent = captureMiniContentBeforeTransition(context);
     %orig;
-    followTransition(self, context);
+    followTransition(self, context, miniContent);
 }
 %end
 

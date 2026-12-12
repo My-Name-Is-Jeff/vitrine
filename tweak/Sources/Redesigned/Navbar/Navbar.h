@@ -97,6 +97,10 @@ void SGRNavbarForgetTab(void);
 // The capsule bar (iOS < 26) comes back as the page is scrolled up when this is on; off until asked for, it
 // comes back only at the top of the page or on a tap on its tab (TabBarMinimize.x). The glass bar always does.
 #define SGRKeyNavbarExpandOnScrollUp @"spotifyglass.redesign.navbar.minimize.expandOnScrollUp"
+// Pre-minimize downward scroll squish on the glass bar (iOS 26). Off unless set.
+#define SGRKeyNavbarScrollSquish @"spotifyglass.redesign.navbar.minimize.scrollSquish"
+// Keep the iOS 26 bar minimized across player transitions (TabBarMinimize.x). Off unless set.
+#define SGRKeyNavbarKeepMinimized @"spotifyglass.redesign.navbar.minimize.keepMinimized"
 BOOL SGRTabBarMinimized(void);
 // What the last SGRSetTabBarMinimized call asked for, updated immediately even when the animated layout is
 // deferred to the next run loop turn, so TabBarMinimize.x never mistakes a pending scroll-triggered minimize

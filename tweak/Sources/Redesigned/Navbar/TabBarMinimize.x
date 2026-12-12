@@ -3,8 +3,7 @@
 // unless SGRKeyNavbarExpandOnScrollUp is on). After the bar changes some
 // other way (a tap on its circle, a tab, the player), only a new touch minimizes it again: the fling still
 // running would otherwise undo the tap at once; another tab (TabBar.x);
-// and presenting or dismissing the full screen player, which preserves the minimized
-// sandwiched bar state matching Apple Music until the underlying page is scrolled.
+// and presenting or dismissing the player (restored unless SGRKeyNavbarKeepMinimized is on).
 //
 // Only a page's own scroll views count: those inside Spotify's tab bar container. The player and the now
 // playing bar are outside it, and a shelf scrolling sideways has nothing to scroll down.
@@ -67,13 +66,16 @@ static void scrolled(UIScrollView *scrollView, CGFloat before) {
     CGFloat top = -inset.top, bottom = scrollView.contentSize.height + inset.bottom - scrollView.bounds.size.height;
     BOOL allowMinimize = SGEnabled(SGRKeyNavbarMinimize) && !sg_waitForTouch;
     BOOL expandsOnUp = !SGRLegacyTabBarOn() || SGHidden(SGRKeyNavbarExpandOnScrollUp);
-    CGFloat progress = (allowMinimize && !SGRLegacyTabBarOn() && scrollView.isTracking) ? SGRMinimizeProgress(&sg_track, offset, top, bottom) : 0;
+    BOOL squishOn = allowMinimize && !SGRLegacyTabBarOn() && SGHidden(SGRKeyNavbarScrollSquish);
+    CGFloat progress = (squishOn && scrollView.isTracking) ? SGRMinimizeProgress(&sg_track, offset, top, bottom) : 0;
     BOOL minimized = SGRMinimizeStepEx(&sg_track, offset, top, bottom, expandsOnUp);
     if (minimized == currentMinimized || (minimized && !allowMinimize)) {
         if (minimized && !allowMinimize) sg_track.minimized = currentMinimized;
-        sg_answering = YES;
-        SGRSetTabBarScrollSquish(minimized ? 0 : progress, !scrollView.isTracking);
-        sg_answering = NO;
+        if (squishOn) {
+            sg_answering = YES;
+            SGRSetTabBarScrollSquish(minimized ? 0 : progress, !scrollView.isTracking);
+            sg_answering = NO;
+        }
         return;
     }
     // While the mini player is held with one finger, a second finger can
@@ -88,7 +90,7 @@ static void scrolled(UIScrollView *scrollView, CGFloat before) {
 }
 
 static void releaseSquishIfIdle(UIScrollView *scrollView) {
-    if (!scrollView || scrollView != sg_page || SGRLegacyTabBarOn()) return;
+    if (!scrollView || scrollView != sg_page || SGRLegacyTabBarOn() || !SGHidden(SGRKeyNavbarScrollSquish)) return;
     dispatch_async(dispatch_get_main_queue(), ^{
         if (sg_page == scrollView && !sg_page.isTracking && !SGRTabBarIsTransitioning() && !SGRTabBarMinimizedTarget()) {
             if (!sg_page.isDecelerating) sg_track.turn = sg_page.contentOffset.y;
@@ -132,12 +134,12 @@ static void attachPanWatcher(UIScrollView *scrollView) {
 
 - (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
     %orig;
-    if (self == sg_page) releaseSquishIfIdle((UIScrollView *)self);
+    if (self == sg_page && SGHidden(SGRKeyNavbarScrollSquish)) releaseSquishIfIdle((UIScrollView *)self);
 }
 
 - (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
     %orig;
-    if (self == sg_page) releaseSquishIfIdle((UIScrollView *)self);
+    if (self == sg_page && SGHidden(SGRKeyNavbarScrollSquish)) releaseSquishIfIdle((UIScrollView *)self);
 }
 %end
 
@@ -146,4 +148,12 @@ static void attachPanWatcher(UIScrollView *scrollView) {
     sg_containerClass = NSClassFromString(@"_TtC23NavigationUI_TabBarImpl19TabBarContainerImpl");
     if (!sg_containerClass) return;
     %init;
+    [NSNotificationCenter.defaultCenter addObserverForName:SGPlayerTransitionNotification object:nil queue:nil
+                                                usingBlock:^(NSNotification *note) {
+        // The capsule bar (iOS < 26) stays as it is: Spotify's pictures of the bars are of the minimized row, and
+        // growing the real bar back under them drew a full bar beneath the circles (two bars in the swipe that
+        // opens the player from the minimized bar). On iOS 26, keep it minimized only when opted in.
+        if (SGRLegacyTabBarOn() || SGHidden(SGRKeyNavbarKeepMinimized)) return;
+        SGRSetTabBarMinimized(NO, NO);
+    }];
 }

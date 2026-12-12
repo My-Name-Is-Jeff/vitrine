@@ -1058,6 +1058,7 @@ static void applyScrollSquish(UIView *host, CGFloat progress) {
 
 void SGRSetTabBarScrollSquish(CGFloat progress, BOOL animated) {
     if (SGRLegacyTabBarOn()) return;
+    if (!SGHidden(SGRKeyNavbarScrollSquish)) progress = 0;
     progress = MIN(1.0, MAX(0.0, progress));
     if (sg_minimized) progress = 0;
     if (fabs(progress - sg_scrollSquish) < 0.001) return;
