@@ -83,6 +83,10 @@ static BOOL keepsTitle(void) {
     return SGRLyricsHideMode() == SGRLyricsHideControls;
 }
 
+static BOOL keepsLyricsOnMinimize(void) {
+    return SGHidden(SGRKeyLyricsKeepOnMinimize);
+}
+
 #pragma mark - the overlay
 
 // The thumbnail and the lines, side by side under one view so the lines' own view has no sibling of
@@ -175,6 +179,7 @@ static BOOL keepsTitle(void) {
         _lyrics.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         // Sing's mic stays while the lines are on their own, moving down with them (setAlone).
         _lyrics.keepsSing = YES;
+        _lyrics.pausesWhenPlayerClosed = YES;
     }
     if (_lyrics.superview != _stage) [_stage addSubview:_lyrics];
     _lyrics.frame = _stage.bounds;
@@ -226,21 +231,17 @@ static CGRect validCoverFrameIn(UIView *host) {
     if (sg_lastValidCoverFrame.size.width >= 150.0 && fabs(sg_lastValidCoverWidth - host.bounds.size.width) < 1.0) {
         return sg_lastValidCoverFrame;
     }
-    CGFloat side = MIN(310.0, MAX(220.0, host.bounds.size.width - 80.0));
-    CGFloat safeTop = host.safeAreaInsets.top > 20.0 ? host.safeAreaInsets.top : 47.0;
-    return CGRectMake((host.bounds.size.width - side) * 0.5, safeTop + 88.0, side, side);
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ SGLog(@"redesign player: cover frame not found in %@, skipping cover morph", host.class); });
+    return CGRectNull;
 }
 
 static SGRLyricsLayout layoutIn(UIView *host) {
     SGRLyricsLayout l = {0};
     UIView *info = sg_info.viewIfLoaded, *duration = sg_duration.viewIfLoaded, *title = sg_titleElement;
     if (!host || host.bounds.size.height < kLivingHeight || !info || !duration) return l;
-    CGRect area = SGRPlayerArtworkAreaIn(host);
-    if (CGRectIsNull(area) || area.size.width < 100.0) {
-        area = CGRectMake(0.0, 80.0, host.bounds.size.width, host.bounds.size.width + 40.0);
-    }
-    CGRect cover = validCoverFrameIn(host);
-    if (CGRectIsNull(cover)) return l;
+    CGRect area = SGRPlayerArtworkAreaIn(host), cover = validCoverFrameIn(host);
+    if (CGRectIsNull(area) || area.size.width < 100.0 || CGRectIsNull(cover)) return l;
     CGRect row = untransformed(info, host), bar = untransformed(duration, host);
     // The thumbnail takes the title's own leading edge, so the two line up down the page.
     CGFloat leading = title ? CGRectGetMinX(untransformed(title, host)) : CGRectGetMinX(area) + SGRSideMargin;
@@ -902,8 +903,10 @@ static void replace(void) {
     replace();
 }
 
-// Preserve the open lyrics stage while minimizing and reopening the Now Playing player.
+// When Keep lyrics open is on, preserve the open lyrics stage across minimize/reopen;
+// otherwise close lyrics before minimize so the bar morphs out of a full-size cover.
 - (void)viewWillDisappear:(BOOL)animated {
+    if (!keepsLyricsOnMinimize() && sg_open) setOpen(NO, NO);
     sg_playerVisible = NO;
     syncAwake();
     [sg_rest invalidate];
@@ -915,13 +918,17 @@ static void replace(void) {
 
 - (void)viewDidDisappear:(BOOL)animated {
     %orig;
-    if (sg_open && sg_alone && !((UIViewController *)self).viewIfLoaded.window) {
+    if (keepsLyricsOnMinimize() && sg_open && sg_alone && !((UIViewController *)self).viewIfLoaded.window) {
         setAlone(NO, NO);
     }
 }
 
 - (void)viewWillAppear:(BOOL)animated {
     %orig;
+    if (!keepsLyricsOnMinimize()) {
+        if (sg_open) setOpen(NO, NO);
+        return;
+    }
     // Do NOT set sg_host here: viewDidLayoutSubviews attaches touch watcher and wake tap when sg_host != host.
     syncAwake();
     SGRPlayerLyricsChanged();
@@ -931,6 +938,7 @@ static void replace(void) {
 - (void)viewDidAppear:(BOOL)animated {
     %orig;
     sg_playerVisible = YES;
+    if (!keepsLyricsOnMinimize()) return;
     syncAwake();
     if (sg_open && !sg_rest && !sg_alone) {
         restartRest();

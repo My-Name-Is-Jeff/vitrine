@@ -377,6 +377,8 @@ static CGFloat screenRadius(void) {
                 if (!self->_coverHidden) { SGRPlayerSetCoverHidden(YES); self->_coverHidden = YES; }
             }
             if (CGRectIsNull(coverInPlayer)) {
+                static dispatch_once_t missingCoverOnce;
+                dispatch_once(&missingCoverOnce, ^{ SGLog(@"player morph: target cover frame not found (lyricsOpen=%d), skipping cover morph", lyricsOpen); });
                 self->_cover.hidden = YES;
             } else {
                 CGRect to = CGRectMake(middle.x + scale * (coverInPlayer.origin.x - middle.x) + shift.x + origin.x,
