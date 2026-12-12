@@ -18,8 +18,10 @@
 static const NSTimeInterval kSeenFor = 30 * 24 * 3600, kSeenWriteEvery = 3600;
 static char kHeadingKey;
 
-// The labels found last time, good while the title label is the same one with the same text: a shelf is measured
-// and laid out many times a scroll, and the walk (and the layout it forces first) would run on each.
+// The labels found last time, good while the title label is still inside the shelf with the same text: a shelf is
+// measured and laid out many times a scroll, and the walk (and the layout it forces first) would run on each. Most
+// of those measures come before the cell is in the window, so "in the window" missed on nearly every one; a cell
+// that is reused for another shelf forgets its labels instead (SGRHomeForgetShelfHeading, from prepareForReuse).
 @interface SGRHomeHeadingCache : NSObject
 @property (nonatomic, weak) UILabel *title, *over;
 @property (nonatomic, copy) NSString *text;
@@ -34,7 +36,7 @@ static BOOL headingLabels(UIView *shelf, UILabel **title, UILabel **over) {
     if (![shelf isKindOfClass:UICollectionView.class]) return NO;
     SGRHomeHeadingCache *cache = objc_getAssociatedObject(shelf, &kCacheKey);
     UILabel *cached = cache.title;
-    if (cached && cached.window && [cached.text isEqualToString:cache.text]) {
+    if (cached && [cached.text isEqualToString:cache.text] && [cached isDescendantOfView:shelf]) {
         *title = cached;
         *over = cache.over;
         return YES;
@@ -68,6 +70,10 @@ static BOOL headingLabels(UIView *shelf, UILabel **title, UILabel **over) {
         objc_setAssociatedObject(shelf, &kCacheKey, cache, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     return largest != nil;
+}
+
+void SGRHomeForgetShelfHeading(UIView *shelf) {
+    if (shelf && objc_getAssociatedObject(shelf, &kCacheKey)) objc_setAssociatedObject(shelf, &kCacheKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
 static NSString *trimmed(UILabel *label) {

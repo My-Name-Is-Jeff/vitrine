@@ -105,7 +105,8 @@ static void applyBackdrop(UIView *page) {
 %hook UIImageView
 - (void)setImage:(UIImage *)image {
     %orig;
-    if (!image || self.bounds.size.width < 200 || !SGFlag(SGKeyAlbumBackdrop, NO)) return;
+    // Every image the app sets comes through here: the switch, off by default, is the first test.
+    if (!image || !SGFlag(SGKeyAlbumBackdrop, NO) || self.bounds.size.width < 200) return;
     UIView *page = albumPageOf(self);
     if (page) applyBackdrop(page);
 }

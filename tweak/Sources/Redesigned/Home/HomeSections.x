@@ -358,6 +358,7 @@ static void expand(UICollectionViewCell *cell) {
 - (void)prepareForReuse {
     %orig;
     invalidateDJSectionCache((UICollectionViewCell *)self);
+    SGRHomeForgetShelfHeading(((UICollectionViewCell *)self).contentView.subviews.firstObject.subviews.firstObject);
     if (objc_getAssociatedObject(self, &kCollapsedKey)) expand((UICollectionViewCell *)self);
 }
 %end

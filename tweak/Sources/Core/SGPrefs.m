@@ -1,5 +1,6 @@
 #import "SGPrefs.h"
 #import <os/lock.h>
+#import <objc/runtime.h>
 
 // Hooks read switches on every layout and frame, and a defaults read takes CFPreferences' lock: each key's
 // stored value (NSNull for none) is kept after its first read and all are dropped whenever the defaults
@@ -10,9 +11,28 @@ static NSUInteger memoGeneration;
 // Set on the thread inside SGPrefsWriteUnmemoized, whose write changes nothing the memo holds.
 static _Thread_local BOOL writingUnmemoized;
 
+// In front of the memo, under the same lock: the keys are nearly all string literals, which live as long as the
+// process, so one is found by its address in a small table instead of by hashing its characters for the
+// dictionary (a 40-character key is hashed in full on every lookup). A slot holds the value the memo holds, not
+// retained, and the table is emptied whenever the memo is. Other keys (built at run time, so their address can be
+// reused by another string) go to the dictionary only.
+enum { kSlots = 256 };
+static struct { __unsafe_unretained NSString *key; __unsafe_unretained id value; } slots[kSlots];
+
+static inline NSUInteger slotOf(NSString *key) {
+    return ((uintptr_t)key >> 4) & (kSlots - 1);
+}
+
+static BOOL isLiteral(NSString *key) {
+    static Class literal;
+    if (!literal) literal = object_getClass(@"spotifyglass.");
+    return object_getClass(key) == literal;
+}
+
 void SGPrefsChanged(void) {
     if (writingUnmemoized) return;
     os_unfair_lock_lock(&memoLock);
+    memset(slots, 0, sizeof slots);
     [memo removeAllObjects];
     memoGeneration++;
     os_unfair_lock_unlock(&memoLock);
@@ -26,8 +46,17 @@ static id stored(NSString *key) {
         [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:nil
                                                     usingBlock:^(NSNotification *note) { SGPrefsChanged(); }];
     });
+    BOOL literal = isLiteral(key);
+    NSUInteger slot = literal ? slotOf(key) : 0;
     os_unfair_lock_lock(&memoLock);
-    id value = memo[key];
+    id value = literal && slots[slot].key == key ? slots[slot].value : nil;
+    if (!value) {
+        value = memo[key];
+        if (value && literal) {
+            slots[slot].key = key;
+            slots[slot].value = value;
+        }
+    }
     NSUInteger generation = memoGeneration;
     os_unfair_lock_unlock(&memoLock);
     if (value) return value == NSNull.null ? nil : value;

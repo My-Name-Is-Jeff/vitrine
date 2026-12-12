@@ -71,6 +71,8 @@ NSString *SGRHomeShelfIdentity(UIView *shelf);
 // The identity a heading of these two lines gives: "More like …" for "More like" over "Chief Keef", else the title.
 NSString *SGRHomeShelfIdentityFrom(NSString *small, NSString *title);
 NSString *SGRHomeShelfTitle(UIView *shelf);        // the heading's title alone ("Chief Keef" under "More like")
+// Drops the heading labels kept for the shelf, for a cell about to show another one.
+void SGRHomeForgetShelfHeading(UIView *shelf);
 void SGRHomeNoteShelf(NSString *identity);         // seen on Home now
 NSArray<NSString *> *SGRHomeShelvesSeen(void);     // seen within 30 days, in the order first seen
 NSString *SGRHomeShelfHideKey(NSString *identity);

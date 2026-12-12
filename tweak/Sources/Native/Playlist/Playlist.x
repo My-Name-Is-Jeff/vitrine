@@ -204,8 +204,9 @@ static void applyBackdrop(UIView *layout) {
 %hook UIImageView
 - (void)setImage:(UIImage *)image {
     %orig;
-    if (!image || ![self.superview.accessibilityIdentifier isEqualToString:@"EditableHeaderArtworkElement.ImageView"]
-        || !SGFlag(SGKeyPlaylistBackdrop, NO)) return;
+    // Every image the app sets comes through here: the switch, off by default, is the first test.
+    if (!image || !SGFlag(SGKeyPlaylistBackdrop, NO)
+        || ![self.superview.accessibilityIdentifier isEqualToString:@"EditableHeaderArtworkElement.ImageView"]) return;
     for (UIView *v = self.superview; v; v = v.superview) {
         if (!SGClassNamed(v.class, @"HeaderContentLayout")) continue;
         if (playlistHeaderOf(v)) applyBackdrop(v);
