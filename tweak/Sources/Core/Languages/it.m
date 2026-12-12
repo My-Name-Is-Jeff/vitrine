@@ -2,7 +2,7 @@
 // Machine translated and not yet checked by a speaker. scripts/check-languages.py reads this file.
 const char *const SGLanguage_it[] = {
     "48 pt circles and scaled glyphs when minimized", "Cerchi da 48 pt e glifi ridimensionati quando ridotta",
-    "48 pt pill with 32 pt artwork", "Capsula da 48 pt con copertina da 32 pt",
+    "48 pt pill with 32 pt artwork; shrinks the minimized tab bar to 48 pt circles", "Capsula da 48 pt con copertina da 32 pt; riduce la barra delle schede minimizzata a cerchi da 48 pt",
     "\n\nKaraoke is tested on the iPhone 15 Pro. On iPhones older than the iPhone 12 it may not keep up, even with the light model.", "\n\nKaraoke è testato su iPhone 15 Pro. Sugli iPhone precedenti all'iPhone 12 potrebbe non reggere, nemmeno con il modello leggero.",
     "\n\nKaraoke is tested on the iPhone 15 Pro. On iPhones older than the iPhone 12 it may not keep up; the light model has a better chance.", "\n\nKaraoke è testato su iPhone 15 Pro. Sugli iPhone precedenti all'iPhone 12 potrebbe non reggere; il modello leggero ha più possibilità.",
     "\"3 of 214\" is 3 stopped of 214 checked. 0 of 0 means Spotify never asked, so that part does nothing on this version.", "«3 di 214» significa 3 bloccati su 214 controllati. 0 di 0 significa che Spotify non l'ha mai richiesto, quindi questa parte non fa nulla su questa versione.",
