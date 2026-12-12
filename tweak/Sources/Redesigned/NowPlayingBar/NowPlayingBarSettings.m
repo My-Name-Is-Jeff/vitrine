@@ -15,16 +15,16 @@ NSArray<SGModRow *> *SGRNowPlayingBarRows(void) {
     };
     SGModRow *nextButton = SGOptionRow(@"Next button", @"Skip forward button next to play", SGRKeyBarNextButton);
     nextButton.changed = ^(BOOL on) {
-        SGRNowPlayingBarFollowTabBar();
+        SGRRefreshNowPlayingBar();
     };
     SGModRow *progressBar = SGSwitchRow(@"Progress bar", @"Playback progress line along the bottom edge", SGRKeyBarProgress);
     progressBar.changed = ^(BOOL on) {
-        SGRNowPlayingBarFollowTabBar();
+        SGRRefreshNowPlayingBar();
     };
-    SGModRow *compactBar = SGOptionRow(@"Compact mini player", @"48 pt pill with 32 pt artwork", SGRKeyBarCompact);
+    SGModRow *compactBar = SGOptionRow(@"Compact mini player", @"48 pt pill with 32 pt artwork; shrinks the minimized tab bar to 48 pt circles", SGRKeyBarCompact);
     compactBar.changed = ^(BOOL on) {
         SGRRefreshTabBar();
-        SGRNowPlayingBarFollowTabBar();
+        SGRRefreshNowPlayingBar();
     };
     SGModRow *artworkShape = SGChoiceRow(@"Artwork shape", @"Cover art shape on the mini player",
                                          SGRKeyBarArtworkShape,
@@ -35,7 +35,7 @@ NSArray<SGModRow *> *SGRNowPlayingBarRows(void) {
         @"Circular cover art matching the classic Vitrine look.",
     ];
     artworkShape.chosen = ^(NSInteger index) {
-        SGRNowPlayingBarFollowTabBar();
+        SGRRefreshNowPlayingBar();
     };
     // The capsule bar (iOS < 26) only: the glass bar always comes back as the page is scrolled up.
     SGModRow *expandOnUp = SGRLegacyTabBarOn() ? SGOptionRow(@"Expand on scroll up", @"Off: only at the top of the page or on a tap on a tab", SGRKeyNavbarExpandOnScrollUp) : nil;
@@ -43,11 +43,11 @@ NSArray<SGModRow *> *SGRNowPlayingBarRows(void) {
     SGModRow *inlineConnect = SGOptionRow(@"Device button", @"Kept on the bar between the tabs", SGRKeyBarInlineConnect);
     inlineConnect.waitsOn = SGRKeyNavbarMinimize;
     inlineConnect.changed = ^(BOOL on) {
-        SGRNowPlayingBarFollowTabBar();
+        SGRRefreshNowPlayingBar();
     };
     SGModRow *hideConnect = SGHideRow(@"Hide the device button", @"On the full now playing bar", SGRHideBarConnect);
     hideConnect.changed = ^(BOOL on) {
-        SGRNowPlayingBarFollowTabBar();
+        SGRRefreshNowPlayingBar();
     };
     NSMutableArray<SGModRow *> *rows = [NSMutableArray arrayWithObject:minimize];
     if (expandOnUp) [rows addObject:expandOnUp];

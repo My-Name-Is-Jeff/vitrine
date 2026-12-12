@@ -71,7 +71,7 @@ static NSString *const kUnitId = @"Components.UI.PageInformationUnitNowPlayingBa
 static NSString *const kPageId = @"now-playing-bar-page";
 static NSString *const kDeviceLineId = @"now-plaging-bar-connect-content";   // Spotify's spelling
 static NSString *const kBullet = @" • ";
-static char kGlassKey, kStripGlassKey, kStripFilmKey, kNextButtonKey, kPlayGlyphKey, kPlayTapHookedKey, kTextKey, kArtLockKey, kProgressMaskKey, kProgressMaskSigKey;
+static char kGlassKey, kStripGlassKey, kStripFilmKey, kNextButtonKey, kPlayGlyphKey, kPlayTapHookedKey, kTextKey, kArtLockKey, kProgressMaskKey, kProgressMaskSigKey, kProgressHiddenByModKey;
 static __weak UIView *sg_card;
 static CGRect sg_stripFrame;
 static __weak UIView *sg_cardGlass;
@@ -256,20 +256,46 @@ typedef struct {
     CGFloat pillW, pillH, boundsW, boundsH, scaleX, scaleY, radius;
 } SGRProgressMaskKey;
 
-static void restyleCardContent(UIView *card, CGRect pillRect) {
-    if (!card) return;
-    BOOL compact = SGRIsEffectiveCompact();
-    BOOL isCircle = SGInt(SGRKeyBarArtworkShape, SGRBarArtworkShapeCircle) == SGRBarArtworkShapeCircle;
-
+static void styleCardArtwork(UIView *card, BOOL compact, BOOL isCircle) {
     resetArtworkTransform(card);
+
+    // Non-compact default (Circle): match upstream's lightweight walk unless restoring from RoundedSquare/Compact.
+    if (!compact && isCircle) {
+        eachOutsideStrip(card, card, ^BOOL(UIView *v) {
+            CGSize size = v.bounds.size;
+            BOOL square = size.width >= 36 && size.width <= 48 && fabs(size.width - size.height) < 1;
+            BOOL wasStyled = objc_getAssociatedObject(v, &kArtLockKey) != nil;
+            if (!square || (v.layer.cornerRadius <= 0 && !wasStyled)) return NO;
+            if (v.layer.cornerRadius >= size.width / 2 && !wasStyled) {
+                if (!sg_cardArtwork) sg_cardArtwork = v;
+                return NO;
+            }
+            UIView *outer = v;
+            for (UIView *u = v; u && u != card && CGSizeEqualToSize(u.bounds.size, size); u = u.superview) {
+                roundView(u, size.width / 2);
+                u.clipsToBounds = YES;
+                outer = u;
+            }
+            if (wasStyled || objc_getAssociatedObject(outer, &kArtLockKey)) {
+                SGForEachView(outer, ^(UIView *sub) {
+                    if (fabs(sub.bounds.size.width - size.width) < 2 && fabs(sub.bounds.size.height - size.height) < 2) {
+                        roundView(sub, size.width / 2);
+                        sub.clipsToBounds = YES;
+                    }
+                });
+                objc_setAssociatedObject(outer, &kArtLockKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            }
+            sg_cardArtwork = outer;
+            return NO;
+        });
+        return;
+    }
 
     __block UIView *foundView = nil;
     if (sg_cardArtwork && [sg_cardArtwork isDescendantOfView:card]) {
         CGSize sz = sg_cardArtwork.bounds.size;
         if (sz.width >= 32 && sz.width <= 48 && fabs(sz.width - sz.height) < 2) {
             foundView = sg_cardArtwork;
-        }
-    }
         }
     }
     if (!foundView) {
@@ -319,17 +345,38 @@ static void restyleCardContent(UIView *card, CGRect pillRect) {
         }
         sg_cardArtwork = outer;
     }
+}
+
+static void syncProgressVisibility(UIView *progress, BOOL showProgress) {
+    if (!progress) return;
+    if (!showProgress) {
+        if (!progress.hidden || progress.alpha > 0) {
+            progress.hidden = YES;
+            progress.alpha = 0;
+            objc_setAssociatedObject(progress, &kProgressHiddenByModKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+    } else if (objc_getAssociatedObject(progress, &kProgressHiddenByModKey)) {
+        objc_setAssociatedObject(progress, &kProgressHiddenByModKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        progress.hidden = NO;
+        progress.alpha = 1;
+    }
+}
+
+static void restyleSystemCardContent(UIView *card, CGRect pillRect) {
+    if (!card) return;
+    BOOL compact = SGRIsEffectiveCompact();
+    BOOL isCircle = SGInt(SGRKeyBarArtworkShape, SGRBarArtworkShapeCircle) == SGRBarArtworkShapeCircle;
+    styleCardArtwork(card, compact, isCircle);
 
     __block UIView *progress = sg_progress;
     if (![progress isDescendantOfView:card]) {
         progress = nil;
-        CGFloat minWidth = MAX(80.0, card.bounds.size.width * 0.5);
+        CGFloat minWidth = compact ? MAX(80.0, card.bounds.size.width * 0.5) : 200.0;
         eachOutsideStrip(card, card, ^BOOL(UIView *v) {
-            if (insideInformationContainer(v, card) || insideControlOrStack(v, card)) return NO;
+            if (compact && (insideInformationContainer(v, card) || insideControlOrStack(v, card))) return NO;
             CGSize sz = v.bounds.size;
             if (sz.height > 0.5 && sz.height <= 3.0 && sz.width >= minWidth && v.superview.bounds.size.height >= 40.0) {
-                CGRect inCard = SGFrameIn(v, card);
-                if (CGRectGetMinY(inCard) >= card.bounds.size.height * 0.65) {
+                if (!compact || CGRectGetMinY(SGFrameIn(v, card)) >= card.bounds.size.height * 0.65) {
                     progress = v;
                     return YES;
                 }
@@ -338,122 +385,113 @@ static void restyleCardContent(UIView *card, CGRect pillRect) {
         });
         sg_progress = progress;
     }
-    if (progress) {
-        BOOL showProgress = SGRIsBarProgressEnabled();
-        progress.hidden = !showProgress;
-        progress.alpha = showProgress ? 1.0 : 0.0;
-        CAShapeLayer *ownedMask = objc_getAssociatedObject(progress, &kProgressMaskKey);
-        if (!showProgress || !compact) {
-            if (!CGAffineTransformIsIdentity(progress.transform)) {
-                progress.transform = CGAffineTransformIdentity;
-            }
-            if (ownedMask && progress.layer.mask == ownedMask) {
-                progress.layer.mask = nil;
-            }
-            if (showProgress) {
-                CGRect target = CGRectMake(52, card.bounds.size.height - 6, MAX(0, card.bounds.size.width - 160), 2);
-                if (!CGRectEqualToRect(progress.frame, target)) {
-                    progress.frame = target;
-                    [progress setNeedsLayout];
-                    [progress layoutIfNeeded];
-                }
-            }
-        } else if (progress.superview && !CGRectIsNull(pillRect) && pillRect.size.width > 1.0 && pillRect.size.height > 1.0) {
-            CGSize pBounds = progress.bounds.size;
-            CGRect rawInSuper = CGRectMake(progress.center.x - pBounds.width / 2.0,
-                                           progress.center.y - pBounds.height / 2.0,
-                                           pBounds.width,
-                                           pBounds.height);
-            CGRect pFrame = [card convertRect:rawInSuper fromView:progress.superview];
-            if (pBounds.width > 1.0 && pBounds.height > 0.1 && pFrame.size.width > 1.0 && pFrame.size.height > 0.1) {
-                CGFloat targetBottom = CGRectGetMaxY(pillRect);
-                CGFloat tx = CGRectGetMidX(pillRect) - CGRectGetMidX(pFrame);
-                CGFloat ty = targetBottom - CGRectGetMaxY(pFrame);
-                CGFloat rawScaleX = pillRect.size.width / pFrame.size.width;
-                CGFloat sx = fabs(rawScaleX - 1.0) > 0.001 ? rawScaleX : 1.0;
-                CGAffineTransform target = CGAffineTransformMakeTranslation(tx, ty);
-                if (sx != 1.0) {
-                    target = CGAffineTransformConcat(CGAffineTransformMakeScale(sx, 1.0), target);
-                }
-                if (!CGAffineTransformEqualToTransform(progress.transform, target)) {
-                    progress.transform = target;
-                }
+    if (!progress) return;
 
-                // In compact mode the 48pt glass pill sits centered inside Spotify's 56pt card, so clip the
-                // stretched progress bar directly to the pill's 24pt continuous silhouette.
-                CGFloat radius = MIN(kCardRadius, pillRect.size.height / 2.0);
-                CGFloat renderedScaleX = (pFrame.size.width * sx) / pBounds.width;
-                CGFloat renderedScaleY = pFrame.size.height / pBounds.height;
-                if (renderedScaleX > 0.001 && renderedScaleY > 0.001) {
-                    if (!ownedMask) {
-                        ownedMask = [CAShapeLayer layer];
-                        ownedMask.fillColor = UIColor.whiteColor.CGColor;
-                        objc_setAssociatedObject(progress, &kProgressMaskKey, ownedMask, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-                    }
-                    SGRProgressMaskKey cur = {
-                        pillRect.size.width, pillRect.size.height,
-                        pBounds.width, pBounds.height,
-                        renderedScaleX, renderedScaleY, radius
-                    };
-                    NSValue *prevVal = objc_getAssociatedObject(ownedMask, &kProgressMaskSigKey);
-                    BOOL needsUpdate = YES;
-                    if (prevVal) {
-                        SGRProgressMaskKey prev;
-                        [prevVal getValue:&prev];
-                        needsUpdate = fabs(prev.pillW - cur.pillW) > 0.01
-                                   || fabs(prev.pillH - cur.pillH) > 0.01
-                                   || fabs(prev.boundsW - cur.boundsW) > 0.01
-                                   || fabs(prev.boundsH - cur.boundsH) > 0.01
-                                   || fabs(prev.scaleX - cur.scaleX) > 0.001
-                                   || fabs(prev.scaleY - cur.scaleY) > 0.001
-                                   || fabs(prev.radius - cur.radius) > 0.01;
-                    }
-                    if (needsUpdate) {
-                        UIBezierPath *bp = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(0, 0, cur.pillW, cur.pillH)
-                                                                      cornerRadius:radius];
-                        CGAffineTransform toBounds = CGAffineTransformMakeTranslation(-cur.pillW / 2.0,
-                                                                                     -(cur.pillH - pFrame.size.height));
-                        toBounds = CGAffineTransformConcat(toBounds, CGAffineTransformMakeScale(1.0 / renderedScaleX, 1.0 / renderedScaleY));
-                        toBounds = CGAffineTransformConcat(toBounds, CGAffineTransformMakeTranslation(pBounds.width / 2.0, 0.0));
-                        [bp applyTransform:toBounds];
-                        [CATransaction begin];
-                        [CATransaction setDisableActions:YES];
-                        ownedMask.frame = progress.bounds;
-                        ownedMask.path = bp.CGPath;
-                        [CATransaction commit];
-                        objc_setAssociatedObject(ownedMask, &kProgressMaskSigKey,
-                                                 [NSValue valueWithBytes:&cur objCType:@encode(SGRProgressMaskKey)],
-                                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-                    }
-                    if (progress.layer.mask != ownedMask) {
-                        progress.layer.mask = ownedMask;
-                    }
+    BOOL showProgress = SGRIsBarProgressEnabled();
+    syncProgressVisibility(progress, showProgress);
+    CAShapeLayer *ownedMask = objc_getAssociatedObject(progress, &kProgressMaskKey);
+    if (!showProgress || !compact) {
+        if (!CGAffineTransformIsIdentity(progress.transform)) {
+            progress.transform = CGAffineTransformIdentity;
+        }
+        if (ownedMask && progress.layer.mask == ownedMask) {
+            progress.layer.mask = nil;
+        }
+        if (showProgress) {
+            // Under the text, 226pt on a full width card, shorter on the one in the minimized tab bar.
+            CGRect inCard = CGRectMake(52, card.bounds.size.height - 6, MAX(0, card.bounds.size.width - 160), 2);
+            CGRect target = progress.superview ? [progress.superview convertRect:inCard fromView:card] : inCard;
+            if (!CGRectEqualToRect(progress.frame, target)) {
+                progress.frame = target;
+                [progress setNeedsLayout];
+                [progress layoutIfNeeded];
+            }
+        }
+        return;
+    }
+
+    if (progress.superview && !CGRectIsNull(pillRect) && pillRect.size.width > 1.0 && pillRect.size.height > 1.0) {
+        CGSize pBounds = progress.bounds.size;
+        CGRect rawInSuper = CGRectMake(progress.center.x - pBounds.width / 2.0,
+                                       progress.center.y - pBounds.height / 2.0,
+                                       pBounds.width,
+                                       pBounds.height);
+        CGRect pFrame = [card convertRect:rawInSuper fromView:progress.superview];
+        if (pBounds.width > 1.0 && pBounds.height > 0.1 && pFrame.size.width > 1.0 && pFrame.size.height > 0.1) {
+            CGFloat targetBottom = CGRectGetMaxY(pillRect);
+            CGFloat tx = CGRectGetMidX(pillRect) - CGRectGetMidX(pFrame);
+            CGFloat ty = targetBottom - CGRectGetMaxY(pFrame);
+            CGFloat rawScaleX = pillRect.size.width / pFrame.size.width;
+            CGFloat sx = fabs(rawScaleX - 1.0) > 0.001 ? rawScaleX : 1.0;
+            CGAffineTransform target = CGAffineTransformMakeTranslation(tx, ty);
+            if (sx != 1.0) {
+                target = CGAffineTransformConcat(CGAffineTransformMakeScale(sx, 1.0), target);
+            }
+            if (!CGAffineTransformEqualToTransform(progress.transform, target)) {
+                progress.transform = target;
+            }
+
+            // In compact mode the 48pt glass pill sits centered inside Spotify's 56pt card, so clip the
+            // stretched progress bar directly to the pill's 24pt continuous silhouette.
+            CGFloat radius = MIN(kCardRadius, pillRect.size.height / 2.0);
+            CGFloat renderedScaleX = (pFrame.size.width * sx) / pBounds.width;
+            CGFloat renderedScaleY = pFrame.size.height / pBounds.height;
+            if (renderedScaleX > 0.001 && renderedScaleY > 0.001) {
+                if (!ownedMask) {
+                    ownedMask = [CAShapeLayer layer];
+                    ownedMask.fillColor = UIColor.whiteColor.CGColor;
+                    objc_setAssociatedObject(progress, &kProgressMaskKey, ownedMask, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                }
+                SGRProgressMaskKey cur = {
+                    pillRect.size.width, pillRect.size.height,
+                    pBounds.width, pBounds.height,
+                    renderedScaleX, renderedScaleY, radius
+                };
+                NSValue *prevVal = objc_getAssociatedObject(ownedMask, &kProgressMaskSigKey);
+                BOOL needsUpdate = YES;
+                if (prevVal) {
+                    SGRProgressMaskKey prev;
+                    [prevVal getValue:&prev];
+                    needsUpdate = fabs(prev.pillW - cur.pillW) > 0.01
+                               || fabs(prev.pillH - cur.pillH) > 0.01
+                               || fabs(prev.boundsW - cur.boundsW) > 0.01
+                               || fabs(prev.boundsH - cur.boundsH) > 0.01
+                               || fabs(prev.scaleX - cur.scaleX) > 0.001
+                               || fabs(prev.scaleY - cur.scaleY) > 0.001
+                               || fabs(prev.radius - cur.radius) > 0.01;
+                }
+                if (needsUpdate) {
+                    UIBezierPath *bp = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(0, 0, cur.pillW, cur.pillH)
+                                                                  cornerRadius:radius];
+                    CGAffineTransform toBounds = CGAffineTransformMakeTranslation(-cur.pillW / 2.0,
+                                                                                 -(cur.pillH - pFrame.size.height));
+                    toBounds = CGAffineTransformConcat(toBounds, CGAffineTransformMakeScale(1.0 / renderedScaleX, 1.0 / renderedScaleY));
+                    toBounds = CGAffineTransformConcat(toBounds, CGAffineTransformMakeTranslation(pBounds.width / 2.0, 0.0));
+                    [bp applyTransform:toBounds];
+                    [CATransaction begin];
+                    [CATransaction setDisableActions:YES];
+                    ownedMask.frame = progress.bounds;
+                    ownedMask.path = bp.CGPath;
+                    [CATransaction commit];
+                    objc_setAssociatedObject(ownedMask, &kProgressMaskSigKey,
+                                             [NSValue valueWithBytes:&cur objCType:@encode(SGRProgressMaskKey)],
+                                             OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                }
+                if (progress.layer.mask != ownedMask) {
+                    progress.layer.mask = ownedMask;
                 }
             }
         }
     }
 }
 
-static void restyleLegacyCardContent(UIView *card, BOOL nativeDuration) {
-    SGForEachView(card, ^(UIView *v) {
-        if (inStrip(v, card)) return;
-        CGSize size = v.bounds.size;
-        BOOL square = size.width >= 36 && size.width <= 48 && fabs(size.width - size.height) < 1;
-        if (!square || v.layer.cornerRadius <= 0) return;
-        if (v.layer.cornerRadius >= size.width / 2) {
-            if (!sg_cardArtwork) sg_cardArtwork = v;
-            return;
-        }
-        UIView *outer = v;
-        for (UIView *u = v; u && u != card && CGSizeEqualToSize(u.bounds.size, size); u = u.superview) {
-            roundView(u, size.width / 2);
-            u.clipsToBounds = YES;
-            outer = u;
-        }
-        sg_cardArtwork = outer;
-    });
-    // A named native duration slot is positioned separately, never also
-    // selected by the generic short-view heuristic.
+static void restyleCardContent(UIView *card, BOOL nativeDuration) {
+    if (!card) return;
+    BOOL compact = SGRIsEffectiveCompact();
+    BOOL isCircle = SGInt(SGRKeyBarArtworkShape, SGRBarArtworkShapeCircle) == SGRBarArtworkShapeCircle;
+    styleCardArtwork(card, compact, isCircle);
+    // A named native duration slot is positioned separately by SGRDurationFollower,
+    // never also selected by the generic short-view heuristic.
     if (nativeDuration) { sg_progress = nil; return; }
     __block UIView *progress = sg_progress;
     if (![progress isDescendantOfView:card]) {
@@ -465,10 +503,14 @@ static void restyleLegacyCardContent(UIView *card, BOOL nativeDuration) {
         });
         sg_progress = progress;
     }
+    if (!progress) return;
+    BOOL showProgress = SGRIsBarProgressEnabled();
+    syncProgressVisibility(progress, showProgress);
+    if (!showProgress) return;
     // Under the text, 226pt on a full width card, shorter on the one in the minimized tab bar.
     CGRect inCard = CGRectMake(52, card.bounds.size.height - 6, MAX(0, card.bounds.size.width - 160), 2);
     CGRect target = progress.superview ? [progress.superview convertRect:inCard fromView:card] : CGRectZero;
-    if (progress && !CGRectEqualToRect(progress.frame, target)) {
+    if (!CGRectEqualToRect(progress.frame, target)) {
         progress.frame = target;
         [progress setNeedsLayout];
         [progress layoutIfNeeded];
@@ -616,6 +658,8 @@ static void restoreEdges(UIView *bar) {
 }
 
 static BOOL setEdges(UIView *bar, CGFloat left, CGFloat right) {
+    // Edges already where they are asked for walk nothing: placeInline asks on every layout pass of the bar.
+    if (!SGRIsEffectiveCompact() && fabs(CGRectGetMinX(bar.frame) - left) < 0.25 && fabs(CGRectGetMaxX(bar.frame) - right) < 0.25) return YES;
     UIView *superview = bar.superview;
     if (!superview) return NO;
     if (bar.translatesAutoresizingMaskIntoConstraints) {
@@ -1052,6 +1096,21 @@ static UIView *barExtraStackItem(UIView *v, UIView *bar, BOOL includeAddTo, BOOL
     return item;
 }
 
+static void syncExpandedNextButton(UIView *bar) {
+    BOOL showNext = SGRIsBarNextButtonEnabled();
+    SGRBarNextButton *next = ensureNextButton(bar);
+    if (!next) return;
+    if (next.hidden && showNext) {
+        next.hidden = NO;
+        SGRAnimate(SGRMotionRespond, ^{ [next updateAvailability:NO]; }, nil);
+    } else if (showNext && ![next.layer animationForKey:@"opacity"]) {
+        [next updateAvailability:NO];
+    }
+    if (next.fallbackPlayView) {
+        next.fallbackPlayView.transform = showNext ? CGAffineTransformMakeTranslation(-42.0, 0) : CGAffineTransformIdentity;
+    }
+}
+
 static void tuckExtras(UIView *bar, BOOL tuck) {
     if (!bar) return;
     if (!sg_tucked) sg_tucked = [NSHashTable weakObjectsHashTable];
@@ -1061,49 +1120,20 @@ static void tuckExtras(UIView *bar, BOOL tuck) {
     BOOL showNext = SGRIsBarNextButtonEnabled();
     SGRBarNextButton *next = ensureNextButton(bar);
 
+    // A stack hides an item only once the animation it was hidden in ends, so the buttons also fade on
+    // their own, out as the card heads for the row and back in after it leaves.
     if (!tuck) {
         NSArray<UIView *> *items = sg_tucked.allObjects;
         [sg_tucked removeAllObjects];
         NSMutableArray<UIView *> *restored = [NSMutableArray array];
-        [UIView performWithoutAnimation:^{
-            for (UIView *item in items) {
-                if (item == next && !showNext) continue;
-                item.alpha = 0;
-                item.hidden = NO;
-                [restored addObject:item];
-            }
-            if (next) {
-                if (!showNext) {
-                    next.hidden = YES;
-                    next.alpha = 0;
-                } else if (next.hidden) {
-                    next.alpha = 0;
-                    next.hidden = NO;
-                    if (![restored containsObject:next]) [restored addObject:next];
-                } else if (![restored containsObject:next] && ![next.layer animationForKey:@"opacity"]) {
-                    CGFloat targetAlpha = hasPlayableNextTrack(SGPlayerState()) ? 1.0 : 0.35;
-                    if (fabs(next.alpha - targetAlpha) > 0.01) [restored addObject:next];
-                }
-                if (next.fallbackPlayView) {
-                    next.fallbackPlayView.transform = showNext ? CGAffineTransformMakeTranslation(-42.0, 0) : CGAffineTransformIdentity;
-                }
-            }
-            SGForEachView(bar, ^(UIView *v) {
-                UIView *item = barExtraStackItem(v, bar, NO, NULL);
-                if (!item) return;
-                if (hideFullConnect) {
-                    item.hidden = YES;
-                    item.alpha = 0;
-                    [restored removeObject:item];
-                } else if (item.hidden) {
-                    item.alpha = 0;
-                    item.hidden = NO;
-                    if (![restored containsObject:item]) [restored addObject:item];
-                }
-            });
-        }];
+        for (UIView *item in items) {
+            if (item == next && !showNext) continue;
+            if (item != next && hideFullConnect && barExtraStackItem(item, bar, NO, NULL)) continue;
+            item.hidden = NO;
+            [restored addObject:item];
+        }
         if (restored.count) {
-            SGRAnimate(SGRMotionFade, ^{
+            SGRAnimate(SGRMotionRespond, ^{
                 for (UIView *item in restored) {
                     if (item == next) [next updateAvailability:NO];
                     else item.alpha = 1;
@@ -1113,37 +1143,29 @@ static void tuckExtras(UIView *bar, BOOL tuck) {
         return;
     }
 
-    [UIView performWithoutAnimation:^{
-        if (next) {
-            if (!next.hidden) {
-                next.hidden = YES;
-                next.alpha = 0;
-                [sg_tucked addObject:next];
-            }
-            if (next.fallbackPlayView) {
-                next.fallbackPlayView.transform = CGAffineTransformIdentity;
-            }
+    if (next) {
+        if (!next.hidden) {
+            next.hidden = YES;
+            SGRAnimate(SGRMotionExit, ^{ next.alpha = 0; }, nil);
+            [sg_tucked addObject:next];
         }
+        if (next.fallbackPlayView) {
+            next.fallbackPlayView.transform = CGAffineTransformIdentity;
+        }
+    }
 
-        // Never touch ConnectStateView inside InformationContainer (the "playing on..." subtitle row):
-        // walking up from it reaches InformationContainer itself and collapses the entire text column.
-        SGForEachView(bar, ^(UIView *v) {
-            BOOL connect = NO;
-            UIView *item = barExtraStackItem(v, bar, YES, &connect);
-            if (!item) return;
-            if (connect && keepInlineConnect && !compact) {
-                if (item.hidden) {
-                    item.hidden = NO;
-                    item.alpha = 1;
-                }
-                return;
-            }
-            if (item.hidden) return;
-            item.hidden = YES;
-            item.alpha = 0;
-            [sg_tucked addObject:item];
-        });
-    }];
+    // Never touch ConnectStateView inside InformationContainer (the "playing on..." subtitle row):
+    // walking up from it reaches InformationContainer itself and collapses the entire text column.
+    SGForEachView(bar, ^(UIView *v) {
+        BOOL connect = NO;
+        UIView *item = barExtraStackItem(v, bar, YES, &connect);
+        if (!item) return;
+        if (connect && keepInlineConnect && !compact) return;
+        if (item.hidden) return;
+        item.hidden = YES;
+        SGRAnimate(SGRMotionExit, ^{ item.alpha = 0; }, nil);
+        [sg_tucked addObject:item];
+    });
 }
 
 // The Music app's two lines, the title over the artists, in place of Spotify's "title • artists" and the
@@ -1172,6 +1194,22 @@ static void tuckExtras(UIView *bar, BOOL tuck) {
 
 - (void)layoutSubviews {
     [super layoutSubviews];
+    if (!SGRIsEffectiveCompact()) {
+        CGSize size = self.bounds.size;
+        _title.textColor = SGRPrimary();
+        _artists.textColor = SGRSecondary();
+        _title.font = SGRFont(UIFontTextStyleSubheadline, UIFontWeightSemibold, UIContentSizeCategoryLarge);
+        _artists.font = SGRFont(UIFontTextStyleFootnote, UIFontWeightRegular, UIContentSizeCategoryLarge);
+        CGFloat titleHeight = ceil(_title.font.lineHeight), artistsHeight = ceil(_artists.font.lineHeight);
+        BOOL two = !_inRow && _artists.text.length;
+        // The lines share 2pt of their leading, set as close as the Music app sets its card's.
+        CGFloat shared = 2;
+        CGFloat top = round((size.height - titleHeight - (two ? artistsHeight - shared : 0)) / 2);
+        _title.frame = CGRectMake(0, top, size.width, titleHeight);
+        _artists.frame = CGRectMake(0, top + titleHeight - shared, size.width, artistsHeight);
+        _artists.alpha = two ? 1 : 0;
+        return;
+    }
     static UIFont *compactTitleFont, *compactArtistsFont;
     static UIColor *artistGray;
     static dispatch_once_t once;
@@ -1182,20 +1220,17 @@ static void tuckExtras(UIView *bar, BOOL tuck) {
     });
     [UIView performWithoutAnimation:^{
         CGSize size = self.bounds.size;
-        BOOL compact = SGRIsEffectiveCompact();
         UIColor *primary = SGRPrimary();
         if (![_title.textColor isEqual:primary]) _title.textColor = primary;
-        UIColor *artistColor = (compact && !SGRIncreaseContrast()) ? artistGray : SGRSecondary();
+        UIColor *artistColor = !SGRIncreaseContrast() ? artistGray : SGRSecondary();
         if (![_artists.textColor isEqual:artistColor]) _artists.textColor = artistColor;
-        UIFont *titleFont = compact ? compactTitleFont : SGRFont(UIFontTextStyleSubheadline, UIFontWeightSemibold, UIContentSizeCategoryLarge);
-        UIFont *artistsFont = compact ? compactArtistsFont : SGRFont(UIFontTextStyleFootnote, UIFontWeightRegular, UIContentSizeCategoryLarge);
-        if (_title.font != titleFont && ![_title.font isEqual:titleFont]) _title.font = titleFont;
-        if (_artists.font != artistsFont && ![_artists.font isEqual:artistsFont]) _artists.font = artistsFont;
+        if (_title.font != compactTitleFont && ![_title.font isEqual:compactTitleFont]) _title.font = compactTitleFont;
+        if (_artists.font != compactArtistsFont && ![_artists.font isEqual:compactArtistsFont]) _artists.font = compactArtistsFont;
         CGFloat titleHeight = ceil(_title.font.lineHeight), artistsHeight = ceil(_artists.font.lineHeight);
-        // Outside compact mode the minimized row keeps the title alone, matching upstream.
-        BOOL two = (compact || !_inRow) && _artists.text.length > 0;
-        // The lines share 1.5pt of their leading in compact (~14.5pt baseline-to-baseline), 2pt normally.
-        CGFloat shared = compact ? 1.5 : 2.0;
+        // Compact mode keeps two lines in the minimized row too.
+        BOOL two = _artists.text.length > 0;
+        // The lines share 1.5pt of their leading in compact (~14.5pt baseline-to-baseline).
+        CGFloat shared = 1.5;
         CGFloat totalH = titleHeight + (two ? artistsHeight - shared : 0);
         CGFloat top = round((size.height - totalH) / 2.0);
         CGRect titleFrame = CGRectMake(0, top, size.width, titleHeight);
@@ -1230,17 +1265,20 @@ static BOOL sg_placingText;
 static void placeText(UIView *page) {
     if (!page || sg_placingText) return;
     sg_placingText = YES;
-    // Ensure page's subviews and unit have settled their frames on cold launch when layout is top-down.
-    if (!sg_barMoves) {
+    BOOL compact = SGRIsEffectiveCompact();
+    // The cell lays itself out before its content view places Spotify's text, so the text is placed first.
+    if (compact && !sg_barMoves) {
         [UIView performWithoutAnimation:^{
             [page layoutIfNeeded];
             for (UIView *sub in page.subviews) [sub layoutIfNeeded];
         }];
+    } else {
+        [page layoutIfNeeded];
     }
     UIView *unit = SGFirstView(page, ^BOOL(UIView *v) {
         return [v.accessibilityIdentifier isEqualToString:kUnitId];
     });
-    if (unit && !sg_barMoves) {
+    if (compact && unit && !sg_barMoves) {
         [UIView performWithoutAnimation:^{
             [unit.superview layoutIfNeeded];
             [unit layoutIfNeeded];
@@ -1279,35 +1317,40 @@ static void placeText(UIView *page) {
     }
 
     SGRBarText *text = objc_getAssociatedObject(page, &kTextKey);
-    if (!text) {
+    BOOL made = !text;
+    if (made) {
         text = [SGRBarText new];
         objc_setAssociatedObject(page, &kTextKey, text, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    // Inside Spotify's unit, spanning the page's height so the two lines center vertically from launch.
-    CGFloat width = unit.bounds.size.width > 8.0 ? unit.bounds.size.width : page.bounds.size.width;
-    CGFloat height = page.bounds.size.height > 8.0 ? page.bounds.size.height : (SGRIsEffectiveCompact() ? 48.0 : 56.0);
-    CGFloat unitY = SGFrameIn(unit, page).origin.y;
-    CGRect frame = CGRectMake(0, -unitY, width, height);
+    // Inside Spotify's unit, so the text moves and fades with it as Spotify slides a page's in and out: the page's
+    // height, which the card shows whole, and a line of text wide.
+    CGFloat width = compact && unit.bounds.size.width <= 8.0 ? page.bounds.size.width : unit.bounds.size.width;
+    CGFloat height = compact && page.bounds.size.height <= 8.0 ? 48.0 : page.bounds.size.height;
+    CGRect frame = CGRectMake(0, -SGFrameIn(unit, page).origin.y, width, height);
+    BOOL inRow = sg_inline != nil;
     void (^place)(void) = ^{
         if (text.superview != unit) [unit addSubview:text];
         else if (unit.subviews.lastObject != text) [unit bringSubviewToFront:text];
         if (!CGRectEqualToRect(text.frame, frame)) text.frame = frame;
         text.title.text = title;
         text.artists.text = artists ?: @"";
-        text.inRow = sg_inline != nil;
         // Every pass: the artists can come in after the title.
+        text.inRow = inRow;
         [text setNeedsLayout];
         [text layoutIfNeeded];
     };
-    // Placed without animating UILabel bounds/position so kCAGravityCenter never shifts the text left mid-spring.
-    [UIView performWithoutAnimation:place];
+    // A new page's text is placed where it belongs, never grown from nothing inside the bar's animation.
+    // In compact mode always avoid animating UILabel bounds/position so kCAGravityCenter never shifts mid-spring.
+    if (made || compact) [UIView performWithoutAnimation:place];
+    else place();
     for (UIView *sub in unit.subviews) if (sub != text && sub.alpha > 0) sub.alpha = 0;
     sg_placingText = NO;
 }
 
 static void placeTexts(UIView *bar) {
+    BOOL compact = SGRIsEffectiveCompact();
     SGForEachView(bar, ^(UIView *v) {
-        if (SGClassNamed(v.class, @"InformationContainer")) {
+        if (compact && SGClassNamed(v.class, @"InformationContainer")) {
             v.clipsToBounds = YES;
             if (v.hidden) v.hidden = NO;
             if (v.alpha < 1.0) v.alpha = 1.0;
@@ -1369,19 +1412,26 @@ static void placeInline(UIViewController *container) {
     // Where the view stands untransformed, in the slot's coordinates.
     CGPoint origin = CGPointMake(view.center.x - view.bounds.size.width / 2, view.center.y - view.bounds.size.height / 2);
     if (!edgesTo(bar, slot, origin)) {
+        BOOL wasInline = sg_inline != nil;
+        if (wasInline) tuckExtras(bar, NO);
         sg_inline = nil;
-        tuckExtras(bar, NO);
-        // Above the bar the card takes the glass row's edges (SGRTabBarGlassRow).
         CGRect row = bar && bar.superview == view ? SGRTabBarGlassRow(view.superview) : CGRectNull;
         if (!edgesTo(bar, row, origin)) restoreEdges(bar);
         CGAffineTransform rest = uninlineTransform(bar);
         if (!CGAffineTransformEqualToTransform(view.transform, rest)) view.transform = rest;
+        if (bar) {
+            if (!wasInline && (SGRIsBarNextButtonEnabled() || SGRIsEffectiveCompact() || sg_barNextButton || sg_barPlayGlyph)) {
+                syncExpandedNextButton(bar);
+            }
+            placeTexts(bar);
+        }
         return;
     }
     CGAffineTransform move = CGAffineTransformMakeTranslation(0, CGRectGetMidY(slot) - origin.y - CGRectGetMidY(track));
     if (!CGAffineTransformEqualToTransform(view.transform, move)) view.transform = move;
-    sg_inline = view;
     tuckExtras(bar, YES);
+    sg_inline = view;
+    placeTexts(bar);
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         NSMutableString *clips = [NSMutableString string];
@@ -1399,6 +1449,22 @@ static void placeInline(UIViewController *container) {
 static void styleNowPlayingBar(UIViewController *container);
 
 void SGRNowPlayingBarFollowTabBar(void) {
+    UIViewController *container = sg_container;
+    if (!container.isViewLoaded) return;
+    if (SGRIsEffectiveCompact()) {
+        resetArtworkTransform(sg_card);
+        styleNowPlayingBar(container);
+    } else {
+        placeInline(container);
+        [container.view setNeedsLayout];
+    }
+    [container.view layoutIfNeeded];
+    SGRSnackbarFollowNowPlayingBar();
+    SGRTooltipFollowNowPlayingBar();
+    SGRChatComposerFollowTabBar();
+}
+
+void SGRRefreshNowPlayingBar(void) {
     UIViewController *container = sg_container;
     if (!container.isViewLoaded) return;
     resetArtworkTransform(sg_card);
@@ -1491,11 +1557,6 @@ static CGRect trackFrame(UIView *bar, UIView *card, UIView *strip, CGRect stripF
         frame.size.height -= cut;
         if (*stripAbove) frame.origin.y += cut;
     }
-    if (SGRIsEffectiveCompact() && frame.size.height > 50) {
-        CGFloat diff = frame.size.height - 48;
-        frame.origin.y += round(diff / 2.0);
-        frame.size.height = 48;
-    }
     frame.size.height = MIN(frame.size.height, 80);
     return frame.size.height < 30 || frame.size.width < 100 ? CGRectNull : frame;
 }
@@ -1514,14 +1575,15 @@ static void styleNowPlayingBar(UIViewController *container) {
     if (!sgr_nowPlayingPainted) sgr_nowPlayingPainted = [NSHashTable weakObjectsHashTable];
     sgr_nowPlayingRoot = bar;
 
-    // Reset artwork transform before any layout pass so Auto Layout never measures a scaled frame.
-    resetArtworkTransform(sg_card);
-
-    // Ensure bar's subviews (the card and its children) have laid out during cold launch's top-down layout pass.
-    if (!sg_barMoves) {
-        [UIView performWithoutAnimation:^{
-            for (UIView *sub in bar.subviews) [sub layoutIfNeeded];
-        }];
+    BOOL compact = SGRIsEffectiveCompact();
+    if (compact) {
+        // Reset artwork transform before any layout pass so Auto Layout never measures a scaled frame.
+        resetArtworkTransform(sg_card);
+        if (!sg_barMoves) {
+            [UIView performWithoutAnimation:^{
+                for (UIView *sub in bar.subviews) [sub layoutIfNeeded];
+            }];
+        }
     }
 
     // What is painted now, before it goes clear; SGRRepaint.x adds what Spotify paints later. Its size is
@@ -1572,14 +1634,16 @@ static void styleNowPlayingBar(UIViewController *container) {
     placeInline(container);
     SGRPlayerAppleMiniConnectIn(bar);
 
-    // Flush any constraint changes from setEdges / tuckExtras so card, artwork, text and buttons have settled frames.
-    [container.view layoutIfNeeded];
-    [bar layoutIfNeeded];
-    if (card) {
-        [card layoutIfNeeded];
-        for (UIView *sub in card.subviews) [sub layoutIfNeeded];
+    if (compact) {
+        // Flush any constraint changes from setEdges / tuckExtras so card, artwork, text and buttons have settled frames.
+        [container.view layoutIfNeeded];
+        [bar layoutIfNeeded];
+        if (card) {
+            [card layoutIfNeeded];
+            for (UIView *sub in card.subviews) [sub layoutIfNeeded];
+        }
+        placeTexts(bar);
     }
-    placeTexts(bar);
     CGRect frame = trackFrame(bar, card, strip, stripFrame, container.view, &stripAbove);
     if (CGRectIsNull(frame)) {
         sg_stylingBar = NO;
@@ -1588,11 +1652,13 @@ static void styleNowPlayingBar(UIViewController *container) {
 
     BOOL compactGlass = SGRLegacyTabBarOn() && sg_inline != nil;
     // Preserve artwork and glyph size; the visible pane, film and dim use
-    // the same height/radius as the two neighboring controls.
-    if (compactGlass) {
+    // the same height/radius as the two neighboring controls. Apply the 48 pt height once.
+    if ((compact || compactGlass) && frame.size.height > 48) {
         CGFloat midY = CGRectGetMidY(frame);
         frame.size.height = 48;
-        frame.origin.y = midY - frame.size.height / 2;
+        frame.origin.y = (compactGlass && !compact)
+            ? (midY - frame.size.height / 2)
+            : round(midY - frame.size.height / 2);
     }
     CGFloat radius = compactGlass ? frame.size.height / 2 : MIN(kCardRadius, frame.size.height / 2);
     UIView *duration = nil;
@@ -1605,10 +1671,10 @@ static void styleNowPlayingBar(UIViewController *container) {
     if (card) {
         roundView(card, radius);
         if (compactGlass) card.layer.cornerCurve = kCACornerCurveCircular;
-        if (SGRLegacyTabBarOn()) restyleLegacyCardContent(card, duration != nil);
-        else restyleCardContent(card, [card convertRect:frame fromView:container.view]);
+        if (SGRLegacyTabBarOn()) restyleCardContent(card, duration != nil);
+        else restyleSystemCardContent(card, compact ? [card convertRect:frame fromView:container.view] : CGRectNull);
     }
-    if (sg_barPlayView) {
+    if (sg_barPlayView && (compact || SGRIsBarNextButtonEnabled() || sg_barPlayGlyph)) {
         styleBarPlayButton(sg_barPlayView);
     }
 
@@ -1619,7 +1685,11 @@ static void styleNowPlayingBar(UIViewController *container) {
     sg_cardGlass = glass;
     glass.frame = frame;
     SGShapeGlass(glass, radius, compactGlass);
-    if (duration) alignDurationProgress(duration, glass);
+    if (duration) {
+        BOOL showProgress = SGRIsBarProgressEnabled();
+        syncProgressVisibility(duration, showProgress);
+        if (showProgress) alignDurationProgress(duration, glass);
+    }
     if (SGRLegacyTabBarOn()) glass.layer.cornerCurve = compactGlass || SGUseLegacyGlass() ? kCACornerCurveCircular : kCACornerCurveContinuous;
     // Dimmed as the tab bar's glass is, so the card's text and buttons stand out over a bright page (below iOS 26).
     BOOL legacyCapsule = SGRLegacyTabBarOn() && SGUseLegacyGlass();
@@ -1716,7 +1786,7 @@ void SGRNowPlayingBarRestoreLegacyCard(void) {
     %orig;
     UIView *duration = ((UIViewController *)self).viewIfLoaded;
     UIView *host = sg_container.viewIfLoaded;
-    if (SGRLegacyTabBarOn() && host && [duration isDescendantOfView:host] && sg_cardGlass.window)
+    if (SGRLegacyTabBarOn() && SGRIsBarProgressEnabled() && host && [duration isDescendantOfView:host] && sg_cardGlass.window)
         alignDurationProgress(duration, sg_cardGlass);
 }
 %end

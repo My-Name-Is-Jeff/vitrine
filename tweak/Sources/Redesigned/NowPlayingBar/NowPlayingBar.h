@@ -45,6 +45,8 @@ CGFloat SGRNowPlayingArtworkCornerRadius(CGFloat width);
 // Lays the bar out again at once, into the minimized tab bar's slot or back above the bar
 // (Navbar.h's SGRTabBarInlineSlot); TabBar.x calls it inside its own animation.
 void SGRNowPlayingBarFollowTabBar(void);
+// Lays out and restyles the bar immediately after a mini-player setting changes.
+void SGRRefreshNowPlayingBar(void);
 // Restyle the real mini card after an interactive player open is cancelled.
 void SGRNowPlayingBarRestoreLegacyCard(void);
 // The player's morph keeps the real tab bar where it is and drops Spotify's tab bar stand-in (BarTransition.x).
