@@ -51,9 +51,10 @@ CGFloat SGRTabBarRoom(void) {
 // UIKit asks for 62 + max(21, inset) on a phone with a home button, max(83, 49 + inset) on a Face ID
 // phone, by the safe area of the view the bar stands in. The bar's host keeps the room out of that; if
 // it ever reached the bar again, the bar would ask for more room every pass, so what it asks for with
-// no room made is what is kept. It is asked of the full bar on screen only: the minimized bar holds other items
-// (one glyph, no title) and asks for another height, and a room that changed as the bar minimized moved the page's
-// inset from inside -[UIScrollView setContentOffset:], the scroll answered it, and the app hung (c52af73).
+// no room made is what is kept. The height is measured and cached once from the expanded full bar on screen
+// (and room adjustments freeze while minimized unless the underlying external safe area changes): a minimized bar
+// holds fewer items and asks for another height, and changing room mid-minimize feeds back into
+// -[UIScrollView setContentOffset:].
 CGFloat SGRTabBarGlassHeight(UITabBar *bar, UIView *stockBar) {
     if (sg_glassHeight > 0) return sg_glassHeight;
     if (bar && !SGRTabBarMinimized() && !SGRTabBarMinimizedTarget()) {

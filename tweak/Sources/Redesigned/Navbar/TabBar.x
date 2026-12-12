@@ -454,16 +454,25 @@ static UIView *platterIn(UIView *bar) {
     UIView *source = self.sources[index];
     BOOL again = item == self.shown;
     self.shown = item;
-    // On the minimized bar, tapping a tab that is already active (or the lone circle if unsplit) brings the
-    // whole bar back without repassing the tap to Spotify's stack (which would pop to root). Tapping an inactive
-    // tab (e.g. tapping Home while on Search, or Search while on Home) forwards the tap and unsandwiches.
-    SGRSystemTabBar *apartBar = self.stockBar ? objc_getAssociatedObject(self.stockBar, &kApartBarKey) : nil;
-    BOOL hasApart = apartBar && !apartBar.hidden && apartBar.sources.count > 0;
-    UIView *lit = SGRNavbarLitTab();
-    BOOL active = (lit && source == lit) || (!lit && isActive(source));
-    if (sg_minimized && (again || active || !hasApart)) {
-        SGRSetTabBarMinimized(NO, YES);
-        return;
+    // When Compact tab bar or Split Search when minimized is enabled, tapping an active/lone minimized
+    // circle expands without popping Spotify's stack while tapping an inactive circle switches and expands.
+    // With both switches off, preserve upstream behavior (leading expands, trailing stays minimized).
+    BOOL musicTaps = SGRIsSandwichCompact() || SGRIsBarAutoSplit();
+    if (musicTaps) {
+        SGRSystemTabBar *apartBar = self.stockBar ? objc_getAssociatedObject(self.stockBar, &kApartBarKey) : nil;
+        BOOL hasApart = apartBar && !apartBar.hidden && apartBar.sources.count > 0;
+        UIView *lit = SGRNavbarLitTab();
+        BOOL active = (lit && source == lit) || (!lit && isActive(source));
+        if (sg_minimized && (again || active || !hasApart)) {
+            SGRSetTabBarMinimized(NO, YES);
+            return;
+        }
+    } else {
+        BOOL leading = self.stockBar && objc_getAssociatedObject(self.stockBar, &kBarKey) == self;
+        if (sg_minimized && (again || leading)) {
+            SGRSetTabBarMinimized(NO, YES);
+            return;
+        }
     }
     // One of Spotify's own takes the light back from a tab of the mod's own.
     if (!SGClassIs(source.class, @"SGRTabItemView")) SGRNavbarForgetTab();
@@ -471,7 +480,7 @@ static UIView *platterIn(UIView *bar) {
     if (!self.holding) forwardTap(source);
     self.partner.selectedItem = nil;
     self.partner.shown = nil;
-    if (sg_minimized && !self.holding) SGRSetTabBarMinimized(NO, YES);
+    if (musicTaps && sg_minimized && !self.holding) SGRSetTabBarMinimized(NO, YES);
     // Spotify repaints its labels a moment later; a tap it did not take snaps the selection back.
     UIView *stockBar = self.stockBar;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{

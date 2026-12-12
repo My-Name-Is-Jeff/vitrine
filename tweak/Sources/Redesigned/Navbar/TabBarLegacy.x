@@ -2065,6 +2065,11 @@ static void placeCompact(UIView *stockBar, SGRLegacyTabBar *bar, UIView *host, N
                 UIView *stock = weakStock;
                 SGRLegacyTabBar *legacy = stock ? objc_getAssociatedObject(stock, &kBarKey) : nil;
                 SGRLegacyCircle *circle = weakLead;
+                BOOL musicTaps = SGRIsSandwichCompact() || SGHidden(SGRKeyNavbarAutoSplit);
+                if (sg_minimized && !musicTaps) {
+                    SGRSetTabBarMinimized(NO, YES);
+                    return;
+                }
                 if (sg_minimized && legacy) {
                     NSUInteger idx = circle.item ? [legacy.items indexOfObject:circle.item] : NSNotFound;
                     UIView *leadSource = idx != NSNotFound && idx < legacy.sources.count ? legacy.sources[idx] : nil;
@@ -2101,7 +2106,8 @@ static void placeCompact(UIView *stockBar, SGRLegacyTabBar *bar, UIView *host, N
                 UIView *stock = weakStock;
                 SGRLegacyTabBar *legacy = stock ? objc_getAssociatedObject(stock, &kBarKey) : nil;
                 SGRLegacyCircle *circle = weakTrail;
-                if (sg_minimized && legacy && !circle.holdsCreate) {
+                BOOL musicTaps = SGRIsSandwichCompact() || SGHidden(SGRKeyNavbarAutoSplit);
+                if (musicTaps && sg_minimized && legacy && !circle.holdsCreate) {
                     NSUInteger apartIndex = (legacy.folded && legacy.apartItem) ? [legacy.items indexOfObject:legacy.apartItem] : NSNotFound;
                     UIView *apartSource = legacy.folded
                         ? (apartIndex < legacy.sources.count ? legacy.sources[apartIndex] : nil)
