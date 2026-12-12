@@ -190,6 +190,8 @@ UIView *SGRPlayerEncoreGlyphIn(SGRGlyphButton *button, NSString *name);
 // The screen stays on while the lyrics are open and a song plays (PlayerLyrics.x). On until switched off. Applies when the
 // lyrics next open or the player next changes.
 #define SGRKeyLyricsKeepAwake @"spotifyglass.redesign.lyrics.keepAwake"
+// Leave the lyrics open when the player minimizes (PlayerLyrics.x). Off until switched on.
+#define SGRKeyLyricsKeepOnMinimize @"spotifyglass.redesign.lyrics.keepOnMinimize"
 void SGRPlayerShowLandscape(BOOL show);
 // The playing track's lines came in, or turned out to be none: the landscape screen lays out for it.
 void SGRPlayerLandscapeLinesChanged(void);
