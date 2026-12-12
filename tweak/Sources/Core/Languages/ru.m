@@ -1,3 +1,4 @@
+// Russian translation by isa kzn (@timaaa2005)
 // Russian: the English text of a settings page and its translation, one pair to a line (Core/SGLanguage.h).
 // scripts/check-languages.py reads this file.
 const char *const SGLanguage_ru[] = {
