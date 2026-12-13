@@ -67,8 +67,6 @@ static BOOL sg_alone;                       // the lines have the player to them
 static BOOL sg_touching;                    // a finger is on the player, which holds the clock (SGRPlayerTouchWatcher)
 static NSTimer *sg_rest;
 static __weak UIGestureRecognizer *sg_wake; // on the player, on while alone: the tap that brings the controls back
-static CGRect sg_lastValidCoverFrame;       // fallback while the player's cover list is hidden or laying out
-static CGFloat sg_lastValidCoverWidth;      // host width when sg_lastValidCoverFrame was captured
 static BOOL sg_thumbKeptHidden;             // hidden by PlayerMorph while a stand-in cover flies to/from it
 static BOOL sg_playerVisible;               // YES while the player view controller is presented on screen
 
@@ -221,26 +219,11 @@ static CGRect untransformed(UIView *view, UIView *host) {
     return CGRectOffset(frame, -t.tx, -t.ty);
 }
 
-static CGRect validCoverFrameIn(UIView *host) {
-    CGRect cover = SGRPlayerCoverFrameIn(host);
-    if (!CGRectIsNull(cover) && cover.size.width >= 150.0) {
-        sg_lastValidCoverFrame = cover;
-        sg_lastValidCoverWidth = host.bounds.size.width;
-        return cover;
-    }
-    if (sg_lastValidCoverFrame.size.width >= 150.0 && fabs(sg_lastValidCoverWidth - host.bounds.size.width) < 1.0) {
-        return sg_lastValidCoverFrame;
-    }
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{ SGLog(@"redesign player: cover frame not found in %@, skipping cover morph", host.class); });
-    return CGRectNull;
-}
-
 static SGRLyricsLayout layoutIn(UIView *host) {
     SGRLyricsLayout l = {0};
     UIView *info = sg_info.viewIfLoaded, *duration = sg_duration.viewIfLoaded, *title = sg_titleElement;
     if (!host || host.bounds.size.height < kLivingHeight || !info || !duration) return l;
-    CGRect area = SGRPlayerArtworkAreaIn(host), cover = validCoverFrameIn(host);
+    CGRect area = SGRPlayerArtworkAreaIn(host), cover = SGRPlayerCoverFrameIn(host);
     if (CGRectIsNull(area) || area.size.width < 100.0 || CGRectIsNull(cover)) return l;
     CGRect row = untransformed(info, host), bar = untransformed(duration, host);
     // The thumbnail takes the title's own leading edge, so the two line up down the page.
@@ -851,7 +834,8 @@ static void replace(void) {
         if (!existingOverlay.superview) [existingOverlay restoreCoverList];
         return;
     }
-    SGRPlayerLyricsOverlay *overlay = overlayIn(host);
+    BOOL keepsOpen = keepsLyricsOnMinimize();
+    SGRPlayerLyricsOverlay *overlay = keepsOpen ? overlayIn(host) : objc_getAssociatedObject(host, &kOverlayKey);
     if (!overlay.superview) return;
     if (overlay.superview == host && host.subviews.lastObject != overlay) [host bringSubviewToFront:overlay];
     if (sg_alone) {
@@ -864,20 +848,24 @@ static void replace(void) {
     place(overlay, host, l);
     overlay.thumb.transform = thumbTransform(l);
     overlay.cover.layer.cornerRadius = thumbRadius(l, YES);
-    UIImage *picture = SGRNowPlayingArtwork(NULL, NULL);
-    if (picture && overlay.cover.image != picture) overlay.cover.image = picture;
-    overlay.stage.hidden = NO;
-    overlay.stage.alpha = 1.0;
-    overlay.stage.transform = CGAffineTransformIdentity;
-    overlay.thumb.hidden = NO;
-    overlay.thumb.alpha = (sg_thumbKeptHidden || (sg_alone && !keepsTitle())) ? 0.0 : 1.0;
-    overlay.lyrics.hidden = NO;
-    overlay.lyrics.alpha = 1.0;
-    if (!overlay.lyrics.browsingBegan) {
-        overlay.lyrics.browsingBegan = ^(BOOL onward) {
-            if (!onward) setAlone(NO, YES);
-            else if (!UIAccessibilityIsVoiceOverRunning() && !coveredBySheet()) setAlone(YES, YES);
-        };
+    if (keepsOpen) {
+        UIImage *picture = SGRNowPlayingArtwork(NULL, NULL);
+        if (picture && overlay.cover.image != picture) overlay.cover.image = picture;
+        overlay.stage.hidden = NO;
+        overlay.stage.alpha = 1.0;
+        overlay.stage.transform = CGAffineTransformIdentity;
+        overlay.thumb.hidden = NO;
+        if (![overlay.thumb.layer animationForKey:@"opacity"]) {
+            overlay.thumb.alpha = (sg_thumbKeptHidden || (sg_alone && !keepsTitle())) ? 0.0 : 1.0;
+        }
+        overlay.lyrics.hidden = NO;
+        overlay.lyrics.alpha = 1.0;
+        if (!overlay.lyrics.browsingBegan) {
+            overlay.lyrics.browsingBegan = ^(BOOL onward) {
+                if (!onward) setAlone(NO, YES);
+                else if (!UIAccessibilityIsVoiceOverRunning() && !coveredBySheet()) setAlone(YES, YES);
+            };
+        }
     }
     overlay.lyrics.frame = overlay.stage.bounds;
     [overlay hideCoverList:SGRPlayerCoverList()];

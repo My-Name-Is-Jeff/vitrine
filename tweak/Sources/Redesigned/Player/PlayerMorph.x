@@ -95,11 +95,11 @@ static CGFloat screenRadius(void) {
     __weak UIView *_masked, *_stripPane;
     CGFloat _stripPaneAlpha;
     CGRect _card, _barArtwork, _barRest, _spotifyFrame;
-    CGFloat _restY;
     CGFloat _cardRadius, _spotifyAlpha;
     CGColorRef _overlayColor;
     BOOL _coverHidden;
     BOOL _lyricsThumbHidden;
+    BOOL _attemptedLyricsThumbLayout;
     BOOL _tornDown;
     BOOL _follows;   // 9.1.90: Spotify animates the player's frame and alpha, which the morph then only reads
 }
@@ -107,19 +107,14 @@ static CGFloat screenRadius(void) {
 // Where the player's top edge rests when it has become the bar: 9.1.90's CompactOverlayTransition slides it down only
 // that far (y 727 of 874), not off the screen.
 - (CGFloat)restY {
-    return _restY > 0 ? _restY : CGRectGetMinY(_card);
+    return CGRectGetMinY(_card);
 }
 
 // 9.1.90's CompactOverlayTransition animates the player itself, so the morph follows where it is drawn. Spotify also
 // crossfades its bar stand-in with the player at each end, on the render server, so the bar is in its place the moment
 // the card lands even when the main thread stalls; the stand-in is left to Spotify.
-- (void)followFrom:(UIView *)source npbFrame:(CGRect)npbFrame {
+- (void)followFrom:(UIView *)source {
     _follows = YES;
-    if (!CGRectIsNull(npbFrame) && npbFrame.origin.y > 100) {
-        _restY = npbFrame.origin.y;
-    } else {
-        _restY = CGRectGetMinY(_card);
-    }
     // Next turn, once every hook on the transition's start has run: a close's glass copies (BarTransition.x) exist by
     // then whichever hook runs first. At either end the strip sits in the stand-in at Spotify's own alpha, so the turn
     // without the mask shows nothing new.
@@ -130,13 +125,12 @@ static CGFloat screenRadius(void) {
 
 - (void)maskStripFrom:(UIView *)source {
     if (_tornDown || !source) return;
-    UIView *bar = _bar;
-    if (!bar) return;
     // In a Jam the stand-in is the whole bar, strip and card, and the sheet grows from the card alone: the strip fades
     // in the first quarter of an open, so it never stands beside the growing player. Its place comes from Spotify's bar
     // the stand-in copies, scaled to the stand-in, not from the card: Spotify has already set the stand-in's end frame.
+    UIView *bar = _bar;
     CGRect strip = SGRNowPlayingStripFrameIn(source);
-    if (CGRectIsNull(strip)) return;
+    if (CGRectIsNull(strip) || !bar) return;
     CGSize from = source.bounds.size, to = bar.bounds.size;
     CGFloat sx = from.width > 0 ? to.width / from.width : 1, sy = from.height > 0 ? to.height / from.height : 1;
     strip = CGRectIntersection(CGRectMake(strip.origin.x * sx, strip.origin.y * sy, strip.size.width * sx, strip.size.height * sy), bar.bounds);
@@ -178,7 +172,7 @@ static CGFloat screenRadius(void) {
 }
 
 - (BOOL)masksStrip {
-    return _stripPart != nil;
+    return _stripMask != nil;
 }
 
 - (instancetype)initWithContainer:(UIView *)container overlay:(UIView *)overlay bar:(UIView *)bar barRest:(CGRect)barRest {
@@ -287,8 +281,8 @@ static CGFloat screenRadius(void) {
         // Where Spotify's animation has the player now: its frame's model value is already the end. Not drawn yet (an
         // open's first frame), it is at the bar and transparent.
         CALayer *drawn = overlay.layer.presentationLayer;
-        _spotifyFrame = drawn ? drawn.frame : (CGRect){{self->_spotifyFrame.origin.x, lerp(self.restY, 0, t)}, self->_spotifyFrame.size};
-        _spotifyAlpha = drawn ? drawn.opacity : t;
+        _spotifyFrame = drawn ? drawn.frame : (CGRect){{_spotifyFrame.origin.x, self.restY}, _spotifyFrame.size};
+        _spotifyAlpha = drawn ? drawn.opacity : 0;
     }
     CGRect full = container.bounds;
     CGRect sheet = lerpRect(_card, full, t);
@@ -309,26 +303,22 @@ static CGFloat screenRadius(void) {
     [UIView performWithoutAnimation:^{
         overlay.layer.sublayerTransform = CATransform3DIdentity;
         if (!self->_follows) overlay.frame = (CGRect){origin, self->_spotifyFrame.size};
-        BOOL lyricsOpen = SGRPlayerLyricsOpen();
+        BOOL lyricsOpen = SGHidden(SGRKeyLyricsKeepOnMinimize) && SGRPlayerLyricsOpen();
         CGRect coverInPlayer = lyricsOpen ? SGRPlayerLyricsThumbFrameIn(overlay) : SGRPlayerCoverFrameIn(overlay);
-        if (CGRectIsNull(coverInPlayer) && self->_cover) {
+        if (lyricsOpen && CGRectIsNull(coverInPlayer) && self->_cover && !self->_attemptedLyricsThumbLayout) {
+            self->_attemptedLyricsThumbLayout = YES;
             [overlay setNeedsLayout];
             [overlay layoutIfNeeded];
-            lyricsOpen = SGRPlayerLyricsOpen();
+            lyricsOpen = SGHidden(SGRKeyLyricsKeepOnMinimize) && SGRPlayerLyricsOpen();
             coverInPlayer = lyricsOpen ? SGRPlayerLyricsThumbFrameIn(overlay) : SGRPlayerCoverFrameIn(overlay);
         }
 
         overlay.layer.sublayerTransform = CATransform3DScale(CATransform3DMakeTranslation(shift.x, shift.y, 0), scale, scale, 1);
         self->_mask.frame = CGRectMake(target.x, target.y, sheet.size.width, sheet.size.height);
         self->_mask.cornerRadius = radius;
-        self->_mask.opacity = self->_follows ? ramp(0.08, 0.55, t) : 1.0;
+        self->_mask.opacity = 1;
         if (!self->_follows) overlay.alpha = ramp(0.08, 0.55, t);
 
-        UIColor *fieldColor = SGRPlayerField().fieldColor;
-        if (fieldColor) {
-            if (self->_miniMorph) self->_fieldFill.backgroundColor = fieldColor;
-            else self->_sheet.backgroundColor = fieldColor;
-        }
         self->_sheet.frame = sheet;
         self->_sheet.layer.cornerRadius = radius;
         if (self->_miniMorph) {
@@ -351,13 +341,12 @@ static CGFloat screenRadius(void) {
 
         // The card's top edge is the sheet's.
         CGFloat rise = sheet.origin.y - self->_card.origin.y;
-        if (bar && !CGRectIsEmpty(self->_barRest)) {
+        if (bar && !self->_follows) {
             CGRect frame = bar.frame;
             frame.origin.y = self->_barRest.origin.y + rise;
             bar.frame = frame;
-            if (!self->_follows) bar.alpha = 1 - ramp(0, 0.25, t);
-        }
-        if (self->_stripPart) {
+            bar.alpha = 1 - ramp(0, 0.25, t);
+        } else if (self->_stripPart) {
             // Under Spotify's own crossfade of the stand-in, which stays its own.
             CGFloat strip = 1 - ramp(0, 0.25, t);
             self->_stripPart.opacity = strip;
@@ -405,10 +394,9 @@ static CGFloat screenRadius(void) {
 
 - (void)tearDown {
     _tornDown = YES;
-    UIView *overlay = _overlay, *bar = _bar;
+    UIView *overlay = _overlay;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
-    if (bar && !CGRectIsEmpty(_barRest)) bar.frame = _barRest;
     overlay.layer.sublayerTransform = CATransform3DIdentity;
     if (overlay.layer.mask == _mask) overlay.layer.mask = nil;
     UIView *masked = _masked, *pane = _stripPane;
@@ -430,6 +418,7 @@ static CGFloat screenRadius(void) {
     if (_lyricsThumbHidden) SGRPlayerSetLyricsThumbHidden(NO);
     _coverHidden = NO;
     _lyricsThumbHidden = NO;
+    _attemptedLyricsThumbLayout = NO;
     _cover = nil;
 }
 
@@ -530,7 +519,7 @@ static void runAtSpeed(CALayer *layer, float speed) {
             rest -= inlineShift;
     }
     // An open's first frame has no presentation layer yet and its model already holds the end; Spotify starts it at the bar.
-    CGFloat y = drawn ? drawn.frame.origin.y : (self.closing ? 0 : rest);
+    CGFloat y = drawn ? drawn.frame.origin.y : rest;
     self.lastT = rest > 0 ? MIN(1, MAX(0, 1 - y / rest)) : 1;
     [self.morph apply:self.lastT];
     BOOL interactive = self.context.isInteractive;
@@ -618,10 +607,9 @@ static void followTransition(id transition, id<UIViewControllerContextTransition
     if (!overlay || overlay.superview != container) return;
     SGRMorphFollower *old = objc_getAssociatedObject(transition, &kFollowerKey);
     [old finish];
-    CGRect npbFrame = rectIvarOf(transition, "npbFrame");
     SGRPlayerMorph *morph = [[SGRPlayerMorph alloc] initWithContainer:container overlay:overlay bar:ivarOf(transition, "npbSnapshotView") barRest:CGRectZero];
     if (!morph) return;
-    [morph followFrom:ivarOf(transition, "npbView") npbFrame:npbFrame];
+    [morph followFrom:ivarOf(transition, "npbView")];
     UIView *tabStandIn = ivarOf(transition, "tabBarSnapshotView");
     tabStandIn.alpha = 0;
     tabStandIn.hidden = YES;   // its alpha is Spotify's to animate as well
@@ -632,7 +620,7 @@ static void followTransition(id transition, id<UIViewControllerContextTransition
     follower.overlay = overlay;
     follower.context = context;
     follower.lastY = CGFLOAT_MAX;
-    follower.npbFrame = npbFrame;
+    if (SGRNowPlayingStripHeight() > 0) follower.npbFrame = rectIvarOf(transition, "npbFrame");
     // A close plays faster: its slide, its stand-ins and so the morph that follows them. One Spotify runs on its own
     // from the start, one dragged by a finger from when it is let go (tick:).
     follower.closing = !to.isBeingPresented;
