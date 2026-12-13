@@ -350,14 +350,12 @@ static void styleCardArtwork(UIView *card, BOOL compact, BOOL isCircle) {
 static void syncProgressVisibility(UIView *progress, BOOL showProgress) {
     if (!progress) return;
     if (!showProgress) {
-        if (!progress.hidden || progress.alpha > 0) {
-            progress.hidden = YES;
+        if (progress.alpha > 0) {
             progress.alpha = 0;
             objc_setAssociatedObject(progress, &kProgressHiddenByModKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
     } else if (objc_getAssociatedObject(progress, &kProgressHiddenByModKey)) {
         objc_setAssociatedObject(progress, &kProgressHiddenByModKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        progress.hidden = NO;
         progress.alpha = 1;
     }
 }
@@ -599,8 +597,11 @@ static void restyleCardContent(UIView *card, BOOL nativeDuration) {
 @end
 
 static void alignDurationProgress(UIView *duration, UIView *glass) {
-    if (!duration || !glass) return;
     static SGRDurationFollower *follower;
+    if (!duration || !glass) {
+        [follower stop];
+        return;
+    }
     if (!follower) follower = [SGRDurationFollower new];
     [follower follow:duration glass:glass];
 }
@@ -1196,18 +1197,24 @@ static void tuckExtras(UIView *bar, BOOL tuck) {
     [super layoutSubviews];
     if (!SGRIsEffectiveCompact()) {
         CGSize size = self.bounds.size;
-        _title.textColor = SGRPrimary();
-        _artists.textColor = SGRSecondary();
-        _title.font = SGRFont(UIFontTextStyleSubheadline, UIFontWeightSemibold, UIContentSizeCategoryLarge);
-        _artists.font = SGRFont(UIFontTextStyleFootnote, UIFontWeightRegular, UIContentSizeCategoryLarge);
+        UIColor *primary = SGRPrimary(), *secondary = SGRSecondary();
+        if (![_title.textColor isEqual:primary]) _title.textColor = primary;
+        if (![_artists.textColor isEqual:secondary]) _artists.textColor = secondary;
+        UIFont *titleFont = SGRFont(UIFontTextStyleSubheadline, UIFontWeightSemibold, UIContentSizeCategoryLarge);
+        UIFont *artistsFont = SGRFont(UIFontTextStyleFootnote, UIFontWeightRegular, UIContentSizeCategoryLarge);
+        if (_title.font != titleFont && ![_title.font isEqual:titleFont]) _title.font = titleFont;
+        if (_artists.font != artistsFont && ![_artists.font isEqual:artistsFont]) _artists.font = artistsFont;
         CGFloat titleHeight = ceil(_title.font.lineHeight), artistsHeight = ceil(_artists.font.lineHeight);
         BOOL two = !_inRow && _artists.text.length;
         // The lines share 2pt of their leading, set as close as the Music app sets its card's.
         CGFloat shared = 2;
         CGFloat top = round((size.height - titleHeight - (two ? artistsHeight - shared : 0)) / 2);
-        _title.frame = CGRectMake(0, top, size.width, titleHeight);
-        _artists.frame = CGRectMake(0, top + titleHeight - shared, size.width, artistsHeight);
-        _artists.alpha = two ? 1 : 0;
+        CGRect titleFrame = CGRectMake(0, top, size.width, titleHeight);
+        CGRect artistsFrame = CGRectMake(0, top + titleHeight - shared, size.width, artistsHeight);
+        if (!CGRectEqualToRect(_title.frame, titleFrame)) _title.frame = titleFrame;
+        if (!CGRectEqualToRect(_artists.frame, artistsFrame)) _artists.frame = artistsFrame;
+        CGFloat artistsAlpha = two ? 1 : 0;
+        if (_artists.alpha != artistsAlpha) _artists.alpha = artistsAlpha;
         return;
     }
     static UIFont *compactTitleFont, *compactArtistsFont;
@@ -1413,8 +1420,8 @@ static void placeInline(UIViewController *container) {
     CGPoint origin = CGPointMake(view.center.x - view.bounds.size.width / 2, view.center.y - view.bounds.size.height / 2);
     if (!edgesTo(bar, slot, origin)) {
         BOOL wasInline = sg_inline != nil;
-        if (wasInline) tuckExtras(bar, NO);
         sg_inline = nil;
+        if (wasInline) tuckExtras(bar, NO);
         CGRect row = bar && bar.superview == view ? SGRTabBarGlassRow(view.superview) : CGRectNull;
         if (!edgesTo(bar, row, origin)) restoreEdges(bar);
         CGAffineTransform rest = uninlineTransform(bar);
@@ -1429,8 +1436,8 @@ static void placeInline(UIViewController *container) {
     }
     CGAffineTransform move = CGAffineTransformMakeTranslation(0, CGRectGetMidY(slot) - origin.y - CGRectGetMidY(track));
     if (!CGAffineTransformEqualToTransform(view.transform, move)) view.transform = move;
-    tuckExtras(bar, YES);
     sg_inline = view;
+    tuckExtras(bar, YES);
     placeTexts(bar);
     static dispatch_once_t once;
     dispatch_once(&once, ^{
@@ -1689,6 +1696,7 @@ static void styleNowPlayingBar(UIViewController *container) {
         BOOL showProgress = SGRIsBarProgressEnabled();
         syncProgressVisibility(duration, showProgress);
         if (showProgress) alignDurationProgress(duration, glass);
+        else alignDurationProgress(nil, nil);
     }
     if (SGRLegacyTabBarOn()) glass.layer.cornerCurve = compactGlass || SGUseLegacyGlass() ? kCACornerCurveCircular : kCACornerCurveContinuous;
     // Dimmed as the tab bar's glass is, so the card's text and buttons stand out over a bright page (below iOS 26).
@@ -1786,8 +1794,11 @@ void SGRNowPlayingBarRestoreLegacyCard(void) {
     %orig;
     UIView *duration = ((UIViewController *)self).viewIfLoaded;
     UIView *host = sg_container.viewIfLoaded;
-    if (SGRLegacyTabBarOn() && SGRIsBarProgressEnabled() && host && [duration isDescendantOfView:host] && sg_cardGlass.window)
-        alignDurationProgress(duration, sg_cardGlass);
+    if (SGRLegacyTabBarOn() && host && [duration isDescendantOfView:host]) {
+        BOOL showProgress = SGRIsBarProgressEnabled();
+        syncProgressVisibility(duration, showProgress);
+        if (showProgress && sg_cardGlass.window) alignDurationProgress(duration, sg_cardGlass);
+    }
 }
 %end
 %end

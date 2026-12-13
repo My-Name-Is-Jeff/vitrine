@@ -133,7 +133,7 @@ const char *const SGLanguage_zh_Hans[] = {
     "Apple Music", "Apple Music",
     "Apple Music artwork", "Apple Music 封面",
     "Apple Music style", "Apple Music 风格",
-    "Apple Music style moves the now playing bar in between two tabs as you scroll down. For the complete Apple Music look, turn on both Compact mini player here and Compact tab bar in Mod Settings > Tab bar.", "“Apple Music 风格”会在向下滚动时将正在播放栏移入两个标签页之间。若要完整还原 Apple Music 外观，请同时在此开启“紧凑迷你播放器”并在“模组设置”>“标签栏”中开启“紧凑标签栏”。",
+    "Apple Music style moves the now playing bar in between two tabs as you scroll down.", "Apple Music 风格会在你向下滚动时，把正在播放栏移到两个标签页之间。",
     "Apple's Translate in the lyrics' translate menu", "歌词翻译菜单中的 Apple 翻译",
     "Apple-style icons", "Apple 风格图标",
     "Applies to %@. Each output keeps its own balance.", "应用于%@。每个输出设备保留各自的平衡。",

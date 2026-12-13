@@ -133,7 +133,7 @@ const char *const SGLanguage_it[] = {
     "Apple Music", "Apple Music",
     "Apple Music artwork", "Copertine Apple Music",
     "Apple Music style", "Stile Apple Music",
-    "Apple Music style moves the now playing bar in between two tabs as you scroll down. For the complete Apple Music look, turn on both Compact mini player here and Compact tab bar in Mod Settings > Tab bar.", "Stile Apple Music sposta la barra di riproduzione tra due schede quando scorri verso il basso. Per il look completo di Apple Music, attiva sia Mini player compatto qui sia Barra delle schede compatta in Impostazioni mod > Barra delle schede.",
+    "Apple Music style moves the now playing bar in between two tabs as you scroll down.", "Lo stile Apple Music sposta la barra In riproduzione tra due schede mentre scorri verso il basso.",
     "Apple's Translate in the lyrics' translate menu", "Traduci di Apple nel menu Traduci dei testi",
     "Apple-style icons", "Icone in stile Apple",
     "Applies to %@. Each output keeps its own balance.", "Si applica a %@. Ogni uscita mantiene il proprio bilanciamento.",

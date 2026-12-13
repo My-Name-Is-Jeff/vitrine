@@ -133,7 +133,7 @@ const char *const SGLanguage_ko[] = {
     "Apple Music", "Apple Music",
     "Apple Music artwork", "Apple Music 아트워크",
     "Apple Music style", "Apple Music 스타일",
-    "Apple Music style moves the now playing bar in between two tabs as you scroll down. For the complete Apple Music look, turn on both Compact mini player here and Compact tab bar in Mod Settings > Tab bar.", "Apple Music 스타일은 아래로 스크롤할 때 재생 바를 두 탭 사이로 옮깁니다. 완전한 Apple Music 디자인을 위해 여기서 컴팩트 미니 플레이어와 모드 설정 > 탭 바의 컴팩트 탭 바를 모두 켜세요.",
+    "Apple Music style moves the now playing bar in between two tabs as you scroll down.", "Apple Music 스타일에서는 아래로 스크롤하면 지금 재생 중 바가 두 탭 사이로 이동해요.",
     "Apple's Translate in the lyrics' translate menu", "가사 번역 메뉴의 Apple 번역",
     "Apple-style icons", "Apple 스타일 아이콘",
     "Applies to %@. Each output keeps its own balance.", "%@에 적용돼요. 출력마다 자체 밸런스를 유지해요.",

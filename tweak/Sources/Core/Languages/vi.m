@@ -133,7 +133,7 @@ const char *const SGLanguage_vi[] = {
     "Apple Music", "Apple Music",
     "Apple Music artwork", "Ảnh bìa Apple Music",
     "Apple Music style", "Kiểu Apple Music",
-    "Apple Music style moves the now playing bar in between two tabs as you scroll down. For the complete Apple Music look, turn on both Compact mini player here and Compact tab bar in Mod Settings > Tab bar.", "Kiểu Apple Music đưa thanh đang phát vào giữa hai tab khi bạn cuộn xuống. Để có giao diện Apple Music trọn vẹn, hãy bật cả Trình phát thu nhỏ gọn tại đây và Thanh tab gọn trong Cài đặt Mod > Thanh tab.",
+    "Apple Music style moves the now playing bar in between two tabs as you scroll down.", "Kiểu Apple Music đưa thanh đang phát vào giữa hai tab khi bạn cuộn xuống.",
     "Apple's Translate in the lyrics' translate menu", "Dịch của Apple trong menu dịch lời bài hát",
     "Apple-style icons", "Biểu tượng kiểu Apple",
     "Applies to %@. Each output keeps its own balance.", "Áp dụng cho %@. Mỗi đầu ra giữ cân bằng riêng.",
