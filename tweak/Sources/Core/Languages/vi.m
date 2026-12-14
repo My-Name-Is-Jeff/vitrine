@@ -1580,5 +1580,7 @@ const char *const SGLanguage_vi[] = {
     "The native download manager is not available yet. Start playback and try again.", "Trình quản lý tải xuống gốc chưa khả dụng. Hãy bắt đầu phát rồi thử lại.",
     "The native download manager queue is unavailable.", "Hàng đợi của trình quản lý tải xuống gốc không khả dụng.",
     "The native manager has shut down, or this Spotify build does not match the verified target for this package.", "Trình quản lý gốc đã tắt, hoặc bản Spotify này không khớp với mục tiêu đã xác minh của gói này.",
+    "Glass shortcut tiles", "Ô lối tắt bằng kính",
+    "The tiles are clear Liquid Glass, without their cover's color", "Các ô là Liquid Glass trong suốt, không có màu của ảnh bìa",
     0,
 };

@@ -1580,5 +1580,7 @@ const char *const SGLanguage_ko[] = {
     "The native download manager is not available yet. Start playback and try again.", "기본 다운로드 관리자를 아직 사용할 수 없어요. 재생을 시작한 다음 다시 시도하세요.",
     "The native download manager queue is unavailable.", "기본 다운로드 관리자의 대기열을 사용할 수 없어요.",
     "The native manager has shut down, or this Spotify build does not match the verified target for this package.", "기본 관리자가 종료됐거나, 이 Spotify 빌드가 이 패키지의 검증된 대상과 일치하지 않아요.",
+    "Glass shortcut tiles", "유리 바로가기 타일",
+    "The tiles are clear Liquid Glass, without their cover's color", "타일이 커버 색상 없는 투명한 Liquid Glass가 됩니다",
     0,
 };

@@ -1580,5 +1580,7 @@ const char *const SGLanguage_nl[] = {
     "The native download manager is not available yet. Start playback and try again.", "Het ingebouwde downloadbeheer is nog niet beschikbaar. Start het afspelen en probeer het opnieuw.",
     "The native download manager queue is unavailable.", "De wachtrij van het ingebouwde downloadbeheer is niet beschikbaar.",
     "The native manager has shut down, or this Spotify build does not match the verified target for this package.", "Het ingebouwde beheer is gestopt, of deze Spotify-build komt niet overeen met het geverifieerde doel voor dit pakket.",
+    "Glass shortcut tiles", "Glazen snelkoppelingstegels",
+    "The tiles are clear Liquid Glass, without their cover's color", "De tegels zijn helder Liquid Glass, zonder de kleur van hun hoes",
     0,
 };

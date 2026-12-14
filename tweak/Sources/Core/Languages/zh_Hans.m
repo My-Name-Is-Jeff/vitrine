@@ -1580,5 +1580,7 @@ const char *const SGLanguage_zh_Hans[] = {
     "The native download manager is not available yet. Start playback and try again.", "原生下载管理器暂不可用。请开始播放，然后重试。",
     "The native download manager queue is unavailable.", "原生下载管理器的队列不可用。",
     "The native manager has shut down, or this Spotify build does not match the verified target for this package.", "原生管理器已关闭，或此 Spotify 版本与本软件包已验证的目标不匹配。",
+    "Glass shortcut tiles", "玻璃快捷方式卡片",
+    "The tiles are clear Liquid Glass, without their cover's color", "卡片为透明的 Liquid Glass，不带封面颜色",
     0,
 };

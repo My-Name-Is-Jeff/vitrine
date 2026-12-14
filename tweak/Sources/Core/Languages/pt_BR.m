@@ -1580,5 +1580,7 @@ const char *const SGLanguage_pt_BR[] = {
     "The native download manager is not available yet. Start playback and try again.", "O gerenciador de downloads nativo ainda não está disponível. Inicie a reprodução e tente de novo.",
     "The native download manager queue is unavailable.", "A fila do gerenciador de downloads nativo não está disponível.",
     "The native manager has shut down, or this Spotify build does not match the verified target for this package.", "O gerenciador nativo foi encerrado, ou esta versão do Spotify não corresponde ao alvo verificado deste pacote.",
+    "Glass shortcut tiles", "Atalhos de vidro",
+    "The tiles are clear Liquid Glass, without their cover's color", "Os atalhos são de Liquid Glass transparente, sem a cor da capa",
     0,
 };

@@ -1581,5 +1581,7 @@ const char *const SGLanguage_ru[] = {
     "Some releases didn't load.", "Некоторые релизы не загрузились.",
     "Some track details couldn’t be loaded.", "Не удалось загрузить данные некоторых треков.",
     "Source checks", "Проверки источников",
+    "Glass shortcut tiles", "Стеклянные плитки быстрого доступа",
+    "The tiles are clear Liquid Glass, without their cover's color", "Плитки из прозрачного Liquid Glass, без цвета обложки",
     0,
 };
