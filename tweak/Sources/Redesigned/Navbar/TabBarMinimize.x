@@ -9,6 +9,7 @@
 // Only a page's own scroll views count: those inside Spotify's tab bar container. The player and the now
 // playing bar are outside it, and a shelf scrolling sideways has nothing to scroll down.
 #import "Core/SGCore.h"
+#import "Redesigned/Kit/SGRTokens.h"
 #import "Navbar.h"
 #import "MinimizeStep.h"
 #import "Shared/Player/PlayerEvents.h"
