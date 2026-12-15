@@ -1059,15 +1059,10 @@ void SGRSetTabBarMinimized(BOOL minimized, BOOL animated) {
     });
 }
 
-// Interactive pre-minimize scroll compression with physical rubber-band resistance: gently dragging down
-// before crossing the minimize threshold proportionally compresses both the mini player card and the tab bar.
+// Compresses the tab bar with rubber-band resistance as the user drags down before the minimize threshold.
 static void applyScrollSquish(UIView *host, CGFloat progress) {
-    CGFloat r = (!sg_minimized && !SGRReduceMotion() && progress > 0) ? SGRTabBarSquishRubberBand(progress) : 0;
-    CGFloat scale = 1.0 - SGRTabBarSquishScale * r;
-    CGFloat dy = SGRTabBarSquishDrop * r;
-    CGAffineTransform transform = r > 0.0005
-        ? CGAffineTransformConcat(CGAffineTransformMakeScale(scale, scale), CGAffineTransformMakeTranslation(0, dy))
-        : CGAffineTransformIdentity;
+    CGFloat active = (!sg_minimized && !SGRReduceMotion() && progress > 0) ? progress : 0;
+    CGAffineTransform transform = SGRTabBarSquishTransform(active, 0);
     if (host && !CGAffineTransformEqualToTransform(host.transform, transform)) {
         host.transform = transform;
     }

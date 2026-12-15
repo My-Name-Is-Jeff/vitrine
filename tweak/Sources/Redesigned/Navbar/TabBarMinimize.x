@@ -44,7 +44,8 @@ static void scrolled(UIScrollView *scrollView, CGFloat before) {
     }
     if (scrollView == sg_other) return;
     CGFloat offset = scrollView.contentOffset.y;
-    BOOL squishSwitch = !SGRLegacyTabBarOn() && SGHidden(SGRKeyNavbarScrollSquish) && !SGRReduceMotion();
+    BOOL squishAllowed = !SGRLegacyTabBarOn() && SGEnabled(SGRKeyNavbarMinimize) && SGHidden(SGRKeyNavbarScrollSquish);
+    BOOL squishSwitch = squishAllowed && !SGRReduceMotion();
     BOOL currentMinimized = squishSwitch ? SGRTabBarMinimizedTarget() : SGRTabBarMinimized();
     if (scrollView != sg_page) {
         if (!inContainer(scrollView)) {
@@ -71,10 +72,12 @@ static void scrolled(UIScrollView *scrollView, CGFloat before) {
     if (minimized == currentMinimized || (minimized && !allowMinimize)) {
         if (minimized && !allowMinimize) sg_track.minimized = currentMinimized;
         if (squishSwitch) {
-            sg_answering = YES;
-            SGRSetTabBarScrollSquish((squishOn && !minimized) ? progress : 0, !scrollView.isTracking);
-            sg_answering = NO;
-        } else if (SGRReduceMotion() && !SGRLegacyTabBarOn() && SGHidden(SGRKeyNavbarScrollSquish)) {
+            if (SGRTabBarMinimized() == SGRTabBarMinimizedTarget()) {
+                sg_answering = YES;
+                SGRSetTabBarScrollSquish((squishOn && !minimized) ? progress : 0, !scrollView.isTracking);
+                sg_answering = NO;
+            }
+        } else if (squishAllowed && SGRReduceMotion()) {
             sg_answering = YES;
             SGRSetTabBarScrollSquish(0, NO);
             sg_answering = NO;
@@ -140,12 +143,16 @@ static void attachPanWatcher(UIScrollView *scrollView) {
 
 - (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
     %orig;
-    if (self == sg_page && !SGRLegacyTabBarOn() && SGHidden(SGRKeyNavbarScrollSquish)) releaseSquishIfIdle((UIScrollView *)self);
+    if (self == sg_page && !SGRLegacyTabBarOn() && SGEnabled(SGRKeyNavbarMinimize) && SGHidden(SGRKeyNavbarScrollSquish)) {
+        releaseSquishIfIdle((UIScrollView *)self);
+    }
 }
 
 - (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
     %orig;
-    if (self == sg_page && !SGRLegacyTabBarOn() && SGHidden(SGRKeyNavbarScrollSquish)) releaseSquishIfIdle((UIScrollView *)self);
+    if (self == sg_page && !SGRLegacyTabBarOn() && SGEnabled(SGRKeyNavbarMinimize) && SGHidden(SGRKeyNavbarScrollSquish)) {
+        releaseSquishIfIdle((UIScrollView *)self);
+    }
 }
 %end
 
