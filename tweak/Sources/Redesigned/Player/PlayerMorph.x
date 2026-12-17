@@ -31,8 +31,6 @@
 #import "Core/SGLegacyGlass.h"
 #import "Redesigned/Navbar/Navbar.h"
 
-extern BOOL SGRLegacyTabBarMinimized(void);
-
 @interface SPTBarOverlayPresentationTransition : NSObject
 - (id<UIViewControllerContextTransitioning>)transitioningContext;
 - (UIView *)overlayView;
@@ -45,31 +43,13 @@ extern BOOL SGRLegacyTabBarMinimized(void);
 static const CGFloat kScreenRadiusFallback = 55;
 static char kMorphCardDimKey;
 static char kMorphCardGlassKey;
-static UIImage *sg_cachedMiniContent;
-static CGSize sg_cachedMiniCardSize;
-static NSString *sg_cachedMiniURI;
-static BOOL sg_cachedMiniPaused;
-
-static UIImage *validCachedMiniContent(CGSize cardSize, NSString *uri, BOOL paused) {
-    if (!sg_cachedMiniContent) return nil;
-    if (fabs(sg_cachedMiniCardSize.width - cardSize.width) > 0.5 ||
-        fabs(sg_cachedMiniCardSize.height - cardSize.height) > 0.5) return nil;
-    if (!uri || !sg_cachedMiniURI || ![uri isEqualToString:sg_cachedMiniURI]) return nil;
-    if (paused != sg_cachedMiniPaused) return nil;
-    return sg_cachedMiniContent;
-}
-
 static UIImage *captureMiniContent(UIView *container, CGRect cardInContainer, CGRect artworkInContainer) {
     if (CGRectIsNull(cardInContainer) || cardInContainer.size.width < 50 || cardInContainer.size.height < 20) {
         return nil;
     }
-    CGSize cardSize = cardInContainer.size;
-    SPTPlayerState *playerState = SGPlayerState();
-    NSString *uri = SGURIString(playerState.track.URI);
-    BOOL paused = playerState.isPaused;
     UIView *glass = SGRNowPlayingBarGlassPane();
     UIView *host = glass.superview;
-    if (!host) return validCachedMiniContent(cardSize, uri, paused);
+    if (!host) return nil;
 
     CGRect cardInHost = (host == container) ? cardInContainer : [host convertRect:cardInContainer fromView:container];
     UIView *contentRoot = nil;
@@ -81,9 +61,7 @@ static UIImage *captureMiniContent(UIView *container, CGRect cardInContainer, CG
             break;
         }
     }
-    if (!contentRoot) {
-        return validCachedMiniContent(cardSize, uri, paused);
-    }
+    if (!contentRoot) return nil;
 
     CGRect cardInContent = [contentRoot convertRect:cardInContainer fromView:container];
     CGRect artInCard = CGRectOffset(artworkInContainer, -cardInContainer.origin.x, -cardInContainer.origin.y);
@@ -91,9 +69,9 @@ static UIImage *captureMiniContent(UIView *container, CGRect cardInContainer, CG
     UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat preferredFormat];
     format.opaque = NO;
     format.scale = UIScreen.mainScreen.scale;
-    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:cardSize format:format];
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:cardInContainer.size format:format];
 
-    UIImage *image = [renderer imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
+    return [renderer imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
         CGContextRef cg = ctx.CGContext;
         CGContextSaveGState(cg);
         CGContextTranslateCTM(cg, -cardInContent.origin.x, -cardInContent.origin.y);
@@ -104,14 +82,6 @@ static UIImage *captureMiniContent(UIView *container, CGRect cardInContainer, CG
             CGContextClearRect(cg, CGRectInset(artInCard, -0.5, -0.5));
         }
     }];
-
-    if (image) {
-        sg_cachedMiniContent = image;
-        sg_cachedMiniCardSize = cardSize;
-        sg_cachedMiniURI = [uri copy];
-        sg_cachedMiniPaused = paused;
-    }
-    return image ?: validCachedMiniContent(cardSize, uri, paused);
 }
 
 static UIImage *captureMiniContentBeforeTransition(id<UIViewControllerContextTransitioning> context) {
@@ -329,6 +299,7 @@ static void syncHostLayer(CALayer *dst, CALayer *src) {
     CGFloat _lastGlassRadius;
     UIImageView *_miniContent;
     CGFloat _savedBarAlpha;
+    BOOL _savedBarHidden;
     BOOL _hidBar;
     BOOL _savedOverlayClips, _savedOverlayClipsDirty;
     BOOL _miniMorph;
@@ -487,10 +458,15 @@ static void syncHostLayer(CALayer *dst, CALayer *src) {
         [_sheet addSubview:_miniContent];
     }
     if (_bar) {
-        _savedBarAlpha = _bar.alpha;
-        [UIView performWithoutAnimation:^{
-            _bar.alpha = 0;
-        }];
+        if (!_hidBar) {
+            _savedBarAlpha = _bar.alpha;
+            _savedBarHidden = _bar.hidden;
+        }
+        [CATransaction begin];
+        [CATransaction setDisableActions:YES];
+        _bar.alpha = 0;
+        _bar.hidden = YES; // an opacity animation Spotify already added can still show it
+        [CATransaction commit];
         _hidBar = YES;
     }
 }
@@ -513,12 +489,12 @@ static void syncHostLayer(CALayer *dst, CALayer *src) {
     _barArtwork = SGRNowPlayingArtworkFrameIn(container);
     _spotifyAlpha = overlay.alpha;
 
-    // _miniMorph runs only on Legacy Glass when minimized (main's behavior on iOS < 26) or on iOS 26 when
-    // "Stay minimized in player" is explicitly turned on and the bar is currently minimized.
-    BOOL keepMinimizedMorph = !SGRLegacyTabBarOn() && SGHidden(SGRKeyNavbarKeepMinimized) &&
+    // _miniMorph runs only on Legacy Glass when minimized (main's behavior on iOS < 26) or on 9.1.90 with
+    // iOS 26 glass when "Stay minimized in player" is explicitly turned on and the bar is currently minimized.
+    BOOL keepMinimizedMorph = follows && !SGRLegacyTabBarOn() && SGHidden(SGRKeyNavbarKeepMinimized) &&
                               SGRTabBarMinimized() && SGRNowPlayingBarGlassPane() != nil;
     _miniMorph = (SGUseLegacyGlass() && SGRLegacyTabBarMinimized()) || keepMinimizedMorph;
-    _syncsHost = follows && keepMinimizedMorph;
+    _syncsHost = keepMinimizedMorph;
 
     UIColor *fieldColor = SGRPlayerField().fieldColor;
     UIColor *sheetColor = (_syncsHost ? [self opaqueFieldColor:fieldColor] : fieldColor) ?: UIColor.blackColor;
@@ -643,6 +619,7 @@ static void syncHostLayer(CALayer *dst, CALayer *src) {
     [CATransaction setDisableActions:YES];
     [UIView performWithoutAnimation:^{
         overlay.layer.sublayerTransform = CATransform3DIdentity;
+        if (self->_hidBar && bar && !bar.hidden) bar.hidden = YES;
         if (!self->_follows) overlay.frame = (CGRect){origin, self->_spotifyFrame.size};
         BOOL lyricsOpen = SGHidden(SGRKeyLyricsKeepOnMinimize) && SGRPlayerLyricsOpen();
         CGRect coverInPlayer = lyricsOpen ? SGRPlayerLyricsThumbFrameIn(overlay) : SGRPlayerCoverFrameIn(overlay);
@@ -718,22 +695,18 @@ static void syncHostLayer(CALayer *dst, CALayer *src) {
 
             self->_sheet.frame = sheet;
             self->_sheet.layer.cornerRadius = radius;
-            if (self->_miniMorph) {
-                if (SGUseLegacyGlass()) {
-                    // Do NOT fade the entire sheet: it now contains real glass. Keep
-                    // its corner radius and the overlay's clipping mask identical.
-                    SGLegacyGlassView *legacyGlass = (SGLegacyGlassView *)self->_miniGlass;
-                    legacyGlass.frame = self->_sheet.bounds;
-                    legacyGlass.cornerRadius = radius;
-                    legacyGlass.alpha = 1 - ramp(0.20, 0.65, t);
-                    self->_miniDim.frame = legacyGlass.contentView.bounds;
-                    self->_miniDim.layer.cornerRadius = radius;
-                    self->_fieldFill.frame = self->_sheet.bounds;
-                    self->_fieldFill.layer.cornerRadius = radius;
-                    self->_fieldFill.alpha = ramp(0.12, 0.55, t);
-                } else {
-                    updateGlassSheet(self->_sheet, self->_miniGlass, self->_fieldFill, &self->_lastGlassRadius, radius, t);
-                }
+            if (self->_miniMorph && SGUseLegacyGlass()) {
+                // Do NOT fade the entire sheet: it now contains real glass. Keep
+                // its corner radius and the overlay's clipping mask identical.
+                SGLegacyGlassView *legacyGlass = (SGLegacyGlassView *)self->_miniGlass;
+                legacyGlass.frame = self->_sheet.bounds;
+                legacyGlass.cornerRadius = radius;
+                legacyGlass.alpha = 1 - ramp(0.20, 0.65, t);
+                self->_miniDim.frame = legacyGlass.contentView.bounds;
+                self->_miniDim.layer.cornerRadius = radius;
+                self->_fieldFill.frame = self->_sheet.bounds;
+                self->_fieldFill.layer.cornerRadius = radius;
+                self->_fieldFill.alpha = ramp(0.12, 0.55, t);
                 self->_sheet.alpha = 1;
                 self->_coverClip.frame = sheet;
                 self->_coverClip.layer.cornerRadius = radius;
@@ -819,6 +792,7 @@ static void syncHostLayer(CALayer *dst, CALayer *src) {
     if (overlay && !_follows) overlay.frame = _spotifyFrame;
     if (bar && _hidBar) {
         bar.alpha = _savedBarAlpha;
+        bar.hidden = _savedBarHidden;
         _hidBar = NO;
     }
     if (!overlay.layer.backgroundColor) overlay.layer.backgroundColor = _overlayColor;

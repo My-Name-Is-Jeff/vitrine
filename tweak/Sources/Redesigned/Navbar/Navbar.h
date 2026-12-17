@@ -99,8 +99,8 @@ void SGRNavbarForgetTab(void);
 #define SGRKeyNavbarExpandOnScrollUp @"spotifyglass.redesign.navbar.minimize.expandOnScrollUp"
 // Compresses the bar proportionally on downward scroll before reaching the minimize threshold (TabBarMinimize.x). Off unless set.
 #define SGRKeyNavbarScrollSquish @"spotifyglass.redesign.navbar.minimize.scrollSquish"
-// Keeps the iOS 26 glass bar minimized when opening/closing the full screen player, expanding only on scroll or tab/circle
-// transitions (TabBarMinimize.x). Off unless set.
+// Keeps the iOS 26 glass bar minimized when opening/closing the full screen player (unless Reduce Motion is on), expanding only on
+// scroll or tab/circle transitions (TabBarMinimize.x). Off unless set.
 #define SGRKeyNavbarKeepMinimized @"spotifyglass.redesign.navbar.minimize.keepMinimized"
 BOOL SGRTabBarMinimized(void);
 // What the last SGRSetTabBarMinimized call asked for, updated immediately even when the animated layout is

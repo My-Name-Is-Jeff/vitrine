@@ -928,7 +928,12 @@ static void syncBar(UIView *stockBar) {
     CGFloat width = bounds.size.width;
     CGFloat height = MAX(bounds.size.height, SGRTabBarGlassHeight(bar, stockBar));
     CGRect frame = CGRectMake(0, CGRectGetMaxY(bounds) - height, width, height);
-    if (!CGRectEqualToRect(host.frame, frame)) host.frame = frame;
+    // Set bounds and center rather than frame so a scroll-squish scale transform on host never inflates host.bounds.
+    CGRect hostBounds = CGRectMake(0, 0, width, height);
+    CGPoint anchor = host.layer.anchorPoint;
+    CGPoint hostCenter = CGPointMake(frame.origin.x + width * anchor.x, frame.origin.y + height * anchor.y);
+    if (!CGRectEqualToRect(host.bounds, hostBounds)) host.bounds = hostBounds;
+    if (!CGPointEqualToPoint(host.center, hostCenter)) host.center = hostCenter;
     placeFade(stockBar, frame, minimized);
     CGRect mainFrame = host.bounds, apartFrame = CGRectZero;
     CGFloat side = kApartItemWidth + 2 * kPlatterInset;
@@ -1166,6 +1171,12 @@ static UILabel *labelPicture(UILabel *label, UIView *host) {
     return copy;
 }
 
+static UILabel *buttonLabel(UIView *button) {
+    return (UILabel *)SGFirstView(button, ^BOOL(UIView *v) {
+        return [v isKindOfClass:UILabel.class] && isVisibleInHost(v, button) && ((UILabel *)v).text.length > 0;
+    });
+}
+
 // A picture of a tab button, in the host: its glyph and its title, drawn again the way UIKit shows them.
 static UIView *buttonPicture(UIView *button, UIView *host) {
     CGRect shown = shownIn(button, host);
@@ -1182,9 +1193,7 @@ static UIView *buttonPicture(UIView *button, UIView *host) {
         copy.frame = CGRectOffset(inHost, -shown.origin.x, -shown.origin.y);
         [picture addSubview:copy];
     }
-    UILabel *label = (UILabel *)SGFirstView(button, ^BOOL(UIView *v) {
-        return [v isKindOfClass:UILabel.class] && !v.hidden && v.alpha > 0.01 && ((UILabel *)v).text.length > 0;
-    });
+    UILabel *label = buttonLabel(button);
     if (label) {
         UILabel *copy = labelPicture(label, host);
         copy.frame = CGRectOffset(copy.frame, -shown.origin.x, -shown.origin.y);
@@ -1214,9 +1223,7 @@ static SGRBarState barState(UIView *host) {
         // The lit copy is left out, or its picture would show the tab lit outside the bubble.
         if (isLitCopy(v, host)) return;
         [state.buttons setObject:buttonPicture(v, host) forKey:v];
-        UILabel *label = (UILabel *)SGFirstView(v, ^BOOL(UIView *sub) {
-            return [sub isKindOfClass:UILabel.class] && !sub.hidden && sub.alpha > 0.01 && ((UILabel *)sub).text.length > 0;
-        });
+        UILabel *label = buttonLabel(v);
         if (label) {
             [state.labels setObject:labelPicture(label, host) forKey:v];
         }
