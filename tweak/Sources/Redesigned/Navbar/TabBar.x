@@ -1649,7 +1649,8 @@ static void itemDidLayOut(UIView *item) {
 - (void)setSelectedViewController:(UIViewController *)controller {
     %orig;
     dispatch_async(dispatch_get_main_queue(), ^{
-        // Another tab brings the minimized bar back (HIG, Tab bars).
+        // Another tab brings the minimized bar back (HIG, Tab bars) and releases any leftover scroll squish.
+        SGRSetTabBarScrollSquish(0, YES);
         SGRSetTabBarMinimized(NO, YES);
         UIView *bar = sg_stockBar;
         if (bar) syncBar(bar);

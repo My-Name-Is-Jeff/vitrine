@@ -167,7 +167,10 @@ static void attachPanWatcher(UIScrollView *scrollView) {
         // The capsule bar (iOS < 26) stays as it is: Spotify's pictures of the bars are of the minimized row, and
         // growing the real bar back under them drew a full bar beneath the circles (two bars in the swipe that
         // opens the player from the minimized bar). On iOS 26, keep it minimized only when opted in and Reduce Motion is off.
-        if (SGRLegacyTabBarOn() || (SGHidden(SGRKeyNavbarKeepMinimized) && !SGRReduceMotion())) return;
+        if (SGRLegacyTabBarOn() || (SGHidden(SGRKeyNavbarKeepMinimized) && !SGRReduceMotion())) {
+            if (!SGRLegacyTabBarOn()) SGRSetTabBarScrollSquish(0, NO);
+            return;
+        }
         SGRSetTabBarMinimized(NO, NO);
     }];
 }

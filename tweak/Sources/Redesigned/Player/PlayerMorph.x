@@ -234,18 +234,21 @@ static BOOL animationsMatch(CAAnimation *a, CAAnimation *b) {
 
 static void syncHostLayer(CALayer *dst, CALayer *src) {
     if (!dst || !src) return;
-    dst.anchorPoint = src.anchorPoint;
-    dst.bounds = src.bounds;
-    dst.position = src.position;
-    dst.transform = src.transform;
-    dst.speed = src.speed;
-    dst.timeOffset = src.timeOffset;
-    dst.beginTime = src.beginTime;
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    if (!CGPointEqualToPoint(dst.anchorPoint, src.anchorPoint)) dst.anchorPoint = src.anchorPoint;
+    if (!CGRectEqualToRect(dst.bounds, src.bounds)) dst.bounds = src.bounds;
+    if (!CGPointEqualToPoint(dst.position, src.position)) dst.position = src.position;
+    if (!CATransform3DEqualToTransform(dst.transform, src.transform)) dst.transform = src.transform;
+    if (dst.speed != src.speed) dst.speed = src.speed;
+    if (dst.timeOffset != src.timeOffset) dst.timeOffset = src.timeOffset;
+    if (dst.beginTime != src.beginTime) dst.beginTime = src.beginTime;
 
     NSArray<NSString *> *srcKeys = src.animationKeys;
     NSArray<NSString *> *dstKeys = dst.animationKeys;
     if (!srcKeys.count) {
         if (dstKeys.count) [dst removeAllAnimations];
+        [CATransaction commit];
         return;
     }
     NSMutableSet<NSString *> *wanted = dstKeys.count ? [NSMutableSet setWithCapacity:srcKeys.count] : nil;
@@ -277,6 +280,7 @@ static void syncHostLayer(CALayer *dst, CALayer *src) {
             }
         }
     }
+    [CATransaction commit];
 }
 
 @interface SGRPlayerMorph : NSObject
@@ -391,9 +395,11 @@ static void syncHostLayer(CALayer *dst, CALayer *src) {
     // Next turn, once every hook on the transition's start has run: a close's glass copies (BarTransition.x) exist by
     // then whichever hook runs first. At either end the strip sits in the stand-in at Spotify's own alpha, so the turn
     // without the mask shows nothing new.
-    __weak SGRPlayerMorph *weak = self;
-    __weak UIView *weakSource = source;
-    dispatch_async(dispatch_get_main_queue(), ^{ [weak maskStripFrom:weakSource]; });
+    if (!_syncsHost) {
+        __weak SGRPlayerMorph *weak = self;
+        __weak UIView *weakSource = source;
+        dispatch_async(dispatch_get_main_queue(), ^{ [weak maskStripFrom:weakSource]; });
+    }
 }
 
 - (void)maskStripFrom:(UIView *)source {
@@ -673,7 +679,7 @@ static void syncHostLayer(CALayer *dst, CALayer *src) {
             if (self->_coverHost) syncHostLayer(self->_coverHost.layer, overlay.layer);
 
             UIColor *opaqueColor = [self opaqueFieldColor:SGRPlayerField().fieldColor];
-            if (opaqueColor) self->_fieldFill.backgroundColor = opaqueColor;
+            if (opaqueColor && ![opaqueColor isEqual:self->_fieldFill.backgroundColor]) self->_fieldFill.backgroundColor = opaqueColor;
             self->_sheet.frame = sheetInHost;
             self->_sheet.layer.cornerRadius = radiusInHost;
             updateGlassSheet(self->_sheet, self->_miniGlass, self->_fieldFill, &self->_lastGlassRadius, radiusInHost, t);
@@ -1009,6 +1015,7 @@ static id ivarOf(id object, const char *name) {
 }
 
 static char kFollowerKey;
+static __weak SGRMorphFollower *sg_activeFollower;
 
 // A CGRect a Swift object keeps, read at its ivar's offset; CGRectNull without that ivar, or when it cannot be a CGRect
 // (an Objective-C type other than one, or too little room in the object), and the class's ivars are then logged once.
@@ -1039,6 +1046,8 @@ static void followTransition(id transition, id<UIViewControllerContextTransition
     if (!overlay || overlay.superview != container) return;
     SGRMorphFollower *old = objc_getAssociatedObject(transition, &kFollowerKey);
     [old finish];
+    SGRMorphFollower *active = sg_activeFollower;
+    if (active && active != old && active.overlay == overlay) [active finish];
     SGRPlayerMorph *morph = [[SGRPlayerMorph alloc] initWithContainer:container overlay:overlay bar:ivarOf(transition, "npbSnapshotView") barRest:CGRectZero follows:YES];
     if (!morph) return;
     morph.closing = !to.isBeingPresented;
@@ -1070,19 +1079,30 @@ static void followTransition(id transition, id<UIViewControllerContextTransition
     follower.link.preferredFrameRateRange = CAFrameRateRangeMake(80, 120, 120);
     [follower.link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
     objc_setAssociatedObject(transition, &kFollowerKey, follower, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    sg_activeFollower = follower;
     [follower tick:follower.link];
     static NSUInteger logged;
     if (logged++ < 3) SGLog(@"player morph: follows CompactOverlayTransition (%@)", to.isBeingPresented ? @"open" : @"close");
 }
 
+static void finishActiveFollowerForContext(id<UIViewControllerContextTransitioning> context) {
+    SGRMorphFollower *active = sg_activeFollower;
+    if (!active || !context) return;
+    UIView *toView = [context viewForKey:UITransitionContextToViewKey];
+    UIView *fromView = [context viewForKey:UITransitionContextFromViewKey];
+    if (active.overlay == toView || active.overlay == fromView) [active finish];
+}
+
 %hook _TtC19MainUI_TabBarUIImpl24CompactOverlayTransition
 - (void)animateTransition:(id<UIViewControllerContextTransitioning>)context {
+    finishActiveFollowerForContext(context);
     UIImage *miniContent = captureMiniContentBeforeTransition(context);
     %orig;
     followTransition(self, context, miniContent);
 }
 
 - (void)startInteractiveTransition:(id<UIViewControllerContextTransitioning>)context {
+    finishActiveFollowerForContext(context);
     UIImage *miniContent = captureMiniContentBeforeTransition(context);
     %orig;
     followTransition(self, context, miniContent);
