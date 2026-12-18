@@ -136,8 +136,9 @@ Shared:
                   (CleanLinks.x over the cleaner in CleanLinks.m)
     ArtistBlock/  tracks by blocked artists skipped as they start (ArtistSkip.x), the list and the Blocked artists page under Player
     Flags/        Spotify's remote-config flags: the provider hook, the generated table, the All flags page and the Labs page;
-                  the provider pins ios-navigationui-tabbar-impl.is_liquid_glass_tab_bar_enabled (Spotify's own glass tab bar)
-                  off in both looks.
+                  the provider pins 9.1.88's ios-reprise-liquid-glass-override.mode to default in both looks (after an All flags
+                  override) and logs the server's own value once, as a force_disabled would take the glass off the redesign.
+                  It also pins 9.1.90's ios-navigationui-tabbar-impl.is_liquid_glass_tab_bar_enabled off in both looks.
     Gestures/     the double tap zones on the player: the grid, what each cell does, the recognizer (each look hooks it on)
     Lyrics/       the lyrics engine for the redesign's Apple Music style lyrics and the lock screen: lines read from
                   color-lyrics and the player's clock (KaraokeSource.x), words timed by estimate inside Spotify's line
@@ -956,8 +957,9 @@ App:
                    installed Spotify version is outside both lists in Onboarding.h. SGSpotifySupportedVersions lists
                    9.2.4 (the target version) alone. SGSpotifyLikelyWorksVersions lists 9.2.0, 9.2.2 and 9.2.6.
                    Environment.m also reports when a redesign below iOS 26 did not start or when the install lacks the app
-                   changes the IPA build makes, as with a .deb injected by hand: NSSupportsLiveActivities or MusicHapticsSupported
-                   missing, each named in the warning and under Live Activity or Vibrations too; all but
+                   changes the IPA build makes, as with a .deb injected by hand: Spotify's own glass opt-out set (9.1.88's
+                   UIDesignRequiresCompatibility, under the redesign), or NSSupportsLiveActivities or MusicHapticsSupported
+                   missing, each named in the warning and the last two under Live Activity and Vibrations too; all but
                    the third stay as red rows at the top of Mod Settings. What Chroma left in Spotify's storage when Vitrine
                    replaced it (its Karaoke model and saved lock screen videos, never its listening history or audio
                    effects) is offered for deleting once, and stays a row there until it goes. Laid out on the simulator by harness/onboarding/

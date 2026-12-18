@@ -1,10 +1,9 @@
 // The now playing bar and the tab bar keep their glass while the player opens and closes.
 //
 // Spotify does not move the real bars with the player: it hides them and moves stand-ins, made once at
-// the start (MainUI_TabBarUIImpl.CompactOverlayTransition's npbSnapshotView and tabBarSnapshotView). On 9.1.78,
-// where this was first checked, the bar's was taken with -snapshotViewAfterScreenUpdates: when the player opens,
-// but with -[CALayer renderInContext:] into a UIImageView when it closes, and the tab bar's that way too when it
-// closes over a compact tab bar.
+// the start. -[SPTBarOverlayPresentationTransition setupTransitioningContext:] takes the bar's with
+// -snapshotViewAfterScreenUpdates: when the player opens, but with -[CALayer renderInContext:] into a
+// UIImageView when it closes, and the tab bar's that way too when it closes over a compact tab bar.
 // renderInContext: cannot draw glass (UIVisualEffectView, UIKit's tab bar platters, and our own
 // SGLegacyGlassView, a CABackdropLayer), so every close showed the bar's artwork and title and the tab
 // bar's glyphs and white film floating on nothing, and the glass popped back in when the real bars
@@ -22,8 +21,17 @@
 // is held at an alpha of kHiddenAlpha rather than hidden (a hidden view captures its backdrop afresh when it
 // returns, and the close blinked for a frame); it comes back when the stand-in leaves its window, or after a
 // failsafe. The player bar's real view is left alone: Spotify hides that one itself.
+//
+// MainUI_TabBarUIImpl.CompactOverlayTransition is a Swift animator with the same stand-ins
+// (npbSnapshotView, tabBarSnapshotView); which of the two 9.1.78 runs is not known, so both are hooked
+// and the log says which fired.
 #import "Core/SGCore.h"
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
+
+@interface SPTBarOverlayPresentationTransition : NSObject
+- (UIView *)bottomBarView;
+- (UIView *)tabBarView;
+@end
 
 // The panes to copy: glass views, our legacy glass below iOS 26, and UIKit's tab bar platters, whose
 // glass is not a UIVisualEffectView. The source itself may be hidden: Spotify renders the closed bar and
@@ -346,6 +354,17 @@ static void backWithGlass(UIView *snapshot, UIView *source, NSString *what, BOOL
     if (logged++ < 4) SGLog(@"player transition: %@ stand-in got %lu glass panes", what, (unsigned long)panes.count);
 }
 
+%hook SPTBarOverlayPresentationTransition
+- (void)setBarSnapshotView:(UIView *)view {
+    backWithGlass(view, [self bottomBarView], @"bar", NO);
+    %orig;
+}
+- (void)setTabBarSnapshotView:(UIView *)view {
+    backWithGlass(view, [self tabBarView], @"tab bar", YES);
+    %orig;
+}
+%end
+
 static id ivarNamed(id object, const char *name) {
     Ivar ivar = class_getInstanceVariable(object_getClass(object), name);
     return ivar ? object_getIvar(object, ivar) : nil;
@@ -373,5 +392,8 @@ static void backCompactSnapshots(id transition) {
 %ctor {
     if (!SGRedesignedUI()) return;
     %init;
-    SGRequireClasses(@[@"_TtC19MainUI_TabBarUIImpl24CompactOverlayTransition"]);
+    SGRequireClasses(@[
+        @"SPTBarOverlayPresentationTransition",
+        @"_TtC19MainUI_TabBarUIImpl24CompactOverlayTransition",
+    ]);
 }

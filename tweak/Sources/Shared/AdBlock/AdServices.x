@@ -5,6 +5,7 @@
 // header or banner already on screen before its service was silenced.
 #import "Core/SGCore.h"
 #import "AdBlock.h"
+#import "Core/SGSpotifyBuild.h"
 
 static void takeDown(UIView *view) {
     view.hidden = YES;
@@ -42,8 +43,12 @@ static void takeDown(UIView *view) {
 - (void)load { SGAdBlockCountOne(@"Ad services"); }
 %end
 // The services that hand the player an audio ad slot (rewarded, on app open, embedded playlist, the
-// audio ad's picture in picture and the base they share), checked in 9.1.78 to 9.2.4. The base has this
-// name from 9.2.2 (9.2.0 was not checked).
+// audio ad's picture in picture and the base they share), checked in 9.1.78 to 9.2.4. The base was
+// renamed by 9.2.2; 9.2.0 was not checked, so its new name there is assumed. The two rewarded
+// services are not in 9.1.78 (nor the logger in 9.1.88), so they are kept off the required list.
+%hook _TtC28AdsPlatform_AdsBaseSwiftImpl23AdsBaseSwiftServiceImpl
+- (void)load { SGAdBlockCountOne(@"Ad services"); }
+%end
 %hook _TtC23AdsPlatform_AdsBaseImpl18AdsBaseServiceImpl
 - (void)load { SGAdBlockCountOne(@"Ad services"); }
 %end
@@ -126,11 +131,10 @@ static void takeDown(UIView *view) {
             @"_TtC48AdsEmbedded_AdsSponsoredContextNPBAttachmentImpl43AdsSponsoredContextNPBAttachmentServiceImpl",
             @"_TtC42AdsEmbedded_AdsSponsoredPlaylistHeaderImpl37AdsSponsoredPlaylistHeaderServiceImpl",
             @"_TtC20NativeAds_LoggerImpl26NativeAdsLoggerServiceImpl",
-            @"_TtC23AdsPlatform_AdsBaseImpl18AdsBaseServiceImpl",
+            SGSpotifyUses92Architecture() ? @"_TtC23AdsPlatform_AdsBaseImpl18AdsBaseServiceImpl"
+                                          : @"_TtC28AdsPlatform_AdsBaseSwiftImpl23AdsBaseSwiftServiceImpl",
             @"_TtC46Betamax_AudioAdPictureInPictureCoordinatorImpl41AudioAdPictureInPictureCoordinatorService",
             @"_TtC29AdsStandalone_AdOnAppOpenImpl22AdOnAppOpenServiceImpl",
-            @"_TtC28AdsStandalone_RewardedAdImpl32RewardedAdFetchControllerService",
-            @"_TtC28AdsStandalone_RewardedAdImpl28OnDemandAdEventLoggerService",
             @"_TtC32AdsEmbedded_EmbeddedPlaylistImpl27EmbeddedPlaylistServiceImpl",
             @"_TtC32AdsEmbedded_EmbeddedCTACardsImpl23EmbeddedCTACardsService",
             @"_TtC18AdsPlatform_ECMKit37AdsSponsoredPlaylistHeaderCentralView",

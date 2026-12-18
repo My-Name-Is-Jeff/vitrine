@@ -1,13 +1,15 @@
-// A double tap on the player, read against the grid Settings draws: the recognizer and what each cell does
-// to the player.
+// A double tap on the player, read against the grid Settings draws: the recognizer, what each cell does
+// and the playback controller it does it with (the player itself where Spotify has no such controller).
 // Which view of the player it goes on is each look's own hookup (Native/Player/PlayerGestures.x, Redesigned/Player/PlayerGestures.x), which call SGGestureAttach.
 //
 // The player already answers a sideways swipe with the next track and a vertical drag with the
 // cards below, which leaves the double tap as the one gesture free to take.
 #import "Core/SGCore.h"
 #import "Gestures.h"
+#import "Headers/SPTNowPlayingPlaybackController.h"
 #import "Shared/Player/PlayerState.h"
 
+static __weak SPTNowPlayingPlaybackControllerImplementation *sg_player;
 static void (^sg_observer)(SGGestureAction action);
 
 void SGGestureSetObserver(void (^observer)(SGGestureAction action)) {
@@ -16,13 +18,9 @@ void SGGestureSetObserver(void (^observer)(SGGestureAction action)) {
 
 #pragma mark - what a cell does
 
-// Spotify's playback controller is a Swift class with no Objective-C methods, so the player itself is told, as the
-// head gestures tell it. The core still refuses what the account may not do.
-static void perform(SGGestureAction action) {
-    id<SPTPlayer> player = SGPlayer();
-    SPTPlayerState *state = player ? SGPlayerState() : nil;
-    if (!state) return;
-    if (action != SGGestureNothing && sg_observer) sg_observer(action);
+// 9.2.4 made the playback controller a Swift class with no Objective-C methods, so there the player itself is
+// told, as the head gestures tell it. The core still refuses what the account may not do.
+static void performOnPlayer(SGGestureAction action, id<SPTPlayer> player, SPTPlayerState *state) {
     switch (action) {
         case SGGestureNothing:
             break;
@@ -58,6 +56,45 @@ static void perform(SGGestureAction action) {
             } else {
                 [player setRepeatingContext:YES];
             }
+            break;
+    }
+}
+
+static void perform(SGGestureAction action) {
+    SPTNowPlayingPlaybackControllerImplementation *player = sg_player;
+    id<SPTPlayer> core = player ? nil : SGPlayer();
+    SPTPlayerState *state = core ? SGPlayerState() : nil;
+    if (!player && !state) return;
+    if (action != SGGestureNothing && sg_observer) sg_observer(action);
+    if (!player) {
+        performOnPlayer(action, core, state);
+        return;
+    }
+    switch (action) {
+        case SGGestureNothing:
+            break;
+        case SGGestureSeekBack:
+            if (player.seekingAllowed) [player seekBackwardBySeconds:SGGestureStep()];
+            break;
+        case SGGestureSeekForward:
+            if (player.seekingAllowed) [player seekForwardBySeconds:SGGestureStep()];
+            break;
+        case SGGesturePlayPause:
+            if (player.isPaused ? !player.disallowResuming : !player.disallowPausing) {
+                [player setPaused:!player.isPaused];
+            }
+            break;
+        case SGGestureNextTrack:
+            if (player.canSkipNext) [player skipToNextWhileDragging:NO];
+            break;
+        case SGGesturePreviousTrack:
+            [player skipToPreviousWhileDragging:NO];
+            break;
+        case SGGestureShuffle:
+            [player setGlobalShuffleMode:!player.isShuffling];
+            break;
+        case SGGestureRepeat:
+            [player toggleRepeatMode];
             break;
     }
 }
@@ -132,3 +169,13 @@ void SGGestureAttach(UIView *host) {
     objc_setAssociatedObject(host, &kSeenKey, @(now), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     yieldSingleTaps(host, tap);
 }
+
+#pragma mark - hooks
+
+%hook SPTNowPlayingPlaybackControllerImplementation
+- (id)initWithPlayer:(id)player testManager:(id)manager inStreamClient:(id)client {
+    id controller = %orig;
+    sg_player = controller;
+    return controller;
+}
+%end

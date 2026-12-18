@@ -46,6 +46,7 @@
 // places them again.
 
 #import "Core/SGCore.h"
+#import "Core/SGSpotifyBuild.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Library.h"
 #import "Redesigned/ContextMenu/SGRContextMenuRows.h"
@@ -623,7 +624,7 @@ static void clearFilterStripe(UIView *header) {
 
 static void layoutRoot(UIView *page) {
     UIView *header = childNamed(page, @"YourLibraryHeaderView");
-    if (!header) {
+    if (!header && SGSpotifyUses92Architecture()) {
         static char kModernHeaderKey;
         static Class cls;
         static dispatch_once_t once;

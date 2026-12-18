@@ -77,10 +77,10 @@ SPTPlayerState *SGPlayerState(void) { return (SPTPlayerState *)sg_state; }
 static FakePlayer *sg_player;
 id SGKaraokePlayer(void) { return sg_player; }
 
-// One of the classes HeadGestures.x hooks (Collection_PlatformImpl.CollectionPlatformImpl), with the selectors Spotify's has.
-@interface _TtC23Collection_PlatformImpl22CollectionPlatformImpl : NSObject
+// The class HeadGestures.x hooks, with the selectors Spotify's has.
+@interface SPTCollectionPlatformImplementation : NSObject
 @end
-@implementation _TtC23Collection_PlatformImpl22CollectionPlatformImpl
+@implementation SPTCollectionPlatformImplementation
 - (id)stateProvider { return nil; }
 - (void)addURL:(NSURL *)url showUIConfirmation:(BOOL)show completion:(void (^)(void))completion {
     [sg_calls addObject:[NSString stringWithFormat:@"add %@ %@", url.absoluteString, show ? @"toast" : @"quiet"]];
@@ -179,7 +179,7 @@ static NSInteger sg_nodBefore;
 @interface AppDelegate : UIResponder <UIApplicationDelegate>
 @property (nonatomic, strong) UIWindow *window;
 @property (nonatomic, strong) UINavigationController *nav;
-@property (nonatomic, strong) _TtC23Collection_PlatformImpl22CollectionPlatformImpl *platform;
+@property (nonatomic, strong) SPTCollectionPlatformImplementation *platform;
 @property (nonatomic, copy) NSArray<Step> *steps;
 @property (nonatomic) NSUInteger current;
 @property (nonatomic, strong) NSDate *stepStarted;
@@ -660,7 +660,7 @@ static Step waitFor(double seconds) {
     sg_state.options = [FakeOptions new];
     sg_state.track.URI = @"spotify:track:4uLU6hMCjMI75M1A2tKUQC";
     // Spotify reaching for its platform's state provider is what the hook keeps it from.
-    self.platform = [_TtC23Collection_PlatformImpl22CollectionPlatformImpl new];
+    self.platform = [SPTCollectionPlatformImplementation new];
     [self.platform stateProvider];
     [self setPlaying:YES];
 

@@ -118,12 +118,12 @@ __attribute__((visibility("default"))) void SAPShowArtistDownloads(NSString *uri
 @end
 typedef _TtC23Collection_PlatformImpl35CollectionPlatformStateProviderImpl MockStateProvider;
 
-@interface _TtC23Collection_PlatformImpl22CollectionPlatformImpl : NSObject
+@interface SPTCollectionPlatformImplementation : NSObject
 @property (nonatomic, strong) MockStateProvider *stateProvider;
 @end
-@implementation _TtC23Collection_PlatformImpl22CollectionPlatformImpl @end
+@implementation SPTCollectionPlatformImplementation @end
 
-static _TtC23Collection_PlatformImpl22CollectionPlatformImpl *sgh_platform;
+static SPTCollectionPlatformImplementation *sgh_platform;
 
 // The page's controller, which Spotify's answer spt_pageURI with the artist's URI.
 @interface MockArtistPageController : UIViewController @end
@@ -274,7 +274,7 @@ static NSArray<NSArray *> *musicList(void) {
     CGFloat W = self.window.bounds.size.width, H = self.window.bounds.size.height;
     BOOL collapsed = [NSProcessInfo.processInfo.arguments containsObject:@"collapsed"];
     BOOL late = [NSProcessInfo.processInfo.arguments containsObject:@"late"];
-    sgh_platform = [_TtC23Collection_PlatformImpl22CollectionPlatformImpl new];
+    sgh_platform = [SPTCollectionPlatformImplementation new];
     sgh_platform.stateProvider = [MockStateProvider new];
     if (!late) sgh_platform.stateProvider.raw = 4;
     // Some part of Spotify reaches for the provider before the page does.
