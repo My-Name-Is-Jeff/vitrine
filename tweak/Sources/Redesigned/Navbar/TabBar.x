@@ -15,6 +15,7 @@
 #import "Navbar.h"
 #import "Redesigned/Kit/SGRTokens.h"
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
+#import "Shared/Player/PlayerEvents.h"
 #import "Settings/SGPage.h"
 #import "Shared/Navigation/TabItems.h"
 #import "Headers/SPTEncoreIconView.h"
@@ -43,6 +44,7 @@ static CGRect sg_inlineSlot = {{INFINITY, INFINITY}, {0, 0}};
 // See "minimized". sg_keepApart holds the second bar on screen while the main one grows back under it.
 static BOOL sg_minimized, sg_minimizedTarget, sg_keepApart, sg_transitioning;
 static CGFloat sg_scrollSquish;
+static NSInteger sg_playerMorphActive;
 
 @interface SGRSystemTabBar : UITabBar <UITabBarDelegate, UIGestureRecognizerDelegate>
 @property (nonatomic, weak) UIView *stockBar;
@@ -1027,6 +1029,10 @@ BOOL SGRTabBarIsTransitioning(void) {
     return sg_transitioning;
 }
 
+void SGRSetPlayerMorphActive(BOOL active) {
+    sg_playerMorphActive = MAX(0, sg_playerMorphActive + (active ? 1 : -1));
+}
+
 static void setMinimized(BOOL minimized, BOOL animated);
 
 // The scroll asks from inside -[UIScrollView setContentOffset:], which Spotify can call inside an animation of
@@ -1549,7 +1555,8 @@ CGRect SGRTabBarInlineSlot(UIView *host, CGFloat height) {
     UIView *bar = stockBar ? objc_getAssociatedObject(stockBar, &kBarKey) : nil;
     UIView *apartBar = stockBar ? objc_getAssociatedObject(stockBar, &kApartBarKey) : nil;
     BOOL keepMinimizedActive = !SGRLegacyTabBarOn() && SGHidden(SGRKeyNavbarKeepMinimized) && !SGRReduceMotion();
-    BOOL stockHiddenAllowed = keepMinimizedActive && (stockBar.window != nil);
+    BOOL playerTransitionOrOpen = SGPlayerIsOpen() || SGPlayerTransitionEnds() > 0 || sg_playerMorphActive > 0;
+    BOOL stockHiddenAllowed = keepMinimizedActive && playerTransitionOrOpen && (stockBar.window != nil);
     if (!sg_minimized || !host || !bar.window || (!stockHiddenAllowed && (stockBar.hidden || stockBar.alpha < 0.01))) return CGRectNull;
     // Calculated from the bars' settled frames, never from live platter subview frames which moveFrom resets
     // to their pre-animation start rects before invoking SGRNowPlayingBarFollowTabBar.

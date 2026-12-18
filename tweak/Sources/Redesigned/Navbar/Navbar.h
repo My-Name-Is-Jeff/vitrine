@@ -114,6 +114,7 @@ BOOL SGRTabBarIsTransitioning(void);
 // at once.
 void SGRSetTabBarMinimized(BOOL minimized, BOOL animated);
 void SGRSetTabBarScrollSquish(CGFloat progress, BOOL animated);
+void SGRSetPlayerMorphActive(BOOL active);
 // Shared scroll-squish curve and vertical drop so the card and tab bar compress together.
 static inline CGAffineTransform SGRTabBarSquishTransform(CGFloat progress, CGFloat baseDy) {
     CGFloat r = progress > 0 ? progress / (1.0 + 0.45 * progress) : 0;

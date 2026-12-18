@@ -471,13 +471,6 @@ static void syncHostLayer(CALayer *dst, CALayer *src) {
         _bar.hidden = YES;
         _bar.layer.opacity = 0;
         _bar.layer.hidden = YES;
-        for (UIView *sub in _bar.subviews) {
-            [sub.layer removeAllAnimations];
-            sub.hidden = YES;
-            sub.alpha = 0;
-            sub.layer.opacity = 0;
-            sub.layer.hidden = YES;
-        }
         [CATransaction commit];
         _hidBar = YES;
     }
@@ -575,7 +568,7 @@ static void syncHostLayer(CALayer *dst, CALayer *src) {
     }
     overlay.layer.mask = _mask;
 
-    if (bar.superview == container) [container bringSubviewToFront:bar];
+    if (!_syncsHost && bar.superview == container) [container bringSubviewToFront:bar];
 
     UIImage *artwork = SGRNowPlayingArtwork(NULL, NULL);
     if (artwork && !CGRectIsNull(_barArtwork)) {
@@ -633,6 +626,7 @@ static void syncHostLayer(CALayer *dst, CALayer *src) {
         overlay.layer.sublayerTransform = CATransform3DIdentity;
         if (self->_hidBar && bar) {
             if (!bar.hidden) bar.hidden = YES;
+            if (!bar.layer.hidden) bar.layer.hidden = YES;
             if (bar.alpha > 0.001) bar.alpha = 0;
             if (bar.layer.opacity > 0.001) bar.layer.opacity = 0;
         }
@@ -914,6 +908,7 @@ static const float kCloseSpeed = 1.5;         // how much faster than Spotify's 
 @property (nonatomic) BOOL sped;                     // the container's layer runs at kCloseSpeed until let go
 @property (nonatomic) BOOL closing, wasInteractive;
 @property (nonatomic) BOOL departed;                 // the player has been seen away from the bar
+@property (nonatomic) BOOL morphActive;
 @end
 
 // The container's clock runs at `speed` from now on, continuing from where its animations are.
@@ -992,9 +987,19 @@ static void runAtSpeed(CALayer *layer, float speed) {
     }
     BOOL cancelledIntoMini = SGUseLegacyGlass() && SGRLegacyTabBarMinimized() &&
         self.lastT < 0.025 && self.morph != nil;
+    if (self.morphActive) {
+        self.morphActive = NO;
+        SGRSetPlayerMorphActive(NO);
+    }
     [self.morph tearDown];
     self.morph = nil;
     if (cancelledIntoMini) SGRNowPlayingBarRestoreLegacyCard();
+}
+- (void)dealloc {
+    if (_morphActive) {
+        _morphActive = NO;
+        SGRSetPlayerMorphActive(NO);
+    }
 }
 @end
 
@@ -1046,6 +1051,8 @@ static void followTransition(id transition, id<UIViewControllerContextTransition
     SGRTabBarStandInDropped(tabStandIn);
     SGRMorphFollower *follower = [SGRMorphFollower new];
     follower.morph = morph;
+    follower.morphActive = YES;
+    SGRSetPlayerMorphActive(YES);
     follower.container = container;
     follower.overlay = overlay;
     follower.context = context;
