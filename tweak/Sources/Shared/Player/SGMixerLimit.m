@@ -19,6 +19,9 @@
 // Threading: now() runs on any thread and takes no lock and allocates nothing. The timeline changes on the
 // main thread only, under a sequence count.
 #import "SGMixerLimit.h"
+#if __has_feature(ptrauth_calls)
+#import <ptrauth.h>
+#endif
 #import <dlfcn.h>
 #import <stdatomic.h>
 #import "Core/SGCore.h"
@@ -38,8 +41,17 @@ static _Atomic float sg_rate = 1;
 
 enum { kElapsedRead = 1, kLastRead = 2, kBothReads = kElapsedRead | kLastRead };
 static atomic_uint sg_readsSeen;
+static _Atomic uintptr_t sg_retElapsed, sg_retLast;
 // Until the speed first leaves 1x the warped timeline is the real one, and no call is looked at.
 static atomic_bool sg_warping;
+
+static inline uintptr_t stripAddr(void *returnAddress) {
+#if __has_feature(ptrauth_calls)
+    return (uintptr_t)ptrauth_strip(returnAddress, ptrauth_key_return_address);
+#else
+    return (uintptr_t)returnAddress;
+#endif
+}
 
 static int64_t warped(int64_t real) {
     for (;;) {
@@ -77,10 +89,20 @@ static int64_t now(void) {
     void *returnAddress = __builtin_return_address(0);
     int64_t real = sg_realNow();
     if (!atomic_load_explicit(&sg_warping, memory_order_relaxed)) return real;
+    uintptr_t addr = stripAddr(returnAddress);
+    if (atomic_load_explicit(&sg_readsSeen, memory_order_acquire) == kBothReads) {
+        if (addr == atomic_load_explicit(&sg_retElapsed, memory_order_relaxed) ||
+            addr == atomic_load_explicit(&sg_retLast, memory_order_relaxed)) {
+            return warped(real);
+        }
+        return real;
+    }
     if (sg_inline && !SGCalledFromMainExecutable(returnAddress)) return real;
-    unsigned read = bucketRead(returnAddress);
+    unsigned read = bucketRead((const uint32_t *)addr);
     if (!read) return real;
-    unsigned seen = atomic_fetch_or_explicit(&sg_readsSeen, read, memory_order_relaxed) | read;
+    if (read & kElapsedRead) atomic_store_explicit(&sg_retElapsed, addr, memory_order_relaxed);
+    if (read & kLastRead) atomic_store_explicit(&sg_retLast, addr, memory_order_relaxed);
+    unsigned seen = atomic_fetch_or_explicit(&sg_readsSeen, read, memory_order_release) | read;
     return seen == kBothReads ? warped(real) : real;
 }
 

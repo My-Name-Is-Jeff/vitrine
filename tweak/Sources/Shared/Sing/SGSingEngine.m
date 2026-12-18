@@ -10,7 +10,7 @@
 // audio session's), each lasts 8% less, which none of them needs to be exact for. Seconds go through the engine's rate,
 // and the worker's window and hop are 2 s and 1.5 s at either.
 enum {
-    kRing = kSGSingRate * 10,        // what the rings hold: the longest lead and a window, with room to spare
+    kRing = 1 << 19,                 // what the rings hold (524288, ~11.89 s at 44.1 kHz, power-of-two): the longest lead and a window, with room to spare
     kMostWindow = kSGSingWindowFrames / (kSGSingRate / 300) * (kSGSingEngineRate48 / 300),   // a window at 48 kHz
     kLongestLead = kSGSingRate * 6,
     kShortestLead = kSGSingRate * 5 / 2,

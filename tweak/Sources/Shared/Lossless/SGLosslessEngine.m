@@ -234,9 +234,17 @@ static uint64_t refine(int64_t from, int64_t to, float *score, float *gain) {
     uint64_t best = from;
     float ss = dot(sg_cap, sg_cap, sg_capLength);
     *score = -2;
-    for (int64_t lag = from; lag <= to; lag++) {
-        float s = match(sg_cap, ss, window + (lag - from), sg_capLength, NULL);
-        if (s > *score) { *score = s; best = lag; }
+    double runningAA = 0;
+    for (uint32_t i = 0; i < sg_capLength; i++) runningAA += (double)window[i] * window[i];
+    int64_t count = to - from + 1;
+    for (int64_t k = 0; k < count; k++) {
+        float cc = dot(sg_cap, window + k, sg_capLength);
+        float s = runningAA > 0 && ss > 0 ? cc / sqrtf((float)runningAA * ss) : 0;
+        if (s > *score) { *score = s; best = from + k; }
+        if (k + 1 < count) {
+            double leaving = window[k], entering = window[k + sg_capLength];
+            runningAA = MAX(0.0, runningAA + entering * entering - leaving * leaving);
+        }
     }
     match(sg_cap, ss, window + (best - from), sg_capLength, gain);
     free(window);
@@ -310,7 +318,7 @@ static void fill(NSString *path, double rate, uint64_t from, uint64_t generation
             atomic_store(&sg_ringEnd, end);
             seek = YES;
         }
-        if (end + kChunk > reading + kRing - kChunk) { usleep(20000); continue; }
+        if (end + kChunk > reading + kRing - kChunk) { usleep(100000); continue; }
         UInt32 got = readAt(&reader, end, kChunk, l, r, seek);
         if (!got) break;
         seek = NO;

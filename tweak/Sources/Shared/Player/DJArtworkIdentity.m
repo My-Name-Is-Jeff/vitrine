@@ -68,10 +68,10 @@ static BOOL isDedicatedDJComponent(UIView *card) {
     // Unlike a title, Spotify's dedicated DJ Home component is not an
     // arbitrary playlist and cannot be impersonated by naming a playlist DJ.
     for (UIView *v = card, *stop = card.superview.superview.superview.superview; v && v != stop; v = v.superview) {
-        NSString *name = NSStringFromClass(v.class);
-        if ([name containsString:@"DJMDCView"] ||
-            [name containsString:@"DJMDCElement"] ||
-            [name containsString:@"Discovery_DJElementKit"]) return YES;
+        Class cls = v.class;
+        if (SGClassNamed(cls, @"DJMDCView") ||
+            SGClassNamed(cls, @"DJMDCElement") ||
+            SGClassNamed(cls, @"Discovery_DJElementKit")) return YES;
         // These hooks are used from an image under a known card: do not walk
         // outside the card into neighbouring, unrelated Home elements.
         if ([v isKindOfClass:UIWindow.class]) break;
@@ -112,7 +112,7 @@ UIView *SGDJArtworkEnclosingCard(UIView *holder) {
     // Weak references prevent retaining recycled Spotify cells.
     if (cache && cache.parent == parent && cache.window == window &&
         ((cache.card && [holder isDescendantOfView:cache.card]) ||
-         (!cache.card && now - cache.checkedAt < 0.25))) return cache.card;
+         (!cache.card && (window != nil || now - cache.checkedAt < 0.25)))) return cache.card;
     UIView *card = parent;
     while (card && ![card.accessibilityIdentifier isEqualToString:@"Components.UI.HomeCard"] &&
            ![card.accessibilityIdentifier isEqualToString:@"Shortcut.Card.Home"] &&
