@@ -25,11 +25,12 @@ can be given. `SGRedesignAvailable()` (`Core/SGUIMode.h`) says whether this OS h
 redesign runs only after a warning that it is untested there (`SGKeyRedesignUntested`, stored by
 `SGSetRedesignedUI` in `App/Pages.m`), and a launch with it that hangs (issue #37) is followed by one in
 the native look with both switches off. The native look's floor is iOS 16.1, which is
-Spotify 9.2.4's own. Vitrine is made for Spotify 9.2.4 and likely works on 9.2.0, 9.2.2 and 9.2.6.
-Spotify 9.1.78, 9.1.88 and 9.1.90 are not supported or tested and get the install warning. The tweak keeps its
-code for them (9.1.x class names, selectors and fallbacks, and the 9.1 side of each check of
-`SGSpotifyUses92Architecture()`, which is YES on 9.2.0 and later), so a user who injects Vitrine into one of them may
-get a working mod. Remove that code only in a change made for that purpose, not as dead code in passing.
+Spotify 9.2.4's own. Vitrine is made for Spotify 9.2.4, also supports 9.1.90, and likely works on 9.2.0, 9.2.2 and
+9.2.6. 9.1.90 stays supported for users whom a 9.2.x change breaks before the mod covers it. Spotify 9.1.78 and 9.1.88
+are not supported or tested and get the install warning. The tweak keeps its code for all three 9.1.x versions
+(9.1.x class names, selectors and fallbacks, and the 9.1 side of each check of `SGSpotifyUses92Architecture()`, which
+is YES on 9.2.0 and later), so 9.1.90 keeps working and a user who injects Vitrine into 9.1.78 or 9.1.88 may get a
+working mod. Remove that code only in a change made for that purpose, not as dead code in passing.
 Spotify 9.2.6 is the daily test build. The install warning skips supported versions. A new version goes in one of the two lists
 in `App/Onboarding/Onboarding.h` (`SGSpotifySupportedVersions`, `SGSpotifyLikelyWorksVersions`), and the warning's text
 and About follow. The IPA build reads
