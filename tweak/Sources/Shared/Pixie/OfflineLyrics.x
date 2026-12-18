@@ -9,10 +9,12 @@
 // Without Pixie in the IPA nothing here runs: the notifications never come, nothing calls the bridge, and nothing is
 // read or written at launch.
 #import <dlfcn.h>
+#import <os/lock.h>
 #import <stdatomic.h>
 #import "Core/SGCore.h"
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "Shared/LocalFiles/LocalLyrics.h"
+#import "PixieDownloads.h"
 
 @interface SGOfflineLyricsStore : NSObject
 + (void)save:(NSString *)trackID texts:(NSArray<NSString *> *)texts starts:(NSArray<NSNumber *> *)starts synced:(BOOL)synced
@@ -36,6 +38,7 @@ static BOOL patched(void) {
     static BOOL patched;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
+        if (!SGPixieLoaded()) return;
         BOOL (*exported)(void) = dlsym(RTLD_DEFAULT, "SAPOfflineLyricsPatched");
         patched = exported && exported();
         sg_metadata = dlsym(RTLD_DEFAULT, "SAPFetchOfflineLyricsMetadata");
@@ -133,8 +136,12 @@ static NSString *sourcesSignature(void) {
 }
 static void saveRefresh(void) {
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
-    if (sg_refresh.count) [defaults setObject:sg_refresh.array forKey:kRefreshKey];
-    else [defaults removeObjectForKey:kRefreshKey];
+    if (sg_refresh.count) {
+        NSArray *items = sg_refresh.array;
+        SGPrefsWriteUnmemoized(^{ [defaults setObject:items forKey:kRefreshKey]; });
+    } else if ([defaults objectForKey:kRefreshKey] != nil) {
+        SGPrefsWriteUnmemoized(^{ [defaults removeObjectForKey:kRefreshKey]; });
+    }
 }
 // Asks the current sources again for these saved songs, shown on the Lyrics page as a batch.
 static void queueRefresh(NSArray<NSString *> *ids) {
@@ -172,10 +179,10 @@ static void checkSources(void) {
     SGLog(@"offline lyrics: sources changed (%@ -> %@), asking again for %lu saved songs", before ?: @"not recorded", now,
           (unsigned long)sg_saved.count);
     NSArray<NSString *> *order = sg_library ?: @[];
-    NSMutableArray<NSString *> *ids = [NSMutableArray array];
+    NSMutableOrderedSet<NSString *> *ids = [NSMutableOrderedSet orderedSetWithCapacity:sg_saved.count];
     for (NSString *trackID in order) if ([sg_saved containsObject:trackID]) [ids addObject:trackID];
-    for (NSString *trackID in sg_saved) if (![ids containsObject:trackID]) [ids addObject:trackID];
-    queueRefresh(ids);
+    [ids unionSet:sg_saved];
+    queueRefresh(ids.array);
 }
 // Asked again while a read is out: read once more when it is back, so the page never keeps an old size.
 static BOOL sg_statsAgain;
@@ -436,10 +443,27 @@ static void askNext(void) {
             if (sg_statsLoaded) checkSources();
             else readStatistics();
         }];
+        static os_unfair_lock sigLock = OS_UNFAIR_LOCK_INIT;
+        static NSString *lastSig;
+        NSString *(^readSig)(void) = ^NSString * {
+            SGPrefsChanged();
+            return [NSString stringWithFormat:@"%d|%d|%d|%d|%@",
+                    savingOn(), SGLyricsEnabled(),
+                    SGFlag(SGKeyLyricsPreferWordTiming, NO), SGSpicyLyricsKeySet(),
+                    [SGLyricsOrder() componentsJoinedByString:@","]];
+        };
+        os_unfair_lock_lock(&sigLock);
+        lastSig = readSig();
+        os_unfair_lock_unlock(&sigLock);
         static atomic_bool scheduled;
         [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification object:nil
                                                          queue:nil usingBlock:^(__unused NSNotification *note) {
-            if (atomic_exchange(&scheduled, true)) return;
+            NSString *sig = readSig();
+            os_unfair_lock_lock(&sigLock);
+            BOOL same = [sig isEqualToString:lastSig];
+            if (!same) lastSig = sig;
+            os_unfair_lock_unlock(&sigLock);
+            if (same || atomic_exchange(&scheduled, true)) return;
             dispatch_async(dispatch_get_main_queue(), ^{
                 atomic_store(&scheduled, false);
                 if (sg_statsLoaded) checkSources();
