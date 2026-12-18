@@ -7,6 +7,7 @@
 // page (NowPlaying_ScrollAPI) and whose subtree names the card. Player rows are the UIStackView of each NowPlaying_ModesImpl unit: playback controls
 // hold shuffle, previous, play, next, repeat; the footer holds connect, a hidden button, share
 // and the queue; track info ends with the add-to button.
+#import <stdatomic.h>
 #import "Core/SGCore.h"
 #import "Shared/AdBlock/AdBlock.h"
 #import "NowPlaying.h"
@@ -27,11 +28,20 @@ static const struct { __unsafe_unretained NSString *marker, *key; } cards[] = {
 
 enum { kCards = sizeof(cards) / sizeof(cards[0]) };
 
-static BOOL anyCardSwitch(void) {
+static _Atomic BOOL sg_hasCardSwitch, sg_hideAds, sg_hideLyricsInline;
+
+static void refreshSwitches(void) {
+    BOOL card = NO;
     for (size_t i = 0; i < kCards; i++) {
-        if (SGHidden(cards[i].key)) return YES;
+        if (SGHidden(cards[i].key)) { card = YES; break; }
     }
-    return NO;
+    atomic_store_explicit(&sg_hasCardSwitch, card, memory_order_relaxed);
+    atomic_store_explicit(&sg_hideAds, SGHidden(SGKeyHideAds), memory_order_relaxed);
+    atomic_store_explicit(&sg_hideLyricsInline, SGHidden(SGHideLyricsInline), memory_order_relaxed);
+}
+
+static BOOL anyCardSwitch(void) {
+    return atomic_load_explicit(&sg_hasCardSwitch, memory_order_relaxed);
 }
 
 // Whether the cell is one of the player's cards: its own first subview or its content view's names the page.
@@ -64,7 +74,7 @@ static BOOL holdsAd(UIView *cell) {
 
 static NSString *hiddenKeyFor(UICollectionViewCell *cell) {
     // Only the player's cards are looked into: they name the page, which every other list's cells do not.
-    BOOL hideAds = SGHidden(SGKeyHideAds), anyCard = anyCardSwitch();
+    BOOL hideAds = atomic_load_explicit(&sg_hideAds, memory_order_relaxed), anyCard = anyCardSwitch();
     if (!(hideAds || anyCard) || !onPlayer(cell)) return nil;
     // A cell inside another card's list: the outer card decides.
     for (UIView *v = cell.superview; v; v = v.superview) {
@@ -153,20 +163,20 @@ static void finish(UIViewController *unit, BOOL changed) {
 // (issue #77). With the switch off the preview shows and its room is its own.
 %hook _TtC22Lyrics_NPVContainerKit19LyricsContainerView
 - (void)setHidden:(BOOL)hidden {
-    %orig(SGHidden(SGHideLyricsInline) ? YES : hidden);
+    %orig(atomic_load_explicit(&sg_hideLyricsInline, memory_order_relaxed) ? YES : hidden);
 }
 - (void)didMoveToWindow {
     %orig;
-    if (SGHidden(SGHideLyricsInline)) ((UIView *)self).hidden = YES;
+    if (atomic_load_explicit(&sg_hideLyricsInline, memory_order_relaxed)) ((UIView *)self).hidden = YES;
 }
 - (CGSize)intrinsicContentSize {
-    return SGHidden(SGHideLyricsInline) ? CGSizeZero : %orig;
+    return atomic_load_explicit(&sg_hideLyricsInline, memory_order_relaxed) ? CGSizeZero : %orig;
 }
 - (CGSize)sizeThatFits:(CGSize)size {
-    return SGHidden(SGHideLyricsInline) ? CGSizeZero : %orig;
+    return atomic_load_explicit(&sg_hideLyricsInline, memory_order_relaxed) ? CGSizeZero : %orig;
 }
 - (void)setFrame:(CGRect)frame {
-    if (SGHidden(SGHideLyricsInline)) frame.size = CGSizeZero;
+    if (atomic_load_explicit(&sg_hideLyricsInline, memory_order_relaxed)) frame.size = CGSizeZero;
     %orig(frame);
 }
 %end
@@ -213,7 +223,7 @@ static BOOL inCoverCell(UIView *tilt) {
 %hook _TtC28NowPlaying_ContentLayersImpl16CoverArtCellImpl
 - (void)layoutSubviews {
     %orig;
-    if (!SGHidden(SGHideLyricsInline)) return;
+    if (!atomic_load_explicit(&sg_hideLyricsInline, memory_order_relaxed)) return;
     SGForEachView((UIView *)self, ^(UIView *view) {
         if ([view isKindOfClass:tiltClass()]) fillRoom(view);
     });
@@ -226,13 +236,16 @@ static BOOL inCoverCell(UIView *tilt) {
 %hook _TtC35CreativeWorkCommons_CoverArtTiltKit16CoverArtTiltView
 - (void)layoutSubviews {
     UIView *tilt = (UIView *)self;
-    if (SGHidden(SGHideLyricsInline) && inCoverCell(tilt)) fillRoom(tilt);
+    if (atomic_load_explicit(&sg_hideLyricsInline, memory_order_relaxed) && inCoverCell(tilt)) fillRoom(tilt);
     %orig;
 }
 %end
 
 %ctor {
     if (!SGNativeUI()) return;
+    refreshSwitches();
+    [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:nil
+                                                usingBlock:^(__unused NSNotification *note) { refreshSwitches(); }];
     %init;
     SGRequireClasses(@[
         @"_TtC12Element_List18CollectionViewCell",

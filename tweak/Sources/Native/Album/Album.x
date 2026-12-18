@@ -9,6 +9,7 @@
 // Below the tracks every row is an Element_List cell, sectioned the way Artist/Artist.x describes: a
 // heading cell (SectionHeadingHome), the carousel or card, a 16pt spacer. The copyright closes the
 // page right after the last section, so it counts as a heading of its own and stays.
+#import <stdatomic.h>
 #import "Core/SGCore.h"
 #import "Album.h"
 
@@ -38,16 +39,15 @@ static NSString *keyFor(UIView *action) {
     return nil;
 }
 
+static _Atomic BOOL sg_hasButtonSwitch, sg_hasSectionSwitch;
+
 static BOOL buttonHidden(UIView *action) {
     NSString *key = keyFor(action);
     return key && SGHidden(key);
 }
 
 static BOOL anyButtonSwitch(void) {
-    for (size_t i = 0; i < sizeof(buttons) / sizeof(buttons[0]); i++) {
-        if (SGHidden(buttons[i].key)) return YES;
-    }
-    return NO;
+    return atomic_load_explicit(&sg_hasButtonSwitch, memory_order_relaxed);
 }
 
 // The buttons arrive after the page has laid out, and a row that keeps its size lays nothing else out.
@@ -125,7 +125,7 @@ static BOOL sectionHidden(NSString *title) {
     for (size_t i = 0; i < sizeof(sections) / sizeof(sections[0]); i++) {
         NSString *wanted = sections[i].title;
         BOOL match = sections[i].prefix
-            ? [title.lowercaseString hasPrefix:wanted.lowercaseString]
+            ? [title rangeOfString:wanted options:NSCaseInsensitiveSearch | NSAnchoredSearch].location != NSNotFound
             : [title caseInsensitiveCompare:wanted] == NSOrderedSame;
         if (match) return SGHidden(sections[i].key);
     }
@@ -133,10 +133,32 @@ static BOOL sectionHidden(NSString *title) {
 }
 
 static BOOL anySectionSwitch(void) {
-    for (size_t i = 0; i < sizeof(sections) / sizeof(sections[0]); i++) {
-        if (SGHidden(sections[i].key)) return YES;
+    return atomic_load_explicit(&sg_hasSectionSwitch, memory_order_relaxed);
+}
+
+static void refreshSwitches(void) {
+    BOOL btn = NO, sec = NO;
+    for (size_t i = 0; i < sizeof(buttons) / sizeof(buttons[0]); i++) {
+        if (SGHidden(buttons[i].key)) { btn = YES; break; }
     }
-    return NO;
+    for (size_t i = 0; i < sizeof(sections) / sizeof(sections[0]); i++) {
+        if (SGHidden(sections[i].key)) { sec = YES; break; }
+    }
+    atomic_store_explicit(&sg_hasButtonSwitch, btn, memory_order_relaxed);
+    atomic_store_explicit(&sg_hasSectionSwitch, sec, memory_order_relaxed);
+}
+
+static NSNumber *cellKey(NSInteger section, NSInteger item) {
+    return @(((uint64_t)(uint32_t)section << 32) | (uint32_t)item);
+}
+
+static BOOL onAlbumList(UICollectionView *list) {
+    static char kOnAlbumListKey;
+    NSNumber *cached = objc_getAssociatedObject(list, &kOnAlbumListKey);
+    if (cached) return cached.boolValue;
+    BOOL on = albumPageOf(list) != nil;
+    if (list.window) objc_setAssociatedObject(list, &kOnAlbumListKey, @(on), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    return on;
 }
 
 // The heading's title, the copyright's identifier, or @"" for any other cell.
@@ -150,7 +172,7 @@ static NSString *headingIn(UIView *cell) {
     return title ?: @"";
 }
 
-static NSMutableDictionary<NSIndexPath *, NSString *> *headingsOf(UICollectionView *list) {
+static NSMutableDictionary<NSNumber *, NSString *> *headingsOf(UICollectionView *list) {
     static char key;
     NSMutableDictionary *headings = objc_getAssociatedObject(list, &key);
     if (!headings) {
@@ -161,9 +183,10 @@ static NSMutableDictionary<NSIndexPath *, NSString *> *headingsOf(UICollectionVi
 }
 
 // nil above the first heading, or where a cell between this one and its heading is not sized yet.
-static NSString *sectionOf(NSIndexPath *path, NSDictionary<NSIndexPath *, NSString *> *headings) {
+static NSString *sectionOf(NSIndexPath *path, NSDictionary<NSNumber *, NSString *> *headings) {
+    NSInteger section = path.section;
     for (NSInteger item = path.item; item >= 0; item--) {
-        NSString *title = headings[[NSIndexPath indexPathForItem:item inSection:path.section]];
+        NSString *title = headings[cellKey(section, item)];
         if (!title) return nil;
         if (title.length) return title;
     }
@@ -177,9 +200,9 @@ static BOOL collapsed(UICollectionViewCell *cell, NSIndexPath *path) {
         if ([v isKindOfClass:cell.class]) return NO;   // a card inside a carousel: its row decides
         if (!list && [v isKindOfClass:UICollectionView.class]) list = (UICollectionView *)v;
     }
-    if (!list || !albumPageOf(list)) return NO;
+    if (!list || !onAlbumList(list)) return NO;
     NSMutableDictionary *headings = headingsOf(list);
-    headings[path] = headingIn(cell);
+    headings[cellKey(path.section, path.item)] = headingIn(cell);
     NSString *section = sectionOf(path, headings);
     return section && sectionHidden(section);
 }
@@ -196,6 +219,9 @@ static BOOL collapsed(UICollectionViewCell *cell, NSIndexPath *path) {
 
 %ctor {
     if (!SGNativeUI()) return;
+    refreshSwitches();
+    [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:nil
+                                                usingBlock:^(__unused NSNotification *note) { refreshSwitches(); }];
     %init;
     SGRequireClasses(@[
         @"_TtC28CreativeWorkPlatform_PageKit24CreativeWorkTemplateView",
