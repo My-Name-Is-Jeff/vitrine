@@ -384,7 +384,8 @@ static void syncHostLayer(CALayer *dst, CALayer *src) {
                     [_coverHost addSubview:coverCarrier];
                 }
             }
-            if (_bar.superview == container) [container bringSubviewToFront:_bar];
+            if (_sheetHost) syncHostLayer(self->_sheetHost.layer, overlay.layer);
+            if (_coverHost) syncHostLayer(self->_coverHost.layer, overlay.layer);
         }
     }
     // Next turn, once every hook on the transition's start has run: a close's glass copies (BarTransition.x) exist by
@@ -458,14 +459,25 @@ static void syncHostLayer(CALayer *dst, CALayer *src) {
         [_sheet addSubview:_miniContent];
     }
     if (_bar) {
+        SGRNowPlayingBarStandInDropped(_bar);
         if (!_hidBar) {
             _savedBarAlpha = _bar.alpha;
             _savedBarHidden = _bar.hidden;
         }
         [CATransaction begin];
         [CATransaction setDisableActions:YES];
+        [_bar.layer removeAllAnimations];
         _bar.alpha = 0;
-        _bar.hidden = YES; // an opacity animation Spotify already added can still show it
+        _bar.hidden = YES;
+        _bar.layer.opacity = 0;
+        _bar.layer.hidden = YES;
+        for (UIView *sub in _bar.subviews) {
+            [sub.layer removeAllAnimations];
+            sub.hidden = YES;
+            sub.alpha = 0;
+            sub.layer.opacity = 0;
+            sub.layer.hidden = YES;
+        }
         [CATransaction commit];
         _hidBar = YES;
     }
@@ -619,7 +631,11 @@ static void syncHostLayer(CALayer *dst, CALayer *src) {
     [CATransaction setDisableActions:YES];
     [UIView performWithoutAnimation:^{
         overlay.layer.sublayerTransform = CATransform3DIdentity;
-        if (self->_hidBar && bar && !bar.hidden) bar.hidden = YES;
+        if (self->_hidBar && bar) {
+            if (!bar.hidden) bar.hidden = YES;
+            if (bar.alpha > 0.001) bar.alpha = 0;
+            if (bar.layer.opacity > 0.001) bar.layer.opacity = 0;
+        }
         if (!self->_follows) overlay.frame = (CGRect){origin, self->_spotifyFrame.size};
         BOOL lyricsOpen = SGHidden(SGRKeyLyricsKeepOnMinimize) && SGRPlayerLyricsOpen();
         CGRect coverInPlayer = lyricsOpen ? SGRPlayerLyricsThumbFrameIn(overlay) : SGRPlayerCoverFrameIn(overlay);
@@ -657,7 +673,7 @@ static void syncHostLayer(CALayer *dst, CALayer *src) {
             // CALayer.mask is in overlay.layer's own bounds space (not sublayerTransform space), matching sheetInHost.
             self->_mask.frame = sheetInHost;
             self->_mask.cornerRadius = radiusInHost;
-            self->_mask.opacity = ramp(0.08, 0.55, t);
+            self->_mask.opacity = self->_closing ? ramp(0.08, 0.55, t) : 1.0;
 
             if (self->_sheetHost) syncHostLayer(self->_sheetHost.layer, overlay.layer);
             if (self->_coverHost) syncHostLayer(self->_coverHost.layer, overlay.layer);

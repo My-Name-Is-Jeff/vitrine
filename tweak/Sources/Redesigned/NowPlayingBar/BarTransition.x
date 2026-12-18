@@ -27,6 +27,7 @@
 // and the log says which fired.
 #import "Core/SGCore.h"
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
+#import "Redesigned/Navbar/Navbar.h"
 
 @interface SPTBarOverlayPresentationTransition : NSObject
 - (UIView *)bottomBarView;
@@ -303,6 +304,10 @@ void SGRTabBarStandInDropped(UIView *standIn) {
     }
 }
 
+void SGRNowPlayingBarStandInDropped(UIView *standIn) {
+    SGRTabBarStandInDropped(standIn);
+}
+
 static void backWithGlass(UIView *snapshot, UIView *source, NSString *what, BOOL hideRealBar) {
     if (!snapshot || !source) return;
     if (objc_getAssociatedObject(snapshot, &kDroppedKey) ||
@@ -371,7 +376,9 @@ static id ivarNamed(id object, const char *name) {
 }
 
 static void backCompactSnapshots(id transition) {
-    backWithGlass(ivarNamed(transition, "npbSnapshotView"), ivarNamed(transition, "npbView"), @"bar", NO);
+    BOOL keepMini = !SGRLegacyTabBarOn() && SGHidden(SGRKeyNavbarKeepMinimized) &&
+                    SGRTabBarMinimized() && SGRNowPlayingBarGlassPane() != nil;
+    if (!keepMini) backWithGlass(ivarNamed(transition, "npbSnapshotView"), ivarNamed(transition, "npbView"), @"bar", NO);
     backWithGlass(ivarNamed(transition, "tabBarSnapshotView"), ivarNamed(transition, "tabBarView"), @"tab bar", YES);
 }
 
