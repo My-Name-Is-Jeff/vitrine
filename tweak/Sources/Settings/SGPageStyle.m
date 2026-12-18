@@ -86,17 +86,45 @@ UIView *SGNote(NSString *text) {
     return wrapper;
 }
 
+@interface SGNoteFitCache : NSObject
+@property (nonatomic, copy) NSString *text;
+@property (nonatomic, strong) UIFont *font;
+@property (nonatomic) CGFloat tableWidth, inset, top, bottom;
+@end
+
+@implementation SGNoteFitCache
+@end
+
 // Header and footer views keep the height they are given, so size them to their text. Only the
 // size is compared: the table moves the footer's origin itself, and reassigning on that would
 // loop forever.
 void SGFitNote(UITableView *table, UIView *wrapper, CGFloat top, CGFloat bottom) {
+    static char kNoteFitKey;
     UILabel *label = wrapper.subviews.firstObject;
-    label.font = SGSubtitleFont();
+    CGFloat tableWidth = table.bounds.size.width;
     CGFloat inset = table.layoutMargins.left;
-    CGFloat width = table.bounds.size.width - 2 * inset;
+    UIFont *font = SGSubtitleFont();
+    NSString *text = label.text;
+    SGNoteFitCache *cache = objc_getAssociatedObject(wrapper, &kNoteFitKey);
+    if (cache && cache.tableWidth == tableWidth && cache.inset == inset && cache.top == top && cache.bottom == bottom
+        && cache.font == font && (cache.text == text || [cache.text isEqualToString:text])) {
+        return;
+    }
+    label.font = font;
+    CGFloat width = tableWidth - 2 * inset;
     CGFloat height = ceil([label sizeThatFits:CGSizeMake(width, CGFLOAT_MAX)].height);
     label.frame = CGRectMake(inset, top, width, height);
-    CGSize size = CGSizeMake(table.bounds.size.width, top + height + bottom);
+    if (!cache) {
+        cache = [SGNoteFitCache new];
+        objc_setAssociatedObject(wrapper, &kNoteFitKey, cache, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    cache.text = text;
+    cache.font = font;
+    cache.tableWidth = tableWidth;
+    cache.inset = inset;
+    cache.top = top;
+    cache.bottom = bottom;
+    CGSize size = CGSizeMake(tableWidth, top + height + bottom);
     if (CGSizeEqualToSize(wrapper.bounds.size, size)) return;
     wrapper.frame = (CGRect){wrapper.frame.origin, size};
     if (wrapper == table.tableHeaderView) table.tableHeaderView = wrapper;
@@ -105,13 +133,30 @@ void SGFitNote(UITableView *table, UIView *wrapper, CGFloat top, CGFloat bottom)
 
 static CGFloat barsHeight(UIView *view) {
     UIWindow *window = view.window;
-    __block CGFloat top = window.bounds.size.height;
-    SGForEachView(window, ^(UIView *v) {
-        // The cached class tests: this walks the whole window on every layout of every settings page.
-        BOOL bar = SGClassNamed(v.class, @"NowPlaying_BarPageImpl") || SGClassIs(v.class, @"_TtC23NavigationUI_TabBarImpl10TabBarView");
-        if (!bar || v.hidden || v.alpha == 0 || v.bounds.size.height == 0) return;
+    if (!window) return 0;
+    static __weak UIView *sg_nowPlayingBar, *sg_tabBar;
+    static CFTimeInterval sg_lastScan;
+    UIView *npBar = sg_nowPlayingBar, *tabBar = sg_tabBar;
+    BOOL needNowPlaying = !npBar || npBar.window != window;
+    BOOL needTab = !tabBar || tabBar.window != window;
+    if (needNowPlaying || needTab) {
+        CFTimeInterval now = CACurrentMediaTime();
+        if ((needNowPlaying && needTab) || now - sg_lastScan >= 1.0) {
+            sg_lastScan = now;
+            __block UIView *foundNP = nil, *foundTab = nil;
+            SGForEachView(window, ^(UIView *v) {
+                if (!foundNP && SGClassNamed(v.class, @"NowPlaying_BarPageImpl")) foundNP = v;
+                else if (!foundTab && SGClassIs(v.class, @"_TtC23NavigationUI_TabBarImpl10TabBarView")) foundTab = v;
+            });
+            sg_nowPlayingBar = npBar = foundNP;
+            sg_tabBar = tabBar = foundTab;
+        }
+    }
+    CGFloat top = window.bounds.size.height;
+    for (UIView *v in (npBar && tabBar ? @[npBar, tabBar] : npBar ? @[npBar] : tabBar ? @[tabBar] : @[])) {
+        if (v.window != window || v.hidden || v.alpha == 0 || v.bounds.size.height == 0) continue;
         top = MIN(top, SGFrameIn(v, window).origin.y);
-    });
+    }
     return window.bounds.size.height - top;
 }
 

@@ -51,6 +51,9 @@ static CAShapeLayer *newStroke(CGFloat width) {
     UIView *_knob;
     UIImpactFeedbackGenerator *_haptic;
     BOOL _pressed;
+    CGRect _lastBounds;
+    CGRect _lastKnobBounds;
+    id _powerObserver;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -119,32 +122,35 @@ static CAShapeLayer *newStroke(CGFloat width) {
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGRect bounds = self.bounds;
-    UIBezierPath *capsule = [UIBezierPath bezierPathWithRoundedRect:CGRectInset(bounds, kRimWidth / 2, kRimWidth / 2) cornerRadius:bounds.size.height / 2];
-    // A square the capsule's diagonal across, so the colors cover the rim at every angle of the turn.
-    CGFloat side = ceil(hypot(bounds.size.width, bounds.size.height)) + 2;
-    CGRect square = CGRectMake(CGRectGetMidX(bounds) - side / 2, CGRectGetMidY(bounds) - side / 2, side, side);
+    if (!CGRectEqualToRect(bounds, _lastBounds)) {
+        _lastBounds = bounds;
+        UIBezierPath *capsule = [UIBezierPath bezierPathWithRoundedRect:CGRectInset(bounds, kRimWidth / 2, kRimWidth / 2) cornerRadius:bounds.size.height / 2];
+        // A square the capsule's diagonal across, so the colors cover the rim at every angle of the turn.
+        CGFloat side = ceil(hypot(bounds.size.width, bounds.size.height)) + 2;
+        CGRect square = CGRectMake(CGRectGetMidX(bounds) - side / 2, CGRectGetMidY(bounds) - side / 2, side, side);
 
-    [CATransaction begin];
-    [CATransaction setDisableActions:YES];
-    _track.frame = bounds;
-    _track.path = capsule.CGPath;
-    _rim.frame = bounds;
-    _rimMask.frame = bounds;
-    _rimMask.path = capsule.CGPath;
-    _rimColors.frame = square;
-    _wash.frame = bounds;
-    _washMask.frame = bounds;
-    _washMask.path = capsule.CGPath;
-    _washColors.frame = square;
+        [CATransaction begin];
+        [CATransaction setDisableActions:YES];
+        _track.frame = bounds;
+        _track.path = capsule.CGPath;
+        _rim.frame = bounds;
+        _rimMask.frame = bounds;
+        _rimMask.path = capsule.CGPath;
+        _rimColors.frame = square;
+        _wash.frame = bounds;
+        _washMask.frame = bounds;
+        _washMask.path = capsule.CGPath;
+        _washColors.frame = square;
 
-    _glow.frame = CGRectInset(bounds, -kGlowBleed, -kGlowBleed);
-    _glowShape.frame = _glow.bounds;
-    _glowMask.frame = _glow.bounds;
-    UIBezierPath *glowPath = [capsule copy];
-    [glowPath applyTransform:CGAffineTransformMakeTranslation(kGlowBleed, kGlowBleed)];
-    _glowMask.path = glowPath.CGPath;
-    _glowColors.frame = CGRectOffset(square, kGlowBleed, kGlowBleed);
-    [CATransaction commit];
+        _glow.frame = CGRectInset(bounds, -kGlowBleed, -kGlowBleed);
+        _glowShape.frame = _glow.bounds;
+        _glowMask.frame = _glow.bounds;
+        UIBezierPath *glowPath = [capsule copy];
+        [glowPath applyTransform:CGAffineTransformMakeTranslation(kGlowBleed, kGlowBleed)];
+        _glowMask.path = glowPath.CGPath;
+        _glowColors.frame = CGRectOffset(square, kGlowBleed, kGlowBleed);
+        [CATransaction commit];
+    }
 
     [self placeKnob];
 }
@@ -153,8 +159,14 @@ static CAShapeLayer *newStroke(CGFloat width) {
     CGFloat side = self.bounds.size.height - kKnobInset * 2;
     CGFloat width = side + (_pressed ? kKnobStretch : 0);
     CGFloat x = self.on ? self.bounds.size.width - kKnobInset - width : kKnobInset;
-    _knob.frame = CGRectMake(x, kKnobInset, width, side);
+    CGRect frame = CGRectMake(x, kKnobInset, width, side);
+    if (!CGRectEqualToRect(_knob.frame, frame)) _knob.frame = frame;
     _knob.layer.cornerRadius = side / 2;
+    CGRect knobBounds = _knob.bounds;
+    if (!CGRectEqualToRect(knobBounds, _lastKnobBounds)) {
+        _lastKnobBounds = knobBounds;
+        _knob.layer.shadowPath = [UIBezierPath bezierPathWithRoundedRect:knobBounds cornerRadius:side / 2].CGPath;
+    }
 }
 
 // Colors for the state. Off is meant to tempt: the rainbow already circles the rim, softer, with a
@@ -174,7 +186,7 @@ static CAShapeLayer *newStroke(CGFloat width) {
 }
 
 - (void)updateMotion {
-    BOOL moving = self.window && !UIAccessibilityIsReduceMotionEnabled();
+    BOOL moving = self.window && !UIAccessibilityIsReduceMotionEnabled() && !NSProcessInfo.processInfo.isLowPowerModeEnabled;
     for (CAGradientLayer *colors in @[_rimColors, _glowColors, _washColors]) {
         if (!moving) {
             [colors removeAnimationForKey:kTurnKey];
@@ -198,12 +210,24 @@ static CAShapeLayer *newStroke(CGFloat width) {
 - (void)didMoveToWindow {
     [super didMoveToWindow];
     [NSNotificationCenter.defaultCenter removeObserver:self name:UIApplicationWillEnterForegroundNotification object:nil];
-    if (self.window) [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(updateMotion) name:UIApplicationWillEnterForegroundNotification object:nil];
+    if (_powerObserver) {
+        [NSNotificationCenter.defaultCenter removeObserver:_powerObserver];
+        _powerObserver = nil;
+    }
+    if (self.window) {
+        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(updateMotion) name:UIApplicationWillEnterForegroundNotification object:nil];
+        __weak typeof(self) weakSelf = self;
+        _powerObserver = [NSNotificationCenter.defaultCenter addObserverForName:NSProcessInfoPowerStateDidChangeNotification object:nil queue:nil
+                                                                    usingBlock:^(__unused NSNotification *note) {
+            dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf updateMotion]; });
+        }];
+    }
     [self updateMotion];
 }
 
 - (void)dealloc {
     [NSNotificationCenter.defaultCenter removeObserver:self];
+    if (_powerObserver) [NSNotificationCenter.defaultCenter removeObserver:_powerObserver];
 }
 
 - (void)setOn:(BOOL)on {
