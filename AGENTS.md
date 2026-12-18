@@ -25,7 +25,7 @@ can be given. `SGRedesignAvailable()` (`Core/SGUIMode.h`) says whether this OS h
 redesign runs only after a warning that it is untested there (`SGKeyRedesignUntested`, stored by
 `SGSetRedesignedUI` in `App/Pages.m`), and a launch with it that hangs (issue #37) is followed by one in
 the native look with both switches off. The native look's floor is iOS 16.1, which is
-Spotify 9.1.78's own. Vitrine is made for Spotify 9.2.4 and also supports 9.1.78, 9.1.88 and 9.1.90. It likely works on 9.2.0, 9.2.2 and 9.2.6.
+Spotify 9.2.4's own. Vitrine is made for Spotify 9.2.4 and likely works on 9.2.0, 9.2.2 and 9.2.6.
 Spotify 9.2.6 is the daily test build. The install warning skips supported versions. A new version goes in one of the two lists
 in `App/Onboarding/Onboarding.h` (`SGSpotifySupportedVersions`, `SGSpotifyLikelyWorksVersions`), and the warning's text
 and About follow. The IPA build reads
@@ -98,7 +98,7 @@ Rules:
   read, so it reads them once for each state. Prove such a result on every Spotify
   version it ships to: add a temporary `NSLog` that also reads the value from Spotify again at each call and counts the calls
   where the two differ, play through several track changes, read the count with `make log`, then remove the
-  `NSLog`. As of 2026-12-11 both were proved on Spotify 9.2.6 only; 9.2.4, 9.1.78, 9.1.88 and 9.1.90 are owed the same run.
+  `NSLog`. As of 2026-12-11 both were proved on Spotify 9.2.6 only; 9.2.4 is owed the same run.
 - Per-frame writes and reads from the system also happen only when the value can have changed. An animation rounds its value to a step too
   small to see and skips the write when the rounded value is unchanged, so a view at rest is not written again:
   `floatAt:` in `Shared/Lyrics/KaraokeLines.m`, which lifts each lyric word a little as it is sung, moves it in

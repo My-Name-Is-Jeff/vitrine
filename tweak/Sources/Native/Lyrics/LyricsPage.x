@@ -112,7 +112,7 @@ static void tapForCredit(UIView *footer) {
     objc_setAssociatedObject(footer, &kCreditTapKey, tap, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
-// The footer as the lyrics page draws it, under the card's text, and under the sing-along page's.
+// The footer as the lyrics page draws it, and under the card's text. (9.2 dropped the sing-along module's footer.)
 %hook _TtC22Lyrics_TextElementImpl16LyricsFooterView
 - (void)didMoveToWindow {
     %orig;
@@ -121,13 +121,6 @@ static void tapForCredit(UIView *footer) {
 %end
 
 %hook _TtC24Lyrics_TextComponentImpl16LyricsFooterView
-- (void)didMoveToWindow {
-    %orig;
-    tapForCredit((UIView *)self);
-}
-%end
-
-%hook _TtC31Lyrics_TextElementSingalongImpl16LyricsFooterView
 - (void)didMoveToWindow {
     %orig;
     tapForCredit((UIView *)self);

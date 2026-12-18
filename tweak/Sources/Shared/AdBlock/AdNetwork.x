@@ -8,7 +8,6 @@
 // the real state back are canceled before they leave. Feeds go through Feeds.m. Everything here is
 // EeveeSpotify's, less its Ably hooks, which it does not turn on for 9.1 either.
 // With Hide upsells on, an in-app message that links to the purchase page is answered empty; that rule is the mod's.
-#import "Core/SGSpotifyBuild.h"
 #import "Core/SGCore.h"
 #import "AdBlock.h"
 #import <dlfcn.h>
@@ -41,11 +40,11 @@ static BOOL has(NSString *text, NSString *needle) {
 
 static BOOL isBootstrap(NSString *path) { return has(path, @"v1/bootstrap"); }
 static BOOL isCustomize(NSString *path) { return has(path, @"v1/customize"); }
-// 9.2+: account attributes that drive the C++ product-state core. Normally answered
+// Account attributes that drive the C++ product-state core. Normally answered
 // 304; we strip the validators so the server always responds with a full body.
-static BOOL isNebulaAttributes(NSString *path) { return SGSpotifyUses92Architecture() && has(path, @"nebula/v1/configuration/attributes"); }
-// 9.2+: remote-config that bootstrap/customize rewrites no longer reach on 9.2.
-static BOOL isRemoteConfiguration(NSString *path) { return SGSpotifyUses92Architecture() && has(path, @"remote-config-resolver/v3/configuration"); }
+static BOOL isNebulaAttributes(NSString *path) { return has(path, @"nebula/v1/configuration/attributes"); }
+// Remote config, which the bootstrap/customize rewrites no longer reach from 9.2 on.
+static BOOL isRemoteConfiguration(NSString *path) { return has(path, @"remote-config-resolver/v3/configuration"); }
 
 // The feeds Home, Search and the page under the player are built from. casita/v1/feeds is the flat
 // list of tab chips, not sections.
@@ -468,9 +467,8 @@ static Class checkedDelegate(NSString *name) {
     ads = SGHidden(SGKeyHideAds);
     premium = SGHidden(SGKeyFakePremium);
     upsells = SGHidden(SGKeyHideUpsells);
-    BOOL modern = SGSpotifyUses92Architecture();
     // dyld maps every image before running initializers, so Pixie's dylib is already in the list.
-    for (uint32_t i = 0; modern && i < _dyld_image_count(); i++) {
+    for (uint32_t i = 0; i < _dyld_image_count(); i++) {
         const char *imagePath = _dyld_get_image_name(i);
         if (!imagePath || strcmp(strrchr(imagePath, '/') ? strrchr(imagePath, '/') + 1 : imagePath, "SpotifyAudioProbe.dylib")) continue;
         void *handle = dlopen(imagePath, RTLD_LAZY | RTLD_NOLOAD);
@@ -487,27 +485,25 @@ static Class checkedDelegate(NSString *name) {
     if (!ads && !premium && !upsells && !pixieAttributes) return;
     started = NSDate.date;
     cacheLock = [NSObject new];
-    Class dataLoader = modern ? checkedDelegate(@"SPTDataLoaderService") : objc_getClass("SPTDataLoaderService");
+    Class dataLoader = checkedDelegate(@"SPTDataLoaderService");
     if (dataLoader) {
         %init(DataLoader, SPTDataLoaderService = dataLoader);
     }
     NSString *httpName = @"_TtC26Connectivity_HttpClientKit20HttpClientURLSession";
-    Class httpClient = modern ? checkedDelegate(httpName) : objc_getClass(httpName.UTF8String);
+    Class httpClient = checkedDelegate(httpName);
     if (httpClient) {
         %init(HttpClient, _TtC26Connectivity_HttpClientKit20HttpClientURLSession = httpClient);
     }
     // Only ad requests are touched on the core's path, so with Hide ads off its hooks would only pass every request on.
     if (ads) {
-        Class coreDelegate = modern ? checkedDelegate(@"SPTCoreURLSessionDataDelegate")
-                                    : objc_getClass("SPTCoreURLSessionDataDelegate");
+        Class coreDelegate = checkedDelegate(@"SPTCoreURLSessionDataDelegate");
         if (coreDelegate) {
             %init(CoreAdDelegate, SPTCoreURLSessionDataDelegate = coreDelegate);
         }
     }
-    if (!modern) SGRequireClasses(@[@"SPTDataLoaderService", httpName, @"SPTCoreURLSessionDataDelegate"]);
     if (premium) {
         %init(Premium);
-        if (modern) SGActivateProductStateForce();
+        SGActivateProductStateForce();
     }
     if (premium || pixieAttributes) {
         %init(PremiumRequests);

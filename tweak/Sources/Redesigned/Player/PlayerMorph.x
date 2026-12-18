@@ -424,45 +424,6 @@ static CGFloat screenRadius(void) {
 
 @end
 
-static char kMorphKey;
-
-static SGRPlayerMorph *morphFor(SPTBarOverlayPresentationTransition *transition, BOOL create) {
-    SGRPlayerMorph *morph = objc_getAssociatedObject(transition, &kMorphKey);
-    if (morph || !create || SGRReduceMotion()) return morph;
-    id<UIViewControllerContextTransitioning> context = [transition transitioningContext];
-    UIView *container = context.containerView, *overlay = [transition overlayView];
-    if (!container || !overlay || overlay.superview != container) return nil;
-    if (container.traitCollection.horizontalSizeClass == UIUserInterfaceSizeClassRegular) return nil;
-    morph = [[SGRPlayerMorph alloc] initWithContainer:container overlay:overlay bar:[transition barSnapshotView] barRest:[transition barFrame]];
-    if (morph) objc_setAssociatedObject(transition, &kMorphKey, morph, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    return morph;
-}
-
-%hook SPTBarOverlayPresentationTransition
-- (void)setProgress:(double)progress {
-    %orig;
-    SGRPlayerMorph *morph = morphFor(self, YES);
-    [morph apply:[self progress]];
-    // The real tab bar stays where it is, as on iOS 26, and Spotify's stand-in, which slides down with the player,
-    // is dropped: below iOS 26 with legacy glass too, where BarTransition.x gives the real bar back.
-    if (morph) {
-        UIView *standIn = [self tabBarSnapshotView];
-        standIn.alpha = 0;
-        standIn.hidden = YES;   // its alpha is Spotify's to animate as well
-        SGRTabBarStandInDropped(standIn);
-    }
-}
-
-- (void)destroyTransitioningContext {
-    SGRPlayerMorph *morph = morphFor(self, NO);
-    if (morph) {
-        [morph tearDown];
-        objc_setAssociatedObject(self, &kMorphKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
-    %orig;
-}
-%end
-
 #pragma mark - 9.1.90
 
 // 9.1.90 presents the player with MainUI_TabBarUIImpl.CompactOverlayTransition, a UIKit animator that moves the
@@ -652,5 +613,5 @@ static void followTransition(id transition, id<UIViewControllerContextTransition
 %ctor {
     if (!SGRedesignedUI()) return;
     %init;
-    SGRequireClasses(@[@"SPTBarOverlayPresentationTransition"]);
+    SGRequireClasses(@[@"_TtC19MainUI_TabBarUIImpl24CompactOverlayTransition"]);
 }

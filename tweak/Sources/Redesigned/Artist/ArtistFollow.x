@@ -18,8 +18,8 @@
 @end
 
 static __weak id sg_provider;
-// Guards sg_provider and keepProvider's `logged`; a lock of this file's own, so Spotify's threads binding rows
-// never queue behind another file's.
+// Guards keepProvider's write of sg_provider and its `logged`; a lock of this file's own, so Spotify's threads
+// binding rows never queue behind another file's. A weak load is atomic, so readers take no lock.
 static os_unfair_lock sg_providerLock = OS_UNFAIR_LOCK_INIT;
 
 // Called from wherever Spotify reaches for its provider, any thread.
@@ -41,41 +41,7 @@ static void keepProvider(id provider) {
     if (name) SGLog(@"redesign artist: collection state from %@", name);
 }
 
-static __weak id sg_platform;
-
-static id currentProvider(void) {
-    os_unfair_lock_lock(&sg_providerLock);
-    id provider = sg_provider;
-    os_unfair_lock_unlock(&sg_providerLock);
-    if (!provider && [sg_platform respondsToSelector:@selector(stateProvider)]) {
-        provider = [sg_platform performSelector:@selector(stateProvider)];
-        keepProvider(provider);
-    }
-    return provider;
-}
-
-%hook SPTCollectionPlatformImplementation
-- (id)initWithCosmosDataLoader:(id)loader isGatedEntityRelationsEnabled:(BOOL)gated {
-    id platform = %orig;
-    sg_platform = platform;
-    return platform;
-}
-- (id)stateProvider {
-    id provider = %orig;
-    keepProvider(provider);
-    return provider;
-}
-%end
-
 %hook _TtC23Collection_PlatformImpl22CollectionPlatformImpl
-- (id)stateProvider {
-    id provider = %orig;
-    keepProvider(provider);
-    return provider;
-}
-%end
-
-%hook _TtC23Collection_PlatformImpl27CollectionPlatformMigration
 - (id)stateProvider {
     id provider = %orig;
     keepProvider(provider);
@@ -125,15 +91,6 @@ static id currentProvider(void) {
 }
 - (id)subscribeCollectionStateForURLs:(id)urls inContextURL:(id)context completion:(id)completion {
     keepProvider(self);
-    return %orig;
-}
-%end
-
-// The Follow element asks Curation's provider, which wraps the collection one.
-%hook _TtC21Curation_PlatformImpl30CUPStateProviderImplementation
-- (id)subscribeCollectionStateForURL:(id)url inContext:(id)context completion:(id)completion {
-    Ivar ivar = class_getInstanceVariable(object_getClass(self), "collectionPlatformStateProvider");
-    if (ivar) keepProvider(object_getIvar(self, ivar));
     return %orig;
 }
 %end
@@ -244,7 +201,7 @@ BOOL SGRArtistFollowing(UIView *page, NSString *moreIdentifier, BOOL *following,
         objc_setAssociatedObject(page, &kWatchKey, watch, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     watch.changed = changed;
-    id provider = watch.subscribed ? nil : currentProvider();
+    id provider = watch.subscribed ? nil : sg_provider;
     if (provider) subscribe(watch, provider);
     if (watch.following < 0) return NO;
     if (following) *following = watch.following == 1;

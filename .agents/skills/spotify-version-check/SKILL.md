@@ -28,11 +28,9 @@ The second row is the reason this skill exists. Read the third as a reminder tha
 
 | Feature | Cause | How it showed |
 |---|---|---|
-| Player gestures, blocked-artist skip | `SPTNowPlayingPlaybackControllerImplementation` gone (the controller is Swift only) | Nothing happened; the calls sat behind a nil controller. They now go to `SGPlayer()` when there is no controller |
+| Player gestures, blocked-artist skip | `SPTNowPlayingPlaybackControllerImplementation` gone (the controller is Swift only) | Nothing happened; the calls sat behind a nil controller. They now go to `SGPlayer()` |
 | Redesigned playlist | The list class is `FTPPlaylistCollectionView`, was `FTPTouchCancellingCollectionView` | The hook sweep caught it |
 | Redesigned player on a Free account | Reinvented Free is the now playing mode of every Free account, and no flag turns it off. Only `-[…ReinventFreeNpvService load]` registers it | Spotify's Free player drew over the redesign; `Redesigned/Player/PlayerFree.x` skips that `load` |
-
-`SGSpotifyUses92Architecture()` (`Core/SGSpotifyBuild.h`) is the gate for code that differs on 9.2.0 and later.
 
 - The dump lists an Objective-C `-init` for a Swift class, but Swift code makes the object without calling it: a
   hook there never fires (tried on the Reinvented Free mode). Hook a method that is sent as a message, such as a
@@ -112,6 +110,6 @@ selector takes an object. Build the argument the old wrapper built.
 
 ## After the sweep
 
-- A fix for one version keeps the old version's path first where it still exists, so a supported version runs
-  the code it ran before (`AGENTS.md`: 9.1.78 is the version Vitrine is made for).
+- A fix for a new Spotify version leaves the code path of each version Vitrine already runs on unchanged where
+  that path still exists (`AGENTS.md` lists them: the supported and the likely-works versions).
 - Check each fix on the phone with `phone-check`, and say which versions were run and which were not.
