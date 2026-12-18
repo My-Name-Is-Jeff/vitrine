@@ -379,22 +379,47 @@ static const SGRule rules[] = {
     {"ios-musicvideos-relatedvideopage-impl", "npv_music_video_enabled", SGRuleForce, YES, NULL},
 };
 static const size_t ruleCount = sizeof(rules) / sizeof(rules[0]);
-// The rules' scope and name as NSStrings, made once: every rule is tried against every entry of a config.
-static NSString *ruleScopes[sizeof(rules) / sizeof(rules[0])], *ruleNames[sizeof(rules) / sizeof(rules[0])];
+// The rules indexed by (scope, name), name-only, and scope-only for O(1) lookup per config entry.
+static NSMutableDictionary<NSString *, NSMutableDictionary<NSString *, NSMutableArray<NSNumber *> *> *> *rulesByScopeAndName;
+static NSMutableDictionary<NSString *, NSMutableArray<NSNumber *> *> *rulesByNameOnly;
+static NSMutableDictionary<NSString *, NSMutableArray<NSNumber *> *> *rulesByScopeOnly;
+static NSMutableDictionary<NSString *, NSMutableSet<NSString *> *> *forceKeysByScope;
+static NSMutableArray<NSNumber *> *forceRuleIndices;
+
+static void addIndexedRule(NSMutableDictionary<NSString *, NSMutableArray<NSNumber *> *> *dict, NSString *key, size_t index) {
+    NSMutableArray<NSNumber *> *list = dict[key];
+    if (!list) dict[key] = list = [NSMutableArray array];
+    [list addObject:@(index)];
+}
 
 static void boxRules(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
+        rulesByScopeAndName = [NSMutableDictionary dictionary];
+        rulesByNameOnly = [NSMutableDictionary dictionary];
+        rulesByScopeOnly = [NSMutableDictionary dictionary];
+        forceKeysByScope = [NSMutableDictionary dictionary];
+        forceRuleIndices = [NSMutableArray array];
         for (size_t i = 0; i < ruleCount; i++) {
-            ruleScopes[i] = rules[i].scope ? @(rules[i].scope) : nil;
-            ruleNames[i] = rules[i].name ? @(rules[i].name) : nil;
+            NSString *scope = rules[i].scope ? @(rules[i].scope) : nil;
+            NSString *name = rules[i].name ? @(rules[i].name) : nil;
+            if (scope && name) {
+                NSMutableDictionary *byName = rulesByScopeAndName[scope];
+                if (!byName) rulesByScopeAndName[scope] = byName = [NSMutableDictionary dictionary];
+                addIndexedRule(byName, name, i);
+                if (rules[i].kind == SGRuleForce) {
+                    NSMutableSet *names = forceKeysByScope[scope];
+                    if (!names) forceKeysByScope[scope] = names = [NSMutableSet set];
+                    [names addObject:name];
+                    [forceRuleIndices addObject:@(i)];
+                }
+            } else if (name) {
+                addIndexedRule(rulesByNameOnly, name, i);
+            } else if (scope) {
+                addIndexedRule(rulesByScopeOnly, scope, i);
+            }
         }
     });
-}
-
-static BOOL ruleMatches(size_t i, NSString *scope, NSString *name) {
-    if (ruleScopes[i] && ![scope isEqualToString:ruleScopes[i]]) return NO;
-    return !ruleNames[i] || [name isEqualToString:ruleNames[i]];
 }
 
 // A false BoolValue is an empty message, as protobuf writes it.
@@ -411,40 +436,31 @@ static void setValue(NSMutableArray<SGPBField *> *value, SGPBField *replacement)
 
 // The configuration as the server sent it, one "scope.name = value" a line, in Caches/Vitrine/live-config.txt: what a
 // Free account in this country is told, to set beside a Premium one when ads still play. Names and values only;
-// replaced by each fetch.
-static void keepLiveConfiguration(NSArray<SGPBField *> *fields) {
-    static BOOL loggedCrossfadeFlag;
-    NSString *crossfadeFlag = nil;
-    NSMutableString *text = [NSMutableString string];
-    for (SGPBField *field in fields) {
-        NSArray<SGPBField *> *value = field.number == 3 && field.wire == 2 ? SGPBParse(field.payload) : nil;
-        NSArray<SGPBField *> *parts = SGPBFirst(value, 1) ? SGPBParse(SGPBFirst(value, 1).payload) : nil;
-        if (!parts) continue;
-        NSString *shown = @"?";
-        if (SGPBFirst(value, 3)) shown = SGPBFirst(SGPBParse(SGPBFirst(value, 3).payload), 1).varint ? @"true" : @"false";
-        else if (SGPBFirst(value, 4)) shown = @(SGPBFirst(SGPBParse(SGPBFirst(value, 4).payload), 1).varint).stringValue;
-        else if (SGPBFirst(value, 5)) shown = SGPBText(SGPBFirst(SGPBParse(SGPBFirst(value, 5).payload), 1)) ?: @"";
-        NSString *scope = SGPBText(SGPBFirst(parts, 1)) ?: @"", *name = SGPBText(SGPBFirst(parts, 2)) ?: @"";
-        if (!loggedCrossfadeFlag && [scope isEqualToString:@"playback-settings"] && [name isEqualToString:@"use_playback_settings_crossfade"]) crossfadeFlag = shown;
-        [text appendFormat:@"%@.%@ = %@\n", scope, name, shown];
-    }
-    // The core flag behind issue #62, as the server sent it, once a launch; live-config.txt shows a fetch without it.
-    if (crossfadeFlag) {
-        loggedCrossfadeFlag = YES;
-        SGLog(@"premium: server sent playback-settings.use_playback_settings_crossfade = %@", crossfadeFlag);
-    }
-    NSURL *caches = [NSFileManager.defaultManager URLsForDirectory:NSCachesDirectory inDomains:NSUserDomainMask].firstObject;
-    NSURL *folder = [caches URLByAppendingPathComponent:@"Vitrine" isDirectory:YES];
-    [NSFileManager.defaultManager createDirectoryAtURL:folder withIntermediateDirectories:YES attributes:nil error:nil];
-    [text writeToURL:[folder URLByAppendingPathComponent:@"live-config.txt"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
+// replaced by each fetch. Written off the main/network path at utility QoS.
+static NSString *liveValueShown(NSArray<SGPBField *> *value) {
+    if (SGPBFirst(value, 3)) return SGPBFirst(SGPBParse(SGPBFirst(value, 3).payload), 1).varint ? @"true" : @"false";
+    if (SGPBFirst(value, 4)) return @(SGPBFirst(SGPBParse(SGPBFirst(value, 4).payload), 1).varint).stringValue;
+    if (SGPBFirst(value, 5)) return SGPBText(SGPBFirst(SGPBParse(SGPBFirst(value, 5).payload), 1)) ?: @"";
+    return @"?";
+}
+
+static void writeLiveConfigurationAsync(NSString *text) {
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        NSURL *caches = [NSFileManager.defaultManager URLsForDirectory:NSCachesDirectory inDomains:NSUserDomainMask].firstObject;
+        NSURL *folder = [caches URLByAppendingPathComponent:@"Vitrine" isDirectory:YES];
+        [NSFileManager.defaultManager createDirectoryAtURL:folder withIntermediateDirectories:YES attributes:nil error:nil];
+        [text writeToURL:[folder URLByAppendingPathComponent:@"live-config.txt"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    });
 }
 
 static NSData *patchConfiguration(NSData *configuration) {
     NSMutableArray<SGPBField *> *fields = SGPBParse(configuration);
     if (!fields) return nil;
-    keepLiveConfiguration(fields);
     boxRules();
-    NSMutableArray<SGPBField *> *out = [NSMutableArray array];
+    static BOOL loggedCrossfadeFlag;
+    NSString *crossfadeFlag = nil;
+    NSMutableString *liveText = [NSMutableString stringWithCapacity:fields.count * 48];
+    NSMutableArray<SGPBField *> *out = [NSMutableArray arrayWithCapacity:fields.count + forceRuleIndices.count];
     NSMutableSet<NSString *> *present = [NSMutableSet set];
     for (SGPBField *field in fields) {
         NSMutableArray<SGPBField *> *value = field.number == 3 && field.wire == 2 ? SGPBParse(field.payload) : nil;
@@ -455,27 +471,59 @@ static NSData *patchConfiguration(NSData *configuration) {
             continue;
         }
         NSString *scope = SGPBText(SGPBFirst(parts, 1)) ?: @"", *name = SGPBText(SGPBFirst(parts, 2)) ?: @"";
-        BOOL removed = NO;
-        for (size_t i = 0; i < ruleCount && !removed; i++) {
-            if (!ruleMatches(i, scope, name)) continue;
-            switch (rules[i].kind) {
+        NSString *shown = liveValueShown(value);
+        if (!loggedCrossfadeFlag && [scope isEqualToString:@"playback-settings"] && [name isEqualToString:@"use_playback_settings_crossfade"]) crossfadeFlag = shown;
+        [liveText appendFormat:@"%@.%@ = %@\n", scope, name, shown];
+
+        NSArray<NSNumber *> *a = rulesByScopeAndName[scope][name];
+        NSArray<NSNumber *> *b = rulesByNameOnly[name];
+        NSArray<NSNumber *> *c = rulesByScopeOnly[scope];
+        NSUInteger ia = 0, ib = 0, ic = 0;
+        NSUInteger ca = a.count, cb = b.count, cc = c.count;
+        BOOL removed = NO, modified = NO;
+        while ((ia < ca || ib < cb || ic < cc) && !removed) {
+            size_t next = SIZE_MAX;
+            int pick = -1;
+            if (ia < ca) { size_t v = a[ia].unsignedIntegerValue; if (v < next) { next = v; pick = 0; } }
+            if (ib < cb) { size_t v = b[ib].unsignedIntegerValue; if (v < next) { next = v; pick = 1; } }
+            if (ic < cc) { size_t v = c[ic].unsignedIntegerValue; if (v < next) { next = v; pick = 2; } }
+            if (pick == 0) ia++;
+            else if (pick == 1) ib++;
+            else ic++;
+            switch (rules[next].kind) {
                 case SGRuleRemove: removed = YES; break;
                 case SGRuleSet:
                     // Set changes a boolean that is there; a value of another kind (a count of seconds, say)
                     // under the same name is left as the server sent it rather than turned into a false.
-                    if (SGPBFirst(value, 3)) setValue(value, SGPBBytes(3, boolValue(rules[i].on)));
+                    if (SGPBFirst(value, 3)) {
+                        setValue(value, SGPBBytes(3, boolValue(rules[next].on)));
+                        modified = YES;
+                    }
                     break;
-                case SGRuleForce: setValue(value, SGPBBytes(3, boolValue(rules[i].on))); break;
-                case SGRuleEnum: setValue(value, SGPBBytes(5, SGPBSerialize(@[SGPBString(1, @(rules[i].text))]))); break;
+                case SGRuleForce:
+                    setValue(value, SGPBBytes(3, boolValue(rules[next].on)));
+                    modified = YES;
+                    break;
+                case SGRuleEnum:
+                    setValue(value, SGPBBytes(5, SGPBSerialize(@[SGPBString(1, @(rules[next].text))])));
+                    modified = YES;
+                    break;
             }
         }
         if (removed) continue;
-        [present addObject:[NSString stringWithFormat:@"%@.%@", scope, name]];
-        field.payload = SGPBSerialize(value);
+        if ([forceKeysByScope[scope] containsObject:name]) {
+            [present addObject:[NSString stringWithFormat:@"%@.%@", scope, name]];
+        }
+        if (modified) field.payload = SGPBSerialize(value);
         [out addObject:field];
     }
-    for (size_t i = 0; i < ruleCount; i++) {
-        if (rules[i].kind != SGRuleForce || !rules[i].scope || !rules[i].name) continue;
+    if (crossfadeFlag) {
+        loggedCrossfadeFlag = YES;
+        SGLog(@"premium: server sent playback-settings.use_playback_settings_crossfade = %@", crossfadeFlag);
+    }
+    writeLiveConfigurationAsync([liveText copy]);
+    for (NSNumber *index in forceRuleIndices) {
+        size_t i = index.unsignedIntegerValue;
         if ([present containsObject:[NSString stringWithFormat:@"%s.%s", rules[i].scope, rules[i].name]]) continue;
         NSData *identifier = SGPBSerialize(@[SGPBString(1, @(rules[i].scope)), SGPBString(2, @(rules[i].name))]);
         [out addObject:SGPBBytes(3, SGPBSerialize(@[SGPBBytes(1, identifier), SGPBBytes(3, boolValue(rules[i].on))]))];
@@ -545,8 +593,7 @@ NSData *SGPatchNebulaAttributes(NSData *body) {
 //   ResolveResponse { 1: ResolveConfiguration { 3: repeated AssignedValue { ... } } }
 // patchConfiguration() already handles the inner ResolveConfiguration blob.
 NSData *SGPatchRemoteConfiguration(NSData *body) {
-    NSMutableArray<SGPBField *> *fields = SGPBParse(body);
-    if (!fields) return nil;
+    if (!body) return nil;
     NSData *result = SGPBEdit(body, @[@1], ^NSData *(NSData *resolveConfig) {
         return patchConfiguration(resolveConfig);
     });
