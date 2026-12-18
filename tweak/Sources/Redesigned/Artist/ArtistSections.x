@@ -31,13 +31,17 @@ static void clearLikedBadge(UIView *cell) {
         if (![row.accessibilityIdentifier isEqualToString:@"Components.UI.LikedSongs.Row"]) return;
         SGForEachView(row, ^(UIView *disc) {
             CGSize size = disc.bounds.size;
-            if (size.width > 30 || size.width != size.height || !SGIsBaseSurface(disc.layer.backgroundColor)) return;
-            disc.backgroundColor = UIColor.clearColor;
-            disc.clipsToBounds = NO;
-            disc.layer.shadowColor = UIColor.blackColor.CGColor;
-            disc.layer.shadowOpacity = 0.5;
-            disc.layer.shadowRadius = 2;
-            disc.layer.shadowOffset = CGSizeZero;
+            if (size.width > 30 || size.width != size.height) return;
+            CGColorRef bg = disc.layer.backgroundColor;
+            if (bg && !SGIsBaseSurface(bg)) return;
+            if (bg) disc.backgroundColor = UIColor.clearColor;
+            if (disc.clipsToBounds) disc.clipsToBounds = NO;
+            if (disc.layer.shadowOpacity != 0.5) {
+                disc.layer.shadowColor = UIColor.blackColor.CGColor;
+                disc.layer.shadowOpacity = 0.5;
+                disc.layer.shadowRadius = 2;
+                disc.layer.shadowOffset = CGSizeZero;
+            }
         });
     });
 }

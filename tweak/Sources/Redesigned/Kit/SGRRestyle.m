@@ -89,14 +89,19 @@ static BOOL overrideOnClass(Class cls, SEL selector, id (^make)(IMP replaced)) {
 
 // Said once per class: what could not be watched at all, and what had to be watched through its class.
 static void logWatch(UIView *view, SEL selector, BOOL kept, BOOL onClass) {
-    static NSMutableSet<NSString *> *logged;
-    if (!logged) logged = [NSMutableSet set];
-    NSString *name = NSStringFromClass(object_getClass(view));
-    NSString *mark = [NSString stringWithFormat:@"%@ %s", name, sel_getName(selector)];
-    if ([logged containsObject:mark]) return;
-    [logged addObject:mark];
+    if (kept && !onClass) return;
+    Class cls = object_getClass(view);
+    static struct { Class cls; SEL sel; } logged[64];
+    static int loggedCount;
+    for (int i = 0; i < loggedCount; i++) {
+        if (logged[i].cls == cls && logged[i].sel == selector) return;
+    }
+    if (loggedCount < (int)(sizeof(logged) / sizeof(logged[0]))) {
+        logged[loggedCount++] = (__typeof__(logged[0])){cls, selector};
+    }
+    NSString *name = NSStringFromClass(cls);
     if (!kept) SGLog(@"redesign kit: %@ cannot be watched for %s", name, sel_getName(selector));
-    else if (onClass) SGLog(@"redesign kit: %@ watched for %s through its class", name, sel_getName(selector));
+    else SGLog(@"redesign kit: %@ watched for %s through its class", name, sel_getName(selector));
 }
 
 #pragma mark - views
