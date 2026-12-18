@@ -28,7 +28,8 @@ the native look with both switches off. The native look's floor is iOS 16.1, whi
 Spotify 9.2.4's own. Vitrine is made for Spotify 9.2.4 and likely works on 9.2.0, 9.2.2 and 9.2.6.
 Spotify 9.1.78, 9.1.88 and 9.1.90 are not supported or tested and get the install warning. The code for them
 stays (9.1.x class names, selectors and fallbacks, and the 9.1 side of each `SGSpotifyUses92Architecture()` check),
-so a user who injects Vitrine into one of them may get a working mod. Do not remove that code as dead.
+so a user who injects Vitrine into one of them may get a working mod. It can go later in a change of its own,
+but not in passing as dead code.
 Spotify 9.2.6 is the daily test build. The install warning skips supported versions. A new version goes in one of the two lists
 in `App/Onboarding/Onboarding.h` (`SGSpotifySupportedVersions`, `SGSpotifyLikelyWorksVersions`), and the warning's text
 and About follow. The IPA build reads
