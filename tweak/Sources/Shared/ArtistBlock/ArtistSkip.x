@@ -82,7 +82,7 @@ static void trackMayHaveChanged(void) {
 
 %hook SPTEsperantoPlayer
 - (id)state {
-    if (!sg_player) {
+    if (SGFlag(SGKeyArtistBlock, NO) && !sg_player) {
         sg_player = self;
         SGLog(@"artist block: player found");
     }

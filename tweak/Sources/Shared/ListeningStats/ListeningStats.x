@@ -64,6 +64,11 @@ static BOOL isMusic(NSString *uri) {
 }
 
 - (void)playerStateDidChange:(SPTPlayerState *)state {
+    if (!SGEnabled(SGKeyListeningStats)) {
+        _play = nil;
+        _since = 0;
+        return;
+    }
     CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
     if (_since) _listened += now - _since;
     _since = 0;

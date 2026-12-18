@@ -93,12 +93,14 @@ static NSURL *urlOf(NSURLSessionTask *task) {
 // Only a real 200 makes the lyrics card show, so a track Spotify has none for is asked for as the
 // donor, whose reply then carries the sources' lines. Everything but the id stays as Spotify sent it.
 static NSURLRequest *donorRequestFor(NSURLRequest *request) {
-    NSString *address = request.URL.absoluteString;
-    if (![address containsString:kLyricsPath]) return nil;
+    NSURL *reqURL = request.URL;
+    NSString *path = reqURL.path;
+    if (!path || ![path containsString:kLyricsPath]) return nil;
     if ([NSURLProtocol propertyForKey:SGLyricsOwnRequestKey inRequest:request] || donorFor(request)) return nil;
-    NSString *track = lyricsTrack(request.URL);
+    NSString *track = lyricsTrack(reqURL);
     if (!track || [track isEqualToString:kDonorTrack]) return nil;
     if (SGLyricsSpotifyHas(track) != 0 || !SGLyricsMayHave(track)) return nil;
+    NSString *address = reqURL.absoluteString;
     NSRange range = [address rangeOfString:[kLyricsPath stringByAppendingString:track]];
     if (range.location == NSNotFound) return nil;
     NSString *donorAddress = [address stringByReplacingCharactersInRange:range withString:[kLyricsPath stringByAppendingString:kDonorTrack]];
@@ -305,9 +307,11 @@ static SGDisposition takeHandler(SGLyricsTaskState *state) {
 
 static SGLyricsTaskState *classify(NSURLSessionTask *task, NSURLResponse *response) {
     NSURLRequest *original = task.originalRequest, *current = task.currentRequest;
-    NSString *originalAddress = original.URL.absoluteString, *currentAddress = current.URL.absoluteString;
-    BOOL lyrics = [originalAddress containsString:kLyricsPath] || [currentAddress containsString:kLyricsPath];
-    BOOL cards = [(currentAddress ?: originalAddress) containsString:kCardListPath];
+    NSURL *originalURL = original.URL, *currentURL = current.URL;
+    NSString *originalPath = originalURL.path;
+    NSString *currentPath = (currentURL == originalURL) ? originalPath : currentURL.path;
+    BOOL lyrics = [originalPath containsString:kLyricsPath] || (currentPath != originalPath && [currentPath containsString:kLyricsPath]);
+    BOOL cards = [(currentPath ?: originalPath) containsString:kCardListPath];
     if (!lyrics && !cards) return nil;
 
     SGLyricsTaskState *state = [SGLyricsTaskState new];
@@ -537,7 +541,9 @@ static void completed(id delegate, NSURLSession *session, NSURLSessionTask *task
     NSDictionary *metadata;
     NSString *track;
     unsigned epoch;
+    uint64_t missingEpoch;
     BOOL has;
+    BOOL mayHave;
 }
 @end
 @implementation SGTrackNote
@@ -603,7 +609,13 @@ static void completed(id delegate, NSURLSession *session, NSURLSessionTask *task
         objc_setAssociatedObject(self, &kNotedKey, note, OBJC_ASSOCIATION_RETAIN);
     }
     NSString *track = note->track;
-    if (!track || note->has || !SGLyricsMayHave(track)) return metadata;
+    if (!track || note->has) return metadata;
+    uint64_t missingEpoch = SGLyricsMissingEpoch();
+    if (note->missingEpoch != missingEpoch) {
+        note->mayHave = SGLyricsMayHave(track);
+        note->missingEpoch = missingEpoch;
+    }
+    if (!note->mayHave) return metadata;
     static dispatch_once_t once;
     dispatch_once(&once, ^{ SGLog(@"lyrics: has_lyrics forced on, first for spotify:track:%@", track); });
     // The track keeps its metadata, so its forced copy is made once and kept beside the dictionary it copies.
