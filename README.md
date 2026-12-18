@@ -33,7 +33,8 @@ Vitrine is a fork of [spoti.pw](https://github.com/skopevoj/spoti.pw) by Vojtěc
 0.21.1 (commit `c790445`, 2026-09-23), the last version released under GPL-3.0, and modified since.
 
 Vitrine is made for Spotify **9.2.4** and also supports **9.1.90**. **9.2.0**, **9.2.2** and **9.2.6** likely work. 9.1.78 and 9.1.88 are
-not supported or tested. The mod has code for them, so injecting into them may work.
+not supported or tested. The mod has code for them, so injecting into them may work. Use 9.2.4 if you can, and
+9.1.90 if something on 9.2.4 does not work yet.
 The mod hooks Spotify's own classes, which change between releases, so any other version may build and then break.
 
 | | |

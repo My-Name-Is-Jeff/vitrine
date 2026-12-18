@@ -26,7 +26,8 @@ redesign runs only after a warning that it is untested there (`SGKeyRedesignUnte
 `SGSetRedesignedUI` in `App/Pages.m`), and a launch with it that hangs (issue #37) is followed by one in
 the native look with both switches off. The native look's floor is iOS 16.1, which is
 the iOS version that Spotify 9.2.4 and 9.1.90 both require. Vitrine is made for Spotify 9.2.4, also supports 9.1.90,
-and likely works on 9.2.0, 9.2.2 and 9.2.6. 9.1.90 is supported because Spotify changed parts of the app in 9.2.x
+and likely works on 9.2.0, 9.2.2 and 9.2.6 (a supported version is one the mod is kept working on and that skips the
+install warning). 9.1.90 is supported because Spotify changed parts of the app in 9.2.x
 that the mod may not fully handle yet, so 9.1.90 is the version to fall back to. Spotify 9.1.78 and 9.1.88
 are not supported or tested and get the install warning. The tweak keeps its code for 9.1.78, 9.1.88 and 9.1.90
 (9.1.x class names, selectors and fallbacks, and the 9.1 side of each check of `SGSpotifyUses92Architecture()`, which
