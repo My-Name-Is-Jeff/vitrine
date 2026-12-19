@@ -305,9 +305,6 @@ void SGRTabBarStandInDropped(UIView *standIn) {
     }
 }
 
-void SGRNowPlayingBarStandInDropped(UIView *standIn) {
-    SGRTabBarStandInDropped(standIn);
-}
 
 static void backWithGlass(UIView *snapshot, UIView *source, NSString *what, BOOL hideRealBar) {
     if (!snapshot || !source) return;

@@ -52,7 +52,6 @@ void SGRRefreshNowPlayingBar(void);
 void SGRNowPlayingBarRestoreLegacyCard(void);
 // The player's morph keeps the real tab bar and now playing bar where they are and drops stand-ins (BarTransition.x).
 void SGRTabBarStandInDropped(UIView *standIn);
-void SGRNowPlayingBarStandInDropped(UIView *standIn);
 // How far the bar stands below where Spotify puts it, in the minimized tab bar's row; 0 with the tab bar expanded. The
 // toast over the bar (Kit/SGRSnackbar.x) is moved by the same, which follows the bar from the call above.
 CGFloat SGRNowPlayingBarInlineShift(void);

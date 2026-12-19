@@ -342,6 +342,10 @@ static void syncHostLayer(CALayer *dst, CALayer *src) {
     return _syncsHost;
 }
 
+- (UIView *)bar {
+    return _bar;
+}
+
 // Where the player's top edge rests when it has become the bar: 9.1.90's CompactOverlayTransition slides it down only
 // that far (y 727 of 874), not off the screen.
 - (CGFloat)restY {
@@ -465,19 +469,16 @@ static void syncHostLayer(CALayer *dst, CALayer *src) {
         [_sheet addSubview:_miniContent];
     }
     if (_bar) {
-        SGRNowPlayingBarStandInDropped(_bar);
+        SGLog(@"player morph attachMiniContent: bar <%@: %p> frame=%@ superview=<%@: %p>, overlay <%@: %p> frame=%@ alpha=%.2f hidden=%d",
+              [_bar class], _bar, NSStringFromCGRect(_bar.frame), [_bar.superview class], _bar.superview,
+              [_overlay class], _overlay, NSStringFromCGRect(_overlay.frame), _overlay.alpha, _overlay.hidden);
+        SGRTabBarStandInDropped(_bar);
         if (!_hidBar) {
             _savedBarAlpha = _bar.alpha;
             _savedBarHidden = _bar.hidden;
         }
-        [CATransaction begin];
-        [CATransaction setDisableActions:YES];
-        [_bar.layer removeAllAnimations];
         _bar.alpha = 0;
         _bar.hidden = YES;
-        _bar.layer.opacity = 0;
-        _bar.layer.hidden = YES;
-        [CATransaction commit];
         _hidBar = YES;
     }
 }
@@ -632,9 +633,7 @@ static void syncHostLayer(CALayer *dst, CALayer *src) {
         overlay.layer.sublayerTransform = CATransform3DIdentity;
         if (self->_hidBar && bar) {
             if (!bar.hidden) bar.hidden = YES;
-            if (!bar.layer.hidden) bar.layer.hidden = YES;
             if (bar.alpha > 0.001) bar.alpha = 0;
-            if (bar.layer.opacity > 0.001) bar.layer.opacity = 0;
         }
         if (!self->_follows) overlay.frame = (CGRect){origin, self->_spotifyFrame.size};
         BOOL lyricsOpen = SGHidden(SGRKeyLyricsKeepOnMinimize) && SGRPlayerLyricsOpen();
@@ -967,18 +966,32 @@ static void runAtSpeed(CALayer *layer, float speed) {
     BOOL moving = moved || interactive || (!atRest && overlay.layer.animationKeys.count > 0);
     self.lastY = y;
     self.still = moving ? 0 : self.still + 1;
+    if (!self.closing && self.morph.syncsHost) {
+        static NSUInteger openTicks;
+        if (openTicks++ % 4 == 0 || self.lastT > 0.95) {
+            UIView *bar = self.morph.bar;
+            SGLog(@"player morph open tick: t=%.3f y=%.1f rest=%.1f still=%ld bar.frame=%@ bar.alpha=%.2f overlay.frame=%@ overlay.alpha=%.2f keys=%lu",
+                  self.lastT, y, rest, (long)self.still,
+                  NSStringFromCGRect(bar.frame), bar.alpha,
+                  NSStringFromCGRect(drawn ? drawn.frame : overlay.frame),
+                  drawn ? drawn.opacity : overlay.alpha,
+                  (unsigned long)overlay.layer.animationKeys.count);
+        }
+    }
     // Let go once still, or kGiveUp after it last moved whatever the layer holds: a mask and a transform left on the player
     // would keep its glass buttons from drawing. Counted from the last move and over ticks only, so a stall of the main
     // thread before the slide (a cold open's first layout) does not use it up.
     CFTimeInterval now = CACurrentMediaTime();
     if (interactive || moved || !self.settledSince || now - self.lastTick > kGiveUp / 4) self.settledSince = now;
     self.lastTick = now;
-    if (self.still >= 3 || now - self.settledSince > kGiveUp) [self finish];
+    BOOL settled = self.still >= 3 && (self.closing || self.departed || self.lastT > 0.95);
+    if (settled || now - self.settledSince > kGiveUp) [self finish];
 }
 - (void)finish {
     if (!self.link) return;
     static NSUInteger logged;
-    if (logged++ < 3) SGLog(@"player morph: let go after %.2f s still, %@", CACurrentMediaTime() - self.settledSince, self.still >= 3 ? @"settled" : @"given up");
+    BOOL wasSettled = self.still >= 3 && (self.closing || self.departed || self.lastT > 0.95);
+    if (logged++ < 3) SGLog(@"player morph: let go after %.2f s still, %@", CACurrentMediaTime() - self.settledSince, wasSettled ? @"settled" : @"given up");
     [self.link invalidate];
     self.link = nil;
     // Back to 1 from where its animations are, so a close Spotify has not finished does not jump back.
@@ -1047,7 +1060,7 @@ static void followTransition(id transition, id<UIViewControllerContextTransition
     SGRMorphFollower *old = objc_getAssociatedObject(transition, &kFollowerKey);
     [old finish];
     SGRMorphFollower *active = sg_activeFollower;
-    if (active && active != old && active.overlay == overlay) [active finish];
+    if (active && active != old && active.overlay == overlay && active.morph.syncsHost) [active finish];
     SGRPlayerMorph *morph = [[SGRPlayerMorph alloc] initWithContainer:container overlay:overlay bar:ivarOf(transition, "npbSnapshotView") barRest:CGRectZero follows:YES];
     if (!morph) return;
     morph.closing = !to.isBeingPresented;
@@ -1088,6 +1101,7 @@ static void followTransition(id transition, id<UIViewControllerContextTransition
 static void finishActiveFollowerForContext(id<UIViewControllerContextTransitioning> context) {
     SGRMorphFollower *active = sg_activeFollower;
     if (!active || !context) return;
+    if (!active.morph.syncsHost) return;
     UIView *toView = [context viewForKey:UITransitionContextToViewKey];
     UIView *fromView = [context viewForKey:UITransitionContextFromViewKey];
     if (active.overlay == toView || active.overlay == fromView) [active finish];
