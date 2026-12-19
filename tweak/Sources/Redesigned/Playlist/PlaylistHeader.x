@@ -41,6 +41,7 @@ static const CGFloat kMinHero = 120, kMinCover = 80;
 
 static char kCoverKey, kMetaKey, kPlayKey, kLayoutKey, kToolbarKey, kScrimKey, kBarScrimKey;
 static char kShuffleKey, kAddKey, kInfoKey, kBlockHeightKey, kBlockWatchedKey;
+static char kAccessoryKey, kListKey;
 static char kHeroKey, kHeroHeightKey, kRestPlaneKey, kRowKey, kRowWatchedKey, kMoreKey, kCreatorKey, kPinnedMoreKey, kSortKey, kTitleKey;
 
 #pragma mark - finding things
@@ -109,6 +110,10 @@ static UIView *firstOfClass(UIView *root, Class wanted) {
 // The cover in Spotify's artwork view, and every cover it puts there afterward: the hero keeps itself
 // right, rather than being handed a picture on each of the header's passes and staying empty between them.
 - (void)followCover:(UIImageView *)source;
+// A picture that is in no view of Spotify's: Liked Songs' or Local Files'.
+- (void)takeImage:(UIImage *)image;
+// Full bleed covers off: the picture as the centered square a playlist has then, rather than across the page.
+@property (nonatomic) BOOL square;
 @end
 
 @implementation SGRPlaylistHero {
@@ -153,6 +158,24 @@ static UIView *firstOfClass(UIView *root, Class wanted) {
     [CATransaction commit];
 }
 
+- (void)takeImage:(UIImage *)image {
+    if (!image) return;
+    // The page's field takes its color from the same picture. Handed over on every call, since a hero not yet on
+    // the page finds no field; the field ignores a picture it already has.
+    SGRPlaylistSetArtwork(self, image);
+    if (_picture.image == image) return;
+    self.coverPixels = image.size.width;
+    _picture.image = image;
+}
+
+- (void)setSquare:(BOOL)square {
+    if (square == _square) return;
+    _square = square;
+    _scrim.hidden = square;
+    self.layer.mask = square ? nil : _dissolve;
+    self.layer.cornerRadius = square ? SGRRadiusCover : 0;
+}
+
 - (void)followCover:(UIImageView *)source {
     if (!source) return;
     [self takeCover:source late:NO];
@@ -172,14 +195,13 @@ static UIView *firstOfClass(UIView *root, Class wanted) {
 // watch, and not one of the header's passes, is what filled the hero.
 - (void)takeCover:(UIImageView *)source late:(BOOL)late {
     UIImage *image = source.image;
-    if (!image || source.bounds.size.width < kMinHero || _picture.image == image) return;
+    if (!image || source.bounds.size.width < kMinHero) return;
 
-    self.coverPixels = image.size.width;
-    _picture.image = image;
-    // The page's field takes its color from the same picture.
-    SGRPlaylistSetArtwork(self, image);
+    // The same picture again is still handed on: the field may not have had it (-takeImage:).
+    BOOL same = _picture.image == image;
+    [self takeImage:image];
     static BOOL logged;
-    if (late && !logged) {
+    if (late && !same && !logged) {
         logged = YES;
         SGLog(@"redesign playlist: the cover landed after the header had laid out; the hero took it");
     }
@@ -201,10 +223,14 @@ static UIImageView *coverImageIn(UIView *cover) {
     return found ?: empty;
 }
 
+// Spotify's cover square on a 402pt page (trees/clean/playlist/01.txt): 243pt, 68pt down, 80pt in from the sides.
+static const CGFloat kSquareTop = 68, kSquareInset = 80;
+
 // The hero sits in the plane Spotify's color wash is drawn on, which slides away as the header collapses, so
 // Core Animation carries it and its frame is only measured at rest: reading the header per frame flickers.
 // Pulled down past the top the plane grows and the hero stretches with it, bottom kept in place.
-static void applyHero(UIView *layout, UIView *cover, UIView *plane, UIView *block, CGFloat reach, CGFloat stretch) {
+// `cover` is Spotify's view of the picture, or nil where it has none and `art` is drawn instead.
+static void applyHero(UIView *layout, UIView *cover, UIImage *art, UIView *plane, UIView *block, CGFloat reach, CGFloat stretch) {
     if (!plane || !block) return;
     SGRPlaylistHero *hero = objc_getAssociatedObject(plane, &kHeroKey);
     if (!hero) {
@@ -229,8 +255,18 @@ static void applyHero(UIView *layout, UIView *cover, UIView *plane, UIView *bloc
     // Flexible height as well, for a plane resized after this pass in the same frame.
     hero.autoresizingMask = UIViewAutoresizingFlexibleHeight;
     CGRect frame = CGRectMake(0, 0, plane.bounds.size.width, bottom);
+    if (!cover && !SGRFullBleedCovers()) {
+        CGFloat side = plane.bounds.size.width - 2 * kSquareInset;
+        hero.square = YES;
+        hero.autoresizingMask = UIViewAutoresizingNone;
+        frame = CGRectMake(kSquareInset, kSquareTop, side, side);
+    }
     if (!CGRectEqualToRect(hero.frame, frame)) hero.frame = frame;
 
+    if (!cover) {
+        [hero takeImage:art];
+        return;
+    }
     [hero followCover:coverImageIn(cover)];
     // Full bleed covers off: Spotify's own square stays above the block, shrinking as the header collapses, and the
     // hero only reads the picture for the field. A mix's picture is full bleed in Spotify's own layout, so it stays.
@@ -343,7 +379,7 @@ static void showPlaylist(SGRHeaderInfo *info, UIView *block, UIView *root, id mo
     [info showTitle:title creator:creatorIn(block) length:lengthIn(block)
               about:plainText(modelString(model, @"playlistDescription"))];
 
-    BOOL liked = [modelString(model, @"formatListType") isEqualToString:@"liked-songs"];
+    BOOL liked = SGRPlaylistModelIsLiked(model);
     BOOL own = modelFlag(model, @"isOwnedBySelf", YES) || liked;
     UIView *shuffle = SGRFindByIdentifier(block, @"Components.UI.ShuffleButton", &kShuffleKey);
     UIView *play = SGRFindByIdentifier(root, @"header-play-button", &kPlayKey);
@@ -620,6 +656,16 @@ static void applyHeader(UIView *layout) {
     }
     CGFloat stretch = MAX(0, planeHeight - restPlane);
 
+    id model = viewModelOf(headerVC);
+    if (!cover && SGRPlaylistModelHasDrawnCover(model)) {
+        UIView *page = SGRPlaylistPageOf(headerRoot);
+        UIScrollView *list = (UIScrollView *)SGRFindByIdentifier(page, SGRPlaylistListIdentifier, &kListKey);
+        UIView *bar = SGRFindByIdentifier(page, @"_topAccessoryViewContainer", &kAccessoryKey);
+        SGRPlaylistLikedFit(layout, list, bar);
+        // This header starts at Spotify's own height and grows, so its smallest plane is not its rest.
+        stretch = list ? SGRPlaylistLikedPull(list, bar.bounds.size.height) : 0;
+    }
+
     // How far into the block the picture reaches: past the block's top by the title and the creator. The
     // block's height only grows (loading the description grows it, collapsing shrinks it).
     CGFloat rest = [objc_getAssociatedObject(block, &kBlockHeightKey) doubleValue];
@@ -628,9 +674,17 @@ static void applyHeader(UIView *layout) {
         objc_setAssociatedObject(block, &kBlockHeightKey, @(rest), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     CGFloat reach = rest - SGRHeaderInfoBottom - [info contentHeightForWidth:info.bounds.size.width] + SGRHeaderInfoTitleRise;
-    if (cover) applyHero(layout, cover, plane, block, reach, stretch);
-    // Liked Songs has no cover at all, so there is nothing for its page to wait for once it has its title.
-    else if (info.window && modelString(viewModelOf(headerVC), @"playlistName")) SGRPlaylistShowPage(layout);
+    if (cover) {
+        applyHero(layout, cover, nil, plane, block, reach, stretch);
+    } else if (SGRPlaylistModelHasDrawnCover(model)) {
+        // Spotify has no cover for Liked Songs or Local Files; one is drawn here (PlaylistLiked.x).
+        __weak UIView *weakLayout = layout;
+        UIImage *art = SGRPlaylistDrawnCover(model, ^{ if (weakLayout) applyHeader(weakLayout); });
+        if (art) applyHero(layout, nil, art, plane, block, reach, stretch);
+    } else if (info.window && modelString(model, @"playlistName")) {
+        // No cover at all, so there is nothing for the page to wait for once it has its title.
+        SGRPlaylistShowPage(layout);
+    }
 }
 
 // The content layout of the page `root` belongs to, kept weakly on it: the header lays out on every step of

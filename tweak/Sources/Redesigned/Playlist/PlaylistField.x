@@ -9,7 +9,7 @@
 //
 // So the field is the page's bottom-most view, the size of the view and bleeding past it, with no backdrop
 // of its own: the sharp cover at the top of the header is the picture, and PlaylistHeader.x fades it into
-// exactly this field's color. What Spotify paints over the field -- the page, the list and every row, all
+// exactly this field's color. Liked Songs has no cover of Spotify's and is given one (PlaylistLiked.x). What Spotify paints over the field -- the page, the list and every row, all
 // of them the base surface -- is kept clear by the Kit's repaint hook while sgr_playlistRoot is this page.
 //
 // The color is the main color of the cover the header shows (PlaylistHeader.x hands it over), not its
@@ -117,6 +117,7 @@ static SGRArtworkField *putFieldUnder(UIView *page) {
     %orig;
     UIScrollView *list = (UIScrollView *)self;
     if (list.backgroundColor && SGIsBaseSurface(list.backgroundColor.CGColor)) list.backgroundColor = UIColor.clearColor;
+    SGRPlaylistLikedScrolled(list);
     for (UIView *sub in list.subviews) {
         if ([sub isMemberOfClass:UICollectionViewCell.class]) SGRClearCellPaint(sub);
     }
