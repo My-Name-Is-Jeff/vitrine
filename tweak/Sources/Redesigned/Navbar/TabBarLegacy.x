@@ -22,6 +22,7 @@
 #import "TabBarGeometry.h"
 #import "TabBarLensStyle.h"
 #import "Redesigned/Kit/SGRGlass.h"
+#import "Redesigned/Kit/SGRRestyle.h"
 #import "Redesigned/Kit/SGRTokens.h"
 #import "Redesigned/Kit/SGRAccent.h"
 #import "Redesigned/Home/Home.h"
@@ -64,18 +65,40 @@ static CGRect sg_leadFrame, sg_trailFrame;
 // Spotify's original full-width gradient is disabled in this fallback, and
 // this one stays behind the *whole* bar, never over its icons or player.
 @interface SGRLegacyBottomFade : UIView
+@property (nonatomic) BOOL endsAtMessageBar;
 @end
 @implementation SGRLegacyBottomFade
 + (Class)layerClass { return CAGradientLayer.class; }
 @end
 
+static BOOL legacyContainerEndsAboveWindow(UIView *stockBar) {
+    UIView *container = stockBar.superview.superview;
+    UIWindow *window = stockBar.window;
+    if (!container || !window) return NO;
+    CGRect frame = [container convertRect:container.bounds toView:window];
+    return CGRectGetMaxY(frame) < CGRectGetMaxY(window.bounds) - 0.5;
+}
+
+CGFloat SGRLegacyTabBarMinimumHeight(UIView *stockBar) {
+    if (!legacyContainerEndsAboveWindow(stockBar)) return 0;
+    static char kMessageBarKey;
+    UIView *banner = SGRFindByIdentifier(stockBar.window, @"LimitedExperienceIndicatorBar", &kMessageBarKey);
+    if (!banner || banner.hidden || banner.alpha < 0.01 || CGRectIsEmpty(banner.bounds)) return 0;
+    return MAX(kNavPlatterHeight, kNavPlatterHeightIconOnly) + kNavGlassBottomMargin;
+}
+
 static void updateBottomFade(UIView *stockBar) {
     UIView *parent = stockBar.superview;
     SGRLegacyBottomFade *fade = objc_getAssociatedObject(stockBar, &kBottomFadeKey);
-    if (!parent || !stockBar.window) {
+    UIWindow *window = stockBar.window;
+    if (!parent.superview || !window) {
         fade.hidden = YES;
         return;
     }
+    // With a message bar, Spotify clips the content container above the
+    // window's bottom. Fade to black at that seam, as the message bar does.
+    BOOL endsAtMessageBar = legacyContainerEndsAboveWindow(stockBar);
+    BOOL needsColors = !fade || fade.endsAtMessageBar != endsAtMessageBar;
     if (!fade) {
         fade = [SGRLegacyBottomFade new];
         fade.userInteractionEnabled = NO;
@@ -84,13 +107,18 @@ static void updateBottomFade(UIView *stockBar) {
         CAGradientLayer *gradient = (CAGradientLayer *)fade.layer;
         gradient.startPoint = CGPointMake(0.5, 0);
         gradient.endPoint = CGPointMake(0.5, 1);
-        gradient.colors = @[(id)[UIColor colorWithWhite:0 alpha:0].CGColor,
-                            (id)[UIColor colorWithWhite:0 alpha:0.045].CGColor,
-                            (id)[UIColor colorWithWhite:0 alpha:0.22].CGColor];
-        gradient.locations = @[@0, @0.50, @1];
         objc_setAssociatedObject(stockBar, &kBottomFadeKey, fade, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    CGFloat top = MAX(0, CGRectGetMinY(stockBar.frame) - 72);
+    if (needsColors) {
+        fade.endsAtMessageBar = endsAtMessageBar;
+        CAGradientLayer *gradient = (CAGradientLayer *)fade.layer;
+        gradient.colors = @[(id)UIColor.clearColor.CGColor,
+                            (id)[UIColor colorWithWhite:0 alpha:endsAtMessageBar ? 0.62 : 0.045].CGColor,
+                            (id)[UIColor colorWithWhite:0 alpha:endsAtMessageBar ? 1 : 0.22].CGColor];
+        gradient.locations = endsAtMessageBar ? @[@0, @0.40, @1] : @[@0, @0.50, @1];
+    }
+    CGFloat top = CGRectGetMinY(stockBar.frame) - (endsAtMessageBar ? 48 : 72);
+    if (!endsAtMessageBar) top = MAX(0, top);
     CGFloat bottom = CGRectGetHeight(parent.bounds);
     CGRect frame = CGRectMake(0, top, CGRectGetWidth(parent.bounds), MAX(0, bottom - top));
     if (!CGRectEqualToRect(fade.frame, frame)) fade.frame = frame;
