@@ -29,6 +29,16 @@ static BOOL inContainer(UIView *view) {
 }
 
 static void scrolled(UIScrollView *scrollView, CGFloat before) {
+    if (SGRLegacySearchTransitionBlocksMinimize()) {
+        if (!SGRLegacyTabBarOn() && SGHidden(SGRKeyNavbarScrollSquish)) {
+            sg_answering = YES;
+            SGRSetTabBarScrollSquish(0, !SGRReduceMotion());
+            sg_answering = NO;
+        }
+        sg_page = nil;
+        sg_waitForTouch = YES;
+        return;
+    }
     if (!scrollView.isTracking && !scrollView.isDecelerating) {
         // The capsule bar only comes back at the top of the page, and a scroll to the top that no finger made (a tap
         // on the status bar, Home tapped again) gets there too. That is a page that was off its top and now is on it:
