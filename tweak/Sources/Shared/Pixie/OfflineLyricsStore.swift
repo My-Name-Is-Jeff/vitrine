@@ -12,7 +12,7 @@ import UIKit
 
 @objc(SGOfflineLyricsStore)
 public final class SGOfflineLyricsStore: NSObject {
-    private static let queue = DispatchQueue(label: "Vitrine.OfflineLyrics", qos: .utility)
+    private static let queue = DispatchQueue(label: "Vitrine.OfflineLyrics")
     // Both made on `queue`, on the first write, never at launch: opening the database can wait for Spotify's lock.
     private static var codec: Codec?
     private static var database: Database?

@@ -40,7 +40,6 @@ static NSMutableSet<NSString *> *sg_askAfter;  // of those, the ones SGKaraokeAs
 static NSDictionary<NSString *, NSString *> *sg_spclientHeaders;
 static NSMutableArray<void (^)(NSDictionary<NSString *, NSString *> *)> *sg_headersWaiting;   // SGSpclientHeaders
 static __weak id sg_player;
-static uintptr_t sg_playerPtr;
 // Every track the player has reported, by id, so a source can name a track that is not the one
 // playing at the moment it is asked: a lyrics request routinely lands a beat before the player
 // moves on to its track. The last object seen is kept by pointer so the check on each call is free,
@@ -120,13 +119,14 @@ static void rememberHeaders(NSURLSession *session, NSURLSessionTask *task) {
     for (NSUInteger i = 0; i < sizeof(kSpclientHeaders) / sizeof(*kSpclientHeaders); i++) {
         if (vals[i]) headers[kSpclientHeaders[i]] = vals[i];
     }
-    last = [headers copy];
+    NSDictionary<NSString *, NSString *> *fresh = [headers copy];
+    last = fresh;
     dispatch_async(dispatch_get_main_queue(), ^{
         BOOL first = !sg_spclientHeaders;
-        sg_spclientHeaders = last;
+        sg_spclientHeaders = fresh;
         NSArray *waiting = sg_headersWaiting;
         sg_headersWaiting = nil;
-        for (void (^waiter)(NSDictionary<NSString *, NSString *> *) in waiting) waiter(sg_spclientHeaders);
+        for (void (^waiter)(NSDictionary<NSString *, NSString *> *) in waiting) waiter(fresh);
         // A look made before this had nothing to ask Spotify with, and the readers ask again only slowly.
         if (first) askForPlaying();
     });
@@ -655,10 +655,7 @@ static SGKaraokeTrackWatcher *sg_trackWatcher;
 
 %hook SPTEsperantoPlayer
 - (id)state {
-    if ((uintptr_t)self != sg_playerPtr && !sg_player) {
-        sg_player = self;
-        sg_playerPtr = (uintptr_t)self;
-    }
+    if (!sg_player) sg_player = self;
     SPTPlayerState *state = %orig;
     seen(state);
     return state;

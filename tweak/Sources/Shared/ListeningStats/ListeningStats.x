@@ -91,6 +91,8 @@ static BOOL isMusic(NSString *uri) {
     if (_since) _listened += CFAbsoluteTimeGetCurrent() - _since;
     _since = 0;
     [self finish];
+    // The process exits when this returns, before a queued write would run.
+    [SGListeningLog() flush];
 }
 
 @end

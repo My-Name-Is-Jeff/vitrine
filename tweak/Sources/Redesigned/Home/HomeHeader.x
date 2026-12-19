@@ -21,7 +21,6 @@
 // so it follows the app's language.
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
-#import "Shared/Player/PlayerEvents.h"
 #import "Home.h"
 
 // Tries at finding the tab's name before settling for the English one: a miss walks the window.
@@ -410,17 +409,12 @@ static BOOL refreshFridayAccentDay(void) {
     return day != nil;
 }
 
-static BOOL sg_appActive = YES;
-
 // The ring's turn, on only while it can be seen: a ring faded out with the material keeps no endless animation going
-// under a page scrolled down, covered by the player/window, backgrounded, or under Reduce Motion / Low Power Mode.
+// under a page scrolled down, nor under Reduce Motion or in Low Power Mode, where it stands still.
 static void turnRing(CALayer *ring, BOOL on) {
     CALayer *colors = ring.sublayers.firstObject;
     if (!colors) return;
-    UIView *header = sg_header;
-    BOOL visible = header && header.window && sg_appActive
-        && !SGRPlayerIsTransitioning() && !SGPlayerIsOpen() && !SGRCoveredByWindow(header);
-    if (!on || !visible || SGRReduceMotion() || NSProcessInfo.processInfo.lowPowerModeEnabled) {
+    if (!on || SGRReduceMotion() || NSProcessInfo.processInfo.lowPowerModeEnabled) {
         [colors removeAnimationForKey:@"turn"];
         return;
     }
@@ -433,13 +427,6 @@ static void turnRing(CALayer *ring, BOOL on) {
     turn.removedOnCompletion = NO;
     turn.preferredFrameRateRange = CAFrameRateRangeMake(10, 30, 30);
     [colors addAnimation:turn forKey:@"turn"];
-}
-
-static void updateFridayRingMotion(void) {
-    UIView *glass = sg_header ? objc_getAssociatedObject(sg_header, &kGlassKey) : nil;
-    CALayer *ring = glass ? objc_getAssociatedObject(glass, &kFridayKey) : nil;
-    if (!ring) return;
-    turnRing(ring, !ring.hidden && ring.opacity > 0.01f);
 }
 
 static BOOL showFridayRing(void) {
@@ -1073,14 +1060,11 @@ static void followScroll(UIScrollView *scroll) {
     UILabel *title = sg_header ? objc_getAssociatedObject(sg_header, &kTitleKey) : nil;
     if (!title || !scroll) return;
     CGFloat scrolled = MAX(0, scroll.contentOffset.y + scroll.adjustedContentInset.top), faded = MAX(1, title.bounds.size.height);
-    BOOL glassFading = CACurrentMediaTime() < sg_glassFadeEnds;
-    static BOOL settledHidden;
-    if (scrolled >= faded && !glassFading && !sg_glassShown && settledHidden) return;
     CGFloat alpha = 1 - MIN(1, scrolled / faded);
     // Past the title's height the row has faded out, so it stops rising there and nothing is written again until it
     // comes back; the glass keeps rising while its material is still going off.
     CGAffineTransform up = CGAffineTransformMakeTranslation(0, -MIN(scrolled, faded));
-    glassFading = glassFading || (alpha > 0.5) != sg_glassShown;
+    BOOL glassFading = CACurrentMediaTime() < sg_glassFadeEnds || (alpha > 0.5) != sg_glassShown;
     rise(title, up, alpha);
     UIView *glass = objc_getAssociatedObject(sg_header, &kGlassKey);
     SGRHomePillButtons *buttons = objc_getAssociatedObject(sg_header, &kButtonsKey);
@@ -1105,7 +1089,6 @@ static void followScroll(UIScrollView *scroll) {
     }
     rise(buttons, up, alpha);
     if (!menuOpen && [sg_face isDescendantOfView:sg_header]) rise(sg_face, up, alpha);
-    settledHidden = (scrolled >= faded && !glassFading && !sg_glassShown && !menuOpen);
 }
 
 // The feed: the page's outermost scroll view taller than the pills, found once. Not the tallest: a shelf can grow taller
@@ -1563,27 +1546,6 @@ static void scheduleHomeReflowForLoadedPage(UIView *loadedView) {
     if (sg_followsPlayer) {
         [NSNotificationCenter.defaultCenter addObserverForName:SGRPlayingColourDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
             if (sg_tintView) paintTint(sg_tintView, YES);
-        }];
-    }
-    dispatch_async(dispatch_get_main_queue(), ^{
-        if (UIApplication.sharedApplication) {
-            sg_appActive = UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
-        }
-        updateFridayRingMotion();
-    });
-    [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:nil usingBlock:^(__unused NSNotification *note) {
-        dispatch_async(dispatch_get_main_queue(), ^{ sg_appActive = YES; updateFridayRingMotion(); });
-    }];
-    for (NSNotificationName name in @[UIApplicationWillResignActiveNotification, UIApplicationDidEnterBackgroundNotification]) {
-        [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:^(__unused NSNotification *note) {
-            dispatch_async(dispatch_get_main_queue(), ^{ sg_appActive = NO; updateFridayRingMotion(); });
-        }];
-    }
-    for (NSNotificationName name in @[NSProcessInfoPowerStateDidChangeNotification, UIAccessibilityReduceMotionStatusDidChangeNotification,
-                                      SGRCoveringWindowDidChangeNotification, SGPlayerTransitionNotification,
-                                      SGPlayerTransitionEndedNotification]) {
-        [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:^(__unused NSNotification *note) {
-            dispatch_async(dispatch_get_main_queue(), ^{ updateFridayRingMotion(); });
         }];
     }
     SGRequireClasses(@[

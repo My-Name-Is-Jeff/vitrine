@@ -19,7 +19,7 @@ static dispatch_queue_t sg_storeQueue;
 
 @implementation SGLosslessCoordinator {
     NSString *_track, *_path;
-    BOOL _busy, _looked, _looking, _nextHas, _nextLooking, _loweredKnown, _loweredHas;
+    BOOL _busy, _looked, _looking, _nextHas, _nextLooking;
     NSString *_next;
     NSTimer *_ticker;
     NSDate *_folderChanged;
@@ -108,11 +108,7 @@ static dispatch_queue_t sg_storeQueue;
             });
         }
     }
-    if (!_nextLooking && (!_loweredKnown || _loweredHas != _nextHas)) {
-        _loweredKnown = YES;
-        _loweredHas = _nextHas;
-        SGLosslessLowerQuality(_nextHas);
-    }
+    if (!_nextLooking) SGLosslessLowerQuality(_nextHas);
 
     if (!_path || _busy || SGLosslessPlaying()) return;
     if (!state.isPlaying || state.isPaused || fabs(state.playbackSpeed - 1) > 0.001 || SGSingOn()) return;

@@ -10,31 +10,15 @@ enum { kBassStep = 32 };   // frames between the shelf's redesigns
 
 struct SGDSPBass {
     double rate, maxGain, gain;
-    double shelfCos, shelfAlpha;
     double level, levelAttack, levelRelease, gainAttack, gainRelease;
     SGBiquad detector, shelf;
     SGBiquadState detectorState, shelfState[2];
 };
 
-static SGBiquad lowShelf(double c, double alpha, double gainDB) {
-    double a = pow(10, gainDB / 40);
-    double root = 2 * sqrt(a) * alpha;
-    double b0 = a * ((a + 1) - (a - 1) * c + root);
-    double b1 = 2 * a * ((a - 1) - (a + 1) * c);
-    double b2 = a * ((a + 1) - (a - 1) * c - root);
-    double a0 = (a + 1) + (a - 1) * c + root;
-    double a1 = -2 * ((a - 1) + (a + 1) * c);
-    double a2 = (a + 1) + (a - 1) * c - root;
-    return (SGBiquad){b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0};
-}
-
 SGDSPBass *SGDSPBassCreate(double rate, double maxGainDB) {
     SGDSPBass *bass = calloc(1, sizeof *bass);
     if (!bass) return NULL;
     bass->rate = rate;
-    double w = 2 * M_PI * kShelfFrequency / rate;
-    bass->shelfCos = cos(w);
-    bass->shelfAlpha = sin(w) / (2 * M_SQRT1_2);
     bass->detector = SGBiquadLowPass(rate, kDetectorFrequency, M_SQRT1_2);
     bass->levelAttack = exp(-1 / (0.005 * rate));
     bass->levelRelease = exp(-1 / (0.2 * rate));
@@ -42,7 +26,7 @@ SGDSPBass *SGDSPBassCreate(double rate, double maxGainDB) {
     bass->gainRelease = exp(-kBassStep / (0.3 * rate));
     SGDSPBassSet(bass, maxGainDB);
     bass->gain = bass->maxGain;
-    bass->shelf = lowShelf(bass->shelfCos, bass->shelfAlpha, bass->gain);
+    bass->shelf = SGBiquadLowShelf(rate, kShelfFrequency, M_SQRT1_2, bass->gain);
     return bass;
 }
 
@@ -66,7 +50,7 @@ void SGDSPBassRun(void *state, float *left, float *right, uint32_t frames) {
         double gain = target + (bass->gain - target) * coefficient;
         if (fabs(gain - bass->gain) > 0.005) {
             bass->gain = gain;
-            bass->shelf = lowShelf(bass->shelfCos, bass->shelfAlpha, gain);
+            bass->shelf = SGBiquadLowShelf(bass->rate, kShelfFrequency, M_SQRT1_2, gain);
         }
         SGBiquadRun(&bass->shelf, &bass->shelfState[0], 1, left + start, end - start);
         SGBiquadRun(&bass->shelf, &bass->shelfState[1], 1, right + start, end - start);

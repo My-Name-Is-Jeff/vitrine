@@ -327,7 +327,7 @@ static void emptyKeepingPlaying(NSMutableDictionary *table) {
 // dictionary that empties when full, so a walk forgets its answers at a known point (harness/lyrics-walk relies on it).
 static NSMutableDictionary<NSString *, id> *sg_kept;
 static NSMutableDictionary<NSString *, NSMutableArray *> *sg_waiting;
-static NSMutableOrderedSet<NSString *> *sg_missing;
+static NSMutableSet<NSString *> *sg_missing;
 static _Atomic uint64_t sg_missingEpoch = 1;
 static SGLRU<NSString *, NSString *> *sg_credits;
 // Spotify's own has_lyrics per track, as its metadata said. The player's metadata is read many
@@ -342,19 +342,16 @@ static void setUp(void) {
     dispatch_once(&once, ^{
         sg_kept = [NSMutableDictionary dictionary];
         sg_waiting = [NSMutableDictionary dictionary];
-        sg_missing = [NSMutableOrderedSet orderedSet];
+        sg_missing = [NSMutableSet set];
         sg_credits = [[SGLRU alloc] initWithLimit:kKeptTracks];
         sg_spotifyHas = [NSMutableDictionary dictionary];
     });
 }
 
-static const NSUInteger kMissingLimit = 500;
-
 static void addMissing(NSString *trackID) {
     if (!trackID.length) return;
     @synchronized (sg_missing) {
         if ([sg_missing containsObject:trackID]) return;
-        if (sg_missing.count >= kMissingLimit) [sg_missing removeObjectAtIndex:0];
         [sg_missing addObject:trackID];
         atomic_fetch_add_explicit(&sg_missingEpoch, 1, memory_order_release);
     }

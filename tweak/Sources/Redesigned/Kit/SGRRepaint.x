@@ -155,11 +155,12 @@ enum { kInNowPlaying = 1, kInLyrics = 2, kInPage = 4 };
 
 %hook CALayer
 - (void)setBackgroundColor:(CGColorRef)color {
-    if (!color || CGColorGetAlpha(color) == 0) {
+    BOOL legacyLook = SGBelowiOS26();
+    // A clear color changes nothing below but a sheet pill's, whose glass is told it was painted.
+    if (!color || (CGColorGetAlpha(color) == 0 && !(legacyLook && SGRSheetPillsLive()))) {
         %orig;
         return;
     }
-    BOOL legacyLook = SGBelowiOS26();
     BOOL onMain = NSThread.isMainThread;
     UIView *delegateView = nil;
     id rawDelegate = self.delegate;
@@ -214,20 +215,11 @@ enum { kInNowPlaying = 1, kInLyrics = 2, kInPage = 4 };
         if (SGRIsPillGrey(color)) color = NULL;
         else color = SGRSelectedChipPaint(color);
     }
-    UIWindow *viewWindow = onMain && delegateView ? delegateView.window : nil;
     UIView *nowPlaying = sgr_nowPlayingRoot, *lyrics = sgr_lyricsPageRoot;
     UIView *playlist = sgr_playlistRoot, *album = sgr_albumRoot, *artist = sgr_artistRoot;
     UIView *sheet = sgr_sheetChromeRoot;
     // A page only ever loses the base surface, so another color asks after the player and the lyrics alone.
     if (color && (playlist || album || artist) && !SGIsBaseSurface(color)) playlist = album = artist = nil;
-    if (onMain && delegateView) {
-        if (nowPlaying && nowPlaying.window != viewWindow) nowPlaying = nil;
-        if (lyrics && lyrics.window != viewWindow) lyrics = nil;
-        if (playlist && playlist.window != viewWindow) playlist = nil;
-        if (album && album.window != viewWindow) album = nil;
-        if (artist && artist.window != viewWindow) artist = nil;
-        if (sheet && sheet.window != viewWindow) sheet = nil;
-    }
     // A fully clear color draws the same as none, so it needs no walk.
     if (color && CGColorGetAlpha(color) > 0 && delegateView && (nowPlaying || lyrics || playlist || album || artist || sheet) && !SGKeepsColor(delegateView)) {
         enum { kInSheet = 8 };

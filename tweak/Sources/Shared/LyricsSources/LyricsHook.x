@@ -307,11 +307,9 @@ static SGDisposition takeHandler(SGLyricsTaskState *state) {
 
 static SGLyricsTaskState *classify(NSURLSessionTask *task, NSURLResponse *response) {
     NSURLRequest *original = task.originalRequest, *current = task.currentRequest;
-    NSURL *originalURL = original.URL, *currentURL = current.URL;
-    NSString *originalPath = originalURL.path;
-    NSString *currentPath = (currentURL == originalURL) ? originalPath : currentURL.path;
-    BOOL lyrics = [originalPath containsString:kLyricsPath] || (currentPath != originalPath && [currentPath containsString:kLyricsPath]);
-    BOOL cards = [(currentPath ?: originalPath) containsString:kCardListPath];
+    NSString *originalAddress = original.URL.absoluteString, *currentAddress = current.URL.absoluteString;
+    BOOL lyrics = [originalAddress containsString:kLyricsPath] || [currentAddress containsString:kLyricsPath];
+    BOOL cards = [(currentAddress ?: originalAddress) containsString:kCardListPath];
     if (!lyrics && !cards) return nil;
 
     SGLyricsTaskState *state = [SGLyricsTaskState new];

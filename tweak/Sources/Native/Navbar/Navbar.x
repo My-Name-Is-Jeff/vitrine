@@ -158,16 +158,6 @@ void SGComposeTabBar(UIView *tabBar) {
     if (!stack) return;
     sg_navbarRoot = tabBar;
 
-    BOOL customNavbarOn = SGEnabled(SGKeyNavbar);
-    NSMutableDictionary<NSString *, SGTabItemView *> *custom = objc_getAssociatedObject(stack, &kCustomKey);
-    if (!customNavbarOn && !sg_row && !custom.count && sg_stockOrder.count == stack.arrangedSubviews.count) {
-        BOOL anyHidden = NO;
-        for (UIView *item in stack.arrangedSubviews) {
-            if (item.hidden) { anyHidden = YES; break; }
-        }
-        if (!anyHidden) return;
-    }
-
     NSMutableDictionary<NSString *, UIView *> *stockViews = [NSMutableDictionary dictionary];
     for (UIView *item in stack.arrangedSubviews) {
         if ([item isKindOfClass:SGTabItemView.class]) continue;
@@ -180,23 +170,7 @@ void SGComposeTabBar(UIView *tabBar) {
     }
     if (sg_stockOrder && ![sg_stockOrder isEqualToArray:SGNavbarStock()]) SGSetNavbarStock(sg_stockOrder);
 
-    if (!customNavbarOn) {
-        for (UIView *item in stack.arrangedSubviews) {
-            if (![item isKindOfClass:SGTabItemView.class] && item.hidden) item.hidden = NO;
-        }
-        for (NSString *ident in custom.allKeys) {
-            [custom[ident] removeFromSuperview];
-            [custom removeObjectForKey:ident];
-        }
-        if (sg_row == stack) sg_row = nil;
-        if (objc_getAssociatedObject(stack, &kOrderKey)) {
-            objc_setAssociatedObject(stack, &kOrderKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-            [stack setNeedsLayout];
-        }
-        return;
-    }
-
-    if (!custom) custom = customItems(stack);
+    NSMutableDictionary<NSString *, SGTabItemView *> *custom = customItems(stack);
     NSMutableArray<UIView *> *wanted = [NSMutableArray array];
     NSMutableSet<NSString *> *placed = [NSMutableSet set];
     NSMutableSet<NSString *> *keep = [NSMutableSet set];

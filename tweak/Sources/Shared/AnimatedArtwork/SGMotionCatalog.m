@@ -12,7 +12,7 @@ static NSString *const kSafari = @"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_
 static const NSTimeInterval kTokenMargin = 3600;
 
 // Main queue only. NSNull is kept for an album or artist that has nothing.
-static NSCache<NSString *, id> *sg_kept;
+static NSMutableDictionary<NSString *, id> *sg_kept;
 static NSMutableDictionary<NSString *, NSMutableArray *> *sg_waiting;
 static NSMutableArray<void (^)(NSString *)> *sg_tokenWaiting;
 
@@ -56,8 +56,7 @@ static void keepAlbumAnswer(NSString *key, NSURL *remote) {
 static void setUp(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        sg_kept = [NSCache new];
-        sg_kept.countLimit = 128;
+        sg_kept = [NSMutableDictionary dictionary];
         sg_albumAnswers = [NSMutableDictionary dictionary];
         NSDictionary *stored = [NSDictionary dictionaryWithContentsOfURL:albumAnswersFile()];
         for (NSString *key in stored) {
@@ -66,7 +65,7 @@ static void setUp(void) {
             NSString *url = [at isKindOfClass:NSDate.class] ? answer[@"url"] : nil;
             if (![url isKindOfClass:NSString.class] || -at.timeIntervalSinceNow > kAlbumAnswerLife) continue;
             sg_albumAnswers[key] = answer;
-            [sg_kept setObject:(url.length ? ([NSURL URLWithString:url] ?: NSNull.null) : NSNull.null) forKey:key];
+            sg_kept[key] = url.length ? ([NSURL URLWithString:url] ?: NSNull.null) : NSNull.null;
         }
         sg_waiting = [NSMutableDictionary dictionary];
         sg_tokenWaiting = [NSMutableArray array];
@@ -342,7 +341,7 @@ static void search(NSString *type, NSString *term, NSString *extend, BOOL renew,
 // worth asking again.
 static void lookUp(NSString *key, void (^done)(id value), void (^look)(void (^answer)(id value, BOOL keep))) {
     setUp();
-    id kept = [sg_kept objectForKey:key];
+    id kept = sg_kept[key];
     if (kept) {
         done(kept == NSNull.null ? nil : kept);
         return;
@@ -359,7 +358,7 @@ static void lookUp(NSString *key, void (^done)(id value), void (^look)(void (^an
         // get their answer, and it is not kept.
         if (sg_waiting[key] == callers) {
             [sg_waiting removeObjectForKey:key];
-            if (keep) [sg_kept setObject:(value ?: NSNull.null) forKey:key];
+            if (keep) sg_kept[key] = value ?: NSNull.null;
             if (keep && [key hasPrefix:@"album\n"] && (!value || [value isKindOfClass:NSURL.class])) keepAlbumAnswer(key, value);
         }
         for (void (^caller)(id) in [callers copy]) caller(value);

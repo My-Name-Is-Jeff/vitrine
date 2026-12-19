@@ -9,7 +9,6 @@
 // Below the tracks every row is an Element_List cell, sectioned the way Artist/Artist.x describes: a
 // heading cell (SectionHeadingHome), the carousel or card, a 16pt spacer. The copyright closes the
 // page right after the last section, so it counts as a heading of its own and stays.
-#import <stdatomic.h>
 #import "Core/SGCore.h"
 #import "Album.h"
 
@@ -39,15 +38,16 @@ static NSString *keyFor(UIView *action) {
     return nil;
 }
 
-static _Atomic BOOL sg_hasButtonSwitch, sg_hasSectionSwitch;
-
 static BOOL buttonHidden(UIView *action) {
     NSString *key = keyFor(action);
     return key && SGHidden(key);
 }
 
 static BOOL anyButtonSwitch(void) {
-    return atomic_load_explicit(&sg_hasButtonSwitch, memory_order_relaxed);
+    for (size_t i = 0; i < sizeof(buttons) / sizeof(buttons[0]); i++) {
+        if (SGHidden(buttons[i].key)) return YES;
+    }
+    return NO;
 }
 
 // The buttons arrive after the page has laid out, and a row that keeps its size lays nothing else out.
@@ -133,19 +133,10 @@ static BOOL sectionHidden(NSString *title) {
 }
 
 static BOOL anySectionSwitch(void) {
-    return atomic_load_explicit(&sg_hasSectionSwitch, memory_order_relaxed);
-}
-
-static void refreshSwitches(void) {
-    BOOL btn = NO, sec = NO;
-    for (size_t i = 0; i < sizeof(buttons) / sizeof(buttons[0]); i++) {
-        if (SGHidden(buttons[i].key)) { btn = YES; break; }
-    }
     for (size_t i = 0; i < sizeof(sections) / sizeof(sections[0]); i++) {
-        if (SGHidden(sections[i].key)) { sec = YES; break; }
+        if (SGHidden(sections[i].key)) return YES;
     }
-    atomic_store_explicit(&sg_hasButtonSwitch, btn, memory_order_relaxed);
-    atomic_store_explicit(&sg_hasSectionSwitch, sec, memory_order_relaxed);
+    return NO;
 }
 
 static NSNumber *cellKey(NSInteger section, NSInteger item) {
@@ -219,9 +210,6 @@ static BOOL collapsed(UICollectionViewCell *cell, NSIndexPath *path) {
 
 %ctor {
     if (!SGNativeUI()) return;
-    refreshSwitches();
-    [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:nil
-                                                usingBlock:^(__unused NSNotification *note) { refreshSwitches(); }];
     %init;
     SGRequireClasses(@[
         @"_TtC28CreativeWorkPlatform_PageKit24CreativeWorkTemplateView",

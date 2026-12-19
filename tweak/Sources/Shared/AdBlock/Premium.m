@@ -436,7 +436,7 @@ static void setValue(NSMutableArray<SGPBField *> *value, SGPBField *replacement)
 
 // The configuration as the server sent it, one "scope.name = value" a line, in Caches/Vitrine/live-config.txt: what a
 // Free account in this country is told, to set beside a Premium one when ads still play. Names and values only;
-// replaced by each fetch. Written off the main/network path at utility QoS.
+// replaced by each fetch.
 static NSString *liveValueShown(NSArray<SGPBField *> *value) {
     if (SGPBFirst(value, 3)) return SGPBFirst(SGPBParse(SGPBFirst(value, 3).payload), 1).varint ? @"true" : @"false";
     if (SGPBFirst(value, 4)) return @(SGPBFirst(SGPBParse(SGPBFirst(value, 4).payload), 1).varint).stringValue;
@@ -444,13 +444,11 @@ static NSString *liveValueShown(NSArray<SGPBField *> *value) {
     return @"?";
 }
 
-static void writeLiveConfigurationAsync(NSString *text) {
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-        NSURL *caches = [NSFileManager.defaultManager URLsForDirectory:NSCachesDirectory inDomains:NSUserDomainMask].firstObject;
-        NSURL *folder = [caches URLByAppendingPathComponent:@"Vitrine" isDirectory:YES];
-        [NSFileManager.defaultManager createDirectoryAtURL:folder withIntermediateDirectories:YES attributes:nil error:nil];
-        [text writeToURL:[folder URLByAppendingPathComponent:@"live-config.txt"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
-    });
+static void writeLiveConfiguration(NSString *text) {
+    NSURL *caches = [NSFileManager.defaultManager URLsForDirectory:NSCachesDirectory inDomains:NSUserDomainMask].firstObject;
+    NSURL *folder = [caches URLByAppendingPathComponent:@"Vitrine" isDirectory:YES];
+    [NSFileManager.defaultManager createDirectoryAtURL:folder withIntermediateDirectories:YES attributes:nil error:nil];
+    [text writeToURL:[folder URLByAppendingPathComponent:@"live-config.txt"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
 }
 
 static NSData *patchConfiguration(NSData *configuration) {
@@ -521,7 +519,7 @@ static NSData *patchConfiguration(NSData *configuration) {
         loggedCrossfadeFlag = YES;
         SGLog(@"premium: server sent playback-settings.use_playback_settings_crossfade = %@", crossfadeFlag);
     }
-    writeLiveConfigurationAsync([liveText copy]);
+    writeLiveConfiguration(liveText);
     for (NSNumber *index in forceRuleIndices) {
         size_t i = index.unsignedIntegerValue;
         if ([present containsObject:[NSString stringWithFormat:@"%s.%s", rules[i].scope, rules[i].name]]) continue;

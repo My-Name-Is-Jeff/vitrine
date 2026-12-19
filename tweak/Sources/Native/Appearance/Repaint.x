@@ -19,29 +19,20 @@ __weak UIView *sg_npvBackdropRoot = nil;
     if (cardRoot || pageRoot || homeRoot || npvRoot) {
         UIView *view = (UIView *)self.delegate;
         if ([view isKindOfClass:UIView.class] && view.layer == self && !SGKeepsColor(view)) {
-            if (NSThread.isMainThread) {
-                UIWindow *viewWindow = view.window;
-                if (cardRoot && cardRoot.window != viewWindow) cardRoot = nil;
-                if (pageRoot && pageRoot.window != viewWindow) pageRoot = nil;
-                if (homeRoot && homeRoot.window != viewWindow) homeRoot = nil;
-                if (npvRoot && npvRoot.window != viewWindow) npvRoot = nil;
+            // One walk answers SGIsInside for all four roots: each stops at the same first effect view.
+            BOOL lyrics = NO, home = NO;
+            for (UIView *v = view; v && !lyrics; v = v.superview) {
+                if ([v isKindOfClass:UIVisualEffectView.class]) break;
+                // The album color arrives on the backdrop plane per track, outside any layout pass.
+                lyrics = v == cardRoot || v == pageRoot || v == npvRoot;
+                home = home || v == homeRoot;
             }
-            if (cardRoot || pageRoot || homeRoot || npvRoot) {
-                // One walk answers SGIsInside for all four roots: each stops at the same first effect view.
-                BOOL lyrics = NO, home = NO;
-                for (UIView *v = view; v && !lyrics; v = v.superview) {
-                    if ([v isKindOfClass:UIVisualEffectView.class]) break;
-                    // The album color arrives on the backdrop plane per track, outside any layout pass.
-                    lyrics = v == cardRoot || v == pageRoot || v == npvRoot;
-                    home = home || v == homeRoot;
-                }
-                if (lyrics) {
-                    color = NULL;
-                } else if (home) {
-                    // Home keeps its cards and its placeholders; only the base surface the gradient
-                    // of Native/Home/HomeGradient.x sits behind goes.
-                    color = NULL;
-                }
+            if (lyrics) {
+                color = NULL;
+            } else if (home) {
+                // Home keeps its cards and its placeholders; only the base surface the gradient
+                // of Native/Home/HomeGradient.x sits behind goes.
+                color = NULL;
             }
         }
     }

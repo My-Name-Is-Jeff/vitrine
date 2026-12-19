@@ -10,7 +10,6 @@
 // and a hidden section's cells all answer height 0, down to the next heading. The headings are
 // told apart by their English titles.
 #import <objc/runtime.h>
-#import <stdatomic.h>
 #import <CoreImage/CoreImage.h>
 #import "Core/SGCore.h"
 #import "Artist.h"
@@ -299,8 +298,6 @@ static const struct { __unsafe_unretained NSString *title, *key; BOOL prefix; } 
     {@"Discovered on", SGHideArtistDiscoveredOn, NO},
 };
 
-static _Atomic BOOL sg_hasCollapseSwitch;
-
 static BOOL sectionHidden(NSString *title) {
     for (size_t i = 0; i < sizeof(sections) / sizeof(sections[0]); i++) {
         NSString *wanted = sections[i].title;
@@ -317,11 +314,6 @@ static BOOL anySectionSwitch(void) {
         if (SGHidden(sections[i].key)) return YES;
     }
     return NO;
-}
-
-static void refreshCollapseSwitches(void) {
-    BOOL on = SGHidden(SGHideArtistLikedSongs) || anySectionSwitch();
-    atomic_store_explicit(&sg_hasCollapseSwitch, on, memory_order_relaxed);
 }
 
 static NSNumber *cellKey(NSInteger section, NSInteger item) {
@@ -371,17 +363,17 @@ static NSString *sectionOf(NSIndexPath *path, NSDictionary<NSNumber *, NSString 
 }
 
 static BOOL collapsed(UICollectionViewCell *cell, NSIndexPath *path) {
-    if (!atomic_load_explicit(&sg_hasCollapseSwitch, memory_order_relaxed)) return NO;
+    BOOL hideLiked = SGHidden(SGHideArtistLikedSongs), anySection = anySectionSwitch();
+    if (!hideLiked && !anySection) return NO;
     UICollectionView *list = nil;
     for (UIView *v = cell.superview; v; v = v.superview) {
         if ([v isKindOfClass:cell.class]) return NO;   // a card inside a carousel: its row decides
         if (!list && [v isKindOfClass:UICollectionView.class]) list = (UICollectionView *)v;
     }
     if (!list || !onArtistList(list)) return NO;
-    BOOL hideLiked = SGHidden(SGHideArtistLikedSongs);
     static char likedKey;
     if (hideLiked && SGFindIdentifier(cell, @"Components.UI.LikedSongs.Row", &likedKey)) return YES;
-    if (!path || !anySectionSwitch()) return NO;
+    if (!anySection || !path) return NO;
 
     NSMutableDictionary *headings = headingsOf(list);
     headings[cellKey(path.section, path.item)] = headingIn(cell);
@@ -404,9 +396,6 @@ static BOOL collapsed(UICollectionViewCell *cell, NSIndexPath *path) {
 %ctor {
     if (!SGNativeUI()) return;
     sg_imageHeaderClass = NSClassFromString(@"_TtC35CreativeWorkPlatform_ImageHeaderKit15ImageHeaderView");
-    refreshCollapseSwitches();
-    [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:nil
-                                                usingBlock:^(__unused NSNotification *note) { refreshCollapseSwitches(); }];
     %init;
     SGRequireClasses(@[
         @"_TtC35CreativeWorkPlatform_ImageHeaderKit15ImageHeaderView",

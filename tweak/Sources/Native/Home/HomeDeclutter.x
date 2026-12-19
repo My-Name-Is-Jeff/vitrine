@@ -4,7 +4,6 @@
 //
 // Trees (trees/home*.txt): every section is a CollectionViewCell whose content view names the page
 // (Home_EvoPageImpl) and whose subtree names the section.
-#import <stdatomic.h>
 #import "Core/SGCore.h"
 #import "Home.h"
 
@@ -17,18 +16,11 @@ static const struct { __unsafe_unretained NSString *marker, *key; } sections[] =
 
 enum { kSections = sizeof(sections) / sizeof(sections[0]) };
 
-static _Atomic BOOL sg_hasSectionSwitch;
-
-static void refreshSectionSwitches(void) {
-    BOOL on = NO;
-    for (size_t i = 0; i < kSections; i++) {
-        if (SGHidden(sections[i].key)) { on = YES; break; }
-    }
-    atomic_store_explicit(&sg_hasSectionSwitch, on, memory_order_relaxed);
-}
-
 static BOOL anySectionSwitch(void) {
-    return atomic_load_explicit(&sg_hasSectionSwitch, memory_order_relaxed);
+    for (size_t i = 0; i < kSections; i++) {
+        if (SGHidden(sections[i].key)) return YES;
+    }
+    return NO;
 }
 
 // Whether the cell is a section of Home: its first view names the page. Spotify's cell has held it as its own
@@ -84,9 +76,6 @@ static NSString *hiddenKeyFor(UICollectionViewCell *cell) {
 
 %ctor {
     if (!SGNativeUI()) return;
-    refreshSectionSwitches();
-    [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:nil
-                                                usingBlock:^(__unused NSNotification *note) { refreshSectionSwitches(); }];
     %init;
     SGRequireClasses(@[
         @"_TtC12Element_List18CollectionViewCell",

@@ -230,6 +230,10 @@ static NSString *keyOf(SGPlay *play) {
     });
 }
 
+- (void)flush {
+    dispatch_sync(_writeQueue, ^{});
+}
+
 // Not loaded for it: a play ending should not read the whole log on the main thread.
 - (void)record:(SGPlay *)play {
     [_plays addObject:play];

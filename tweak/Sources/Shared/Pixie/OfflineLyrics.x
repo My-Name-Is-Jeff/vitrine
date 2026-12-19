@@ -9,7 +9,6 @@
 // Without Pixie in the IPA nothing here runs: the notifications never come, nothing calls the bridge, and nothing is
 // read or written at launch.
 #import <dlfcn.h>
-#import <os/lock.h>
 #import <stdatomic.h>
 #import "Core/SGCore.h"
 #import "Shared/LyricsSources/LyricsSources.h"
@@ -443,27 +442,10 @@ static void askNext(void) {
             if (sg_statsLoaded) checkSources();
             else readStatistics();
         }];
-        static os_unfair_lock sigLock = OS_UNFAIR_LOCK_INIT;
-        static NSString *lastSig;
-        NSString *(^readSig)(void) = ^NSString * {
-            SGPrefsChanged();
-            return [NSString stringWithFormat:@"%d|%d|%d|%d|%@",
-                    savingOn(), SGLyricsEnabled(),
-                    SGFlag(SGKeyLyricsPreferWordTiming, NO), SGSpicyLyricsKeySet(),
-                    [SGLyricsOrder() componentsJoinedByString:@","]];
-        };
-        os_unfair_lock_lock(&sigLock);
-        lastSig = readSig();
-        os_unfair_lock_unlock(&sigLock);
         static atomic_bool scheduled;
         [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification object:nil
                                                          queue:nil usingBlock:^(__unused NSNotification *note) {
-            NSString *sig = readSig();
-            os_unfair_lock_lock(&sigLock);
-            BOOL same = [sig isEqualToString:lastSig];
-            if (!same) lastSig = sig;
-            os_unfair_lock_unlock(&sigLock);
-            if (same || atomic_exchange(&scheduled, true)) return;
+            if (atomic_exchange(&scheduled, true)) return;
             dispatch_async(dispatch_get_main_queue(), ^{
                 atomic_store(&scheduled, false);
                 if (sg_statsLoaded) checkSources();

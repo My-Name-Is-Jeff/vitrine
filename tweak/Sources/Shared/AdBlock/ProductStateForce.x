@@ -115,7 +115,7 @@ static NSDictionary *sg_cachedRewrite(id state, const void *key, NSDictionary *d
     cache = [SGProductStateDictCache new];
     cache->orig = dict;
     cache->rewritten = rewritten;
-    objc_setAssociatedObject(state, key, cache, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(state, key, cache, OBJC_ASSOCIATION_RETAIN);
     return rewritten;
 }
 
@@ -124,14 +124,14 @@ static NSDictionary *sg_cachedRewrite(id state, const void *key, NSDictionary *d
 %hook SPTCoreProductState
 
 - (void)setOriginalValues:(NSDictionary *)dict {
-    objc_setAssociatedObject(self, &kValuesCacheKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    objc_setAssociatedObject(self, &kOrigValuesCacheKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(self, &kValuesCacheKey, nil, OBJC_ASSOCIATION_RETAIN);
+    objc_setAssociatedObject(self, &kOrigValuesCacheKey, nil, OBJC_ASSOCIATION_RETAIN);
     %orig(sg_rewriteProductStateDict(dict));
 }
 
 - (void)setOverrides:(NSDictionary *)dict {
-    objc_setAssociatedObject(self, &kValuesCacheKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    objc_setAssociatedObject(self, &kOrigValuesCacheKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(self, &kValuesCacheKey, nil, OBJC_ASSOCIATION_RETAIN);
+    objc_setAssociatedObject(self, &kOrigValuesCacheKey, nil, OBJC_ASSOCIATION_RETAIN);
     %orig(sg_rewriteProductStateDict(dict));
 }
 

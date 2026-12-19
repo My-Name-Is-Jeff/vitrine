@@ -91,18 +91,10 @@ static _Atomic NSUInteger sg_linksEpoch = 1;
 %hook SPTPlayerTrack
 - (NSDictionary *)metadata {
     NSDictionary *metadata = %orig;
-    static char kLocalKey, kMetaCacheKey;
-    NSNumber *local = objc_getAssociatedObject(self, &kLocalKey);
-    if (local && !local.boolValue) return metadata;
-    NSString *uri = nil;
-    if (!local) {
-        uri = SGURIString(self.URI);
-        local = @(SGLocalFileIs(uri));
-        objc_setAssociatedObject(self, &kLocalKey, local, OBJC_ASSOCIATION_RETAIN);
-    }
-    if (!local.boolValue) return metadata;
+    static char kMetaCacheKey;
+    NSString *uri = SGURIString(self.URI);
+    if (!SGLocalFileIs(uri)) return metadata;
     if ([metadata isKindOfClass:NSMutableDictionary.class]) {
-        if (!uri) uri = SGURIString(self.URI);
         if (![@"true" isEqual:metadata[@"has_lyrics"]] && SGImportedLRCLinkedTo(uri)) {
             NSMutableDictionary *linked = [metadata mutableCopy];
             linked[@"has_lyrics"] = @"true";
@@ -113,7 +105,6 @@ static _Atomic NSUInteger sg_linksEpoch = 1;
     NSUInteger epoch = atomic_load_explicit(&sg_linksEpoch, memory_order_acquire);
     SGLocalLyricsMetaCache *kept = objc_getAssociatedObject(self, &kMetaCacheKey);
     if (kept && kept->metadata == metadata && kept->epoch == epoch) return kept->result;
-    if (!uri) uri = SGURIString(self.URI);
     NSDictionary *result = metadata;
     if (![@"true" isEqual:metadata[@"has_lyrics"]] && SGImportedLRCLinkedTo(uri)) {
         NSMutableDictionary *linked = metadata ? [metadata mutableCopy] : [NSMutableDictionary dictionary];
