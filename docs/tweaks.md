@@ -850,6 +850,11 @@ Redesigned:
                   between them (Playlist.h lists its files). Below iOS 26 the curation row retains Spotify's layout
                   and uses Legacy Glass. Sort and Mix, the two of those pills the ⋯ menu does not already offer,
                   are put on that menu's own sheet instead, above Spotify's rows, and fire Spotify's own buttons.
+                   From iOS 26 the chips over the first
+                   track (Liked Songs' genres, a playlist's Add, Mix...) are on Liquid Glass, the genres padded as
+                   the library's filter chips are. A picked genre stays Spotify's solid green; the ✕ that clears it and
+                   "Make this a playlist" are glass. Picking or clearing, the picked genre slides to its
+                   place on one spring with the button riding after it, and a cleared one fades from green to glass.
                   The page of the songs the user liked by one artist (CollectionArtist) is Liked Songs' header kit
                   with no cover and goes through the same files: the neutral field, the wash and the bar's scrim
                   gone, the one row of shuffle, Play and download, and its rows as the playlist's are. Its pinned ⋯
