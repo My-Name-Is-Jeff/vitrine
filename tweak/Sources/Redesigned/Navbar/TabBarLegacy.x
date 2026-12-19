@@ -22,7 +22,6 @@
 #import "TabBarGeometry.h"
 #import "TabBarLensStyle.h"
 #import "Redesigned/Kit/SGRGlass.h"
-#import "Redesigned/Kit/SGRRestyle.h"
 #import "Redesigned/Kit/SGRTokens.h"
 #import "Redesigned/Kit/SGRAccent.h"
 #import "Redesigned/Home/Home.h"
@@ -81,10 +80,42 @@ static BOOL legacyContainerEndsAboveWindow(UIView *stockBar) {
     return CGRectGetMaxY(frame) < CGRectGetMaxY(window.bounds) - 0.5;
 }
 
+// Spotify puts the message bar beside its main content view's touch-forwarding
+// subtree. Recheck those siblings when they change, including after a miss.
+@interface SGRLegacyBannerLookup : NSObject
+@property(nonatomic, copy) NSArray<UIView *> *siblings;
+@property(nonatomic, weak) UIView *banner;
+@end
+@implementation SGRLegacyBannerLookup
+@end
+
 CGFloat SGRLegacyTabBarMinimumHeight(UIView *stockBar) {
     if (!legacyContainerEndsAboveWindow(stockBar)) return 0;
+    UIView *root = stockBar.superview;
+    while (root && ![root.accessibilityIdentifier isEqualToString:@"App-Main-Content-View"]) {
+        root = root.superview;
+    }
+    if (!root) return 0;
+
     static char kMessageBarKey;
-    UIView *banner = SGRFindByIdentifier(stockBar.window, @"LimitedExperienceIndicatorBar", &kMessageBarKey);
+    SGRLegacyBannerLookup *lookup = objc_getAssociatedObject(root, &kMessageBarKey);
+    if (!lookup) {
+        lookup = [SGRLegacyBannerLookup new];
+        objc_setAssociatedObject(root, &kMessageBarKey, lookup, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    NSArray<UIView *> *siblings = root.subviews;
+    if (![lookup.siblings isEqualToArray:siblings]) {
+        lookup.siblings = siblings;
+        lookup.banner = nil;
+        for (UIView *view in siblings) {
+            if ([view.accessibilityIdentifier isEqualToString:@"LimitedExperienceIndicatorBar"]) {
+                lookup.banner = view;
+                break;
+            }
+        }
+    }
+
+    UIView *banner = lookup.banner;
     if (!banner || banner.hidden || banner.alpha < 0.01 || CGRectIsEmpty(banner.bounds)) return 0;
     return MAX(kNavPlatterHeight, kNavPlatterHeightIconOnly) + kNavGlassBottomMargin;
 }
