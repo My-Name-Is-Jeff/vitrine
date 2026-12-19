@@ -42,7 +42,7 @@ static const CGFloat kDissolve = 0.46, kTopScrim = 140, kTopScrimAlpha = 0.28;
 static const CGFloat kMinHero = 120, kMinCover = 80;
 // Give the native header rubber band a head start; the search is a separate gesture phase.
 static const CGFloat kFindPullLeadIn = 50, kFindPullDistance = 42;
-static char kFindPullKey;
+static char kFindPullKey, kFindActionKey;
 
 static char kCoverKey, kMetaKey, kPlayKey, kLayoutKey, kToolbarKey, kScrimKey, kBarScrimKey;
 static char kShuffleKey, kAddKey, kInfoKey, kBlockHeightKey, kBlockWatchedKey;
@@ -811,6 +811,7 @@ static BOOL installFindPull(UIView *page, UIView *field, UIView *accessory) {
             NSMutableArray *actions = [oldList.accessibilityCustomActions mutableCopy];
             [actions removeObjectIdenticalTo:pull.findAction];
             oldList.accessibilityCustomActions = actions;
+            objc_setAssociatedObject(oldList, &kFindActionKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             pull.findAction = nil;
         }
         [pull.list.panGestureRecognizer removeTarget:pull action:@selector(panChanged:)];
@@ -825,12 +826,14 @@ static BOOL installFindPull(UIView *page, UIView *field, UIView *accessory) {
         __weak SGRPlaylistFindPull *weakPull = pull;
         pull.findAction = [[UIAccessibilityCustomAction alloc] initWithName:SGL(@"Find on this page")
             actionHandler:^BOOL(__unused UIAccessibilityCustomAction *action) {
+                if (!SGHidden(SGRKeyBottomSearch)) return NO;
                 SGRPlaylistFindPull *live = weakPull;
                 if (!live.field.window || live.field.window != live.list.window) return NO;
                 return activatePlaylistFind(live.field);
             }];
         NSArray *actions = pull.list.accessibilityCustomActions ?: @[];
         pull.list.accessibilityCustomActions = [actions arrayByAddingObject:pull.findAction];
+        objc_setAssociatedObject(pull.list, &kFindActionKey, pull.findAction, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     return YES;
 }
@@ -1147,9 +1150,30 @@ static UIView *layoutIn(UIView *root) {
 
 %end
 
+// Focus lands on the track row itself, which provides its own actions.
+%group SGRPlaylistFindRowActions
+%hook _TtCE16Encore_LayoutKitO16EncoreFoundation6Encore7ListRow
+- (NSArray<UIAccessibilityCustomAction *> *)accessibilityCustomActions {
+    if (!SGHidden(SGRKeyBottomSearch)) return %orig;
+    UIView *cell = ((UIView *)self).superview;
+    while (cell && ![cell isKindOfClass:UICollectionViewCell.class]) cell = cell.superview;
+    if (![cell.accessibilityIdentifier isEqualToString:@"Playlist.ItemCell"]) return %orig;
+
+    NSArray *actions = %orig;
+    for (UIView *view = cell.superview; view; view = view.superview) {
+        UIAccessibilityCustomAction *find = objc_getAssociatedObject(view, &kFindActionKey);
+        if (find) return [actions containsObject:find] ? actions : [(actions ?: @[]) arrayByAddingObject:find];
+    }
+    return actions;
+}
+%end
+%end
+
 %ctor {
     if (!SGRedesignedUI()) return;
     %init;
+    Class row = NSClassFromString(@"_TtCE16Encore_LayoutKitO16EncoreFoundation6Encore7ListRow");
+    if (row) { %init(SGRPlaylistFindRowActions, _TtCE16Encore_LayoutKitO16EncoreFoundation6Encore7ListRow = row); }
     SGRequireClasses(@[
         @"_TtC28EncoreConsumerMobile_BaseKit19HeaderContentLayout",
         @"SPTFreeTierPlaylistEncoreHeaderViewController",
