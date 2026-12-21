@@ -541,6 +541,30 @@ int main(int argc, char **argv) {
         CHECK(!SGPetitLyricsLineStarts([petitSheet(wrapping, 3, 0x1234, 0x1234, NO) subdataWithRange:NSMakeRange(0, 0xCC + 4)]));
         CHECK(!SGPetitLyricsLineStarts([@"one\ntwo" dataUsingEncoding:NSUTF8StringEncoding]));
 
+        // PetitLyrics' word timed XML: a Latin word comes a letter at a time and a space is a word of its own, a
+        // Japanese line a character at a time, joined; an empty time keeps the one before it; anything but <wsy>
+        // (the type 2 sheet, another root, a DOCTYPE) is refused.
+        NSString *wsy = @"<?xml version='1.0' encoding='utf-8'?><wsy><linenum>2</linenum>"
+            "<line><linestring>may be</linestring><wordnum>6</wordnum>"
+            "<word><starttime>1000</starttime><endtime>1100</endtime><wordstring>m</wordstring></word>"
+            "<word><starttime>1100</starttime><endtime>1200</endtime><wordstring>a</wordstring></word>"
+            "<word><starttime>1200</starttime><endtime>1300</endtime><wordstring>y</wordstring></word>"
+            "<word><starttime>1300</starttime><endtime>1400</endtime><wordstring> </wordstring></word>"
+            "<word><starttime>1400</starttime><endtime>1500</endtime><wordstring>b</wordstring></word>"
+            "<word><starttime></starttime><endtime>1700</endtime><wordstring>e</wordstring></word></line>"
+            "<line><linestring>夢なら</linestring><wordnum>3</wordnum>"
+            "<word><starttime>3000</starttime><endtime>3200</endtime><wordstring>夢</wordstring></word>"
+            "<word><starttime>3200</starttime><endtime>3400</endtime><wordstring>な</wordstring></word>"
+            "<word><starttime>3400</starttime><endtime>3600</endtime><wordstring>ら</wordstring></word></line></wsy>";
+        NSArray<SGKaraokeLine *> *wordLines = SGPetitLyricsWordLines([wsy dataUsingEncoding:NSUTF8StringEncoding]);
+        CHECK(wordLines.count == 2);
+        CHECK(wordLines[0].words.count == 2 && [wordLines[0].words[0].text isEqualToString:@"may"] && [wordLines[0].words[1].text isEqualToString:@"be"]);
+        CHECK(wordLines[0].start == 1000 && wordLines[0].words[1].start == 1400 && wordLines[0].end == 1700);
+        CHECK(wordLines[1].words.count == 3 && wordLines[1].words[1].joined && wordLines[1].words[2].start == 3400);
+        CHECK(!SGPetitLyricsWordLines([@"<response><line><word><wordstring>x</wordstring></word></line></response>" dataUsingEncoding:NSUTF8StringEncoding]));
+        CHECK(!SGPetitLyricsWordLines([@"<!DOCTYPE wsy [<!ENTITY a 'x'>]><wsy><line><word><wordstring>&a;</wordstring></word></line></wsy>" dataUsingEncoding:NSUTF8StringEncoding]));
+        CHECK(!SGPetitLyricsWordLines(realSheet));
+
         // The PetitLyrics ask: the one song its search finds is taken when its title, artist and length are the
         // track's, or its artist is in another script and the title and length agree; its lines are paired with the
         // sheet's starts, and kept untimed when the counts differ.
@@ -549,6 +573,8 @@ int main(int argc, char **argv) {
         __block NSArray *petitTitleSongs = nil;
         __block BOOL petitSearchFails = NO;
         __block int petitSearches = 0;
+        __block NSData *petitWords = nil;
+        __block NSMutableArray *petitTypes = [NSMutableArray array];
         __block NSString *petitText = nil;
         __block NSData *petitTimes = nil;
         __block NSDictionary *petitAsked = nil;
@@ -562,6 +588,8 @@ int main(int argc, char **argv) {
             }
             petitFetched = fields[@"key_lyricsId"];
             NSString *type = fields[@"lyricsType"];
+            [petitTypes addObject:type];
+            if (petitWords && [type isEqualToString:@"3"]) return petitReply(@[@{@"lyricsId": fields[@"key_lyricsId"], @"lyricsData": [petitWords base64EncodedStringWithOptions:0]}]);
             NSData *sheet = [type isEqualToString:@"1"] ? [petitText dataUsingEncoding:NSUTF8StringEncoding] : petitTimes;
             return petitReply(@[@{@"lyricsId": fields[@"key_lyricsId"], @"lyricsData": [sheet base64EncodedStringWithOptions:0]}]);
         };
@@ -602,6 +630,16 @@ int main(int argc, char **argv) {
         CHECK(!petitAnswer(petit) && petitSearches == 1);
         petitSearchFails = NO;
         petitTitleSongs = nil;
+
+        // Word timing, when the server sends it, is taken as it is, without the text apart.
+        petitSongs = @[@{@"lyricsId": @"8", @"title": @"Lemon", @"artist": @"Kenshi Yonezu", @"duration": @"255499", @"availableLyricsType": @"3"}];
+        petitWords = [wsy dataUsingEncoding:NSUTF8StringEncoding];
+        [petitTypes removeAllObjects];
+        got = petitAnswer(petit);
+        CHECK(got.wordTimed && got.karaokeLines.count == 2 && [petitTypes isEqual:@[@"3"]]);
+        petitWords = nil;
+        [petitTypes removeAllObjects];
+        CHECK(petitAnswer(petit).synced && [petitTypes isEqual:(@[@"3", @"1"])]);
 
         // A reply with more songs than are read keeps the first ones rather than counting as a failed request.
         NSMutableArray *manySongs = [NSMutableArray arrayWithObject:@{@"lyricsId": @"7", @"title": @"Lemon", @"artist": @"Kenshi Yonezu", @"duration": @"255499", @"availableLyricsType": @"3"}];

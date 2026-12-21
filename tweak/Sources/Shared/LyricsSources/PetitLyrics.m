@@ -3,10 +3,11 @@
 // song often has several copies, SyncPower's official sync and users' uploads; the official one is taken, else the
 // copy nearest the track's length. The text comes as lyricsType 1 and the timing as lyricsType 2, a small binary
 // sheet whose line starts are XORed with a key from its header; lines and starts are paired only when their counts
-// agree, else the text is kept untimed. The word timed lyricsType 3 is not sent to any public client id: asked for
-// it, the server sent the type 2 sheet, even for a copy another project once got word timing for (1120119). The
-// request fields and the sheet's layout follow Lyra's PetitLyrics.swift and PetitLyricsDecoder.swift
-// (github.com/mhaibaraai/Lyra, MIT).
+// agree, else the text is kept untimed. Timing is asked for as the word timed lyricsType 3, an XML document of lines
+// and their timed words, which needs no text apart; the server sends the type 2 sheet in its place to every public
+// client id now, even for a copy another project once got word timing for (1120119), so the XML is read only in case
+// that changes. The request fields and the sheet's layout follow Lyra's PetitLyrics.swift and
+// PetitLyricsDecoder.swift (github.com/mhaibaraai/Lyra, MIT).
 #import "Core/SGCore.h"
 #import "LyricsSources.h"
 
@@ -85,6 +86,66 @@ NSArray<NSNumber *> *SGPetitLyricsLineStarts(NSData *sheet) {
         [starts addObject:@((cs + wraps * 65536) * 10)];
     }
     return starts;
+}
+
+// The word timed XML: <wsy><line><linestring/><word><starttime/><endtime/><wordstring/></word>...</line>...</wsy>,
+// times in ms, one word per letter of a Latin word or per character of Japanese, a space a word of its own.
+@interface SGPetitWords : NSObject <NSXMLParserDelegate>
+@property (nonatomic) NSMutableArray<SGKaraokeLine *> *lines;
+@property (nonatomic) NSMutableArray<SGKaraokePiece *> *pieces;
+@property (nonatomic) SGKaraokePiece *piece;
+@property (nonatomic) NSMutableString *text;
+@property (nonatomic) BOOL started, rooted;   // the first element seen, and it was <wsy>
+@end
+
+@implementation SGPetitWords
+- (void)parser:(NSXMLParser *)parser didStartElement:(NSString *)name namespaceURI:(NSString *)uri qualifiedName:(NSString *)qualified attributes:(NSDictionary *)attributes {
+    if (!self.started) {
+        self.started = YES;
+        self.rooted = [name isEqualToString:@"wsy"];
+        if (!self.rooted) [parser abortParsing];
+    } else if ([name isEqualToString:@"line"]) {
+        self.pieces = [NSMutableArray array];
+    } else if ([name isEqualToString:@"word"] && self.pieces) {
+        self.piece = [SGKaraokePiece new];
+        self.piece.start = self.piece.end = self.pieces.lastObject.end;
+    }
+    self.text = [NSMutableString string];
+}
+- (void)parser:(NSXMLParser *)parser foundCharacters:(NSString *)string {
+    [self.text appendString:string];
+}
+- (void)parser:(NSXMLParser *)parser didEndElement:(NSString *)name namespaceURI:(NSString *)uri qualifiedName:(NSString *)qualified {
+    NSString *value = [self.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    SGKaraokePiece *piece = self.piece;
+    // An empty time (they come) keeps the one before it.
+    if ([name isEqualToString:@"starttime"] && value.length) piece.start = piece.end = value.integerValue;
+    else if ([name isEqualToString:@"endtime"] && value.length) piece.end = MAX(value.integerValue, piece.start);
+    else if ([name isEqualToString:@"wordstring"]) piece.text = value;
+    else if ([name isEqualToString:@"word"] && piece) {
+        [self.pieces addObject:piece];
+        self.piece = nil;
+    } else if ([name isEqualToString:@"line"] && self.pieces) {
+        SGKaraokeLine *line = self.pieces.count ? SGKaraokePieceLine(self.pieces, self.pieces.firstObject.start, self.pieces.lastObject.end) : nil;
+        if (line) [self.lines addObject:line];
+        if (self.lines.count >= kMostLines) [parser abortParsing];
+        self.pieces = nil;
+    }
+    self.text = [NSMutableString string];
+}
+@end
+
+NSArray<SGKaraokeLine *> *SGPetitLyricsWordLines(NSData *xml) {
+    if (!xml.length || xml.length > kMostBytes) return nil;
+    NSString *whole = [[NSString alloc] initWithData:xml encoding:NSUTF8StringEncoding];
+    if (!whole || [whole rangeOfString:@"<!DOCTYPE" options:NSCaseInsensitiveSearch].location != NSNotFound) return nil;
+    SGPetitWords *words = [SGPetitWords new];
+    words.lines = [NSMutableArray array];
+    NSXMLParser *parser = [[NSXMLParser alloc] initWithData:xml];
+    parser.shouldResolveExternalEntities = NO;
+    parser.delegate = words;
+    [parser parse];
+    return words.rooted && words.lines.count ? words.lines : nil;
 }
 
 static void post(NSDictionary<NSString *, NSString *> *fields, void (^done)(NSArray<NSDictionary<NSString *, NSString *> *> *songs)) {
@@ -167,27 +228,40 @@ SGLyricsAsk SGPetitLyricsAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResu
             return;
         }
         NSString *lyricsID = found[@"lyricsId"];
-        BOOL timed = ![found[@"availableLyricsType"] isEqualToString:@"1"];
-        post(@{@"key_lyricsId": lyricsID, @"lyricsType": @"1"}, ^(NSArray<NSDictionary<NSString *, NSString *> *> *plain) {
-            NSData *data = sheetIn(plain.firstObject);
-            NSString *text = data.length <= kMostBytes ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : nil;
-            if (!text.length) {
-                done(nil);
-                return;
-            }
-            void (^answer)(NSArray<NSNumber *> *) = ^(NSArray<NSNumber *> *starts) {
-                SGLyricsResult *result = resultFor(text, starts);
-                SGLog(@"petitlyrics: %@ by %@ has %lu %@ lines (copy %@)", query.title, lead, (unsigned long)result.karaokeLines.count,
-                      result.synced ? @"line timed" : @"untimed", lyricsID);
-                done(result);
-            };
-            if (!timed) {
-                answer(nil);
-                return;
-            }
-            post(@{@"key_lyricsId": lyricsID, @"lyricsType": @"2"}, ^(NSArray<NSDictionary<NSString *, NSString *> *> *sheet) {
-                answer(SGPetitLyricsLineStarts(sheetIn(sheet.firstObject)));
+        void (^answer)(SGLyricsResult *) = ^(SGLyricsResult *result) {
+            SGLog(@"petitlyrics: %@ by %@ has %lu %@ lines (copy %@)", query.title, lead, (unsigned long)result.karaokeLines.count,
+                  result.wordTimed ? @"word timed" : result.synced ? @"line timed" : @"untimed", lyricsID);
+            done(result);
+        };
+        // The text alone, paired with the sheet's starts when there are some.
+        void (^withText)(NSArray<NSNumber *> *) = ^(NSArray<NSNumber *> *starts) {
+            post(@{@"key_lyricsId": lyricsID, @"lyricsType": @"1"}, ^(NSArray<NSDictionary<NSString *, NSString *> *> *plain) {
+                NSData *data = sheetIn(plain.firstObject);
+                NSString *text = data.length <= kMostBytes ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : nil;
+                if (text.length) answer(resultFor(text, starts));
+                else done(nil);
             });
+        };
+        if ([found[@"availableLyricsType"] isEqualToString:@"1"]) {
+            withText(nil);
+            return;
+        }
+        post(@{@"key_lyricsId": lyricsID, @"lyricsType": @"3"}, ^(NSArray<NSDictionary<NSString *, NSString *> *> *timing) {
+            NSData *data = sheetIn(timing.firstObject);
+            NSArray<SGKaraokeLine *> *lines = SGPetitLyricsWordLines(data);
+            if (!lines) {
+                withText(SGPetitLyricsLineStarts(data));
+                return;
+            }
+            SGLyricsResult *result = [SGLyricsResult new];
+            result.synced = result.wordTimed = YES;
+            result.karaokeLines = lines;
+            NSArray<NSNumber *> *pageStarts;
+            NSArray<NSString *> *pageTexts;
+            SGLyricsPageLines(lines, &pageStarts, &pageTexts);
+            result.starts = pageStarts;
+            result.texts = pageTexts;
+            answer(result);
         });
     });
 };

@@ -199,6 +199,9 @@ extern SGLyricsAsk SGPetitLyricsAsk;
 // PetitLyrics.m. The starts, in ms, of the lines of a sheet PetitLyrics sends as lyricsType 2 (the MHDROBJT
 // binary), whose text comes apart as lyricsType 1; nil when it is not that shape.
 NSArray<NSNumber *> *SGPetitLyricsLineStarts(NSData *sheet);
+// The lines of the word timed XML PetitLyrics would send as lyricsType 3 (<wsy>), timed by the word; nil when the
+// data is not that XML or has no line.
+NSArray<SGKaraokeLine *> *SGPetitLyricsWordLines(NSData *xml);
 // Genius.m. The rows of the lyrics in Genius's embed script, "" between stanzas and the [Chorus]
 // headings left out; nil when the script is not the shape it reads or holds no line.
 NSArray<NSString *> *SGGeniusEmbedRows(NSString *js);

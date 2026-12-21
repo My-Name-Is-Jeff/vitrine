@@ -20,7 +20,9 @@
   main queue and answers on it, later than a record without one.
 - PetitLyrics (`PetitLyrics.m`): its binary timing sheet read from made-up sheets and from the first three starts
   of a real one (as plain numbers), swapped and unswapped keys, a start past 65535 centiseconds, and sheets of
-  another shape or cut short refused; and the ask against made-up replies: a song in another script taken by
+  another shape or cut short refused; its word timed XML read from a made-up document (letters run into words,
+  Japanese characters joined, an empty time, other roots and a DOCTYPE refused); its word timed XML read from a made-up document (letters run into words,
+  Japanese characters joined, an empty time, other roots and a DOCTYPE refused); and the ask against made-up replies: a song in another script taken by
   title and length, another title or length refused, and text kept untimed when its line count differs.
 
 `./build.sh krc.json qq.json lrclib.json` also reads real replies saved from `lyrics.kugou.com/download`,
