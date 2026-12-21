@@ -1,0 +1,175 @@
+// PetitLyrics (プチリリ), a Japanese catalog, line timed. Its search reads a romanized artist as the Japanese one
+// ("Kenshi Yonezu" finds 米津玄師), so the artist always goes with the title: a title alone found another song. A
+// song often has several copies, SyncPower's official sync and users' uploads; the official one is taken, else the
+// copy nearest the track's length. The text comes as lyricsType 1, and the timing apart from it
+// as lyricsType 2, a small binary sheet whose line starts are XORed with a key from its header; lines and starts
+// are paired only when their counts agree, else the text is kept untimed. Asked for the word timed lyricsType 3,
+// it answered with that sheet for all 37 copies of four songs tried, through every client id known. The request fields and the sheet's layout follow Lyra's
+// PetitLyrics.swift and PetitLyricsDecoder.swift (github.com/mhaibaraai/Lyra, MIT).
+#import "Core/SGCore.h"
+#import "LyricsSources.h"
+
+static NSString *const kAPI = @"https://p1.petitlyrics.com/api/GetPetitLyricsData.php";
+static const NSInteger kLengthSlackMs = 8000;
+static const NSUInteger kMostBytes = 1 << 20, kMostLines = 10000;
+
+static const NSUInteger kMostSongs = 20;
+
+// The reply's status and each song's fields, by element name.
+@interface SGPetitReply : NSObject <NSXMLParserDelegate>
+@property (nonatomic) NSString *status;
+@property (nonatomic) NSMutableArray<NSMutableDictionary<NSString *, NSString *> *> *songs;
+@property (nonatomic) NSMutableString *text;
+@property (nonatomic) BOOL inSong;
+@end
+
+@implementation SGPetitReply
+- (void)parser:(NSXMLParser *)parser didStartElement:(NSString *)name namespaceURI:(NSString *)uri qualifiedName:(NSString *)qualified attributes:(NSDictionary *)attributes {
+    if ([name isEqualToString:@"song"]) {
+        if (self.songs.count >= kMostSongs) { [parser abortParsing]; return; }
+        self.inSong = YES;
+        [self.songs addObject:[NSMutableDictionary dictionary]];
+    }
+    self.text = [NSMutableString string];
+}
+- (void)parser:(NSXMLParser *)parser foundCharacters:(NSString *)string {
+    [self.text appendString:string];
+}
+- (void)parser:(NSXMLParser *)parser didEndElement:(NSString *)name namespaceURI:(NSString *)uri qualifiedName:(NSString *)qualified {
+    NSString *value = [self.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] ?: @"";
+    if ([name isEqualToString:@"status"]) self.status = value;
+    else if ([name isEqualToString:@"song"]) self.inSong = NO;
+    else if (self.inSong) self.songs.lastObject[name] = value;
+    self.text = [NSMutableString string];
+}
+@end
+
+// The songs of a reply that went through, nil when it did not.
+static NSArray<NSDictionary<NSString *, NSString *> *> *songsIn(NSData *body) {
+    if (!body.length || body.length > kMostBytes) return nil;
+    NSString *xml = [[NSString alloc] initWithData:body encoding:NSUTF8StringEncoding];
+    if (!xml || [xml rangeOfString:@"<!DOCTYPE" options:NSCaseInsensitiveSearch].location != NSNotFound) return nil;
+    SGPetitReply *reply = [SGPetitReply new];
+    reply.songs = [NSMutableArray array];
+    NSXMLParser *parser = [[NSXMLParser alloc] initWithData:body];
+    parser.shouldResolveExternalEntities = NO;
+    parser.delegate = reply;
+    if (![parser parse] || ![reply.status isEqualToString:@"00000000"]) return nil;
+    return reply.songs;
+}
+
+static NSData *sheetIn(NSDictionary<NSString *, NSString *> *song) {
+    NSString *packed = song[@"lyricsData"];
+    return packed.length ? [[NSData alloc] initWithBase64EncodedString:packed options:NSDataBase64DecodingIgnoreUnknownCharacters] : nil;
+}
+
+static uint16_t u16(const uint8_t *bytes, NSUInteger at) { return bytes[at] | bytes[at + 1] << 8; }
+
+NSArray<NSNumber *> *SGPetitLyricsLineStarts(NSData *sheet) {
+    const uint8_t *bytes = sheet.bytes;
+    const NSUInteger table = 0xCC;
+    if (sheet.length < table || memcmp(bytes, "MHDROBJT", 8) || memcmp(bytes + 0x2C, "MLRCOBJT", 8)) return nil;
+    NSUInteger count = u16(bytes, 0x38) | (NSUInteger)u16(bytes, 0x3A) << 16;
+    NSUInteger slot = u16(bytes, 0x42);
+    if (!count || count > kMostLines || sheet.length < table + count * 2) return nil;
+    if (slot && sheet.length != table + count * 2 + slot * count) return nil;
+    uint16_t id = u16(bytes, 0x1A), key = id;
+    // Some sheets swap the two-bit groups of the id pairwise to make the key.
+    if (bytes[0x19]) key = (id & 0x0003) | (id & 0x000C) << 2 | (id & 0x0030) >> 2 | (id & 0x00C0) << 2
+                         | (id & 0x0300) >> 2 | (id & 0x0C00) << 2 | (id & 0x3000) >> 2 | (id & 0xC000);
+    NSMutableArray<NSNumber *> *starts = [NSMutableArray arrayWithCapacity:count];
+    NSUInteger wraps = 0, previous = 0;
+    for (NSUInteger i = 0; i < count; i++) {
+        // Centiseconds in 16 bits, so a later start below an earlier one has gone past 65535.
+        NSUInteger cs = u16(bytes, table + 2 * i) ^ key;
+        if (i && cs < previous) wraps++;
+        previous = cs;
+        [starts addObject:@((cs + wraps * 65536) * 10)];
+    }
+    return starts;
+}
+
+static void post(NSDictionary<NSString *, NSString *> *fields, void (^done)(NSArray<NSDictionary<NSString *, NSString *> *> *songs)) {
+    NSMutableDictionary *form = [fields mutableCopy];
+    form[@"clientAppId"] = @"p1110417";
+    form[@"terminalType"] = @"10";
+    SGLyricsPostFormThen([NSURL URLWithString:kAPI], form, ^id(NSData *body) { return songsIn(body); }, done);
+}
+
+// Whether the song PetitLyrics found is the track: its title and artist the track's, or, with the artist written in
+// another script, its title the track's; and its length the track's when both are known.
+static BOOL fits(NSDictionary<NSString *, NSString *> *song, SGLyricsQuery *query) {
+    NSInteger ms = song[@"duration"].integerValue, wanted = query.seconds * 1000;
+    BOOL timed = ms > 0 && wanted > 0;
+    if (timed && labs(ms - wanted) > kLengthSlackMs) return NO;
+    NSString *title = song[@"title"] ?: @"", *artist = song[@"artist"] ?: @"";
+    if (SGLyricsSongRank(query.title, query.artist, title, @[artist])) return YES;
+    return timed && SGLyricsOtherScript(artist, SGLyricsLeadArtist(query.artist))
+        && [SGLyricsMatchKey(title) isEqualToString:SGLyricsMatchKey(query.title)];
+}
+
+static SGLyricsResult *resultFor(NSString *text, NSArray<NSNumber *> *starts) {
+    NSMutableArray<NSString *> *rows = [[[text stringByReplacingOccurrencesOfString:@"\r\n" withString:@"\n"]
+        componentsSeparatedByString:@"\n"] mutableCopy];
+    while (rows.count > starts.count && ![rows.lastObject stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet].length)
+        [rows removeLastObject];
+    NSArray<SGKaraokeLine *> *lines = starts && rows.count == starts.count ? SGKaraokeEstimatedLines(starts, rows) : nil;
+    if (!lines.count) return SGLyricsPlainResult(rows);
+    SGLyricsResult *result = [SGLyricsResult new];
+    result.synced = YES;
+    result.karaokeLines = lines;
+    NSArray<NSNumber *> *pageStarts;
+    NSArray<NSString *> *pageTexts;
+    SGLyricsPageLines(lines, &pageStarts, &pageTexts);
+    result.starts = pageStarts;
+    result.texts = pageTexts;
+    return result;
+}
+
+SGLyricsAsk SGPetitLyricsAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *result)) {
+    NSString *lead = SGLyricsLeadArtist(query.artist);
+    if (!SGLyricsMatchKey(query.title).length || !SGLyricsMatchKey(lead).length) {
+        done(nil);
+        return;
+    }
+    NSInteger wanted = query.seconds * 1000;
+    NSMutableDictionary *search = [@{@"key_title": query.title, @"key_artist": lead, @"maxCount": @(kMostSongs).stringValue} mutableCopy];
+    if (wanted > 0) search[@"key_duration"] = @(wanted).stringValue;
+    post(search, ^(NSArray<NSDictionary<NSString *, NSString *> *> *songs) {
+        NSDictionary<NSString *, NSString *> *found = nil;
+        for (NSDictionary<NSString *, NSString *> *song in songs) {
+            if (!song[@"lyricsId"].length || !fits(song, query)) continue;
+            BOOL official = [song[@"isOfficial"] isEqualToString:@"1"], foundOfficial = [found[@"isOfficial"] isEqualToString:@"1"];
+            NSInteger off = labs(song[@"duration"].integerValue - wanted), foundOff = labs(found[@"duration"].integerValue - wanted);
+            if (!found || official > foundOfficial || (official == foundOfficial && off < foundOff)) found = song;
+        }
+        if (!found) {
+            SGLog(@"petitlyrics: none of %lu songs fits %@ by %@", (unsigned long)songs.count, query.title, lead);
+            done(nil);
+            return;
+        }
+        NSString *lyricsID = found[@"lyricsId"];
+        BOOL timed = ![found[@"availableLyricsType"] isEqualToString:@"1"];
+        post(@{@"key_lyricsId": lyricsID, @"lyricsType": @"1"}, ^(NSArray<NSDictionary<NSString *, NSString *> *> *plain) {
+            NSData *data = sheetIn(plain.firstObject);
+            NSString *text = data.length <= kMostBytes ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : nil;
+            if (!text.length) {
+                done(nil);
+                return;
+            }
+            void (^answer)(NSArray<NSNumber *> *) = ^(NSArray<NSNumber *> *starts) {
+                SGLyricsResult *result = resultFor(text, starts);
+                SGLog(@"petitlyrics: %@ by %@ has %lu %@ lines (copy %@)", query.title, lead, (unsigned long)result.karaokeLines.count,
+                      result.synced ? @"line timed" : @"untimed", lyricsID);
+                done(result);
+            };
+            if (!timed) {
+                answer(nil);
+                return;
+            }
+            post(@{@"key_lyricsId": lyricsID, @"lyricsType": @"3"}, ^(NSArray<NSDictionary<NSString *, NSString *> *> *sheet) {
+                answer(SGPetitLyricsLineStarts(sheetIn(sheet.firstObject)));
+            });
+        });
+    });
+};

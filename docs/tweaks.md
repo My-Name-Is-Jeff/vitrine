@@ -188,7 +188,13 @@ Shared:
                   it and, when that finds nothing, with the simplified one (the title as it is goes first, because
                   the simplified form of a Japanese title is not that song's title). NetEase.m sends its requests
                   without cookies: a search sent with the cookie NetEase sets comes back with
-                  the wrong songs. Checked on the Mac against harness/lyrics-sources/. Genius.m, last: untimed words for a track no
+                  the wrong songs. PetitLyrics.m, a Japanese catalog, line timed: its search (a form POST,
+                  SGLyricsPostFormThen) answers with its one best song and maps a romanized artist to the Japanese name
+                  itself, so it is always asked with the artist; the song is taken by the same title, artist and
+                  8 s length rules. The text comes as lyricsType 1 and the line starts as a binary sheet (MHDROBJT, the
+                  starts XORed with a key from its header) whatever type is asked for, so lines are paired with starts
+                  only when the counts agree, and the text is kept untimed otherwise. Checked on the Mac against
+                  harness/lyrics-sources/. Genius.m, last: untimed words for a track no
                   other source has, the song found by the search the line meanings share (SGGeniusSongIn in SongMatch.m, whose match LRCLIB's search shares too)
                   and the words read from its embed script, which is scraping (no API gives the text); checked on
                   the Mac against harness/genius-lyrics/. color-lyrics is answered with whichever won
