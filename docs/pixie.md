@@ -201,7 +201,7 @@ Both patches match Spotify 9.1.90, 9.2.2, 9.2.4, 9.2.6 and 9.2.10 (`tests/offlin
 executables you supply). Only the 9.2.4 build was made and checked address by address (executable UUID
 `d7a6a3ae1b3a3f7c9f9029d39340d28e`). On 9.2.10 the flag's default is shared with another flag and has no on twin,
 so the second patch writes a 16-byte copy of the default into padding for this flag alone. Offline Backup on
-9.1.90 has not been run; Spotify adds its Your Library row there by itself or not at all. The builder writes the result into the generated header `OfflineBackupPatch.h`, and
+9.1.90 has not been run, and Pixie adds the Your Library row only from 9.2.4 (below). The builder writes the result into the generated header `OfflineBackupPatch.h`, and
 Pixie exports it as `SAPOfflineBackupPatched`. Only when it is true:
 
 - Pixie sets the `offline-backup` account attribute to `ENABLED`, or `UNRESTRICTED` from Spotify 9.2.6,
