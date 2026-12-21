@@ -189,9 +189,10 @@ Shared:
                   the simplified form of a Japanese title is not that song's title). NetEase.m sends its requests
                   without cookies: a search sent with the cookie NetEase sets comes back with
                   the wrong songs. PetitLyrics.m, a Japanese catalog, line timed: its search (a form POST,
-                  SGLyricsPostFormThen) answers with its one best song and maps a romanized artist to the Japanese name
-                  itself, so it is always asked with the artist; the song is taken by the same title, artist and
-                  8 s length rules. The text comes as lyricsType 1 and the line starts as a binary sheet (MHDROBJT, the
+                  SGLyricsPostFormThen) maps a romanized artist to the Japanese name itself, so it is asked with title and
+                  artist first and with the title alone only when nothing it found fits (an artist it spells another
+                  way); of the songs that fit the same title, artist and 8 s length rules, the official copy is taken,
+                  else the one nearest the track's length. The text comes as lyricsType 1 and the line starts as a binary sheet (MHDROBJT, the
                   starts XORed with a key from its header) whatever type is asked for, so lines are paired with starts
                   only when the counts agree, and the text is kept untimed otherwise. Checked on the Mac against
                   harness/lyrics-sources/. Genius.m, last: untimed words for a track no

@@ -1,5 +1,5 @@
 // PetitLyrics (プチリリ), a Japanese catalog, line timed. Its search reads a romanized artist as the Japanese one
-// ("Kenshi Yonezu" finds 米津玄師), so the artist always goes with the title: a title alone found another song. A
+// ("Kenshi Yonezu" finds 米津玄師), so the artist goes with the title first: a title alone found another song. A
 // song often has several copies, SyncPower's official sync and users' uploads; the official one is taken, else the
 // copy nearest the track's length. The text comes as lyricsType 1, and the timing apart from it
 // as lyricsType 2, a small binary sheet whose line starts are XORed with a key from its header; lines and starts
@@ -126,25 +126,45 @@ static SGLyricsResult *resultFor(NSString *text, NSArray<NSNumber *> *starts) {
     return result;
 }
 
+// The official copy among the songs that fit the track, else the one nearest its length; nil for none.
+static NSDictionary<NSString *, NSString *> *bestSong(NSArray<NSDictionary<NSString *, NSString *> *> *songs, SGLyricsQuery *query) {
+    NSInteger wanted = query.seconds * 1000;
+    NSDictionary<NSString *, NSString *> *found = nil;
+    for (NSDictionary<NSString *, NSString *> *song in songs) {
+        if (!song[@"lyricsId"].length || !fits(song, query)) continue;
+        BOOL official = [song[@"isOfficial"] isEqualToString:@"1"], foundOfficial = [found[@"isOfficial"] isEqualToString:@"1"];
+        NSInteger off = labs(song[@"duration"].integerValue - wanted), foundOff = labs(found[@"duration"].integerValue - wanted);
+        if (!found || official > foundOfficial || (official == foundOfficial && off < foundOff)) found = song;
+    }
+    return found;
+}
+
+// Searches by title and artist, then, when nothing found fits, by the title alone: PetitLyrics spells some artists
+// in a way its artist search does not match, and fits() still checks each song's artist and length.
+static void findSong(SGLyricsQuery *query, NSString *lead, BOOL withArtist, void (^then)(NSDictionary<NSString *, NSString *> *song)) {
+    NSInteger wanted = query.seconds * 1000;
+    NSMutableDictionary *search = [@{@"key_title": query.title, @"maxCount": @(kMostSongs).stringValue} mutableCopy];
+    if (withArtist) search[@"key_artist"] = lead;
+    if (wanted > 0) search[@"key_duration"] = @(wanted).stringValue;
+    post(search, ^(NSArray<NSDictionary<NSString *, NSString *> *> *songs) {
+        NSDictionary<NSString *, NSString *> *found = bestSong(songs, query);
+        if (!found && songs && withArtist) {
+            findSong(query, lead, NO, then);
+            return;
+        }
+        if (!found) SGLog(@"petitlyrics: none of %lu songs fits %@ by %@", (unsigned long)songs.count, query.title, lead);
+        then(found);
+    });
+}
+
 SGLyricsAsk SGPetitLyricsAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *result)) {
     NSString *lead = SGLyricsLeadArtist(query.artist);
     if (!SGLyricsMatchKey(query.title).length || !SGLyricsMatchKey(lead).length) {
         done(nil);
         return;
     }
-    NSInteger wanted = query.seconds * 1000;
-    NSMutableDictionary *search = [@{@"key_title": query.title, @"key_artist": lead, @"maxCount": @(kMostSongs).stringValue} mutableCopy];
-    if (wanted > 0) search[@"key_duration"] = @(wanted).stringValue;
-    post(search, ^(NSArray<NSDictionary<NSString *, NSString *> *> *songs) {
-        NSDictionary<NSString *, NSString *> *found = nil;
-        for (NSDictionary<NSString *, NSString *> *song in songs) {
-            if (!song[@"lyricsId"].length || !fits(song, query)) continue;
-            BOOL official = [song[@"isOfficial"] isEqualToString:@"1"], foundOfficial = [found[@"isOfficial"] isEqualToString:@"1"];
-            NSInteger off = labs(song[@"duration"].integerValue - wanted), foundOff = labs(found[@"duration"].integerValue - wanted);
-            if (!found || official > foundOfficial || (official == foundOfficial && off < foundOff)) found = song;
-        }
+    findSong(query, lead, YES, ^(NSDictionary<NSString *, NSString *> *found) {
         if (!found) {
-            SGLog(@"petitlyrics: none of %lu songs fits %@ by %@", (unsigned long)songs.count, query.title, lead);
             done(nil);
             return;
         }

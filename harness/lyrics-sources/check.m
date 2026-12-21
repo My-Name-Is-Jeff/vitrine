@@ -546,12 +546,20 @@ int main(int argc, char **argv) {
         // sheet's starts, and kept untimed when the counts differ.
         __block NSArray *petitSongs = nil;
         __block NSString *petitFetched = nil;
+        __block NSArray *petitTitleSongs = nil;
+        __block BOOL petitSearchFails = NO;
+        __block int petitSearches = 0;
         __block NSString *petitText = nil;
         __block NSData *petitTimes = nil;
         __block NSDictionary *petitAsked = nil;
         sg_answer = ^id(NSURL *url, id fields) {
             CHECK([url.host isEqualToString:@"p1.petitlyrics.com"]);
-            if (fields[@"key_title"]) { petitAsked = fields; return petitReply(petitSongs); }
+            if (fields[@"key_title"]) {
+                petitAsked = fields;
+                petitSearches++;
+                if (petitSearchFails) return nil;
+                return petitReply(fields[@"key_artist"] || !petitTitleSongs ? petitSongs : petitTitleSongs);
+            }
             petitFetched = fields[@"key_lyricsId"];
             NSString *type = fields[@"lyricsType"];
             NSData *sheet = [type isEqualToString:@"1"] ? [petitText dataUsingEncoding:NSUTF8StringEncoding] : petitTimes;
@@ -579,6 +587,22 @@ int main(int argc, char **argv) {
         petitText = @"one\ntwo";
         got = petitAnswer(petit);
         CHECK(got && !got.synced && got.karaokeLines.count == 2);
+        // When the search with the artist finds nothing that fits, the title alone is searched: a copy whose artist
+        // is in another script is taken, one by another artist in the same script is not, and a search that failed
+        // is not asked again.
+        petitSongs = @[];
+        petitTitleSongs = @[@{@"lyricsId": @"5", @"title": @"Lemon", @"artist": @"米津玄師", @"duration": @"255499", @"availableLyricsType": @"3"}];
+        petitText = @"one\ntwo\nthree";
+        petitSearches = 0;
+        CHECK(petitAnswer(petit).synced && petitSearches == 2 && !petitAsked[@"key_artist"] && [petitFetched isEqualToString:@"5"]);
+        petitTitleSongs = @[@{@"lyricsId": @"6", @"title": @"Lemon", @"artist": @"Someone Else", @"duration": @"255499", @"availableLyricsType": @"3"}];
+        CHECK(!petitAnswer(petit));
+        petitSearchFails = YES;
+        petitSearches = 0;
+        CHECK(!petitAnswer(petit) && petitSearches == 1);
+        petitSearchFails = NO;
+        petitTitleSongs = nil;
+
         // Of several copies, another song is passed over, the official copy wins, and else the nearest length.
         petitSongs = @[@{@"lyricsId": @"1", @"title": @"Orange", @"artist": @"Kenshi Yonezu", @"duration": @"255000", @"availableLyricsType": @"3"},
                        @{@"lyricsId": @"2", @"title": @"Lemon", @"artist": @"Kenshi Yonezu", @"duration": @"257000", @"availableLyricsType": @"3"},
