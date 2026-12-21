@@ -148,11 +148,16 @@ NSArray<SGKaraokeLine *> *SGPetitLyricsWordLines(NSData *xml) {
     return words.rooted && words.lines.count ? words.lines : nil;
 }
 
-static void post(NSDictionary<NSString *, NSString *> *fields, void (^done)(NSArray<NSDictionary<NSString *, NSString *> *> *songs)) {
+// `read`, when there is one, turns the songs into what `done` gets, on the session's queue, so a large reply is
+// not decoded on the main queue; it is not called when the request failed.
+static void post(NSDictionary<NSString *, NSString *> *fields, id (^read)(NSArray<NSDictionary<NSString *, NSString *> *> *songs), void (^done)(id read)) {
     NSMutableDictionary *form = [fields mutableCopy];
     form[@"clientAppId"] = @"p1110417";
     form[@"terminalType"] = @"10";
-    SGLyricsPostFormThen([NSURL URLWithString:kAPI], form, ^id(NSData *body) { return songsIn(body); }, done);
+    SGLyricsPostFormThen([NSURL URLWithString:kAPI], form, ^id(NSData *body) {
+        NSArray *songs = songsIn(body);
+        return songs && read ? read(songs) : songs;
+    }, done);
 }
 
 // Whether the song PetitLyrics found is the track: its title and artist the track's, or, with the artist written in
@@ -205,7 +210,7 @@ static void findSong(SGLyricsQuery *query, NSString *lead, BOOL withArtist, void
     NSMutableDictionary *search = [@{@"key_title": query.title, @"maxCount": @(kMostSongs).stringValue} mutableCopy];
     if (withArtist) search[@"key_artist"] = lead;
     if (wanted > 0) search[@"key_duration"] = @(wanted).stringValue;
-    post(search, ^(NSArray<NSDictionary<NSString *, NSString *> *> *songs) {
+    post(search, nil, ^(NSArray<NSDictionary<NSString *, NSString *> *> *songs) {
         NSDictionary<NSString *, NSString *> *found = bestSong(songs, query);
         if (!found && songs && withArtist) {
             findSong(query, lead, NO, then);
@@ -235,10 +240,12 @@ SGLyricsAsk SGPetitLyricsAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResu
         };
         // The text alone, paired with the sheet's starts when there are some.
         void (^withText)(NSArray<NSNumber *> *) = ^(NSArray<NSNumber *> *starts) {
-            post(@{@"key_lyricsId": lyricsID, @"lyricsType": @"1"}, ^(NSArray<NSDictionary<NSString *, NSString *> *> *plain) {
+            post(@{@"key_lyricsId": lyricsID, @"lyricsType": @"1"}, ^id(NSArray<NSDictionary<NSString *, NSString *> *> *plain) {
                 NSData *data = sheetIn(plain.firstObject);
                 NSString *text = data.length <= kMostBytes ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : nil;
-                if (text.length) answer(resultFor(text, starts));
+                return text.length ? resultFor(text, starts) : nil;
+            }, ^(SGLyricsResult *result) {
+                if (result) answer(result);
                 else done(nil);
             });
         };
@@ -246,13 +253,12 @@ SGLyricsAsk SGPetitLyricsAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResu
             withText(nil);
             return;
         }
-        post(@{@"key_lyricsId": lyricsID, @"lyricsType": @"3"}, ^(NSArray<NSDictionary<NSString *, NSString *> *> *timing) {
+        // The word timed lines as a result, else the sheet's starts (an empty array when it has none), nil when the
+        // request failed.
+        post(@{@"key_lyricsId": lyricsID, @"lyricsType": @"3"}, ^id(NSArray<NSDictionary<NSString *, NSString *> *> *timing) {
             NSData *data = sheetIn(timing.firstObject);
             NSArray<SGKaraokeLine *> *lines = SGPetitLyricsWordLines(data);
-            if (!lines) {
-                withText(SGPetitLyricsLineStarts(data));
-                return;
-            }
+            if (!lines) return SGPetitLyricsLineStarts(data) ?: @[];
             SGLyricsResult *result = [SGLyricsResult new];
             result.synced = result.wordTimed = YES;
             result.karaokeLines = lines;
@@ -261,7 +267,10 @@ SGLyricsAsk SGPetitLyricsAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResu
             SGLyricsPageLines(lines, &pageStarts, &pageTexts);
             result.starts = pageStarts;
             result.texts = pageTexts;
-            answer(result);
+            return result;
+        }, ^(id timing) {
+            if ([timing isKindOfClass:SGLyricsResult.class]) answer(timing);
+            else withText([timing count] ? timing : nil);
         });
     });
 };
