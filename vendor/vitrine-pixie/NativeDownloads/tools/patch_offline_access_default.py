@@ -16,15 +16,15 @@ The block is located by shape, not by address or field offset (S = the object, T
     B: ldrb wT, [xS, #DEFAULT]          never set: value = default, automatic = 1
        orr  wT, wT, #0x100
        [ldr xP, [sp, #...]]             (9.2.2 reloads the field's address)
-       strh wT, [xP]                    value and automatic
+       strh wT, [xP]                    value and automatic (9.1.90: strh wT, [xP, #off])
        mov  wT, #1
        strb wT, [xS, #VALUE + 2]        set
     C: mov  wT, #2
        str  wT, [xS, #VALUE + 3]        reason (9.2.10: str wT, [xR], the field's address in a register)
 
 A becomes `b B`; in B the ldrb becomes `mov wT, #1` and the orr a nop, so both paths store value 1, automatic 0.
-Exactly one block must match, otherwise nothing changes and the report says why. Verified on Spotify 9.2.2, 9.2.6
-and 9.2.10.
+Exactly one block must match, otherwise nothing changes and the report says why. Verified on Spotify 9.1.90, 9.2.2,
+9.2.6 and 9.2.10.
 """
 import argparse
 import json
@@ -88,7 +88,7 @@ def _match(words, index, base):
         pointer = words[position] & 31
         position += 1
     store = words[position]
-    if (store & 0xFFFFFC00) != 0x79000000 or store & 31 != register or (pointer is not None and (store >> 5) & 31 != pointer):
+    if (store & 0xFFC00000) != 0x79000000 or store & 31 != register or (pointer is not None and (store >> 5) & 31 != pointer):
         return None
     if _movz_w(words[position + 1]) != (1, register):
         return None

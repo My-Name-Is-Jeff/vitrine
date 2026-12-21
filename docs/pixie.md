@@ -15,7 +15,7 @@ repository root. Mod Settings and the native and redesigned looks are described 
 
 - **Mod Settings.** Its last row, Pixie Download Manager, opens Pixie's page (Pixie 1.5). Its sections are
   Download and Offline Backup (the Downloads row: Spotify's Offline access switch, with the backup's track
-  count; the section is hidden when the build has no Offline Backup, as on 9.1.90), Export (the export format and Downloaded tracks; hidden while Offline access is off), Lyrics (when
+  count; the section is hidden when the build has no Offline Backup), Export (the export format and Downloaded tracks; hidden while Offline access is off), Lyrics (when
   the build has offline lyrics), Troubleshooting and About. Troubleshooting holds quotas and licenses, offline devices and
   diagnostics; offline devices are only there, not on the main page. Until Spotify reports Offline access, a
   few seconds into a launch, the page shows the state of the last launch (`src/Spotify/OfflineBackup.m`). Deleting songs in Downloaded tracks removes only their
@@ -197,11 +197,11 @@ pair, and if either one finds no match it applies neither:
   default to on, so a fresh install has it at its first launch. The core reads the server's value only
   at the next launch.
 
-Both patches match Spotify 9.2.2, 9.2.4, 9.2.6 and 9.2.10 (`tests/offline_backup_patches.py` checks them on
+Both patches match Spotify 9.1.90, 9.2.2, 9.2.4, 9.2.6 and 9.2.10 (`tests/offline_backup_patches.py` checks them on
 executables you supply). Only the 9.2.4 build was made and checked address by address (executable UUID
 `d7a6a3ae1b3a3f7c9f9029d39340d28e`). On 9.2.10 the flag's default is shared with another flag and has no on twin,
-so the second patch writes a 16-byte copy of the default into padding for this flag alone. On 9.1.90 the first patch finds no match, so a 9.1.90 build has no
-Offline Backup. The builder writes the result into the generated header `OfflineBackupPatch.h`, and
+so the second patch writes a 16-byte copy of the default into padding for this flag alone. Offline Backup on
+9.1.90 has not been run; Spotify adds its Your Library row there by itself or not at all. The builder writes the result into the generated header `OfflineBackupPatch.h`, and
 Pixie exports it as `SAPOfflineBackupPatched`. Only when it is true:
 
 - Pixie sets the `offline-backup` account attribute to `ENABLED`, or `UNRESTRICTED` from Spotify 9.2.6,
