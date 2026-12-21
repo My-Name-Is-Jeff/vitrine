@@ -603,6 +603,13 @@ int main(int argc, char **argv) {
         petitSearchFails = NO;
         petitTitleSongs = nil;
 
+        // A reply with more songs than are read keeps the first ones rather than counting as a failed request.
+        NSMutableArray *manySongs = [NSMutableArray arrayWithObject:@{@"lyricsId": @"7", @"title": @"Lemon", @"artist": @"Kenshi Yonezu", @"duration": @"255499", @"availableLyricsType": @"3"}];
+        for (int i = 0; i < 25; i++) [manySongs addObject:@{@"lyricsId": @(100 + i).stringValue, @"title": @"Orange", @"artist": @"Someone", @"duration": @"1000"}];
+        petitSongs = manySongs;
+        petitSearches = 0;
+        CHECK(petitAnswer(petit).synced && petitSearches == 1 && [petitFetched isEqualToString:@"7"]);
+
         // Of several copies, another song is passed over, the official copy wins, and else the nearest length.
         petitSongs = @[@{@"lyricsId": @"1", @"title": @"Orange", @"artist": @"Kenshi Yonezu", @"duration": @"255000", @"availableLyricsType": @"3"},
                        @{@"lyricsId": @"2", @"title": @"Lemon", @"artist": @"Kenshi Yonezu", @"duration": @"257000", @"availableLyricsType": @"3"},

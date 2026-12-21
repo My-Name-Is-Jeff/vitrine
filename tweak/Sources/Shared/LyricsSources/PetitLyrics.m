@@ -1,19 +1,18 @@
 // PetitLyrics (プチリリ), a Japanese catalog, line timed. Its search reads a romanized artist as the Japanese one
 // ("Kenshi Yonezu" finds 米津玄師), so the artist goes with the title first: a title alone found another song. A
 // song often has several copies, SyncPower's official sync and users' uploads; the official one is taken, else the
-// copy nearest the track's length. The text comes as lyricsType 1, and the timing apart from it
-// as lyricsType 2, a small binary sheet whose line starts are XORed with a key from its header; lines and starts
-// are paired only when their counts agree, else the text is kept untimed. Asked for the word timed lyricsType 3,
-// it answered with that sheet for all 37 copies of four songs tried, through every client id known. The request fields and the sheet's layout follow Lyra's
-// PetitLyrics.swift and PetitLyricsDecoder.swift (github.com/mhaibaraai/Lyra, MIT).
+// copy nearest the track's length. The text comes as lyricsType 1 and the timing as lyricsType 2, a small binary
+// sheet whose line starts are XORed with a key from its header; lines and starts are paired only when their counts
+// agree, else the text is kept untimed. The word timed lyricsType 3 is not sent to any public client id: asked for
+// it, the server sent the type 2 sheet, even for a copy another project once got word timing for (1120119). The
+// request fields and the sheet's layout follow Lyra's PetitLyrics.swift and PetitLyricsDecoder.swift
+// (github.com/mhaibaraai/Lyra, MIT).
 #import "Core/SGCore.h"
 #import "LyricsSources.h"
 
 static NSString *const kAPI = @"https://p1.petitlyrics.com/api/GetPetitLyricsData.php";
 static const NSInteger kLengthSlackMs = 8000;
-static const NSUInteger kMostBytes = 1 << 20, kMostLines = 10000;
-
-static const NSUInteger kMostSongs = 20;
+static const NSUInteger kMostBytes = 1 << 20, kMostLines = 10000, kMostSongs = 20;
 
 // The reply's status and each song's fields, by element name.
 @interface SGPetitReply : NSObject <NSXMLParserDelegate>
@@ -26,9 +25,8 @@ static const NSUInteger kMostSongs = 20;
 @implementation SGPetitReply
 - (void)parser:(NSXMLParser *)parser didStartElement:(NSString *)name namespaceURI:(NSString *)uri qualifiedName:(NSString *)qualified attributes:(NSDictionary *)attributes {
     if ([name isEqualToString:@"song"]) {
-        if (self.songs.count >= kMostSongs) { [parser abortParsing]; return; }
-        self.inSong = YES;
-        [self.songs addObject:[NSMutableDictionary dictionary]];
+        self.inSong = self.songs.count < kMostSongs;
+        if (self.inSong) [self.songs addObject:[NSMutableDictionary dictionary]];
     }
     self.text = [NSMutableString string];
 }
@@ -187,7 +185,7 @@ SGLyricsAsk SGPetitLyricsAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResu
                 answer(nil);
                 return;
             }
-            post(@{@"key_lyricsId": lyricsID, @"lyricsType": @"3"}, ^(NSArray<NSDictionary<NSString *, NSString *> *> *sheet) {
+            post(@{@"key_lyricsId": lyricsID, @"lyricsType": @"2"}, ^(NSArray<NSDictionary<NSString *, NSString *> *> *sheet) {
                 answer(SGPetitLyricsLineStarts(sheetIn(sheet.firstObject)));
             });
         });
