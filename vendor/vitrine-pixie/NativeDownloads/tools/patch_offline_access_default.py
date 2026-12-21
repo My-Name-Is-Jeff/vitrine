@@ -20,10 +20,11 @@ The block is located by shape, not by address or field offset (S = the object, T
        mov  wT, #1
        strb wT, [xS, #VALUE + 2]        set
     C: mov  wT, #2
-       str  wT, [xS, #VALUE + 3]        reason
+       str  wT, [xS, #VALUE + 3]        reason (9.2.10: str wT, [xR], the field's address in a register)
 
 A becomes `b B`; in B the ldrb becomes `mov wT, #1` and the orr a nop, so both paths store value 1, automatic 0.
-Exactly one block must match, otherwise nothing changes and the report says why. Verified on Spotify 9.2.2 and 9.2.6.
+Exactly one block must match, otherwise nothing changes and the report says why. Verified on Spotify 9.2.2, 9.2.6
+and 9.2.10.
 """
 import argparse
 import json
@@ -96,7 +97,9 @@ def _match(words, index, base):
         return None
     value = has[0] - 2
     joined = position + 3
-    if _movz_w(words[joined]) != (2, register) or _str_w(words[joined + 1]) != (value + 3, obj, register):
+    reason = _str_w(words[joined + 1])
+    if _movz_w(words[joined]) != (2, register) or not reason or reason[2] != register or \
+            reason[:2] != (value + 3, obj) and (reason[0] != 0 or reason[1] in (obj, register)):
         return None
     # Path A, just before B: ldrb the default, strb it into the value, b C.
     if _branch(words[index - 2], base + (index - 2) * 4) != base + joined * 4:
