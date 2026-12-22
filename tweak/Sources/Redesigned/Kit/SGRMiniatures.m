@@ -12,19 +12,22 @@ static void bar(CGRect frame, CGFloat alpha) {
     [[UIBezierPath bezierPathWithRoundedRect:frame cornerRadius:frame.size.height / 2] fill];
 }
 
+static void gradient(UIColor *from, UIColor *to, CGFloat top, CGFloat bottom) {
+    NSArray *colors = @[(id)from.CGColor, (id)to.CGColor];
+    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+    CGGradientRef drawn = CGGradientCreateWithColors(space, (__bridge CFArrayRef)colors, NULL);
+    CGContextDrawLinearGradient(UIGraphicsGetCurrentContext(), drawn, CGPointMake(0, top), CGPointMake(0, bottom), kCGGradientDrawsAfterEndLocation);
+    CGGradientRelease(drawn);
+    CGColorSpaceRelease(space);
+}
+
 // The cover: a violet-to-orange evening, a pale sun and two dark hills.
 static void art(CGRect r, CGFloat corner) {
     CGContextRef context = UIGraphicsGetCurrentContext();
     CGContextSaveGState(context);
     [[UIBezierPath bezierPathWithRoundedRect:r cornerRadius:corner] addClip];
-    NSArray *colors = @[(id)[UIColor colorWithRed:0.20 green:0.16 blue:0.48 alpha:1].CGColor,
-                        (id)[UIColor colorWithRed:0.93 green:0.47 blue:0.36 alpha:1].CGColor];
-    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
-    CGGradientRef gradient = CGGradientCreateWithColors(space, (__bridge CFArrayRef)colors, NULL);
-    CGContextDrawLinearGradient(context, gradient, r.origin, CGPointMake(r.origin.x, CGRectGetMaxY(r)),
-                                kCGGradientDrawsAfterEndLocation);
-    CGGradientRelease(gradient);
-    CGColorSpaceRelease(space);
+    gradient([UIColor colorWithRed:0.20 green:0.16 blue:0.48 alpha:1], [UIColor colorWithRed:0.93 green:0.47 blue:0.36 alpha:1],
+             r.origin.y, CGRectGetMaxY(r));
     CGFloat w = r.size.width, h = r.size.height, x = r.origin.x, y = r.origin.y;
     [[UIColor colorWithRed:1 green:0.86 blue:0.62 alpha:1] setFill];
     [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(x + w * 0.52, y + h * 0.16, w * 0.3, w * 0.3)] fill];
@@ -55,20 +58,12 @@ static void draw(SGRMiniature kind, CGSize page) {
             art(part(page, 22, 9, 56, 56 * page.width / page.height), page.width * 0.04);
             head(page);
             break;
-        case SGRMiniatureFullCover: {
+        case SGRMiniatureFullCover:
             art(part(page, 0, 0, 100, 68), 0);
             // Into the page's black under the title, as the real header fades.
-            CGContextRef context = UIGraphicsGetCurrentContext();
-            NSArray *colors = @[(id)[UIColor colorWithWhite:0 alpha:0].CGColor, (id)UIColor.blackColor.CGColor];
-            CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
-            CGGradientRef gradient = CGGradientCreateWithColors(space, (__bridge CFArrayRef)colors, NULL);
-            CGContextDrawLinearGradient(context, gradient, CGPointMake(0, page.height * 0.42), CGPointMake(0, page.height * 0.68),
-                                        kCGGradientDrawsAfterEndLocation);
-            CGGradientRelease(gradient);
-            CGColorSpaceRelease(space);
+            gradient([UIColor colorWithWhite:0 alpha:0], UIColor.blackColor, page.height * 0.42, page.height * 0.68);
             head(page);
             break;
-        }
         case SGRMiniatureTrackNumbers:
             for (int i = 0; i < 4; i++) {
                 CGFloat y = 11 + i * 21;
