@@ -66,6 +66,10 @@ the CPU copy and the Neural Engine copy. Each check prints a line:
   gives up reads unfailed (falling behind is the budget's, and the copy keeps its place); one that fails a window has
   the window done on the CPU's, and it still reads failed after the next window ran on the CPU's; a fresh copy put
   in its place reads unfailed;
+- the instruments, without the model, at 44.1 and 48 kHz: the song is four tones and the stand-in finds three of them (the
+  vocals, the drums and the bass) in any window. As the song has them it plays exactly the song; each level moves its own
+  tone alone; the vocals' level works over them; with a stand-in that gives the vocals alone the drums' and the bass's
+  levels do nothing; the loudness drawn for the rest follows the levels; and nothing is allocated on the render thread;
 - the front spatial voice holds the voice off (SGSpatialVoiceAngle, shared with the Spatial voice page's preview),
   fed at 25 Hz: a head turned 60 degrees left has the voice 60 degrees right, and 20 s on 22 (the front's 1/e);
   yaw wrapping across 180 degrees moves the voice by the 1 degree it turned; a gap of 2 s starts it ahead again.
@@ -76,6 +80,9 @@ second apart over 30 seconds.
     ./build.sh && build/sing <separator-ane.mlmodelc> <voice> <out dir> [ane|cpu]   (both copies, the default, or the CPU's alone)
     ./build.sh thread && build/sing-thread <separator-ane.mlmodelc> <voice> <out dir> ane     (ThreadSanitizer)
     ./build.sh && build/sing spatial                                        (the lead, its cap, 48 kHz, spatial voice and falling behind)
+
+    ./build.sh && build/sing instruments                                    (the instruments' levels alone, 50 s)
+    ./build.sh && build/sing stems <separator-stems.mlmodelc> <song> <out dir> [ane|cpu]   (the Instruments model's stems of a song, as WAVs)
 
 The out dir gets `mix.wav`, `vocals.wav`, `accompaniment.wav`, `engine.wav` (what played) and `spatial.wav` (the
 tone turned; the temporary folder's with `spatial` alone).
@@ -208,6 +215,24 @@ and loads it (the same files through a link stand in for the update); `ane` pass
 on the Neural Engine). The old `separator.mlmodelc` as the CPU copy (`cpu`, what Karaoke runs until the update is in)
 loads, warms and finds the vocals at 28.2 dB, every loader check passing, but took 1.8 s a window at load 10-15, so the
 engine fell behind and its score failed: as on the iPhone (2-3.5 s a window), the old model on the CPU does not keep up.
+
+2026-12-22, the Instruments model: `export_stems.py` (`uv run harness/sing/export_stems.py <out dir>`) exports SCNet's base
+model (starrytong/SCNet, MIT, the MUSDB18-HQ checkpoint of ZFTurbo/Music-Source-Separation-Training v1.0.6) in float16 with
+the vocals', the drums' and the bass's spectra as its output. Two parts are rewritten with the same result (128 dB to the
+published model): the group norms scale by the largest value first, since their squares overflow float16 on the GPU, and the
+upsampling is a 1x1 convolution and a reshape, since the Neural Engine gave near silence for the middle band otherwise.
+Scored on the 50 test tracks of MUSDB18's 7 s previews in 2 s windows as the engine makes them, median SNR in dB on an M5
+Pro (drums, bass, other, vocals):
+
+| copy | ms a window | each stem | the song less it |
+|---|---|---|---|
+| Neural Engine | 50 | 9.06 7.49 5.45 9.15 | 13.84 14.61 10.60 14.54 |
+| GPU | 20 | 9.05 7.51 5.44 9.13 | |
+
+The full model's vocals score 11.62 on the same songs, so it stays the default. `build/sing stems` on one of the clips
+scores within 0.01 dB of the Python pipeline on the CPU; `build/sing instruments` and `build/sing spatial` pass. The
+separator before and after it learned a second STFT gives the same vocals for the same model output (at most 1.2e-7
+apart, float32 rounding). `sing` itself with the voice models was not run again, and nothing ran on a phone.
 
 ## Sing end to end in the simulator (`sim/main.m`)
 
