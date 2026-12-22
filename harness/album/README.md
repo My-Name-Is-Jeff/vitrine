@@ -34,19 +34,25 @@ cells arrive after the header's pass, which is what `AlbumHeader.x`'s re-read an
 The CD cover, a setting that draws a square cover with a disc sliding out from behind it, is off by default. To see it
 on the mock album:
 
-    xcrun simctl launch booted com.vojta.albumharness slide -spotifyglass.redesign.album.disc YES -spotifyglass.redesign.album.motion NO -spotifyglass.redesign.album.notes NO
+    xcrun simctl launch booted com.vojta.albumharness -spotifyglass.redesign.album.disc YES -spotifyglass.redesign.album.motion NO -spotifyglass.redesign.album.notes NO
 
-The last two arguments keep Apple Music's animated cover and genre from being downloaded, as the mock carries a real
-album's id; the animated cover would hide the disc. The log says at 0.4 s and at 3 s whether the disc is sliding and
-whether its highlight follows the phone's tilt, which the Simulator has none of.
+The mock carries a real album's id, so the page would download what Apple Music has for it. The last two settings turn
+that off: `album.motion` is the animated cover, which would hide the disc, and `album.notes` the album's text and genre.
 
-These words on the launch line set up screenshots, with the CD cover or without:
+The disc slides out once as the page opens and ends beside the cover. The log has a `[harness] disc at` line at 0.4 s,
+which has to read "slide running, tilt effects 1", and at 3 s, "slide none, tilt effects 1". With `reduce` below both
+read "slide none, tilt effects 0". The tilt effect turns the disc's highlight as the phone is tilted, which the Simulator
+cannot show.
 
-- `slide`: at 5 s the disc is held a tenth of a second into its slide. Left out, it ends beside the cover.
-- `scroll`, `pull`: at 4.5 s the page is part way up, or pulled down.
-- `long`: a title on two lines.
-- `own`: a picture the user chose in place of the album's cover.
-- `reduce`: Reduce Motion on, for this app alone. The disc is out at once.
+These words, put before the settings in that command, set up a screenshot of the page. All but `slide` work without the
+CD cover too:
+
+- `slide`: at 5 s the disc slides out again and is held a tenth of a second in.
+- `scroll`: at 4.5 s the page is scrolled part way up.
+- `pull`: at 4.5 s the page is pulled down past its top.
+- `long`: the album has a title on two lines.
+- `own`: the user has set a picture in place of the album's cover, which has to show on the cover and the disc.
+- `reduce`: Reduce Motion is on, for this app alone, so the disc is beside the cover from the start.
 
 `late` on the launch line (`xcrun simctl launch booted com.vojta.albumharness late`) opens the album the way a
 first open has it, with no add in the row, and adds it at 2.5 s as an arranged subview of the row, which lays out
