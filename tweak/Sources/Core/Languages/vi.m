@@ -1723,5 +1723,7 @@ const char *const SGLanguage_vi[] = {
     "Home, Library, the tab bar and the now playing bar. Every other screen stays as it is", "Trang chủ, Thư viện, thanh tab và thanh đang phát. Các màn hình khác giữ nguyên",
     "Pixel night", "Pixel ban đêm",
     "Bubbles", "Bong bóng",
+    "Pinned items in a row", "Mục đã ghim thành hàng",
+    "Large covers above the list in Your Library, scrolled sideways", "Bìa lớn phía trên danh sách trong Thư viện, cuộn ngang",
     0,
 };

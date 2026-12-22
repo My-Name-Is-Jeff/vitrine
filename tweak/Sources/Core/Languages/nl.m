@@ -1723,5 +1723,7 @@ const char *const SGLanguage_nl[] = {
     "Home, Library, the tab bar and the now playing bar. Every other screen stays as it is", "Home, Bibliotheek, de tabbalk en de balk Huidig nummer. Elk ander scherm blijft zoals het is",
     "Pixel night", "Pixels nacht",
     "Bubbles", "Bubbels",
+    "Pinned items in a row", "Vastgemaakte items op een rij",
+    "Large covers above the list in Your Library, scrolled sideways", "Grote hoezen boven de lijst in je bibliotheek, zijwaarts te scrollen",
     0,
 };

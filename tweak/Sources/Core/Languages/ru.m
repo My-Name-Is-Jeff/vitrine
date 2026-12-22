@@ -1724,5 +1724,7 @@ const char *const SGLanguage_ru[] = {
     "Home, Library, the tab bar and the now playing bar. Every other screen stays as it is", "Главная, Медиатека, панель вкладок и мини-плеер. Остальные экраны не меняются",
     "Pixel night", "Пиксели: ночь",
     "Bubbles", "Пузыри",
+    "Pinned items in a row", "Закреплённое в ряд",
+    "Large covers above the list in Your Library, scrolled sideways", "Крупные обложки над списком в «Моей медиатеке», листаются вбок",
     0,
 };

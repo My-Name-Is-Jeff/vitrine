@@ -1723,5 +1723,7 @@ const char *const SGLanguage_ko[] = {
     "Home, Library, the tab bar and the now playing bar. Every other screen stays as it is", "홈, 내 라이브러리, 탭 바, 지금 재생 중 바에 쓰입니다. 다른 화면은 그대로입니다",
     "Pixel night", "픽셀 밤",
     "Bubbles", "거품",
+    "Pinned items in a row", "고정된 항목을 한 줄로",
+    "Large covers above the list in Your Library, scrolled sideways", "내 라이브러리 목록 위에 큰 커버를 표시하고 옆으로 스크롤해요",
     0,
 };

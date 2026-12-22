@@ -1723,5 +1723,7 @@ const char *const SGLanguage_ja[] = {
     "Home, Library, the tab bar and the now playing bar. Every other screen stays as it is", "ホーム、ライブラリ、タブバー、再生中バーに使われます。ほかの画面は変わりません",
     "Pixel night", "ピクセル(夜)",
     "Bubbles", "泡",
+    "Pinned items in a row", "固定した項目を横に並べる",
+    "Large covers above the list in Your Library, scrolled sideways", "ライブラリのリストの上に大きなカバーを表示し、横にスクロール",
     0,
 };

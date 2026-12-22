@@ -22,6 +22,7 @@ UIViewController *SGRLibrarySettingsPage(void) {
         SGSection(nil, @[
             SGRWithLooks(SGOptionRow(@"Playing song's color", @"Your Library takes the color of the song in the player", SGRKeyLibraryPlayingColour),
                          SGRMiniatureLibrary, SGRMiniatureLibraryColor),
+            SGOptionRow(@"Pinned items in a row", @"Large covers above the list in Your Library, scrolled sideways", SGRKeyLibraryPinnedRow),
             liked,
             chips,
             add,

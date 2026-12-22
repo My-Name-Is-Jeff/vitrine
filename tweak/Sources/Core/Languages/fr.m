@@ -1723,5 +1723,7 @@ const char *const SGLanguage_fr[] = {
     "Home, Library, the tab bar and the now playing bar. Every other screen stays as it is", "Accueil, Bibliothèque, la barre d'onglets et la barre de lecture. Les autres écrans restent tels quels",
     "Pixel night", "Pixels nuit",
     "Bubbles", "Bulles",
+    "Pinned items in a row", "Éléments épinglés en rangée",
+    "Large covers above the list in Your Library, scrolled sideways", "Grandes pochettes au-dessus de la liste de ta bibliothèque, à faire défiler sur le côté",
     0,
 };

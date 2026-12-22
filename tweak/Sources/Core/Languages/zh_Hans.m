@@ -1723,5 +1723,7 @@ const char *const SGLanguage_zh_Hans[] = {
     "Home, Library, the tab bar and the now playing bar. Every other screen stays as it is", "主页、音乐库、标签栏和正在播放栏。其他页面保持不变",
     "Pixel night", "像素·夜晚",
     "Bubbles", "气泡",
+    "Pinned items in a row", "置顶项目横向排列",
+    "Large covers above the list in Your Library, scrolled sideways", "在音乐库列表上方显示大封面，可左右滚动",
     0,
 };

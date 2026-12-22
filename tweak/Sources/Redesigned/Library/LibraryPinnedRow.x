@@ -1,0 +1,189 @@
+// Library redesign: the pinned items as a row of large covers over the list (SGRKeyLibraryPinnedRow, off by default).
+//
+// Spotify 9.1.90 ships a "Pins" group switched off (its flag takes control, always or greater_than_4): pinned items
+// leave the list for a section of their own, two compact tiles wide up to four pins, with a button for a grid of cards
+// or a list past that. The flag is forced, and the section's layout (section 0 of YourLibraryCompositionalLayout while
+// anything is pinned; the list's own sections take the safe area as their inset reference and it does not) is replaced
+// by one that scrolls sideways. With nothing pinned Spotify makes no such section, so there is no gap.
+//
+// The cells stay Spotify's, so a tap, a hold and the sort order are the list's. A compact tile (id=Shortcut.Card.Home)
+// is a small cover beside its name: it is kept unseen under a card of ours that shows its cover large over its name,
+// and sized so that its own cover comes out the card's size, which is the size Spotify loads the picture at.
+#import "Core/SGCore.h"
+#import "Core/SGUIMode.h"
+#import "Settings/SGModPage.h"
+#import "Redesigned/Kit/SGRKit.h"
+#import "Redesigned/Kit/SGRedesign.h"
+#import "Library.h"
+
+static const CGFloat kEdge = 16, kGap = 12, kTextGap = 8;
+static const CGFloat kTilePadding = 16;   // what a tile keeps beside its cover, however wide it is
+
+static UIFont *titleFont(void) { return SGRFont(UIFontTextStyleFootnote, UIFontWeightSemibold, UIContentSizeCategoryAccessibilityMedium); }
+
+static NSCollectionLayoutSection *rowOf(NSCollectionLayoutSection *pins, id<NSCollectionLayoutEnvironment> environment) {
+    // Three covers and a quarter of the next on a phone, and more of the same size on an iPad.
+    CGFloat width = environment.container.contentSize.width;
+    CGFloat side = floor((MIN(width, 440) - kEdge - 3 * kGap) / 3.25);
+    CGFloat height = side + kTextGap + ceil(titleFont().lineHeight * 2);
+    NSCollectionLayoutSize *size = [NSCollectionLayoutSize sizeWithWidthDimension:[NSCollectionLayoutDimension absoluteDimension:side]
+                                                                 heightDimension:[NSCollectionLayoutDimension absoluteDimension:height]];
+    NSCollectionLayoutItem *item = [NSCollectionLayoutItem itemWithLayoutSize:size];
+    NSCollectionLayoutSection *row = [NSCollectionLayoutSection sectionWithGroup:[NSCollectionLayoutGroup horizontalGroupWithLayoutSize:size subitems:@[item]]];
+    row.orthogonalScrollingBehavior = UICollectionLayoutSectionOrthogonalScrollingBehaviorContinuous;
+    row.interGroupSpacing = kGap;
+    row.contentInsets = NSDirectionalEdgeInsetsMake(0, kEdge, 8, kEdge);
+    row.supplementaryContentInsetsReference = UIContentInsetsReferenceNone;
+    row.boundarySupplementaryItems = pins.boundarySupplementaryItems;
+    return row;
+}
+
+#pragma mark - the card
+
+static char kCardKey;   // on a cell
+
+@interface SGRPinnedCard : UIView
+- (void)readTile;
+@end
+
+@implementation SGRPinnedCard {
+    UIView *_holder;
+    UIImageView *_cover;
+    UILabel *_title;
+    __weak UIView *_tile;
+}
+
+- (instancetype)initWithFrame:(CGRect)frame {
+    self = [super initWithFrame:frame];
+    self.userInteractionEnabled = NO;
+    self.isAccessibilityElement = YES;
+    self.accessibilityTraits = UIAccessibilityTraitButton;
+    _holder = [UIView new];
+    _holder.accessibilityIdentifier = @"Artwork.Row.Library";   // what LibraryRows.x and an app look know a cover by
+    _holder.backgroundColor = SGRElevated(UIColor.blackColor);
+    _cover = [UIImageView new];
+    _cover.contentMode = UIViewContentModeScaleAspectFill;
+    _cover.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    [_holder addSubview:_cover];
+    _title = [UILabel new];
+    _title.numberOfLines = 2;
+    [self addSubview:_holder];
+    [self addSubview:_title];
+    return self;
+}
+
+- (NSString *)accessibilityLabel { return _tile.accessibilityLabel ?: _title.text; }
+- (NSArray<UIAccessibilityCustomAction *> *)accessibilityCustomActions { return _tile.accessibilityCustomActions; }
+
+- (void)follow:(UIView *)tile {
+    static char kImageKey, kHolderKey;
+    _tile = tile;
+    UIView *source = nil;
+    for (UIView *view in SGRFindByIdentifier(tile, @"Encore.ImageView", &kHolderKey).subviews) if ([view isKindOfClass:UIImageView.class]) source = view;
+    _cover.image = ((UIImageView *)source).image;
+    __weak SGRPinnedCard *weakSelf = self;
+    if (source) SGRObserveImage((UIImageView *)source, &kImageKey, ^(UIImageView *view) {
+        SGRPinnedCard *card = weakSelf;
+        if (!card || ![view isDescendantOfView:card->_tile]) return;
+        card->_cover.image = view.image;
+        [card readTile];
+    });
+    [self readTile];
+}
+
+- (void)readTile {
+    static char kNameKey, kPlayingKey;
+    UIView *name = SGRFindByIdentifier(_tile, @"Shortcut.Card.Home.Content.title-internal", &kNameKey);
+    UIView *playing = SGRFindByIdentifier(_tile, @"Shortcut.Card.Home.Content.playback", &kPlayingKey);
+    _title.text = [name isKindOfClass:UILabel.class] ? ((UILabel *)name).text : _tile.accessibilityLabel;
+    _title.font = titleFont();
+    _title.textColor = playing && !playing.hidden ? SGColorRGB(SGRAccentRGB()) : SGRPrimary();
+    [self setNeedsLayout];
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    CGFloat side = self.bounds.size.width;
+    _holder.frame = CGRectMake(0, 0, side, side);
+    CGSize text = [_title sizeThatFits:CGSizeMake(side, CGFLOAT_MAX)];
+    _title.frame = CGRectMake(0, side + kTextGap, side, MIN(text.height, MAX(0, self.bounds.size.height - side - kTextGap)));
+}
+@end
+
+static void dressPin(UICollectionViewCell *cell) {
+    static char kTileKey;
+    UIView *tile = SGRFindByIdentifier(cell.contentView, @"Shortcut.Card.Home", &kTileKey);
+    SGRPinnedCard *card = objc_getAssociatedObject(cell, &kCardKey);
+    if (!tile) {
+        [card removeFromSuperview];
+        return;
+    }
+    if (!card) {
+        card = [SGRPinnedCard new];
+        objc_setAssociatedObject(cell, &kCardKey, card, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (card.superview != cell) [cell addSubview:card];
+    SGRSuppress(tile);
+    CGFloat side = cell.bounds.size.width;
+    CGRect source = CGRectMake(0, 0, side + kTilePadding, side);
+    if (!CGRectEqualToRect(cell.contentView.frame, source)) cell.contentView.frame = source;
+    card.frame = cell.bounds;
+    [card follow:tile];
+    // One group to VoiceOver.
+    UIView *row = cell.superview;
+    if (row.accessibilityContainerType != UIAccessibilityContainerTypeSemanticGroup) row.accessibilityContainerType = UIAccessibilityContainerTypeSemanticGroup;
+}
+
+%hook _TtC21YourLibrary_CommonKit47YourLibrarySwipeableCollectionViewCellContainer
+- (void)layoutSubviews {
+    %orig;
+    dressPin((UICollectionViewCell *)self);
+}
+%end
+
+// A tile taken for another item, or whose playing mark comes and goes, is laid out again (Home/HomeCards.x).
+%hook _TtC19LegacyUI_ECMCoreKit31InteractableLayoutBackingButton
+- (void)layoutSubviews {
+    %orig;
+    UIView *view = (UIView *)self;
+    if (![view.accessibilityIdentifier isEqualToString:@"Shortcut.Card.Home"]) return;
+    while (view && ![view isKindOfClass:UICollectionViewCell.class]) view = view.superview;
+    if (view) [(SGRPinnedCard *)objc_getAssociatedObject(view, &kCardKey) readTile];
+}
+%end
+
+// Spotify's button for its other layouts, shown past four pins: a grid and a list that this row has no room for.
+%hook _TtC21YourLibrary_CommonKit62YourLibraryCollectionReusableViewSupplementaryElementContainer
+- (void)layoutSubviews {
+    %orig;
+    static char kToggleKey;
+    UIView *toggle = SGRFindByIdentifier((UIView *)self, @"YourLibraryPinnedGrid.layoutToggle", &kToggleKey);
+    if (toggle) SGRSuppress(toggle);
+}
+%end
+
+%hook _TtC28YourLibrary_YourLibraryXImpl30YourLibraryCompositionalLayout
+- (id)initWithSectionProvider:(UICollectionViewCompositionalLayoutSectionProvider)provider configuration:(id)configuration {
+    return %orig(^NSCollectionLayoutSection *(NSInteger section, id<NSCollectionLayoutEnvironment> environment) {
+        NSCollectionLayoutSection *made = provider(section, environment);
+        if (section > 0 || made.contentInsetsReference == UIContentInsetsReferenceSafeArea) return made;
+        return rowOf(made, environment);
+    }, configuration);
+}
+%end
+
+// The layout last picked with that button, kept for each account and read as Library opens, back to the tiles.
+static void pickTiles(void) {
+    NSArray *keys = CFBridgingRelease(CFPreferencesCopyKeyList(kCFPreferencesCurrentApplication, kCFPreferencesCurrentUser, kCFPreferencesAnyHost));
+    for (NSString *key in keys) if ([key hasPrefix:@"ios-feature-yourlibraryx-"] && [key hasSuffix:@"-pinsViewMode"]) {
+        [NSUserDefaults.standardUserDefaults setObject:@"compactGrid" forKey:key];
+    }
+}
+
+%ctor {
+    if (SGHidden(SGRKeyLibraryPinnedRow)) SGRedesignForceFlags(@"library pinned row", @{@"ios-feature-yourlibaryx.pinned_grid_style": @"always"});
+    if (!SGRedesignedUI() || !SGHidden(SGRKeyLibraryPinnedRow)) return;
+    pickTiles();
+    %init;
+    SGRequireClasses(@[@"_TtC28YourLibrary_YourLibraryXImpl30YourLibraryCompositionalLayout"]);
+}

@@ -927,7 +927,9 @@ Redesigned:
                   sorting a library is not something the page can do without, and Spotify already draws them on the
                   system's own glass. Playing song's color (the Library page of Mod Settings, off until switched on, read at
                   launch) lays the playing cover's tint behind the header, fading to clear at the header's foot since the
-                  rows paint their own black, with no view while nothing is in the player (LibraryPlayingColour.x)
+                  rows paint their own black, with no view while nothing is in the player (LibraryPlayingColour.x). Pinned items in a row (the same page,
+                  `spotifyglass.redesign.library.pinnedRow`, off until switched on, read at launch) forces Spotify's own
+                  unreleased Pins group and lays its section out sideways with large covers (LibraryPinnedRow.x)
     Playlist/     the playlist page (Liked Songs and one's own too, all three being the same page) the way the Music
                   app lays one out: the cover full bleed across the top dissolving into the page's field with no seam,
                   the title, the creator and the length centered under it, one row of glass controls (shuffle, a
