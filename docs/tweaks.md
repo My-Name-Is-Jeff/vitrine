@@ -1265,14 +1265,18 @@ Spotify behind a symbol on a tile of its own color, gray chevrons and footnote h
 page. It sorts every
 setting by the part of Spotify it changes, so a part's glass, its hide switches and its flags sit on
 one page, the mod's own rows first and Spotify's flags below them or on a sub page named after what
-they change. Its main page groups the rows by what they are, in cards with no headings as Settings has its own,
-under the signing and environment warnings: Redesigned UI, Appearance and Tab bar, with a restart note; Home (Home &
-Library in the native look), Player, Lyrics, Albums and Artists; Karaoke, Spatial voice (where the iPhone reads headphone
-motion), Audio effects, AutoMix, Live Activity, AirPods gestures and Listening stats; Lock screen, Vibrations and Premium, ads &
-privacy; Labs and All flags; App language (see App language below) and Mod. After an update the rows named in `App/Pages.m`'s `SGSettingsNewPages` (edited at each
+they change. Its main page groups the rows by what they are, a heading over each card, under the signing and
+environment warnings, which have none. Look: Redesigned UI, Appearance, Tab bar and App language (see App language
+below), with a restart note. Screens: Home, Search and Library (Home & Library in the native look), Player, Lyrics,
+Albums and Artists in the redesign, and DJ. Sound: Karaoke, Spatial voice (where the iPhone reads headphone motion),
+Audio effects, AutoMix and Vibrations. Outside Spotify: Lock screen, Live Activity (iOS 17 and later) and AirPods
+gestures. Advanced: Premium, ads & privacy, Labs and All flags. More: Listening stats and Mod. Search leaves these
+headings out of a result's path. A row whose page is mostly one setting shows it beside the chevron: the player's background
+and the lyrics' look (the redesign only), the lock screen's artwork (iOS 26 and later), On or Off for a feature,
+the language and the version. The page reads these every second, so each is a cheap read of what is stored. After an update the rows named in `App/Pages.m`'s `SGSettingsNewPages` (edited at each
 release, for the version in `SGSettingsNewVersion`: the release the list ships in, which is the version after the one in
-version.txt at the time of editing) wear a "New" capsule until the page is opened, kept in `spotifyglass.settingsNewSeen`;
-a fresh install, search results, and a row with a value or too narrow for the capsule show none. It is checked in the simulator
+version.txt at the time of editing) wear a "New" capsule right after the title until the page is opened, kept in `spotifyglass.settingsNewSeen`;
+a fresh install, search results, and a row whose title and value leave no room for the capsule show none. It is checked in the simulator
 against harness/mod-settings/. The Appearance page has, in the native look, AMOLED (the redesign is always black), then the stored look's Accent color
 preset, a pull-down of Spotify, Apple Music, Apple Music (Classic) and Custom read off the color stored (a color set before the presets
 existed reads as Custom, Apple Music's blue as Apple Music, its classic red as Apple Music (Classic)), and Accent color, the hex and a swatch of the color in

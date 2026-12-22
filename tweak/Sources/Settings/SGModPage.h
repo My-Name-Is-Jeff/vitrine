@@ -66,8 +66,8 @@
 // One of a few rows picked from on the page itself (an action row each): a checkmark against it while this answers
 // YES, read as the row is drawn, so its action reloads the table.
 @property (nonatomic, copy) BOOL (^checked)(void);
-// A page row's "New" capsule before its chevron, shown while this answers YES (asked as the row is drawn; a row
-// with a value, or with no room beside its title, shows none). `opened` runs when a tap opens the row's page,
+// A page row's "New" capsule right after its title, shown while this answers YES (asked as the row is drawn; a row
+// whose value and chevron leave it no room beside the title shows none). `opened` runs when a tap opens the row's page,
 // not when search builds the page to index it.
 @property (nonatomic, copy) BOOL (^isNew)(void);
 @property (nonatomic, copy) void (^opened)(void);

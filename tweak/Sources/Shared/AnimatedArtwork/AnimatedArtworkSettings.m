@@ -16,6 +16,17 @@ SGLockArtwork SGLockScreenArtwork(void) {
     return SGLockArtworkOff;
 }
 
+// SGLockArtwork's names, in its order.
+static NSArray<NSString *> *artworkNames(void) {
+    return @[@"Off", @"Moving artwork", @"Lyrics", @"Every song", @"Moving artwork with lyrics"];
+}
+
+NSString *SGLockScreenArtworkSummary(void) {
+    NSInteger artwork = SGLockScreenArtwork();
+    NSArray<NSString *> *names = artworkNames();
+    return names[(NSUInteger)(artwork >= 0 && artwork < (NSInteger)names.count ? artwork : SGLockArtworkOff)];
+}
+
 NSArray *SGLockScreenMotionRows(void) {
     if (@available(iOS 26.0, *)) {
         SGLockScreenArtwork();   // moves the old switch over before the row reads the new key
@@ -41,8 +52,7 @@ NSArray *SGLockScreenMotionRows(void) {
             SGChoiceRow(@"Full-screen artwork", @"The Canvas or Apple Music's animated cover, or the lyrics a line at a time. "
                                                  @"Every song puts the cover over a moving blur of it where a song has neither. "
                                                  @"Moving artwork with lyrics puts the lines over the Canvas or animated cover",
-                        SGKeyLockScreenArtwork, @[@"Off", @"Moving artwork", @"Lyrics", @"Every song", @"Moving artwork with lyrics"],
-                        SGLockArtworkOff),
+                        SGKeyLockScreenArtwork, artworkNames(), SGLockArtworkOff),
             style,
             translation,
             star,

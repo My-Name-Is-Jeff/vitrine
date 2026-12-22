@@ -3,6 +3,8 @@
 #import <UIKit/UIKit.h>
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
+#import "Redesigned/Player/Player.h"
+#import "Redesigned/Lyrics/LyricsLook.h"
 
 extern BOOL SGHarnessWarning;
 
@@ -40,6 +42,13 @@ NSString *SGSingSummary(void) { return @"Off"; }
 // An iPhone that reads headphone motion, with Spatial voice off.
 BOOL SGSingSpatialAvailable(void) { return YES; }
 BOOL SGSingSpatial(void) { return NO; }
+BOOL SGMusicHapticsOn(void) { return NO; }
+BOOL SGMusicHapticsInBackground(void) { return NO; }
+SGRPlayerBackgroundKind SGRPlayerBackground(void) { return SGRPlayerBackgroundStill; }
+NSArray<NSString *> *SGRPlayerBackgroundNames(void) { return @[@"Still"]; }
+SGRLyricsLook SGRLyricsLookNow(void) { return (SGRLyricsLook){0}; }
+NSInteger SGRLyricsLookPresetIndex(SGRLyricsLook look) { return 0; }
+NSArray<NSString *> *SGRLyricsLookPresetNames(void) { return @[@"Apple Music"]; }
 
 void SGCheckForUpdate(BOOL force) {}
 void SGWatchForUpdates(void) {}
