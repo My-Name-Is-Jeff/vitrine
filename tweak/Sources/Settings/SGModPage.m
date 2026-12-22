@@ -868,6 +868,7 @@ static void markRestartRows(NSArray<SGModSection *> *sections, BOOL page) {
     UIView *_preview, *_cover;
     CAGradientLayer *_fade;
     BOOL _pinned;
+    UIView *_ring;
     CGFloat _leadY;   // how far the lead has moved down the header to stay in sight
 }
 
@@ -1186,6 +1187,30 @@ BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections) {
     if (CGSizeEqualToSize(_header.bounds.size, size)) return;
     _header.frame = (CGRect){CGPointZero, size};
     table.tableHeaderView = _header;
+}
+
+- (void)ringInPreview:(UIView *(^)(void))part {
+    [_ring removeFromSuperview];
+    UIView *ring = _ring = [UIView new];
+    __weak typeof(self) weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        SGModPage *page = weakSelf;
+        if (!page || page->_ring != ring) return;
+        UIView *lead = page->_header.lead, *view = part();
+        if (!view.window || ![view isDescendantOfView:lead]) return;
+        ring.frame = CGRectInset([lead convertRect:view.bounds fromView:view], -5, -5);
+        ring.userInteractionEnabled = NO;
+        ring.layer.borderWidth = 2;
+        ring.layer.borderColor = SGAccentMark().CGColor;
+        ring.layer.cornerRadius = MIN(MAX(view.layer.cornerRadius, 3) + 5, ring.bounds.size.height / 2);
+        ring.layer.cornerCurve = kCACornerCurveContinuous;
+        ring.alpha = 0;
+        [lead addSubview:ring];
+        [UIView animateWithDuration:0.15 animations:^{ ring.alpha = 1; } completion:^(BOOL shown) {
+            [UIView animateWithDuration:0.15 delay:0.6 options:UIViewAnimationOptionCurveEaseOut animations:^{ ring.alpha = 0; }
+                             completion:^(BOOL gone) { [ring removeFromSuperview]; }];
+        }];
+    });
 }
 
 - (BOOL)previewStays {
