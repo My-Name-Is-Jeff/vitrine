@@ -10,6 +10,7 @@
 //     PlaylistHeader.x  the header: the cover full bleed at the top dissolving into the field, the title,
 //                       the creator and the length centered under it, and one row of glass controls --
 //                       shuffle, a prominent Play capsule, add, and more where Spotify still has it
+//     PlaylistChipsGlass.x  the chip rows over the first track on Liquid Glass from iOS 26, off until switched on
 //     PlaylistRows.x    the track rows on the field with no surface of their own, rounded artwork, a
 //                       hairline between them, and the curation pills collapsed
 //     PlaylistMenu.x    Sort and Mix, the two of the curation pills the ⋯ menu does not already offer,
@@ -61,5 +62,8 @@ UIColor *SGRPlaylistFieldColor(UIView *view);
 void SGRPlaylistSetArtwork(UIView *view, UIImage *image);
 // The page `view` is on has no cover to wait for (Liked Songs): shown now rather than after the field's limit.
 void SGRPlaylistShowPage(UIView *view);
+
+// PlaylistChipsGlass.x. Liked Songs' genres and a playlist's chips on Liquid Glass, from iOS 26. Off until switched on; read at launch.
+#define SGRKeyPlaylistGlassChips @"spotifyglass.redesign.playlist.glassChips"
 
 CGFloat SGRPlaylistRestingOffset(UIScrollView *list);
