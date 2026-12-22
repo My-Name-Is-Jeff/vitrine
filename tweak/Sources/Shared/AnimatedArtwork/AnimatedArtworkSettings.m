@@ -36,9 +36,11 @@ static NSArray<SGModRow *> *atOnce(NSArray<SGModRow *> *rows) {
 NSArray *SGLockScreenMotionRows(void) {
     if (@available(iOS 26.0, *)) {
         SGLockScreenArtwork();   // moves the old switch over before the row reads the new key
-        SGModRow *style = SGChoiceRow(@"Lyrics style", @"Still draws each line once; Animated breathes the cover behind it. "
-                                                       @"With moving artwork, for songs that have none",
-                                      SGKeyLockScreenLyricsStyle, @[@"Still", @"Animated"], 0);
+        SGModRow *style = SGChoiceRow(@"Lyrics style", @"How each line is drawn. With moving artwork, for songs that have none",
+                                      SGKeyLockScreenLyricsStyle, @[@"Still", @"Animated", @"Poster", @"Record", @"Chat"], 0);
+        style.choiceNotes = @[@"The words over the blurred cover", @"The blurred cover slowly breathes behind the words",
+                              @"Large words on a color from the cover", @"The cover on a record, above serif words",
+                              @"The lines as message bubbles"];
         style.visible = ^BOOL { return SGLockArtworkShowsLyrics(SGLockScreenArtwork()); };
         SGModRow *translation = SGOptionRow(@"Translation under the line", @"A line with a translation shows it dimmed under it, "
                                                                            @"in the next line's place", SGKeyLockScreenLyricsTranslation);
