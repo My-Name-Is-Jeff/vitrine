@@ -552,9 +552,11 @@ Shared:
                   ("sing: separates again"), and a second after the page is popped, covered or in the background it
                   rests again. The song's timed lyrics steer it too (SingParts.m; Sing.x's updatePart), all off until chosen
                   and only below As sung: Your part (spotifyglass.sing.part) takes the vocals out for one side of a
-                  duet alone, the side being the lines' align, a line everyone sings (Apple's v1000) always the user's;
+                  duet alone, the singers in the order heard (the lines' voice, or their align in lyrics that name none),
+                  a line everyone sings (Apple's v1000) always the user's;
                   Keep backing vocals brings them back where no lead is sung over them; Rest in long breaks tells the
-                  engine of a stretch of 8 s or more with nothing sung (SGSingEngineSetBreak), whose windows pass without
+                  engine of a stretch of 8 s or more with nothing sung (SGSingEngineSetBreak; the other singer's long parts
+                  count whatever this switch says), whose windows pass without
                   the model, clear of the lines around it and of 12 s at each end of the song, where a crossfade plays
                   another one, and never with Spatial voice on or an instrument below 1. A song with no timed lyrics
                   plays as with none of the three. From the

@@ -87,7 +87,7 @@ typedef NS_ENUM(NSUInteger, SGKaraokeAlign) {
 @property (nonatomic, copy) NSArray<SGKaraokeWord *> *words;
 @property (nonatomic) NSInteger start, end;
 // The voice singing the line, named as the source names it ("v1", "v2"), nil when it names none.
-// SGKaraokeAlignVoices turns these into alignments; nothing else reads it.
+// SGKaraokeAlignVoices turns these into alignments, and Karaoke tells a duet's singers by them (SingParts.m).
 @property (nonatomic, copy) NSString *voice;
 @property (nonatomic) SGKaraokeAlign align;
 // How finely the source timed it; the words of a line built here from timed words are timed.

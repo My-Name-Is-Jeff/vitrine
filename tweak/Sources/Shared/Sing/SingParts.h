@@ -6,8 +6,8 @@
 
 @class SGKaraokeLine;
 
-// The part the user sings: every voice, or one side of a duet as the lyrics lay it out. A song whose lyrics have one
-// side is every voice whatever is chosen.
+// The part the user sings: every voice, or one singer of a duet, in the order they are heard. A song whose lyrics name
+// one singer is every voice whatever is chosen.
 typedef NS_ENUM(NSInteger, SGSingPart) { SGSingPartAll, SGSingPartFirst, SGSingPartSecond };
 
 // When the user's part is sung (`mine`), and when only what stays is (`others`): the other side's lines, and the backing
@@ -16,7 +16,7 @@ typedef NS_ENUM(NSInteger, SGSingPart) { SGSingPartAll, SGSingPartFirst, SGSingP
 BOOL SGSingWhoSings(NSArray<SGKaraokeLine *> *lines, SGSingPart part, BOOL keepBacking, NSIndexSet **mine, NSIndexSet **others);
 // The ms after `ms` at which `set` next begins or ends; -1 for never.
 NSInteger SGSingNextTurn(NSIndexSet *set, NSInteger ms);
-// The rest of the song's time, whatever its length.
+// The rest of the song's time, whatever its length; empty where `mine` is, as nothing then says when the vocals are sung.
 NSIndexSet *SGSingOutside(NSIndexSet *mine);
 // The long stretch of `idle` that `ms` is in, or the next one, where the model can rest: well clear of the singing around
 // it and of the song's ends, where a crossfade plays another song. Length 0 for none.

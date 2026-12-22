@@ -541,18 +541,21 @@ static void updatePart(void) {
     static SGSingPart part;
     static BOOL keep, breaks;
     static NSIndexSet *others, *idle;
+    static const CFTimeInterval kAskAgain = 10;
     static NSString *asked;
+    static CFAbsoluteTime askedAt;
     SGSingEngine *engine = atomic_load(&sg_engine);
     // Above as sung the slider is after the vocals alone: no part of them is taken out.
-    BOOL follows = engine && SGSingFollowsLyrics() && SGSingOn() && SGSingLevel() < 1;
+    BOOL follows = engine && SGKaraokeRuns() && SGSingFollowsLyrics() && SGSingOn() && SGSingLevel() < 1;
     if (!follows && !followed) return;
     followed = follows;
     unsigned thisTurn = ++turn;
     NSString *track = follows ? SGKaraokePlayingTrack() : nil;
     NSArray<SGKaraokeLine *> *now = track ? SGKaraokeLinesForTrack(track) : nil;
-    if (track && !now && ![track isEqualToString:asked]) {
-        // Once a song, for one whose lyrics nothing asked for as it came.
+    // Again now and then, as an answer can be lost; not at every tick, which for a song no source has starts the search over.
+    if (track && !now && (![track isEqualToString:asked] || CFAbsoluteTimeGetCurrent() - askedAt >= kAskAgain)) {
         asked = track;
+        askedAt = CFAbsoluteTimeGetCurrent();
         SGKaraokeRequestLyrics(track);
     }
     NSInteger ms = now ? SGKaraokePositionMs() : -1;
@@ -705,7 +708,10 @@ float SGSingLevel(void) {
 
 void SGSetSingLevel(float level) {
     level = fmaxf(0, fminf(level, 2));
+    BOOL crosses = (SGSingLevel() < 1) != (level < 1);
     [NSUserDefaults.standardUserDefaults setFloat:level forKey:SGKeySingLevel];
+    // The parts are followed only below as sung.
+    if (crosses) updatePart();
     SGSingEngine *engine = atomic_load(&sg_engine);
     if (engine) SGSingEngineSetLevel(engine, levelNow());
     updateRest();

@@ -18,17 +18,20 @@ static void add(NSMutableIndexSet *set, NSInteger start, NSInteger end) {
     if (end > start) [set addIndexesInRange:NSMakeRange((NSUInteger)start, (NSUInteger)(end - start))];
 }
 
-static BOOL isMine(SGKaraokeLine *line, SGSingPart part, BOOL duet) {
-    return part == SGSingPartAll || !duet || [line.voice isEqualToString:kEveryone]
-           || (line.align == SGKaraokeAlignTrailing) == (part == SGSingPartSecond);
-}
-
-static BOOL isDuet(NSArray<SGKaraokeLine *> *lines) {
-    SGKaraokeAlign first = lines.firstObject.align;
+// The lines of the singer heard second, nil with one singer. By the voices where the lyrics name them, as line.align
+// takes everyone for one of the two when they sing before the second does; by align in lyrics that give only that.
+static NSIndexSet *secondsLines(NSArray<SGKaraokeLine *> *lines) {
+    NSMutableOrderedSet<NSString *> *voices = [NSMutableOrderedSet orderedSet];
     for (SGKaraokeLine *line in lines) {
-        if (line.align != first) return YES;
+        if (line.voice.length && ![line.voice isEqualToString:kEveryone]) [voices addObject:line.voice];
     }
-    return NO;
+    NSString *second = voices.count > 1 ? voices[1] : nil;
+    if (voices.count && !second) return nil;
+    SGKaraokeAlign first = lines.firstObject.align;
+    NSIndexSet *found = [lines indexesOfObjectsPassingTest:^BOOL(SGKaraokeLine *line, NSUInteger i, BOOL *stop) {
+        return second ? [line.voice isEqualToString:second] : line.align != first;
+    }];
+    return found.count ? found : nil;
 }
 
 // When the lead is sung out: a source's line lasts until its backing vocals end, so with those it is the last word's end.
@@ -44,10 +47,12 @@ BOOL SGSingWhoSings(NSArray<SGKaraokeLine *> *lines, SGSingPart part, BOOL keepB
     *mine = *others = nil;
     if (!lines.count || SGKaraokeLinesTiming(lines) == SGKaraokeTimingNone) return NO;
     NSMutableIndexSet *goes = [NSMutableIndexSet indexSet], *stays = [NSMutableIndexSet indexSet];
-    BOOL duet = isDuet(lines);
+    NSIndexSet *seconds = part == SGSingPartAll ? nil : secondsLines(lines);
+    NSUInteger i = 0;
     for (SGKaraokeLine *line in lines) {
+        BOOL second = [seconds containsIndex:i++];
         if (line.timing == SGKaraokeTimingNone) continue;
-        BOOL my = isMine(line, part, duet);
+        BOOL my = !seconds || [line.voice isEqualToString:kEveryone] || second == (part == SGSingPartSecond);
         addLead(my ? goes : stays, line);
         if (line.backing) addLead(my && !keepBacking ? goes : stays, line.backing);
     }
@@ -79,6 +84,7 @@ NSInteger SGSingNextTurn(NSIndexSet *set, NSInteger ms) {
 }
 
 NSIndexSet *SGSingOutside(NSIndexSet *mine) {
+    if (!mine.count) return [NSIndexSet indexSet];
     NSMutableIndexSet *outside = [NSMutableIndexSet indexSetWithIndexesInRange:NSMakeRange(0, INT32_MAX)];
     [outside removeIndexes:mine];
     return outside;

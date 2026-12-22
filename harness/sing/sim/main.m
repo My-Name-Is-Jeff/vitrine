@@ -76,6 +76,7 @@ id SGKaraokePlayer(void) {
 NSString *SGKaraokePlayingTrack(void) { return nil; }
 NSArray<SGKaraokeLine *> *SGKaraokeLinesForTrack(NSString *trackID) { return nil; }
 void SGKaraokeRequestLyrics(NSString *trackID) {}
+BOOL SGKaraokeRuns(void) { return NO; }
 NSInteger SGKaraokePositionMs(void) { return -1; }
 NSInteger SGLyricsTrackOffsetMs(NSString *trackID) { return 0; }
 SGKaraokeTiming SGKaraokeLinesTiming(NSArray<SGKaraokeLine *> *lines) { return SGKaraokeTimingNone; }

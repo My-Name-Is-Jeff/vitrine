@@ -60,9 +60,25 @@ int main(int argc, char **argv) {
 
         NSArray *solo = @[line(15000, 17000, @"v1"), line(40000, 42000, @"v1")];
         CHECK(has(mineOf(solo, SGSingPartSecond, NO), 16000), "a song with one singer is all the user's, whichever part is chosen");
+        // Everyone before the second singer, and before both.
+        for (NSArray<NSString *> *voices in @[@[@"v1", @"v1000", @"v2"], @[@"v1000", @"v1", @"v2"]]) {
+            NSMutableArray<SGKaraokeLine *> *sung = [NSMutableArray array];
+            for (NSString *voice in voices) [sung addObject:line(20000 + 10000 * (NSInteger)sung.count, 22000 + 10000 * (NSInteger)sung.count, voice)];
+            SGKaraokeAlignVoices(sung);
+            NSIndexSet *ones = mineOf(sung, SGSingPartFirst, NO), *twos = mineOf(sung, SGSingPartSecond, NO);
+            BOOL right = YES;
+            for (SGKaraokeLine *l in sung) {
+                right &= has(ones, l.start + 1000) == ![l.voice isEqualToString:@"v2"] && has(twos, l.start + 1000) == ![l.voice isEqualToString:@"v1"];
+            }
+            CHECK(right, "a line everyone sings early on changes neither singer's part");
+        }
+        NSArray<SGKaraokeLine *> *sided = @[line(15000, 17000, nil), line(40000, 42000, nil)];
+        sided[0].align = SGKaraokeAlignTrailing;
+        CHECK(has(mineOf(sided, SGSingPartFirst, NO), 16000) && has(mineOf(sided, SGSingPartSecond, NO), 41000), "with sides and no names, the first is the one heard first");
         SGKaraokeLine *plain = line(0, 0, nil);
         plain.timing = SGKaraokeTimingNone;
         CHECK(!mineOf(@[plain], SGSingPartAll, NO) && !othersOf(@[plain], SGSingPartFirst, YES), "lyrics with no times say nothing");
+        CHECK(!SGSingOutside(mineOf(@[plain], SGSingPartAll, NO)).count, "nor are they a break from end to end");
 
         CHECK(SGSingNextTurn(others, 0) == 17250 && SGSingNextTurn(others, 17250) == (NSInteger)19250 - 17250 && SGSingNextTurn(others, 100000) == -1, "the next turn");
 

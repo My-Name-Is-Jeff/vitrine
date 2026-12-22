@@ -102,9 +102,9 @@ void SGSingEngineSetPaused(SGSingEngine *engine, bool paused);
 // at half speed, every frame played. Sing.x reads nothing ahead of a seek or a skip Spotify has not carried out yet
 // (0), and on the queue's last track nothing past a second before its end, where Spotify's output may stop.
 void SGSingEngineSetLeadCap(SGSingEngine *engine, double seconds);
-// A stretch with nothing sung in it, in seconds ahead of what plays now (`from` may be behind it): windows all inside it
-// go by without the model, their vocals silence. One at a time, the last one set; none with `to` not after `from`, and
-// a flush ends it. Not for a level or a place given to anything but the vocals, which the model alone can tell.
+// A stretch with no vocals to take out (nothing sung, or only another singer's part), in seconds ahead of what plays now
+// (`from` may be behind it): windows all inside it go by without the model, their vocals silence. One at a time, the last
+// one set; none with `to` not after `from`, and a flush ends it. Not for a level or a place given to anything but the vocals, which the model alone can tell.
 void SGSingEngineSetBreak(SGSingEngine *engine, double from, double to);
 // Drops the sound held ahead, at the next render; the lead reads as dropped from now.
 void SGSingEngineFlush(SGSingEngine *engine);

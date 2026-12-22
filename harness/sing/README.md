@@ -266,7 +266,8 @@ and the backing vocals', the next turn, and the breaks.
 the sound not listened to), a duet whose second singer has 42.42 to 83.42 s: the vocals come back in at 42.28 s and go
 at 83.32 s. Backing vocals after a lead that ends at 104.00 s: in at 104.26 s, out at 106.97 s. Seeked to 184 s, before a
 break from 191.5 to 202.8 s, the run ends with
-4 windows passed without the model, and so does one in the native look with Spotify's own lyrics alone.
+4 windows passed without the model, and so does one in the native look with Spotify's own lyrics alone. With the model
+resting through the other singer's part too, the same duet sought to 38 and 60 s: 15 windows passed beside 8 with it.
 
 ## Sing end to end in the simulator (`sim/main.m`)
 
