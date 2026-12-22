@@ -1088,8 +1088,7 @@ static void applyHeader(UIView *header, UIView *page) {
     if (!hero.albumID) return;
     if (!info.titleMenu) {
         NSString *albumID = hero.albumID;
-        // From the square cover to the artist's line are 48pt with a title of one line, more with a longer or larger one:
-        // 8 go under the logo, which leaves 4 over it.
+        // Low enough to start where the name does: a taller one rises (SGRHeaderInfo), over the square cover.
         if (!SGRFullBleedCovers()) info.titleImageMaxHeight = 36;
         __weak SGRHeaderInfo *weakInfo = info;
         void (^show)(void) = ^{ SGRLoadLogo(albumID, ^(UIImage *logo) { [weakInfo showTitleImage:logo]; }); };
