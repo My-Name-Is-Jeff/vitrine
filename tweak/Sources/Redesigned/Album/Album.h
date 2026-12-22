@@ -84,6 +84,8 @@ BOOL SGRAlbumIsShow(UIView *page);
 void SGRShowDressPage(UIView *page);
 // ShowPage.x. Lays an episode's row out the redesign's way; NO for any other row.
 BOOL SGRShowDressRow(UICollectionViewCell *cell, UIView *row);
+// AlbumLocalRows.m. Moves a view by a transform, written only when it is another one.
+void SGRAlbumMove(UIView *view, CGFloat x, CGFloat y);
 // AlbumLocalRows.m. Places a Local Files row, laid out already, as a playlist's: `title` is its TitleView, `artists` the
 // label with the artists. Returns the room its cover takes before the text, 0 without one.
 CGFloat SGRAlbumPlaceLocalRow(UIView *row, UIView *title, UIView *artists);

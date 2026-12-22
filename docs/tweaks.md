@@ -971,9 +971,9 @@ Redesigned:
                   show's URI (SGSpotifyShowCover). ShowPage.x draws the page's tabs as a segmented control, tints the
                   trailer's card, and lays out an episode's row: the plays and the date over the title, the length on
                   a play button at the leading edge, the other buttons at the trailing edge, and the row shorter by
-                  the line that left. The row keeps Spotify's height and hangs out under its cell, by the constraint
-                  that pins it there; holding its frame instead made the cell lay out without end while a sheet was
-                  animated. Laid out on the Mac against harness/album/
+                  the line that left. To shorten a row, change the constraint that pins its foot to its cell's, never
+                  its frame: a held frame makes UIKit lay the cell out without end during a sheet's animation, and the
+                  app hangs. Laid out on the Mac against harness/album/
     Artist/       the artist page on the same field and header (Artist.h lists its files), whose one row is a glass "i"
                   that opens About (Spotify's own spotify:artist:<id>:about link), a round white Play drawn play or
                   pause by the player's context (the artist's own, or its popular tracks' list, which ends in artist_<id>; not its radio), and Follow, no shuffle; its Music / Video / Merch

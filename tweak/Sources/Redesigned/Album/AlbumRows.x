@@ -413,7 +413,10 @@ static void applyRow(UIView *cell, UIView *page) {
         if (v == cell) break;
     }
 
-    if (SGRAlbumIsShow(page) && SGRShowDressRow((UICollectionViewCell *)cell, row)) return;
+    if (SGRAlbumIsShow(page)) {
+        SGRShowDressRow((UICollectionViewCell *)cell, row);
+        return;
+    }
 
     BOOL own;
     UIView *title = titleViewOf(row, &own);

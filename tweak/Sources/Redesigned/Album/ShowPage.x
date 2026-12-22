@@ -31,6 +31,7 @@ static void *kLineContext = &kLineContext;
 
 @implementation SGRShowTabs {
     NSArray<UIView *> *_tabs, *_lines;   // Spotify's, those that show, and the line under each
+    NSArray<NSString *> *_names;
 }
 
 // Spotify's line under a tab: its last child, 2pt tall, whichever tab is in front.
@@ -49,14 +50,13 @@ static UIView *buttonOf(UIView *tab) {
         [lines addObject:lineOf(tab)];
         [names addObject:buttonOf(tab).accessibilityLabel];
     }
-    BOOL same = self.numberOfSegments == names.count && [lines isEqualToArray:_lines ?: @[]];
-    for (NSUInteger i = 0; same && i < names.count; i++) same = [names[i] isEqualToString:[self titleForSegmentAtIndex:i]];
-    if (!same) {
+    if (![lines isEqualToArray:_lines] || ![names isEqualToArray:_names]) {
         [self stopWatching];
         [self removeAllSegments];
         for (NSUInteger i = 0; i < names.count; i++) [self insertSegmentWithTitle:names[i] atIndex:i animated:NO];
         _tabs = [tabs copy];
         _lines = lines;
+        _names = names;
         for (UIView *line in lines) [line addObserver:self forKeyPath:@"alpha" options:0 context:kLineContext];
     }
     [self follow];
@@ -85,7 +85,7 @@ static UIView *buttonOf(UIView *tab) {
 
 @end
 
-static char kHeadingKey, kTabsKey, kContainerKey, kOverlayKey;
+static char kHeadingKey, kTabsKey, kOverlayKey;
 // Low in Spotify's 44pt, which are pinned 6pt under the round buttons' foot.
 static const CGFloat kTabsHeight = 32, kTabsBelow = 2;
 
@@ -124,16 +124,17 @@ static char kTrailerKey, kTrailerScrollKey;
 static const CGFloat kTrailerFade = 48;
 
 // Some shows have a card between the header and the tabs, #282828. It takes the page's color, and is gone by the time it
-// would lie behind the name in the bar, which has nothing of its own behind it.
-static void dressTrailer(UIView *page) {
-    UIView *section = SGRFindByIdentifier(page, @"creative-work-trailer-section", &kTrailerKey);
+// would lie behind the name in the bar, which has nothing of its own behind it. Looked for beside the tabs' part of the
+// page and not in it: a show without one is searched on every pass, and that part has the episodes.
+static void dressTrailer(UIView *tabs, UIScrollView *scroll) {
+    UIView *section = nil;
+    for (UIView *part in tabs.superview.subviews) {
+        if (part != tabs && (section = SGRFindByIdentifier(part, @"creative-work-trailer-section", &kTrailerKey))) break;
+    }
     if (!section) return;
     SGForEachView(section, ^(UIView *v) {
         if (v.bounds.size.width > section.bounds.size.width / 2 && SGRIsSheetSurface(v.layer.backgroundColor)) v.backgroundColor = SGRSolidGlassFill();
     });
-    UIView *scroll = section.superview;
-    while (scroll && ![scroll isKindOfClass:UIScrollView.class]) scroll = scroll.superview;
-    if (!scroll) return;
     __weak UIView *weakSection = section;
     void (^fade)(UIScrollView *) = ^(UIScrollView *view) {
         UIView *card = weakSection;
@@ -142,26 +143,21 @@ static void dressTrailer(UIView *page) {
         CGFloat alpha = MAX(0, MIN(1, (top - view.safeAreaInsets.top) / kTrailerFade));
         if (card.alpha != alpha) card.alpha = alpha;
     };
-    SGRFollowOffset((UIScrollView *)scroll, &kTrailerScrollKey, fade);
-    fade((UIScrollView *)scroll);
-}
-
-// A soft top edge blurred the cover and the tabs (9.1.90, 2026-12-22). Nothing else goes by under the bar, as the rows
-// end under the tabs.
-static void hideTopEdge(UIView *view) {
-    if (@available(iOS 26.0, *)) {
-        UIScrollView *scroll = [view isKindOfClass:UIScrollView.class] ? (UIScrollView *)view : nil;
-        if (scroll && !scroll.topEdgeEffect.hidden) scroll.topEdgeEffect.hidden = YES;
-    }
+    SGRFollowOffset(scroll, &kTrailerScrollKey, fade);
+    fade(scroll);
 }
 
 void SGRShowDressPage(UIView *page) {
-    dressTrailer(page);
     UIView *heading = SGRFindByIdentifier(page, @"Components.UI.TabsSectionHeading", &kHeadingKey);
-    if (!heading) return;
-    // The scroll view the header and the pinned tabs are in, and the one over the page that takes the finger.
-    hideTopEdge(SGRFindByIdentifier(page, @"PCFFTabLayoutViewController.containerScrollView", &kContainerKey));
-    hideTopEdge(SGRFindByIdentifier(page, @"PCFFTabLayoutViewController.overlayScrollView", &kOverlayKey));
+    UIView *container = heading.superview;
+    while (container && ![container isKindOfClass:UIScrollView.class]) container = container.superview;
+    if (!container) return;
+    dressTrailer(heading.superview, (UIScrollView *)container);
+    // The scroll view the header and the pinned tabs are in, and the one over the page that takes the finger: their soft
+    // edges blurred the cover and the tabs (9.1.90, 2026-12-22). Nothing else goes by under the bar, as the rows end under
+    // the tabs.
+    SGRHideTopEdge(container);
+    SGRHideTopEdge(SGRFindByIdentifier(page, @"PCFFTabLayoutViewController.overlayScrollView", &kOverlayKey));
     // The tabs come after the page's pass, each with a layout of the heading.
     SGRWatchLayout(heading, ^(UIView *view) { layTabs(view); });
     layTabs(heading);
@@ -180,7 +176,7 @@ static BOOL isPlaying(NSString *episode, SPTPlayerState *state) {
 }
 
 @implementation SGREpisodePlay {
-    BOOL _playing;
+    BOOL _playing, _drawn;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -210,8 +206,9 @@ static BOOL isPlaying(NSString *episode, SPTPlayerState *state) {
 - (void)showEpisode:(NSString *)episode length:(NSString *)length {
     BOOL playing = isPlaying(episode, SGPlayerState());
     self.episode = episode;
-    if (self.configuration.image && playing == _playing && (length == _length || [length isEqualToString:_length])) return;
+    if (_drawn && playing == _playing && (length == _length || [length isEqualToString:_length])) return;
     _playing = playing;
+    _drawn = YES;
     self.length = length;
     UIButtonConfiguration *look = self.configuration;
     look.image = [UIImage systemImageNamed:playing ? @"pause.fill" : @"play.fill"];
@@ -233,7 +230,8 @@ static BOOL isPlaying(NSString *episode, SPTPlayerState *state) {
 
 // What a dressed row changed, to be put back.
 @interface SGREpisodeRow : NSObject
-@property (nonatomic, weak) UIView *line, *name, *about, *strip, *buttons, *divider, *play;
+@property (nonatomic, strong) NSHashTable<UIView *> *moved;
+@property (nonatomic, weak) UIView *play;
 @property (nonatomic, weak) UILabel *label;
 @property (nonatomic, strong) NSAttributedString *full;   // the line as Spotify wrote it
 @property (nonatomic, copy) NSString *shown;              // and its text without the length
@@ -245,32 +243,29 @@ static BOOL isPlaying(NSString *episode, SPTPlayerState *state) {
 @implementation SGREpisodeRow
 @end
 
-static char kDressKey, kPlayPillKey, kArtKey, kNameKey, kLabelKey, kMoreKey, kPlayKey, kDescriptionKey;
+static char kDressKey, kPlayPillKey, kArtKey, kNameKey, kLabelKey, kMoreKey, kPlayKey, kDescriptionKey, kDividerKey, kRowKey;
 // Between the line and the title under it.
 static const CGFloat kLineGap = 2;
 
 static NSString *const kBullet = @" • ";
 
-static void move(UIView *view, CGFloat x, CGFloat y) {
-    CGAffineTransform wanted = CGAffineTransformMakeTranslation(x, y);
-    if (view && !CGAffineTransformEqualToTransform(view.transform, wanted)) view.transform = wanted;
+// Moved by a transform, which a layout leaves alone, and noted to be put back.
+static void move(SGREpisodeRow *dress, UIView *view, CGFloat x, CGFloat y) {
+    if (!view) return;
+    [dress.moved addObject:view];
+    SGRAlbumMove(view, x, y);
 }
 
 // Where Spotify laid `view`, in the row: its place less what this moved it by.
 static CGRect laid(UIView *view, UIView *row) {
-    return CGRectOffset([row convertRect:view.bounds fromView:view], -view.transform.tx, -view.transform.ty);
+    return CGRectOffset(SGFrameIn(view, row), -view.transform.tx, -view.transform.ty);
 }
 
 static void undress(UICollectionViewCell *cell) {
     SGREpisodeRow *dress = objc_getAssociatedObject(cell, &kDressKey);
     if (!dress) return;
     objc_setAssociatedObject(cell, &kDressKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    move(dress.line, 0, 0);
-    move(dress.name, 0, 0);
-    move(dress.about, 0, 0);
-    move(dress.strip, 0, 0);
-    move(dress.buttons, 0, 0);
-    move(dress.divider, 0, 0);
+    for (UIView *view in dress.moved) SGRAlbumMove(view, 0, 0);
     // Only where it is still this row's text: Spotify may have written the next one already.
     UILabel *label = dress.label;
     if ([label.text isEqualToString:dress.shown]) label.attributedText = dress.full;
@@ -293,7 +288,7 @@ BOOL SGRShowDressRow(UICollectionViewCell *cell, UIView *row) {
     UIView *more = SGRFindByIdentifier(row, @"Components.UI.ContextMenuButton*", &kMoreKey);
     UIView *play = SGRFindByIdentifier(row, @"header-play-button", &kPlayKey);
     UIView *name = SGRFindByIdentifier(row, @"EncoreConsumerMobile.View.Granular.Title", &kNameKey).superview;
-    if (![label isKindOfClass:UILabel.class] || !label.attributedText.length || !more || !play || !name) return NO;
+    if (![label isKindOfClass:UILabel.class] || !label.text.length || !more || !play || !name) return NO;
     UIView *line = label, *buttons = play, *strip;
     while (line && line != row && !SGClassEndsWith(line.class, @"ContentSizeCategoryDynamicLayout")) line = line.superview;
     // Both ⋯ and play are in the row of buttons, and that is in the strip.
@@ -304,13 +299,10 @@ BOOL SGRShowDressRow(UICollectionViewCell *cell, UIView *row) {
     SGREpisodeRow *dress = objc_getAssociatedObject(cell, &kDressKey);
     if (!dress) {
         dress = [SGREpisodeRow new];
+        dress.moved = [NSHashTable weakObjectsHashTable];
         dress.color = label.textColor;
         objc_setAssociatedObject(cell, &kDressKey, dress, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    dress.line = line;
-    dress.name = name;
-    dress.strip = strip;
-    dress.buttons = buttons;
     dress.play = play;
     dress.label = label;
     // By its text: the color below is in the attributes, and a line written on every pass lays the cell out again.
@@ -331,19 +323,18 @@ BOOL SGRShowDressRow(UICollectionViewCell *cell, UIView *row) {
                && (rtl ? CGRectGetMaxX(title) <= artwork.origin.x + 1 : title.origin.x >= CGRectGetMaxX(artwork) - 1);
     UIView *about = SGRFindByIdentifier(row, @"EncoreConsumerMobile.View.Granular.Description", &kDescriptionKey);
     if (about.hidden) about = nil;
-    dress.about = about;
     CGFloat cut = 0, spill = MAX(0, ceil(height - artwork.size.height));
     if (beside) {
         CGFloat top = round(artwork.origin.y + (artwork.size.height + spill - height) / 2);
-        move(line, rtl ? CGRectGetMaxX(title) - CGRectGetMaxX(text) : title.origin.x - text.origin.x, top - text.origin.y);
-        move(name, 0, top + text.size.height + kLineGap - title.origin.y);
-        move(about, 0, spill);
+        move(dress, line, rtl ? CGRectGetMaxX(title) - CGRectGetMaxX(text) : title.origin.x - text.origin.x, top - text.origin.y);
+        move(dress, name, 0, top + text.size.height + kLineGap - title.origin.y);
+        move(dress, about, 0, spill);
         // The line's own height and the gap over it.
         cut = CGRectGetMaxY(text) - spill - CGRectGetMaxY(about ? laid(about, row) : artwork);
     } else {
-        move(line, 0, 0);
-        move(name, 0, 0);
-        move(about, 0, 0);
+        move(dress, line, 0, 0);
+        move(dress, name, 0, 0);
+        move(dress, about, 0, 0);
     }
     dress.cut = MAX(0, round(cut));
 
@@ -355,11 +346,10 @@ BOOL SGRShowDressRow(UICollectionViewCell *cell, UIView *row) {
         if ([play isDescendantOfView:sub] || sub.bounds.size.width < 1) continue;
         last = rtl ? MIN(last, CGRectGetMinX(sub.frame)) : MAX(last, CGRectGetMaxX(sub.frame));
     }
-    move(buttons, rtl ? CGRectGetMinX(played) - last : CGRectGetMaxX(played) - last, 0);
-    move(strip, 0, -dress.cut);
-    UIView *divider = SGFirstView(row, ^BOOL(UIView *v) { return SGClassEndsWith(v.class, @"ListRow7Divider"); });
-    dress.divider = divider;
-    move(divider, 0, -dress.cut);
+    move(dress, buttons, rtl ? CGRectGetMinX(played) - last : CGRectGetMaxX(played) - last, 0);
+    move(dress, strip, 0, -dress.cut);
+    UIView *divider = SGFindRemembered(row, &kDividerKey, ^BOOL(UIView *v) { return SGClassEndsWith(v.class, @"ListRow7Divider"); });
+    move(dress, divider, 0, -dress.cut);
 
     SGREpisodePlay *pill = objc_getAssociatedObject(cell, &kPlayPillKey);
     if (!pill) {
@@ -400,22 +390,18 @@ static NSLayoutConstraint *footOf(UIView *content) {
     // Dressed at its size, which it does not have before its first pass.
     [cell.contentView layoutIfNeeded];
     // By class: the row has its identifier only after Spotify has measured it.
-    UIView *row = SGFirstView(cell.contentView, ^BOOL(UIView *v) { return SGClassEndsWith(v.class, @"Encore7ListRow"); });
+    UIView *row = SGFindRemembered(cell.contentView, &kRowKey, ^BOOL(UIView *v) { return SGClassEndsWith(v.class, @"Encore7ListRow"); });
     CGFloat before = ((SGREpisodeRow *)objc_getAssociatedObject(cell, &kDressKey)).foot.constant;
-    if (!row || !SGRShowDressRow(cell, row)) {
-        undress(cell);
-        result.size = CGSizeMake(result.size.width, result.size.height + before);
-        return result;
-    }
+    if (!row || !SGRShowDressRow(cell, row)) undress(cell);
     // The row keeps Spotify's height and hangs out under its shorter cell, by the constraint that pins it there. Holding
     // the content's frame instead fought the cell's own layout, which never ended in a sheet's animation (2026-12-22).
     SGREpisodeRow *dress = objc_getAssociatedObject(cell, &kDressKey);
     dress.foot = footOf(cell.contentView);
     CGFloat foot = dress.foot ? dress.cut : 0;
-    if (dress.foot.constant != foot) dress.foot.constant = foot;
+    if (dress && dress.foot.constant != foot) dress.foot.constant = foot;
     result.size = CGSizeMake(result.size.width, result.size.height + before - foot);
     static BOOL logged;
-    if (!logged) {
+    if (dress && !logged) {
         logged = YES;
         SGLog(@"redesign show: an episode's row %.0fpt, %.0f less than Spotify's", result.size.height, foot);
     }

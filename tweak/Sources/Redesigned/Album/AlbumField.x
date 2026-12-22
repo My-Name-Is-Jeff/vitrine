@@ -289,7 +289,7 @@ static void dressEpisodeComments(UIView *cell) {
 // cover's color arrives after that pass, so the headers on screen are painted again when a field's changes.
 static NSString *const kFilterHeading = @"Components.UI.SortAndFilterHeading";
 static NSHashTable<UIView *> *sg_filterHeaders;
-static char kFilterListKey, kFilterOverKey, kFilterFillKey;
+static char kFilterListKey, kFilterFillKey;
 
 static void paintFilterHeader(UIView *header, BOOL animated) {
     UIView *heading = SGRFindByIdentifier(header, kFilterHeading, NULL);
@@ -298,16 +298,18 @@ static void paintFilterHeader(UIView *header, BOOL animated) {
     [sg_filterHeaders addObject:header];
     // Nothing passes under it until the list has moved, and at the page's foot the field is darker than its own color.
     UIScrollView *list = (UIScrollView *)header.superview;
-    BOOL over = [list isKindOfClass:UIScrollView.class] && list.contentOffset.y > 0.5;
+    BOOL over = NO;
     if ([list isKindOfClass:UIScrollView.class]) {
+        over = list.contentOffset.y > 0.5;
+        __block BOOL was = over;
         // Followed once for each list, whose header can be another by then.
         SGRFollowOffset(list, &kFilterListKey, ^(UIScrollView *scroll) {
-            if ([objc_getAssociatedObject(scroll, &kFilterOverKey) boolValue] == (scroll.contentOffset.y > 0.5)) return;
+            if (was == (scroll.contentOffset.y > 0.5)) return;
+            was = !was;
             for (UIView *other in sg_filterHeaders.allObjects) {
                 if (other.superview == scroll) paintFilterHeader(other, NO);
             }
         });
-        objc_setAssociatedObject(list, &kFilterOverKey, @(over), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     // The color is an image view's, which the repaint hook leaves alone: on a black field it takes the heading's own away.
     UIView *fill = objc_getAssociatedObject(heading, &kFilterFillKey);
