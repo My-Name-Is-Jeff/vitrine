@@ -34,7 +34,6 @@ void SGRNotePlaylistSortSource(UIView *button) {}
 BOOL SGROpenLegacyPlaylistSort(UIView *anchor, UIView *nativeSource) { return NO; }
 void SGRSetSheetPaintRoot(UIView *root) {}
 NSString *SGRPlaylistFormatListType(UIViewController *headerVC) { return nil; }
-NSString *SGL(NSString *english) { return english; }
 // The accent as SGRAccent.x reads it, its hooks apart.
 NSInteger SGRAccentRGB(void) {
     id stored = [NSUserDefaults.standardUserDefaults objectForKey:@"spotifyglass.redesign.accent"];
@@ -50,9 +49,5 @@ UIView *SGTabIconView(NSString *name, BOOL symbol, UIColor *color) {
 NSString *SGTabIconSymbolName(UIView *icon) { return nil; }
 // MSHookMessageEx, as the hooks on a header controller's height use it: the mock has neither class.
 void MSHookMessageEx(Class cls, SEL sel, IMP replacement, IMP *original) {}
-// Mod Settings' page on Spotify's navigation bar (the `settings` page here is on the system's own bar), and the id
-// check of SGRPhotoPick.m, asked only for an artist's photo, which the harness shows none of.
-void SGDressPageBar(UIViewController *page) {}
-void SGUndressPageBar(UIViewController *page) {}
-void SGPlacePageBar(UIViewController *page) {}
+// The id check of SGRPhotoPick.m, asked only for an artist's photo, which the harness shows none of.
 NSString *SGRPlainID(NSString *identifier) { return nil; }
