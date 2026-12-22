@@ -57,10 +57,10 @@ static void showQuality(void) {
     label.textColor = taken.textColor;
     label.text = SGL(name);
     label.accessibilityValue = label.text;
-    // Only where it fits with room to spare: nothing moves to make way.
-    CGRect left = [taken convertRect:taken.bounds toView:host], right = [remaining convertRect:remaining.bounds toView:host];
-    CGFloat middle = CGRectGetMidX(host.bounds), half = label.intrinsicContentSize.width / 2 + 8;
-    label.hidden = CGRectGetMaxX(left) > middle - half || CGRectGetMinX(right) < middle + half;
+    // Only where it fits with room to spare: nothing moves to make way. From the widths, as the times' own frames are
+    // not final here either; the row is 24 points in from both edges (the tree).
+    CGFloat side = (CGRectGetWidth(host.bounds) - label.intrinsicContentSize.width) / 2 - 24 - 8;
+    label.hidden = MAX(taken.intrinsicContentSize.width, remaining.intrinsicContentSize.width) > side;
 }
 
 @interface SGRPlayerQualityWatcher : NSObject <SGPlayerStateObserver>
