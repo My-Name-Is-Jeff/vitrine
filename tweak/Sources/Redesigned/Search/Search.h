@@ -13,6 +13,9 @@
 //                       glass capsule for the field, and the filter chips on glass the way the Library's are
 //     SearchResultColor.x  the results page's list washed in the color of its top result's cover (switch "Top result's
 //                       color", on until switched off, read at launch)
+//     SearchTopCard.x   the first result as a card, on the page typed into and the results page (switch "Top result card")
+//     SearchCompletion.x  the page typed into: Spotify's first suggestion completing the text in the field, the others
+//                       as a row of pills (switch "Search completion"). Both switches are on until switched off, read at launch
 //
 // Every hook installs only while Redesigned UI is on (SGRedesignedUI).
 // Threading: main thread only.
@@ -36,3 +39,15 @@ SGModRow *SGRSearchCodesRow(void);
 // SearchResultColor.x: the results page takes the color of its top result.
 #define SGRKeySearchResultColor @"spotifyglass.redesign.search.resultColor"
 SGModRow *SGRSearchResultColorRow(void);
+
+// SearchTopCard.x: the first result as a card.
+#define SGRKeySearchTopCard @"spotifyglass.redesign.search.topCard"
+SGModRow *SGRSearchTopCardRow(void);
+// A list cell that shows a search result or a suggestion, one that shows a suggestion, and the list of the page typed into.
+BOOL SGRSearchIsEntityRow(UICollectionViewCell *cell);
+BOOL SGRSearchIsSuggestionRow(UICollectionViewCell *cell);
+BOOL SGRSearchIsTypedList(UIView *list);
+
+// SearchCompletion.x: the text typed, completed.
+#define SGRKeySearchCompletion @"spotifyglass.redesign.search.completion"
+SGModRow *SGRSearchCompletionRow(void);
