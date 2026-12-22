@@ -10,7 +10,7 @@
 #import "Shared/Player/PlayerState.h"
 #import "PlayerQuality.h"
 
-static char kTakenKey, kRemainingKey, kLabelKey;
+static char kTakenKey, kRemainingKey, kLabelKey, kPinKey;
 static __weak UIView *sg_host;
 
 static NSString *qualityName(void) {
@@ -41,18 +41,26 @@ static void showQuality(void) {
         label = [UILabel new];
         label.accessibilityLabel = SGL(@"Streaming quality");
         objc_setAssociatedObject(host, &kLabelKey, label, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        label.translatesAutoresizingMaskIntoConstraints = NO;
         [host addSubview:label];
+        [label.centerXAnchor constraintEqualToAnchor:host.centerXAnchor].active = YES;
+    }
+    // Pinned to the times, not placed: Spotify's stack puts them there after the unit has laid out.
+    NSLayoutConstraint *pin = objc_getAssociatedObject(label, &kPinKey);
+    if (!pin.active || pin.secondItem != taken.superview) {
+        pin.active = NO;
+        pin = [label.centerYAnchor constraintEqualToAnchor:taken.superview.centerYAnchor];
+        pin.active = YES;
+        objc_setAssociatedObject(label, &kPinKey, pin, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     label.font = taken.font;
     label.textColor = taken.textColor;
     label.text = SGL(name);
     label.accessibilityValue = label.text;
-    [label sizeToFit];
-    CGRect left = [taken convertRect:taken.bounds toView:host], right = [remaining convertRect:remaining.bounds toView:host];
-    label.center = CGPointMake(CGRectGetMidX(host.bounds), CGRectGetMidY(left));
     // Only where it fits with room to spare: nothing moves to make way.
-    CGRect room = CGRectInset(label.frame, -8, 0);
-    label.hidden = CGRectIntersectsRect(room, left) || CGRectIntersectsRect(room, right);
+    CGRect left = [taken convertRect:taken.bounds toView:host], right = [remaining convertRect:remaining.bounds toView:host];
+    CGFloat middle = CGRectGetMidX(host.bounds), half = label.intrinsicContentSize.width / 2 + 8;
+    label.hidden = CGRectGetMaxX(left) > middle - half || CGRectGetMinX(right) < middle + half;
 }
 
 @interface SGRPlayerQualityWatcher : NSObject <SGPlayerStateObserver>
