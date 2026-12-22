@@ -9,7 +9,7 @@ on the Mac without the phone.
     xcrun simctl launch booted com.vojta.playlistharness
     xcrun simctl io booted screenshot shot.png
 
-`build.sh` runs `logos.pl -c generator=internal` over the three `.x` files and links them with the
+`build.sh` runs `logos.pl -c generator=internal` over the five `.x` files and links them with the
 real `Core/` and `Redesigned/Kit/` sources; `stubs.m` stands in for the two hook files the harness
 does not compile (`SGRAccent.x`, `SGRRepaint.x`).
 
@@ -47,7 +47,13 @@ it — which is what used to conceal the picture for good and leave the hero bla
 
 `liked` on the launch line (`xcrun simctl launch booted com.vojta.playlistharness liked`) builds Liked Songs
 instead, from `trees/continuous/1.txt` (2026-09-18): no cover, a 238pt header, the count in a stack of its own,
-the play button 80x48, and `LiquidGlass.gradientContainer`, which it fades in at 3 s as a scroll does.
+the play button 80x48, and `LiquidGlass.gradientContainer`, which it fades in at 3 s as a scroll does. The header
+is given the room `PlaylistLiked.x` adds for the cover, and no request leaves the harness, so the cover is the drawn
+one. Add `-spotifyglass.redesign.liked.colors <0...6>` to pick its colors (and `-spotifyglass.redesign.accent <rgb>`
+for the accent's), or `change` to pick Ocean at 8 s with the page open.
+
+`settings` on the launch line shows the redesign's Library page of Mod Settings, `settings list` with the Liked Songs
+colors row opened.
 
 `download` on the launch line plays the download button's states instead of the header's (issue #65), from
 `../download-mock.h`: Spotify's button drawn by Lottie with no image view, its state in its accessibility

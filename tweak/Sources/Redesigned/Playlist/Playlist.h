@@ -82,6 +82,13 @@ CGFloat SGRPlaylistRestingOffset(UIScrollView *list);
 BOOL SGRPlaylistModelIsLiked(id model);
 BOOL SGRPlaylistModelHasDrawnCover(id model);
 UIImage *SGRPlaylistDrawnCover(id model, UIView *layout);
+// The colors of Liked Songs' cover: 0, the default, is Spotify's picture; 1 to 5 are gradients of the mod's and 6 one
+// from the accent color, each drawn here with no download.
+#define SGRKeyLikedColors @"spotifyglass.redesign.liked.colors"
+// The drawn cover with the colors of `index` at `size`; 0 is Spotify's colors. nil when the heart drew nothing.
+UIImage *SGRLikedSongsPicture(NSInteger index, CGSize size);
+// The stored colors changed: the headers showing Liked Songs' cover are laid out again.
+void SGRLikedSongsColorsChanged(void);
 // The photo of the artist whose liked songs the header with the content view `root` is of: nil while it is being fetched,
 // when `layout` is laid out again as it arrives, and Liked Songs' picture when there is none to be had.
 UIImage *SGRPlaylistArtistPhoto(UIView *root, UIView *layout);
