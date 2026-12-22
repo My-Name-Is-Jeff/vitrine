@@ -17,7 +17,7 @@
 #import "Shared/Player/SpeedPitch.h"
 
 // The sheet's own measures, as Speed and pitch and Edit info have them.
-static const CGFloat kRowHeight = 56, kSideMargin = 16, kIconSide = 24;
+static const CGFloat kRowHeight = 56, kSideMargin = 16, kIconSide = 24, kTitleGap = 12;
 
 static char kRowKey, kDecidedKey;
 
@@ -80,7 +80,7 @@ static UIFont *rowFont(void) {
     [super layoutSubviews];
     CGFloat width = self.bounds.size.width;
     _icon.frame = CGRectMake(kSideMargin, (kRowHeight - kIconSide) / 2, kIconSide, kIconSide);
-    CGFloat labelX = kSideMargin + kIconSide + kSideMargin;
+    CGFloat labelX = kSideMargin + kIconSide + kTitleGap;
     _label.frame = CGRectMake(labelX, 0, MAX(0, width - labelX - kSideMargin), kRowHeight);
 }
 

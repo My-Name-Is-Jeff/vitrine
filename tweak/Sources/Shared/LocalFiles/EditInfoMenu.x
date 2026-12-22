@@ -18,7 +18,7 @@
 #import "LocalFiles.h"
 
 // The sheet's own measures, as Speed and pitch has them.
-static const CGFloat kRowHeight = 56, kSideMargin = 16, kIconSide = 24;
+static const CGFloat kRowHeight = 56, kSideMargin = 16, kIconSide = 24, kTitleGap = 12;
 
 static char kRowKey, kDecidedKey;
 
@@ -421,7 +421,7 @@ void SGLocalFilePresentEditor(UIViewController *presenter, NSString *uri) {
     [super layoutSubviews];
     CGFloat width = self.bounds.size.width;
     _icon.frame = CGRectMake(kSideMargin, (kRowHeight - kIconSide) / 2, kIconSide, kIconSide);
-    CGFloat titleX = kSideMargin + kIconSide + kSideMargin;
+    CGFloat titleX = kSideMargin + kIconSide + kTitleGap;
     _title.frame = CGRectMake(titleX, 0, MAX(0, width - titleX - kSideMargin), kRowHeight);
 }
 
