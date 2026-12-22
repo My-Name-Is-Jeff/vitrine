@@ -27,7 +27,8 @@ enum { kHistory = 1024, kAsked = 8 };
 // Hysteresis, so a model about as fast as the song fades the vocals out once rather than at every window: the mix
 // goes back to the song as it is when the vocals separated ahead of what plays fall under the reserve (more than
 // the fade), and comes back to them only with a full hop separated ahead, which the lead (a window, 1.5 times the
-// model's time and the spare) reaches just as each window lands. Time spent so after the vocals were first in comes
+// model's time and the spare) reaches just as each window lands. At a start (a song, a seek, work resuming) they come
+// in sooner, once the next window will land in time (startsAt). Time spent so after the vocals were first in comes
 // out of a budget, renewed by that long with the vocals in throughout; spent, the engine gives up (SGSingEngineGaveUp).
 // While a faster copy is on its way (SGSingEngineHoldBudget) none is spent, and the budget starts full once it is in.
 static const uint64_t kReserve = kSGSingRate * 12 / 100;
@@ -215,6 +216,18 @@ static inline float middleBefore(SGSingEngine *engine, uint64_t position, uint64
     return middleAt(engine, position - whole) * (1 - part) + middleAt(engine, position - whole - 1) * part;
 }
 
+// The frames of vocals ahead a start needs: what plays until the next window lands, and the reserve; never more than
+// kReturn. The window lands once the sound it takes is in, at the pace the mixer has given it since the rings started
+// over (up to twice what plays, less where Spotify decodes slowly), and the model has run.
+static int64_t startsAt(SGSingEngine *engine, uint64_t written, uint64_t played, uint64_t ready, UInt32 frames) {
+    uint64_t base = atomic_load_explicit(&engine->base, memory_order_relaxed);
+    if (!atomic_load_explicit(&engine->windows, memory_order_relaxed) || written <= base) return kReturn;
+    double pace = (double)(written - base) / (double)MAX(played - base, 1), window = (double)kSGSingWindowFrames / kSGSingRate * engine->renderRate;
+    double missing = fmax(0, (double)ready + window - (double)written) / fmax(pace, 1);
+    double model = atomic_load_explicit(&engine->averageMicroseconds, memory_order_relaxed) / 1e6 * engine->renderRate;
+    return MIN((int64_t)kReturn, (int64_t)(missing + model) + (int64_t)kReserve + frames);
+}
+
 OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, float *right, SGSingPull pull, void *context) {
     // Larger than any slice an output asks for, and more than the rings leave room for: passed as it is.
     if (frames > kSGSingRate / 4) return pull(context, frames, left, right, NULL);
@@ -280,7 +293,7 @@ OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, fl
     if (mixing && (!working || ahead < (int64_t)(kReserve + frames))) {
         mixing = false;
         engine->steady = 0;
-    } else if (!mixing && working && ahead >= (int64_t)kReturn) {
+    } else if (!mixing && working && ahead >= (engine->established ? (int64_t)kReturn : startsAt(engine, written, played, ready, frames))) {
         mixing = engine->established = true;
     }
     if (mixing) {
@@ -542,8 +555,10 @@ static void *work(void *argument) {
             usleep(kPoll);
             continue;
         }
-        // Fallen behind what plays: the next window starts where the sound is, with nothing to crossfade with.
-        if (start < played) start = previousEnd = played;
+        // Fallen behind what plays, past the part this window would still be in time for: it starts where the sound is, with
+        // nothing to crossfade with. At a start the first window is behind by the time its two seconds are in, and in time.
+        uint64_t model = atomic_load(&engine->averageMicroseconds) * rate / 1000000;
+        if (start < played && start + hop <= played + model) start = previousEnd = played;
         if (written < start + span) continue;
         for (int c = 0; c < 2; c++) {
             const float *ring = c ? engine->right : engine->left;
