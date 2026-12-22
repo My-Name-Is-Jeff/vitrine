@@ -8,7 +8,7 @@
 #import "Artist.h"
 
 @protocol SGRCollectionState <NSObject>
-+ (id)saved;
++ (id<SGRCollectionState>)saved;
 - (NSInteger)rawValue;
 @end
 
@@ -203,7 +203,7 @@ static void subscribe(SGRFollowWatch *watch, id provider) {
     Class stateClass = NSClassFromString(@"SPTCollectionPlatformState");
     if (![stateClass respondsToSelector:@selector(saved)]) return;
     // The state is a set of bits. Read as a number, since 9.2.10 no longer has -contains:.
-    NSInteger saved = [(id<SGRCollectionState>)[(Class<SGRCollectionState>)stateClass saved] rawValue];
+    NSInteger saved = [[(Class<SGRCollectionState>)stateClass saved] rawValue];
     __weak SGRFollowWatch *weakWatch = watch;
     NSURL *uri = watch.uri;
     watch.subscribed = YES;
