@@ -18,7 +18,11 @@ static BOOL has(NSIndexSet *set, NSInteger ms) { return [set containsIndex:(NSUI
 
 int main(int argc, char **argv) {
     @autoreleasepool {
-        SGKaraokeLine *backed = line(20000, 23000, @"v1");
+        // As the sources have it: the line lasts until its backing vocals end, the lead's last word ends before.
+        SGKaraokeLine *backed = line(20000, 27000, @"v1");
+        SGKaraokeWord *last = [SGKaraokeWord new];
+        last.text = @"last", last.start = 22000, last.end = 23000;
+        backed.words = @[last];
         backed.backing = line(22000, 27000, @"v1");
         NSArray *lines = @[line(15000, 17000, @"v1"), line(17000, 19000, @"v2"), backed, line(30000, 32000, @"v2"), line(33000, 35000, @"v2"),
                            line(36000, 38000, @"v1000"), line(60000, 62000, @"v1")];

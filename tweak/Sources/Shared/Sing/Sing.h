@@ -29,6 +29,7 @@
 //
 // Threading: main thread, but for what Sing.x's render side and the engine say.
 #import <UIKit/UIKit.h>
+#import "Core/SGPrefs.h"
 
 @class SPTPlayerState;
 
@@ -53,6 +54,9 @@ BOOL SGSingButtonShown(void);
 #define SGKeySingPart @"spotifyglass.sing.part"
 #define SGKeySingKeepBacking @"spotifyglass.sing.keepBacking"
 #define SGKeySingBreaks @"spotifyglass.sing.restInBreaks"
+static inline BOOL SGSingFollowsLyrics(void) {
+    return SGInt(SGKeySingPart, 0) != 0 || SGHidden(SGKeySingKeepBacking) || SGHidden(SGKeySingBreaks);
+}
 // Keeps the model running on a hot iPhone, which otherwise lets it go from the thermal state Serious up.
 #define SGKeySingIgnoreHeat @"spotifyglass.sing.ignoreHeat"
 // Keeps the model through iOS's memory warnings, which otherwise let it go and stop Karaoke until the next song.

@@ -710,6 +710,10 @@ static BOOL linesShown(void) {
         || SGLockArtworkShowsLyrics(SGLockScreenArtwork()) || (SGLockCoverLyricsWanted() && SGLockCoverLyricsPicked());
 }
 
+BOOL SGKaraokeRuns(void) {
+    return sg_lyrics != nil;
+}
+
 // Main queue only. Asks for the playing track's lines when something shows them and no look has them or is out.
 static void askForPlaying(void) {
     NSString *playing = SGKaraokePlayingTrack();
@@ -718,8 +722,9 @@ static void askForPlaying(void) {
 
 %ctor {
     // The sources that search by name learn the name from the player, so the player is caught
-    // whenever one is on, not only for the redesign's lyrics and the lock screen.
-    if (!SGRedesignedUI() && !SGFlag(SGKeyLockScreenLyrics, NO) && !SGLyricsEnabled()
+    // whenever one is on, not only for the redesign's lyrics and the lock screen. Karaoke reads the lines too when it
+    // follows them, and asks for them itself.
+    if (!SGRedesignedUI() && !SGFlag(SGKeyLockScreenLyrics, NO) && !SGLyricsEnabled() && !SGSingFollowsLyrics()
         && !SGLockArtworkShowsLyrics(SGLockScreenArtwork()) && !SGLockCoverLyricsWanted()) {
         %init(SGSpclientHeadersOnly);
         return;

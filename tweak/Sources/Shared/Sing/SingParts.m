@@ -35,13 +35,18 @@ static BOOL isDuet(NSArray<SGKaraokeLine *> *lines) {
     return NO;
 }
 
+// When the lead is sung out: a source's line lasts until its backing vocals end, so with those it is the last word's end.
+static NSInteger leadEnd(SGKaraokeLine *line) {
+    return line.backing && line.timing == SGKaraokeTimingWords && line.words.count ? line.words.lastObject.end : line.end;
+}
+
 NSIndexSet *SGSingMine(NSArray<SGKaraokeLine *> *lines, SGSingPart part, BOOL keepBacking) {
     if (!timed(lines)) return nil;
     NSMutableIndexSet *mine = [NSMutableIndexSet indexSet];
     BOOL duet = isDuet(lines);
     for (SGKaraokeLine *line in lines) {
         if (line.timing == SGKaraokeTimingNone || !isMine(line, part, duet)) continue;
-        add(mine, line.start - kEarly, line.end + kLate);
+        add(mine, line.start - kEarly, leadEnd(line) + kLate);
         if (line.backing && !keepBacking) add(mine, line.backing.start - kEarly, line.backing.end + kLate);
     }
     return mine;
@@ -54,7 +59,7 @@ NSIndexSet *SGSingOthers(NSArray<SGKaraokeLine *> *lines, SGSingPart part, BOOL 
     for (SGKaraokeLine *line in lines) {
         if (line.timing == SGKaraokeTimingNone) continue;
         BOOL theirs = !isMine(line, part, duet);
-        if (theirs) add(others, line.start - kEarly, line.end + kLate);
+        if (theirs) add(others, line.start - kEarly, leadEnd(line) + kLate);
         if (line.backing && (theirs || keepBacking)) add(others, line.backing.start - kEarly, line.backing.end + kLate);
     }
     NSMutableIndexSet *joined = [others mutableCopy];

@@ -509,7 +509,7 @@ static void updatePart(void) {
     SGSingPart wanted = (SGSingPart)SGInt(SGKeySingPart, SGSingPartAll);
     BOOL keep = SGHidden(SGKeySingKeepBacking), breaks = SGHidden(SGKeySingBreaks);
     // Above as sung the slider is after the vocals alone: no part of them is taken out.
-    NSString *track = SGSingOn() && SGSingLevel() < 1 && (wanted || keep || breaks) ? SGKaraokePlayingTrack() : nil;
+    NSString *track = SGSingOn() && SGSingLevel() < 1 && SGSingFollowsLyrics() ? SGKaraokePlayingTrack() : nil;
     NSArray<SGKaraokeLine *> *now = track ? SGKaraokeLinesForTrack(track) : nil;
     if (track && !now && ![track isEqualToString:asked]) {
         // Once a song, for one whose lyrics nothing on screen asked for.
