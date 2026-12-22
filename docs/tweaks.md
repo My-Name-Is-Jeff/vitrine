@@ -927,7 +927,10 @@ Redesigned:
                   and Album/AlbumLocalRows.m places its rows as a playlist's, the badges first on the second line.
                   Liked Songs has no cover in Spotify's header: its header is given the height a cover takes
                   (`-headerHeight` of its own header controller class) and Spotify's Liked Songs picture, downloaded once from
-                  misc.scdn.co and cached, is drawn as a playlist's cover is.
+                  misc.scdn.co and cached, is drawn as a playlist's cover is. Liked Songs colors (the Library page,
+                  `spotifyglass.redesign.liked.colors`, applies at once) picks a gradient instead from picture cards, drawn here with the white
+                  heart and no download: five of the mod's or one from the accent color (`SGRLikedSongsPicture`). 0, the
+                  default, is Spotify's picture. Spotify's own views of it (Your Library, Home) keep Spotify's.
                   The page of the songs the user liked by one artist (CollectionArtist) is Liked Songs' header kit
                   with no cover and goes through the same files: the artist's photo for a cover, found through
                   Spotify's public oEmbed by the id in the page's link and kept a week in Caches, with the header's height
@@ -953,7 +956,11 @@ Redesigned:
                   stands at its leading edge in a column as wide as "88" (the row's place in its section, the cell's index
                   path, as Spotify's element model is Swift, counted from the last "Disc N" heading above it; a switch on the Albums page), its row's text and hairline
                   after it. The playing row's title and play indicator take the cover's colour in place of the
-                  accent (SGRTintPlayingRow, the playlist page's rows too). A long press of the
+                  accent (SGRTintPlayingRow, the playlist page's rows too). With the Albums page's CD cover switch on (off until
+                  switched on) the cover is the square one whatever Full bleed covers says, and a disc drawn by the mod with
+                  the same picture on it (Kit/SGRDiscView.h) slides out once from behind it, the two centered together;
+                  its highlight turns a little with the phone's tilt, and with Reduce Motion it is there at once and still.
+                  An animated cover covers square and disc alike; an own picture is printed on the disc. A long press of the
                   cover offers Choose picture (the system photo picker, Kit/SGRPhotoPick.h, shared with the player's Photo
                   background), Choose video and, with one set, Remove picture or Remove video (VoiceOver offers the same as
                   actions of the cover; a picture of more than 100 megapixels is refused before it is decoded, with an
