@@ -1,5 +1,5 @@
 // The streaming quality Spotify reports for the file playing, between the two times under the progress bar, in their
-// font and color. Set again when the player reports a state and when the unit lays out; no timer.
+// font and color. Set again when the player reports a state, and when the unit lays out or appears; no timer.
 //
 // Tree (trees/clean/player/01.txt): DurationElementUnit's view holds the two time labels PlayerControls.x names.
 // The AI DJ's player has its own unit and shows none.
@@ -81,6 +81,11 @@ static SGRPlayerQualityWatcher *sg_watcher;
 - (void)viewDidLayoutSubviews {
     %orig;
     sg_host = ((UIViewController *)self).viewIfLoaded;
+    showQuality();
+}
+// A paused song reports nothing, and the switch can have changed while the player was away.
+- (void)viewWillAppear:(BOOL)animated {
+    %orig;
     showQuality();
 }
 %end
