@@ -1265,15 +1265,29 @@ Spotify behind a symbol on a tile of its own color, gray chevrons and footnote h
 page. It sorts every
 setting by the part of Spotify it changes, so a part's glass, its hide switches and its flags sit on
 one page, the mod's own rows first and Spotify's flags below them or on a sub page named after what
-they change. Its main page groups the rows by what they are, a heading over each card, under the signing and
-environment warnings, which have none. Look: Redesigned UI, Appearance, Tab bar and App language (see App language
-below), with a restart note. Screens: Home, Search and Library (Home & Library in the native look), Player, Lyrics,
-Albums and Artists in the redesign, and DJ. Sound: Karaoke, Spatial voice (where the iPhone reads headphone motion),
-Audio effects, AutoMix and Vibrations. Outside Spotify: Lock screen, Live Activity (iOS 17 and later) and AirPods
-gestures. Advanced: Premium, ads & privacy, Labs and All flags. More: Listening stats and Mod. Search leaves these
-headings out of a result's path. A row whose page is mostly one setting shows it beside the chevron: the player's background
-and the lyrics' look (the redesign only), the lock screen's artwork (iOS 26 and later), On or Off for a feature,
-the language and the version. The page reads these every second, so each is a cheap read of what is stored. After an update the rows named in `App/Pages.m`'s `SGSettingsNewPages` (edited at each
+they change.
+
+The main page (`modSettingsPage` in App/ModSettings.x) groups its rows under headings:
+
+| Heading | Rows |
+|---|---|
+| Look | Redesigned UI, Appearance, Tab bar, App language |
+| Screens | Home, Search, Library, Albums and Artists (redesign); Home & Library (native look); Player, Lyrics and DJ (both) |
+| Sound | Karaoke, Spatial voice (where the iPhone reads headphone motion), Audio effects, AutoMix, Vibrations |
+| Outside Spotify | Lock screen, Live Activity (iOS 17 and later), AirPods gestures |
+| Advanced | Premium, ads & privacy; Labs; All flags |
+| More | Listening stats, Mod |
+
+Above them, with no heading, come warnings when there are any: a signature under which the lock screen cannot open
+Spotify (`SGSigningWarningRow`), EeveeSpotify injected too, an unsupported Spotify version, an install without the IPA
+build's app changes, or files Chroma left behind (`SGEnvironmentWarningRows`). A result of the page's search field shows
+the pages that lead to the setting, without these headings.
+
+A row whose page is mostly one setting shows it beside the chevron: the player's background and the lyrics' look (the
+redesign only), the lock screen's artwork (iOS 26 and later), On or Off for a feature, the language and the version.
+The row's `value` block gives the text. The page runs it every second, so it only reads what is stored.
+
+After an update the rows named in `App/Pages.m`'s `SGSettingsNewPages` (edited at each
 release, for the version in `SGSettingsNewVersion`: the release the list ships in, which is the version after the one in
 version.txt at the time of editing) wear a "New" capsule right after the title until the page is opened, kept in `spotifyglass.settingsNewSeen`;
 a fresh install, search results, and a row whose title and value leave no room for the capsule show none. It is checked in the simulator
@@ -1296,7 +1310,7 @@ spotifyglass.font.file) moves to spotifyglass.font.files and the family name on 
 first row, is the one switch between the two looks (see Layers): it glows (Settings/SGGlowSwitch), its ⓘ says what
 it changes, and flipping it offers to restart Spotify. The pages show only what the stored look has: a page opened
 after flipping the switch already shows what the restart will bring, and the main page swaps Home & Library for
-Albums and Artists as it is flipped. Tab bar: the tab editor of the stored look, each with
+the redesign's Home, Search, Library, Albums and Artists as it is flipped. Tab bar: the tab editor of the stored look, each with
 its own list of tabs. Lyrics, on the main page of its own: in the redesign a live preview of the lyrics first, with the presets of their look
 under it and their sliders in a sheet (Text size, Line spacing, Blur, Glow, Wave), applying at once; then Karaoke, then the ordered list of lyrics sources,
 lyrics for every track, naming the source in the redesign, the lock screen, and glass lyrics in the native look; in
