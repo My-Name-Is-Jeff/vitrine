@@ -250,15 +250,25 @@ Shared:
     LockScreenLyrics/ the line being sung in the system's now playing (Lock screen translation, SGKeyLockScreenTranslation,
                   off: a translation the line has in its place, its words timed over the line's and cut in pieces
                   by its own length), and on iOS 26 the lyrics as the lock screen's
-                  full-screen artwork (LyricsArtwork.x): a new artwork ID per line, its 3:4 H.264 clip (the line and the
-                  next one dimmed over the blurred cover, SGLyricsClip.m) written only when the lock screen asks for it,
-                  Still (one frame) or Animated (15 fps), into Caches/Vitrine/LyricsClips, a folder that holds nothing
+                  full-screen artwork (LyricsArtwork.x). Mod Settings > Lock screen > Lyrics style picks one of five
+                  styles from picture cards (SGKeyLockScreenLyricsStyle, default Still; the row shows while Full-screen artwork shows lyrics).
+                  Still: the words over the blurred cover. Animated: Still, with the cover slowly breathing behind the
+                  words. Poster: large bold words on a flat color, the hue the cover has most of (gray for a cover without
+                  color). Record: the cover as the label of a vinyl record, above serif words on near-black. Chat: the line
+                  as a sent message bubble. Under the line goes the next line, or with Translation under the line the
+                  line's own translation: dimmed in Still and Animated, dimmed at half the line's size in Poster, in a
+                  smaller, dimmed regular serif in Record, and in Chat as dim text in a received bubble. Chat shows three
+                  dots when there is neither a current nor a next line. Each card is the style's own first
+                  frame over a cover of ours (SGLyricsClipPicture, Shared/AnimatedArtwork).
+                  Each line gets a new artwork ID, and its 3:4 H.264 clip (SGLyricsClip.m) is written only when the lock
+                  screen asks for it. Over the cover a clip lasts 2 s, or 4 s for Animated (15 fps); the other styles are
+                  one frame. Clips go into Caches/Vitrine/LyricsClips, a folder that holds nothing
                   else, as it is emptied at every track. With Translation under the line
                   (SGKeyLockScreenLyricsTranslation, off) a line's translation takes the dimmed place under it, where
                   the next line goes, unless it reads the same as the line. This switch, Lock screen translation
                   and the Live Activity's Translations each sync a saved translation onto the lines themselves
                   (SGLyricsSyncSavedTranslationOnce, once for a set of lines until a saved file or the language
-                  changes), so it shows without the lyrics page opened for the song. The backdrop is blurred small and drawn large, on the CPU as the
+                  changes), so it shows without the lyrics page opened for the song. Still's and Animated's backdrop is blurred small and drawn large, on the CPU as the
                   lock screen asks in the background; previews are drawn on a queue apart from the clips, and while the
                   lock screen is asking, the next line's preview and clip are drawn ahead at QOS_CLASS_UTILITY and a
                   ready preview is handed over at once. iOS still shows the plain cover for about half a second at each change of artwork. Picking it or another artwork applies at once.
@@ -273,9 +283,9 @@ Shared:
                   drawn on; the encoder cuts the 3:4 middle as SGMotionClip.m does, so nothing is scaled on the CPU.
                   The IDs end in the style and, over moving artwork, m and the first 16 characters of the file's name
                   (SGLyricsClipLook), and t with Translation under the line, so the clip arriving, a Canvas after an
-                  animated cover, a change of style or of the translation switch re-offers the line showing. Until it
-                  comes, and for a track with no moving artwork, the lines are drawn
-                  as Lyrics draws them, in the chosen style; so are they over a video that will not draw (turned, its
+                  animated cover, a change of style or of the translation switch re-offers the line showing. Lines over a
+                  video always look like Still, whatever the style. A song without a video uses the chosen style, and so do
+                  the lines until the video comes, and over a video that will not draw (turned, its
                   frames another size than it states, as a video with non-square pixels has, cut short or gone from the
                   store), which is remembered for the launch and tried again only when handed over again. A track with
                   no synced lines, or whose lines are not in yet, shows its moving artwork plain, as Moving artwork does:
@@ -917,7 +927,10 @@ Redesigned:
                   and Album/AlbumLocalRows.m places its rows as a playlist's, the badges first on the second line.
                   Liked Songs has no cover in Spotify's header: its header is given the height a cover takes
                   (`-headerHeight` of its own header controller class) and Spotify's Liked Songs picture, downloaded once from
-                  misc.scdn.co and cached, is drawn as a playlist's cover is.
+                  misc.scdn.co and cached, is drawn as a playlist's cover is. Liked Songs colors (the Library page,
+                  `spotifyglass.redesign.liked.colors`, applies at once) picks a gradient instead from picture cards, drawn here with the white
+                  heart and no download: five of the mod's or one from the accent color (`SGRLikedSongsPicture`). 0, the
+                  default, is Spotify's picture. Spotify's own views of it (Your Library, Home) keep Spotify's.
                   The page of the songs the user liked by one artist (CollectionArtist) is Liked Songs' header kit
                   with no cover and goes through the same files: the artist's photo for a cover, found through
                   Spotify's public oEmbed by the id in the page's link and kept a week in Caches, with the header's height
@@ -943,7 +956,11 @@ Redesigned:
                   stands at its leading edge in a column as wide as "88" (the row's place in its section, the cell's index
                   path, as Spotify's element model is Swift, counted from the last "Disc N" heading above it; a switch on the Albums page), its row's text and hairline
                   after it. The playing row's title and play indicator take the cover's colour in place of the
-                  accent (SGRTintPlayingRow, the playlist page's rows too). A long press of the
+                  accent (SGRTintPlayingRow, the playlist page's rows too). With the Albums page's CD cover switch on (off until
+                  switched on) the cover is the square one whatever Full bleed covers says, and a disc drawn by the mod with
+                  the same picture on it (Kit/SGRDiscView.h) slides out once from behind it, the two centered together;
+                  its highlight turns a little with the phone's tilt, and with Reduce Motion it is there at once and still.
+                  An animated cover covers square and disc alike; an own picture is printed on the disc. A long press of the
                   cover offers Choose picture (the system photo picker, Kit/SGRPhotoPick.h, shared with the player's Photo
                   background), Choose video and, with one set, Remove picture or Remove video (VoiceOver offers the same as
                   actions of the cover; a picture of more than 100 megapixels is refused before it is decoded, with an
@@ -1417,7 +1434,7 @@ beside the CPU; CPU only) and Prepare after updates, all applying straight away.
 page under either look, opens the lock screen widget's page, titled Lock screen: Widget (the line in place of the artist, Artist in the title, which makes the title "Song · Artist" while a line is in the artist's row,
 its translation in the line's place,
 and Spotify's like and dislike buttons' flag, locked off while the star is on) then Artwork (Off, Moving artwork, Lyrics,
-Every song or Moving artwork with lyrics, the lyrics' style, Still or Animated, Translation under the line, Switch with the star, the sources and Low Data Mode; below iOS 26
+Every song or Moving artwork with lyrics, the lyrics' style (Still, Animated, Poster, Record or Chat), Translation under the line, Switch with the star, the sources and Low Data Mode; below iOS 26
 one row saying why not, or with a jailbreak Canvas for the large cover and Lyrics on the large cover, grayed out
 while the first is off). Spotify's podcast, audiobook and artwork flags stay in All flags. Player: Gestures and Blocked artists (with the count on the row), which work with either look;
 in the native look also Now playing bar (its device button and its flags), Queue & devices, and
