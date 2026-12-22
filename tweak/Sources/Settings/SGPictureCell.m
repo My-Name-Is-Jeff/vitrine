@@ -249,6 +249,7 @@ static CGFloat namesHeight(SGModRow *row, CGSize picture) {
 - (void)tapped:(SGPictureCard *)card {
     NSInteger (^get)(void) = _row.segmentIndex;
     NSInteger index = card.tag;
+    [_strip scrollRectToVisible:CGRectInset(card.frame, -kSide, 0) animated:YES];
     if (index == get()) return;
     // The row has no key, so it is counted under its title and choices.
     if (_row.needsRestart) {
