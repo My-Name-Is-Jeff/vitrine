@@ -870,7 +870,7 @@ NSString *SGSingStatusDetail(void) {
         case SGSingStateBehind: {
             SGSingEngine *engine = atomic_load(&sg_engine);
             double ms = engine ? SGSingEngineReadStats(engine).averageMS : 0;
-            return [NSString stringWithFormat:@"The voice model takes %.1f s for every 1.5 s of song on this iPhone, so the vocals stay in until it catches up. %@",
+            return [NSString stringWithFormat:@"The voice model takes %.1f s for every 1.75 s of song on this iPhone, so the vocals stay in until it catches up. %@",
                     ms / 1000, runsOnNote()];
         }
         case SGSingStateHot:
@@ -1241,7 +1241,7 @@ static void tick(void) {
             : [NSString stringWithFormat:@"Neural Engine copy %@, %llu at %.0f ms",
                @[@"not started", @"loading", @"ready", @"skipped", @"failed", @"timed out"][(NSUInteger)SGSingLoaderFastState()], copies.windows[1], copies.averageMS[1]];
         NSString *last = copies.windows[0] + copies.windows[1] == 0 ? @"none run yet" : copies.fast ? @"the last on the Neural Engine" : @"the last on the CPU";
-        SGLog(@"sing: %@, %llu windows at %.0f ms each and %llu passed in breaks (1500 ms keeps up; CPU copy %llu at %.0f ms, %@, %llu redone on the CPU, %@), "
+        SGLog(@"sing: %@, %llu windows at %.0f ms each and %llu passed in breaks (1750 ms keeps up; CPU copy %llu at %.0f ms, %@, %llu redone on the CPU, %@), "
               @"lead %.2f s of %.2f s (the clock's %.2f s), %.2f s separated ahead, %llu frames dry, %.1f s dropped, %.1f s of 8 s short%@, %llu failures, Spotify %@, "
               @"thermal state %s, %@, Runs on %@%@",
               SGSingStatusText(), stats.windows, stats.averageMS, stats.rested, copies.windows[0], copies.averageMS[0], fastPart,

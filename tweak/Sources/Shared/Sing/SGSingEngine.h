@@ -4,8 +4,8 @@
 // between Spotify's mixer and its output and pulls the mixer ahead of what plays: up to twice what a
 // render asks for, until the sound it holds (the lead) is a window plus the model's time, and never past sound Spotify
 // has not decoded yet (a part its mixer marks silent is left out, and read again at the next render). A worker thread
-// takes the held sound two seconds at a time, every 1.5 s, runs the separator and writes the vocals into a
-// second ring beside it, the half second the windows share crossfaded. Each render plays the held sound
+// takes the held sound two seconds at a time, every 1.75 s, runs the separator and writes the vocals into a
+// second ring beside it, the quarter second the windows share crossfaded. Each render plays the held sound
 // from the oldest frame on, the vocals turned down by the level once a hop of them is in ahead, and dry once fewer
 // than the reserve are (as the lead fills, or when the model falls behind), with a budget for falling behind. Not
 // separating (switched off, held, given up, without a model), it plays the lead it holds on as it is, dry, and lets it
@@ -32,7 +32,7 @@
 @class SGSingSeparator;
 
 enum {
-    kSGSingEngineHop = 66150,   // 1.5 s between windows, so neighbors share half a second
+    kSGSingEngineHop = 77175,   // 1.75 s between windows, so neighbors share a quarter (0.04 dB worse than 1.5 s, harness/sing/README.md)
     kSGSingEngineRate48 = 48000,   // the other rate the engine takes besides kSGSingRate
 };
 

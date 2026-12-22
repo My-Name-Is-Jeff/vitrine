@@ -8,7 +8,7 @@
 
 // Frames below are counted at 44.1 kHz; at 48 kHz, the other rate Spotify's output runs at (from 9.2.4 it takes the
 // audio session's), each lasts 8% less, which none of them needs to be exact for. Seconds go through the engine's rate,
-// and the worker's window and hop are 2 s and 1.5 s at either.
+// and the worker's window and hop are 2 s and 1.75 s at either.
 enum {
     kRing = kSGSingRate * 10,        // what the rings hold: the longest lead and a window, with room to spare
     kMostWindow = kSGSingWindowFrames / (kSGSingRate / 300) * (kSGSingEngineRate48 / 300),   // a window at 48 kHz
@@ -217,16 +217,17 @@ static inline float middleBefore(SGSingEngine *engine, uint64_t position, uint64
     return middleAt(engine, position - whole) * (1 - part) + middleAt(engine, position - whole - 1) * part;
 }
 
-// The frames of vocals ahead a start needs: what plays until the next window lands, and the reserve; never more than
-// kReturn. The window lands once the sound it takes is in, at the pace the mixer has given it since the rings started
-// over (up to twice what plays, less where Spotify decodes slowly), and the model has run.
+// The frames of vocals ahead a start needs: what plays until the next window lands, and twice the reserve, as at one
+// reserve they go back and a window can land late; never more than kReturn. The window lands once the sound it takes
+// is in, at the pace the mixer has given it since the rings started over (up to twice what plays, less where Spotify
+// decodes slowly), and the model has run.
 static int64_t startsAt(SGSingEngine *engine, uint64_t written, uint64_t played, uint64_t ready, UInt32 frames) {
     uint64_t base = atomic_load_explicit(&engine->base, memory_order_relaxed);
     if (!atomic_load_explicit(&engine->windows, memory_order_relaxed) || written <= base) return kReturn;
     double pace = (double)(written - base) / (double)MAX(played - base, 1), window = (double)kSGSingWindowFrames / kSGSingRate * engine->renderRate;
     double missing = fmax(0, (double)ready + window - (double)written) / fmax(pace, 1);
     double model = atomic_load_explicit(&engine->averageMicroseconds, memory_order_relaxed) / 1e6 * engine->renderRate;
-    return MIN((int64_t)kReturn, (int64_t)(missing + model) + (int64_t)kReserve + frames);
+    return MIN((int64_t)kReturn, (int64_t)(missing + model) + (int64_t)kReserve * 2 + frames);
 }
 
 OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, float *right, SGSingPull pull, void *context) {

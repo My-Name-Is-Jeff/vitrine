@@ -5,7 +5,7 @@ Three parts: the separator and the engine on the Mac, Sing end to end in the sim
 ## The separator and the engine on the Mac (`main.m`)
 
 Karaoke, called Sing in the code, turns a song's vocals down as it plays. A Core ML model finds them in windows of two
-seconds, a new window every 1.5 s, a few seconds ahead of what is heard.
+seconds, a new window every 1.75 s, a few seconds ahead of what is heard.
 
 Sing's loader, separator and engine (`tweak/Sources/Shared/Sing/SGSingLoader.m`, `SGSingSeparator.m`,
 `SGSingEngine.m`) as the tweak compiles them, their log lines printed through `shim/Core/SGLog.h`, on the Mac, over the voice model as the app downloads it (the `separator-ane.mlmodelc` folder of
@@ -172,7 +172,7 @@ Footprint, from a probe that loads copies one after the other and keeps them: on
 1.07-1.20 GB more, whatever the units. So the loader wants 1.6 GB left to the process before a second copy. A window
 of silence took as long as a window of noise.
 
-Not measured: the iPhone. Its GPU is slower than the M4's, and a window must take under 1.5 s (the hop) for the
+Not measured: the iPhone. Its GPU is slower than the M4's, and a window must take under 1.75 s (the hop) for the
 vocals to keep up; when they do not, what plays is dry until they catch up.
 
 2026-10-06, the lead kept while not separating and taken off by the report's moment: everything passes under `gpu`,
@@ -249,31 +249,64 @@ window takes about 62 ms:
 Best quality's vocals score 11.62 on the same tracks, 2.5 dB more, so it is the one for turning the vocals alone down.
 The table comes from a Python copy of the app's processing; `build/sing stems` scores within 0.01 dB of it on the track
 checked. Not measured on an iPhone, where a window must be done before the
-next one starts, in 1.5 s.
+next one starts, in 1.75 s.
 
-2026-12-22, a start after a seek, seconds until the vocals go, before and after startsAt: 3.07 and 2.07 at 0.28 s a
-window, 3.11 and 2.11 at 0.33, 3.48 and 3.00 at 0.7, 9.26 and 9.05 at 1.2, and 5.34 and 4.55 with the decoder at 1.5x;
-three runs of it agree. A break of 10 s: 6 windows passed beside 8 with the model.
+### How often a window starts
+
+The model takes 2 s of sound at a time, and a new window starts every 1.75 s (`kSGSingEngineHop`). The 0.25 s that two
+windows share is crossfaded. A longer step runs the model less often, for less heat; a shorter one uses less of the ends
+of a window, where the model hears less of what is around. 1.75 s was chosen as it loses too little to matter. Measured
+2026-12-22 on an M5 Pro, on 3 s of each of the 50 test tracks, joined as the engine joins them at every place the
+windows can fall on a 0.25 s grid. Signal to error in dB, higher is better, median over the tracks (Instruments at two
+steps only):
+
+| Step | Model runs a minute | Vocals, Best quality | Music, Best quality | Vocals, Instruments |
+|---|---|---|---|---|
+| 1 s | 60 | 11.92 | 16.85 | |
+| 1.25 s | 48 | 11.89 | 16.83 | |
+| 1.5 s | 40 | 11.87 | 16.80 | 9.60 |
+| 1.75 s | 34 | 11.83 | 16.74 | 9.52 |
+
+Track by track, 1.75 s is 0.04 dB worse than 1.5 s at the median and 0.33 dB at worst with Best quality, and 0.04 and
+0.25 dB with Instruments. Taken a tenth of a second at a time, the 1% with the largest error is 0.1 dB worse. Light was
+not measured, and nobody compared the steps by ear.
+
+### How soon the vocals go
+
+After a seek the engine lowers the vocals as soon as it expects the next window before the separated sound it holds runs
+out (`startsAt` in `SGSingEngine.m`), so that they do not come back. `build/sing start` measures it with a stand-in that
+takes a set time for each window. Spotify hands over sound as fast as it decodes it: at once, or slowly on a poor
+connection. 2026-12-22:
+
+| Time the model takes for a window | Spotify hands over sound | Vocals go after |
+|---|---|---|
+| 0.28 s | at once | 2.2 s |
+| 0.33 s | at once | 2.2 s |
+| 0.7 s | at once | 3.5 s |
+| 1.2 s | at once | 6.4 s |
+| 0.28 s | at 1.5 times playing speed | 5.2 s |
 
 ## Who sings when (`parts/`)
 
-Karaoke (Sing in the code) lowers a song's vocals to the level set on its page, or takes them out, so the user can sing
-them. A voice model splits the vocals from the music, 2 s of sound (a window) at a time, ahead of what plays. Three
-settings on the Karaoke page, all off at first, make it follow the lyrics: Your part (the user is the first or the
-second singer of a duet), Keep backing vocals and Rest in long breaks. `tweak/Sources/Shared/Sing/SingParts.m` works out
-from the times of the lyric lines when they act:
+Karaoke (Sing in the code) lowers a song's vocals, or takes them out, so the user can sing them. A voice model splits
+the vocals from the music, 2 s of sound (a window) at a time, ahead of what plays. Three settings on the Karaoke page,
+all off at first, follow the song's timed lyrics: Your part (the user is the first or the second singer of a duet, in
+the order they are heard), Keep backing vocals and Rest in long breaks. `tweak/Sources/Shared/Sing/SingParts.m` turns
+the start and end times of the lyric lines into the times when each setting acts. Vocals that are left in play as loud
+as in the song.
 
-- The vocals are lowered all the time, except where the first two settings leave them in. A song with one singer, or
-  whose lyrics do not name the singers, has no other singer to leave in.
+- The vocals are lowered, except where the rules below leave them in. In a song without timed lyrics they are always
+  lowered, and Your part does nothing where the lyrics name fewer than two singers. A third singer counts with
+  the first.
 - With Your part chosen, the other singer is left in from 150 ms before each of their lines to 250 ms after it, and
   through gaps of up to 4 s between them. The user's own lines have the same margins and win where the two overlap. A
   line everyone sings is the user's.
 - With Keep backing vocals on, the backing vocals of a line are left in from 250 ms after its main vocals end to 250 ms
   after their own end. The model cannot tell the two apart, so they are lowered while both are sung.
-- The model rests, which saves heat and battery, in stretches of 8 s or more: with Your part chosen, through the other
-  singer's part; with Rest in long breaks on, where nobody sings. The song plays untouched meanwhile. A rest begins 2 s
-  into the stretch and ends 1 s before the stretch does. There is none in the first and last 12 s of a song, where
-  Spotify may be fading into another song.
+- The model rests (is not run), which saves heat and battery, where there is nothing to lower for 8 s or more. Your part
+  makes it rest through the other singer's long parts. Rest in long breaks makes it rest where nobody sings. A rest
+  begins 2 s into such a stretch and ends 1 s before it does, so that no word is missed. There is none in the first and
+  last 12 s of a song, where Spotify may be fading into another song.
 
 `parts/run.sh` checks these rules on the Mac, on made-up lines and on `harness/lyrics/fixtures/duet.ttml`. It prints a
 line per check, then `all passed`, and needs no model. From the repo's root:
@@ -282,38 +315,50 @@ line per check, then `all passed`, and needs no model. From the repo's root:
 
 ### In Spotify, on the simulator
 
-This checks that the vocals change on time in the app, by its log and with the sound muted. A stand-in replaces the
-model and takes the whole song for vocals. How it sounds with a real model, and how it runs on a real iPhone, were not
-checked (as of 2026-12-22). The simulator, given by its UDID, needs a Spotify account signed in, and the IPA is a
-decrypted one, as for any build. 8098 is any free port, the same one throughout: `scripts/phone.py` reaches the test
-build through it.
+Spotify with the tweak in it logs when the vocals are left in and when they are lowered, so the times can be compared
+with the rules above, with the sound muted. A stand-in that treats the whole song as vocals replaces the voice model,
+which is too slow on the simulator.
+
+This needs a decrypted Spotify IPA and a simulator with a Spotify account signed in (its UDID is in `xcrun simctl
+list`). `SG_DRIVER=1` builds in what `scripts/phone.py` talks to, on a phone or a simulator. `SIM_PORT`, `PHONE_PORT`
+and `SIMCTL_CHILD_PHONE_PORT` must be the same free port.
 
     SIM_PORT=8098 SG_DRIVER=1 scripts/sim-build.sh <Spotify.ipa> --device <UDID>   # a test build, installed and launched
     export PHONE_PORT=8098
-    scripts/phone.py pref --key spotifyglass.sing.devStandIn --value 1     # the stand-in, read at launch
+    scripts/phone.py pref --key spotifyglass.sing.devStandIn --value 1     # the stand-in
     scripts/phone.py pref --key spotifyglass.sing.part --value 1           # Your part: 1 the first singer, 2 the second
     scripts/phone.py pref --key spotifyglass.sing.keepBacking --value 1    # Keep backing vocals
     scripts/phone.py pref --key spotifyglass.sing.restInBreaks --value 1   # Rest in long breaks
-    xcrun simctl terminate <UDID> com.spotify.client
+    xcrun simctl terminate <UDID> com.spotify.client                       # the stand-in is read at launch
     SIMCTL_CHILD_PHONE_PORT=8098 xcrun simctl launch <UDID> com.spotify.client
     scripts/phone.py gain 0                                                # mute, until the next launch
     scripts/phone.py sing 1                                                # Karaoke on
-    scripts/phone.py seek 38                                               # in seconds, with the duet below playing
+
+Play Flashing Lights by Kanye West in the app. Its lyrics must name the singers and time the backing vocals; another
+lyrics source may give other times. Then, for each row of the table below, seek to a few seconds before its time, let it
+play past, and read the log:
+
+    scripts/phone.py seek 38                                               # in seconds; 100 and 185 for the other rows
     scripts/phone.py log
 
-The log has a line for each change, with the place in the song: `sing: the vocals stay in: another part is sung (42.28 s
-into the song)` as they are left in, `sing: the vocals go` as they are lowered. Every 30 s it counts the windows the
-model ran for and the ones it skipped ("passed in breaks"). Afterwards `sing 0`, and `pref --key <key> --remove 1` for
-each of the four keys.
+`sing: the vocals stay in: another part is sung (42.28 s into the song)` is logged as they are left in, and `sing: the
+vocals go` as they are lowered, within 0.2 s of the time the rules give. Every 30 s a line gives the windows so far:
+`sing: ..., 8 windows at 40 ms each and 4 passed in breaks`, passed being those the model rested through. Note the
+count before a break and after it.
 
-Flashing Lights by Kanye West, the user as its first singer, on a simulated iPhone 18 Pro Max with iOS 27 and Spotify
-9.1.90, 2026-12-22:
+Then put the settings back, and launch Spotify again:
+
+    scripts/phone.py sing 0
+    for k in devStandIn part keepBacking restInBreaks; do scripts/phone.py pref --key spotifyglass.sing.$k --remove 1; done
+
+The table is from 2026-12-22, on a simulated iPhone 18 Pro Max with iOS 27 and Spotify 9.1.90, the user as the first
+singer, when a window started every 1.5 s. The sound with a real model, and a real iPhone, were not checked.
 
 | Checked | By the rules | In the app |
 |---|---|---|
 | The other singer's line at 42.42 s: left in | from 42.27 s | from 42.28 s |
 | Backing vocals, main vocals ending at 104.00 s: left in | from 104.25 s | from 104.26 s |
-| A break from 191.5 to 202.8 s | rest from 193.5 to 201.8 s | 4 windows skipped |
+| A break in the lyrics from 191.5 to 202.8 s | rest from 193.5 to 201.8 s, 4 or 5 windows (3 or 4 at 1.75 s) | 4 windows passed |
 
 ## Sing end to end in the simulator (`sim/main.m`)
 
