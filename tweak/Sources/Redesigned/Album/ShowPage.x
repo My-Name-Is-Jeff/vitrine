@@ -120,7 +120,7 @@ static void layTabs(UIView *heading) {
 
 #pragma mark - the trailer
 
-static char kTrailerKey, kTrailerScrollKey;
+static char kTrailerKey, kTrailerScrollKey, kTrailerCardKey;
 static const CGFloat kTrailerFade = 48;
 
 // Some shows have a card between the header and the tabs, #282828. It takes the page's color, and is gone by the time it
@@ -135,9 +135,18 @@ static void dressTrailer(UIView *tabs, UIScrollView *scroll) {
     SGForEachView(section, ^(UIView *v) {
         if (v.bounds.size.width > section.bounds.size.width / 2 && SGRIsSheetSurface(v.layer.backgroundColor)) v.backgroundColor = SGRSolidGlassFill();
     });
-    __weak UIView *weakSection = section;
+    // The scroll view is followed once, and the card can be another by then.
+    NSHashTable<UIView *> *current = objc_getAssociatedObject(scroll, &kTrailerCardKey);
+    if (!current) {
+        current = [NSHashTable weakObjectsHashTable];
+        objc_setAssociatedObject(scroll, &kTrailerCardKey, current, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (![current containsObject:section]) {
+        [current removeAllObjects];
+        [current addObject:section];
+    }
     void (^fade)(UIScrollView *) = ^(UIScrollView *view) {
-        UIView *card = weakSection;
+        UIView *card = current.anyObject;
         if (!card.window) return;
         CGFloat top = [view convertRect:card.bounds fromView:card].origin.y - view.contentOffset.y;
         CGFloat alpha = MAX(0, MIN(1, (top - view.safeAreaInsets.top) / kTrailerFade));

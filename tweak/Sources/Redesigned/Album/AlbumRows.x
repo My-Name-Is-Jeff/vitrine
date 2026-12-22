@@ -415,6 +415,7 @@ static void applyRow(UIView *cell, UIView *page) {
 
     if (SGRAlbumIsShow(page)) {
         SGRShowDressRow((UICollectionViewCell *)cell, row);
+        SGRTintPlayingRow(row, SGRAlbumFieldColor(cell));
         return;
     }
 
