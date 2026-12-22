@@ -230,6 +230,39 @@ static void lightenHeader(UIView *header) {
     });
 }
 
+// A chip keeps the width its name had in Spotify's type, and a wider type has to shrink to fit it. Every name in the row
+// shrinks by what the tightest needs, so they stay one size, and takes some of the chip's side padding first.
+static char kChipNameKey;
+
+static void sizeChipNames(UIView *inChip) {
+    UIView *list = inChip;
+    while (list && ![list isKindOfClass:UICollectionView.class]) list = list.superview;
+    NSMutableArray<UILabel *> *names = [NSMutableArray array];
+    CGFloat fits = 1;
+    for (UIView *cell in ((UICollectionView *)list).visibleCells) {
+        __block UILabel *name = nil;
+        __block BOOL cross = NO;
+        SGForEachView(cell, ^(UIView *view) {
+            if ([view isKindOfClass:UILabel.class]) name = (UILabel *)view;
+            else if (!view.hidden && SGClassIs(view.class, @"SPTEncoreIconView")) cross = YES;
+        });
+        CGFloat wide = name.attributedText.size.width, room = name.superview.bounds.size.width;
+        if (wide < 1 || room < 1) continue;
+        [names addObject:name];
+        fits = MIN(fits, (room + (cross ? 4 : 16)) / wide);
+    }
+    for (UILabel *name in names) {
+        UIView *holder = name.superview;
+        objc_setAssociatedObject(holder, &kChipNameKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        name.adjustsFontSizeToFitWidth = YES;
+        name.minimumScaleFactor = 0.5;
+        name.textAlignment = NSTextAlignmentCenter;
+        CGFloat wide = name.attributedText.size.width * fits + (fits < 1 ? 0 : 1);
+        CGRect frame = CGRectMake((holder.bounds.size.width - wide) / 2, 0, wide, holder.bounds.size.height);
+        if (!CGRectEqualToRect(name.frame, frame)) name.frame = frame;
+    }
+}
+
 #pragma mark - covers
 
 // Lies over a cover and follows its size, which Spotify gives it after the pass that finds it. Not an image view: Home's
@@ -334,12 +367,55 @@ static void dressCard(UIView *button) {
 
 static char kThumbKey, kGridKey;
 
+// A light plate that fills its holder and follows its size, which Spotify gives it after the pass that finds it.
+@interface SGRLookAddPlate : UIImageView
+@end
+
+@implementation SGRLookAddPlate
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    CGSize size = self.bounds.size;
+    UIImage *image = size.width < 30 ? nil : SGRLookPlate(size, MIN(self.superview.superview.layer.cornerRadius, size.width / 2));
+    if (self.image != image) self.image = image;
+}
+@end
+
+// "Add artists" and the rows like it: Spotify's box behind their glyph is dark, and so is the redesign's glass
+// (LibraryRows.x). The plate lies in the box, over its fill, which Spotify paints again as it likes, and under the glyph.
+static void lightenAddRow(UIView *cell, UIView *thumb) {
+    UIView *row = thumb.superview;
+    while (row && row != cell && ![row.accessibilityIdentifier hasSuffix:@".Row.Library"]) row = row.superview;
+    NSString *name = row.accessibilityIdentifier;
+    BOOL adds = [name hasPrefix:@"Add"] || [name hasPrefix:@"Import"];
+    UIView *plate = objc_getAssociatedObject(thumb, &kPlateKey), *box = nil, *glyph = nil;
+    if (!adds && !plate) return;
+    for (UIView *sub in thumb.subviews) {
+        if (![sub isMemberOfClass:UIView.class]) continue;
+        for (UIView *inside in sub.subviews) if (inside != plate && [inside isKindOfClass:UIImageView.class]) box = sub, glyph = inside;
+    }
+    SGRLookInkGlyph(glyph, adds ? SGRLookNow().ink : nil);
+    if (!adds) {
+        [plate removeFromSuperview];
+        return;
+    }
+    if (!box) return;
+    if (!plate) {
+        plate = [SGRLookAddPlate new];
+        plate.backgroundColor = [UIColor colorWithRed:0.85 green:0.95 blue:1 alpha:1];
+        plate.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        objc_setAssociatedObject(thumb, &kPlateKey, plate, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (box.subviews.firstObject != plate) [box insertSubview:plate atIndex:0];
+    plate.frame = box.bounds;
+}
+
 static void dressLibraryCell(UIView *cell) {
     // The row takes its size in a pass after its cell's, and what is not a row's width yet is not told apart.
     for (UIView *sub in cell.subviews) [sub layoutIfNeeded];
     clearPaint(cell, cell.bounds.size.width * 0.9, 0);
     UIView *thumb = SGRFindByIdentifier(cell, @"Artwork.Row.Library", &kThumbKey) ?: SGRFindByIdentifier(cell, @"Components.UI.CardLibrary.Artwork", &kGridKey);
     if (!thumb) return;
+    if (SGRLookNow().light) lightenAddRow(cell, thumb);
     finishCover(thumb, -1);
 }
 
@@ -392,12 +468,15 @@ static void dressLibraryCell(UIView *cell) {
     %orig;
     if (!pageAround((UIView *)self)) return;
     if (SGRLookNow().light) lightenChip((UIView *)self);
-    // The chip keeps the width its name had in Spotify's type.
-    if (SGRLookNow().type) SGForEachView(((UIView *)self).superview, ^(UIView *view) {
-        if (![view isKindOfClass:UILabel.class]) return;
-        ((UILabel *)view).adjustsFontSizeToFitWidth = YES;
-        ((UILabel *)view).minimumScaleFactor = 0.7;
-    });
+    if (SGRLookNow().type) sizeChipNames((UIView *)self);
+}
+%end
+
+// Lays a chip's name out in the width it had, after the chip's own pass.
+%hook SPTEncoreLabel
+- (void)layoutSubviews {
+    %orig;
+    if (objc_getAssociatedObject(self, &kChipNameKey)) sizeChipNames((UIView *)self);
 }
 %end
 

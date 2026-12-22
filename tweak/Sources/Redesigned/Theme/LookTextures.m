@@ -134,9 +134,9 @@ static UIImage *ground(CGSize size, CGFloat horizon, BOOL night, BOOL deep) {
     Puff *heaped = puffs;
     Tone zenith = tone(night ? 0x050B1C : 0x2E7FDB), sky = tone(night ? 0x122447 : 0x63B4F4), haze = tone(night ? 0x2C4A72 : 0xD6F0FC);
     Tone shade = tone(night ? 0x142340 : 0x9CC3E6), bright = tone(night ? 0x41587F : 0xFFFFFF);
-    Tone nearGrass = tone(night ? 0x0F3B1C : 0x57B81E), farGrass = tone(night ? 0x14402A : 0x8CD152);
+    Tone nearGrass = tone(night ? 0x0F3B1C : 0x7ACE42), farGrass = tone(night ? 0x14402A : 0x8CD152);
     Tone surface = tone(night ? 0x1E4C68 : deep ? 0x1F75A3 : 0x6FD3EC), shallow = tone(night ? 0x17506B : deep ? 0x13608C : 0x45CBE2);
-    Tone bed = tone(night ? 0x0C3A58 : deep ? 0x094C76 : 0x2CA9D3), foam = tone(night ? 0x6F9DB6 : deep ? 0x8CC4E0 : 0xF2FEFF);
+    Tone bed = tone(night ? 0x0C3A58 : deep ? 0x094C76 : 0x2CA9D3), foam = tone(night ? 0x466F88 : deep ? 0x8CC4E0 : 0xF2FEFF);
     dispatch_apply(h, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^(size_t row) {
         uint8_t *to = out + row * w * 4;
         float up = (float)((horizon - row / scale) / size.width), sky01 = clamped(up / (float)(horizon / size.width));
@@ -159,7 +159,7 @@ static UIImage *ground(CGSize size, CGFloat horizon, BOOL night, BOOL deep) {
                 }
                 if (up < shore + edge) {
                     float grain = clouded(x * 90, up * 240);
-                    c = mix(c, add(mix(nearGrass, tone(night ? 0x0A2A14 : 0x4CAA1E), clamped((shore - up) * 24)), 0.18f * (grain - 0.5f)), clamped((shore + edge - up) / (2 * edge)));
+                    c = mix(c, add(mix(nearGrass, tone(night ? 0x0A2A14 : 0x6FC43A), clamped((shore - up) * 24)), (night ? 0.18f : 0.10f) * (grain - 0.5f)), clamped((shore + edge - up) / (2 * edge)));
                 }
             } else {
                 float down = -up, line = 0.092f + 0.006f * sinf(x * 9) + 0.003f * sinf(x * 23 + 1);
@@ -167,7 +167,7 @@ static UIImage *ground(CGSize size, CGFloat horizon, BOOL night, BOOL deep) {
                     // The surface, seen along: ripples close up toward the horizon.
                     float away = 0.012f + down, ripple = clouded(x * 1.1f / away, 0.55f / away);
                     c = mix(mix(haze, surface, 0.72f), surface, clamped(down / line));
-                    c = add(c, (night || deep ? 0.12f : 0.34f) * (ripple - 0.5f));
+                    c = add(c, (night ? 0.08f : deep ? 0.12f : 0.24f) * (ripple - 0.5f));
                     c = mix(c, foam, ramp(0.70f, 0.86f, ripple) * (night || deep ? 0.25f : 0.55f));
                 } else {
                     float depth = down - line;
