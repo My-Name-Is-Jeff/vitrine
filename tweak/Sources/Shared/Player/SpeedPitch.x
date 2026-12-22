@@ -1112,11 +1112,14 @@ static _Thread_local double sg_spotifyPosition;
 // `heard` was heardSeconds() and Sing held `lead` ahead, for `track`, at `speed`: an episode's own speed, which Spotify's
 // core applies before the mixer. `armed` takes the first report stamped at or after `notBefore` as its start, once the
 // mixer has handed over sound since `played`: playing on another device it never does, and Spotify's clock stays.
-// For the same reason it hands back when `played` stood still from `playedAt` for kNoSound. What it hands back is in Spotify's terms, a report's own lead on top, which Sing's
+// For the same reason it is `silent`, and Spotify's clock shows, once a report from when the sound stopped or later is
+// kNoSound old and `played` still stands at `playedAt`. With no such report it waits where it is: Spotify's would run on
+// from the last one, at the speed of now. The sound back, it counts on, or from a report newer than `silent`.
+// What it hands back is in Spotify's terms, a report's own lead on top, which Sing's
 // -position (outside this one) takes off again: a report after the lead was built carries all of it, one before it none.
 static struct {
     BOOL on, armed;
-    CFAbsoluteTime notBefore, playedAt;
+    CFAbsoluteTime notBefore, playedAt, silent;
     double position, heard, speed, lead, played;
 } sg_clock;
 static const double kNoSound = 2;
@@ -1468,18 +1471,23 @@ BOOL SGPlayerWatchMusicOutput(SGPlayerOutputWatcher watcher) {
         sg_clock.speed = source;
     }
     if (sg_clock.on && (played != sg_clock.played || self.isPaused)) {
-        sg_clock.played = played;
-        sg_clock.playedAt = now;
-    } else if (sg_clock.on && now - MAX(sg_clock.playedAt, stamp) > kNoSound) {
-        sg_clock = (typeof(sg_clock)){.armed = needsClock(), .notBefore = now, .played = played};
+        if (sg_clock.silent && stamp > sg_clock.silent) {
+            sg_clock = (typeof(sg_clock)){.armed = needsClock(), .played = -1};
+        } else {
+            sg_clock.silent = 0;
+            sg_clock.played = played;
+            sg_clock.playedAt = now;
+        }
+    } else if (sg_clock.on && !sg_clock.silent && now - MAX(sg_clock.playedAt, stamp) > kNoSound && stamp > sg_clock.playedAt - kNoSound) {
+        sg_clock.silent = stamp;
     }
-    if (!sg_clock.on && sg_clock.armed && stamp >= sg_clock.notBefore && played != sg_clock.played) {
+    if (!sg_clock.on && sg_clock.armed && stamp >= sg_clock.notBefore && (played != sg_clock.played || self.isPaused)) {
         sg_clock = (typeof(sg_clock)){.on = YES, .position = position - lead - (played - heard) * source, .heard = heard, .speed = source, .lead = held,
                                       .played = played, .playedAt = now};
         sg_clockTrack = track;
     }
     // Paused too: the paused report is as far behind. Heard is what was pulled less what Sing holds ahead of it.
-    if (sg_clock.on) position = MAX(0, sg_clock.position + (heard - sg_clock.heard) * sg_clock.speed - (held - sg_clock.lead) + lead);
+    if (sg_clock.on && !sg_clock.silent) position = MAX(0, sg_clock.position + (heard - sg_clock.heard) * sg_clock.speed - (held - sg_clock.lead) + lead);
     os_unfair_lock_unlock(&sg_clockLock);
     if (seekedAway) SGLog(@"speed: Spotify moved to %.1f s without a seek here; its clock starts over", asOf);
     return position;
@@ -1516,7 +1524,7 @@ BOOL SGPlayerWatchMusicOutput(SGPlayerOutputWatcher watcher) {
 @implementation SGSpeedObserver
 - (void)playerStateDidChange:(SPTPlayerState *)state {}
 - (void)playerStateDidReport:(SPTPlayerState *)state {
-    if (!needsClock() || !state.isPlaying || state.isPaused) return;
+    if (!(needsClock() || sg_clock.on) || !state.isPlaying || state.isPaused) return;
     static SEL isBuffering;
     if (!isBuffering) isBuffering = NSSelectorFromString(@"isBuffering");
     BOOL buffering = [state respondsToSelector:isBuffering] && [[state valueForKey:@"isBuffering"] boolValue];

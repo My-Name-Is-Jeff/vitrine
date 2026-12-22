@@ -149,8 +149,88 @@ static void test(double ours, double own) {
         if (sg_now > start + 2.2) late = MAX(late, off);
     }
     expect(@"on another device, from 2 s on", late, 0.002);
+    // And it comes back where that one had got, which is no seek.
+    double back = sg_state.asOf + (sg_now - start) * sg_state.playbackSpeed;
+    sg_ownSpeed = own;
+    sg_place = back;
+    sg_from = sg_at;
+    if (atomic_load(&sg_trim)) SGTrimSilenceReset(atomic_load(&sg_trim));
+    reportAt(back, NO);
+    expect(@"back on this one", playFor(20, NULL), 0.002);
     SGPlayerSetTrimsSilence(NO);
     SGSetPlayerSpeed(1);
+}
+
+// `seconds` in which nothing is pulled; answers the most the position moved away from `place`.
+static double quietFor(double seconds, double place) {
+    double worst = 0;
+    for (double end = sg_now + seconds; sg_now < end; sg_now += 0.1) worst = MAX(worst, fabs(sg_state.position - place));
+    return worst;
+}
+
+// Music at 1.5x with Trim silence off, as on a slow Bluetooth connection: the sound stops or starts late, and Spotify
+// says nothing about it.
+static void testLateSound(void) {
+    puts("the mod's speed 1.50x, Trim silence off, sound that comes late");
+    sg_clock = (typeof(sg_clock)){0};
+    memset(&sg_lastReport, 0, sizeof sg_lastReport);
+    if (atomic_load(&sg_trim)) SGTrimSilenceReset(atomic_load(&sg_trim));
+    sg_at = 0;
+    sg_place = 100;
+    sg_from = 0;
+    sg_ownSpeed = 1;
+    sg_now += 100;
+    reportAt(100, NO);
+    playFor(60, NULL);
+    SGSetPlayerSpeed(1.5);
+    expect(@"a minute at 1x, then one at 1.5x", playFor(60, NULL), 0.002);
+    expect(@"5 s without sound, with no report", quietFor(5, sg_state.position), 0.002);
+    expect(@"the sound is back", playFor(20, NULL), 0.002);
+
+    double place = sg_place + sg_at / kRate;
+    reportAt(place, YES);
+    quietFor(10, place);
+    reportAt(place, NO);
+    quietFor(5, place);
+    expect(@"played on after a pause, the sound 5 s late", playFor(20, NULL), 0.002);
+
+    reportAt(sg_place + sg_at / kRate, YES);
+    quietFor(1, 0);
+    [[SPTEsperantoPlayer new] seekTo:900 relative:0 options:nil creatorTimestampPositionMs:0];
+    sg_place = 900;
+    sg_from = sg_at;
+    sg_now += 0.05;
+    reportAt(900, YES);
+    expect(@"a seek while paused", quietFor(3, 900), 0.002);
+    reportAt(900, NO);
+    expect(@"played on after it, the sound 1 s late", MAX(quietFor(1, 900), playFor(20, NULL)), 0.002);
+    SGSetPlayerSpeed(1);
+}
+
+// At 1x and with Trim silence just switched off, the own clock still counts. Spotify then waits for the network: the
+// mixer hands over silence, which is no part of the episode.
+static void testStall(void) {
+    puts("the mod's speed 1.00x, Trim silence switched off, Spotify buffering");
+    sg_clock = (typeof(sg_clock)){0};
+    memset(&sg_lastReport, 0, sizeof sg_lastReport);
+    sg_at = 0;
+    sg_place = 100;
+    sg_from = 0;
+    sg_now += 100;
+    reportAt(100, NO);
+    SGPlayerSetTrimsSilence(YES);
+    playFor(30, NULL);
+    SGPlayerSetTrimsSilence(NO);
+    playFor(5, NULL);
+    double place = sg_place + sg_at / kRate, worst = 0;
+    reportAt(place, NO);
+    sg_state.speed = 0;
+    [[SGSpeedObserver new] playerStateDidReport:sg_state];
+    for (int i = 0; i < 130; i++) {
+        playFor(1024 / kRate, NULL);
+        worst = MAX(worst, fabs(sg_state.position - place));
+    }
+    expect(@"3 s of it", worst, 0.002);
 }
 
 int main(void) {
@@ -180,6 +260,8 @@ int main(void) {
         test(1, 1.5);
         test(1, 3);
         test(2, 1);
+        testLateSound();
+        testStall();
         puts(sg_failed ? "FAILED" : "all passed");
     }
     return sg_failed ? 1 : 0;

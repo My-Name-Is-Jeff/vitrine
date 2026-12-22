@@ -26,20 +26,29 @@ static const double kLoads = 5;
 
 static NSTimer *sg_timer;
 static double sg_told, sg_toldLockScreen;   // of SGPlayerSilenceLeftOut
+static double sg_unsaved;                   // listening time, not yet under SGKeyTrimSilenceSaved
+static const double kSaveAt = 5;
 static CFAbsoluteTime sg_restUntil, sg_loadsSince;
 
 static BOOL isPlayingEpisode(SPTPlayerState *state) {
     return state.isPlaying && !state.isPaused && [SGURIString(state.track.URI) hasPrefix:@"spotify:episode:"];
 }
 
+static void save(void) {
+    if (sg_unsaved <= 0) return;
+    double saved = [NSUserDefaults.standardUserDefaults doubleForKey:SGKeyTrimSilenceSaved] + sg_unsaved;
+    sg_unsaved = 0;
+    SGPrefsWriteUnmemoized(^{
+        [NSUserDefaults.standardUserDefaults setDouble:saved forKey:SGKeyTrimSilenceSaved];
+    });
+}
+
 static void tell(void) {
     double leftOut = SGPlayerSilenceLeftOut(), more = leftOut - sg_told;
     if (more <= 0) return;
     sg_told = leftOut;
-    double saved = [NSUserDefaults.standardUserDefaults doubleForKey:SGKeyTrimSilenceSaved] + more / SGPlayerSpeed();
-    SGPrefsWriteUnmemoized(^{
-        [NSUserDefaults.standardUserDefaults setDouble:saved forKey:SGKeyTrimSilenceSaved];
-    });
+    sg_unsaved += more / SGPlayerSpeed();
+    if (sg_unsaved >= kSaveAt) save();
     SGReportPlayerStateAgain();
     if (leftOut - sg_toldLockScreen < kLockScreenOff) return;
     sg_toldLockScreen = leftOut;
@@ -54,12 +63,15 @@ static void update(void) {
     if (!on) {
         [sg_timer invalidate];
         sg_timer = nil;
+        save();
     } else if (!sg_timer) {
-        sg_timer = [NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *timer) {
+        sg_timer = [NSTimer timerWithTimeInterval:1 repeats:YES block:^(NSTimer *timer) {
             tell();
             update();
         }];
         sg_timer.tolerance = 0.1;
+        // Common modes: a finger that scrolls does not hold it up.
+        [NSRunLoop.mainRunLoop addTimer:sg_timer forMode:NSRunLoopCommonModes];
     }
 }
 

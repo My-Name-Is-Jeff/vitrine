@@ -455,7 +455,8 @@ Shared:
                   floor and 22 dB under its speech; one with a moving level or a tone in it (a music bed) is left alone.
                   The chain never pulls more than 2x in all, so at the mod's 2x nothing is left out (an episode's own
                   speed is applied before the mixer and does not count). A pull that comes up short stops the reading
-                  ahead for 1 to 10 s, and a buffering report for a minute, but for the 5 s after a seek or a new episode, which only loads then. It stands aside for Karaoke and Lossless.
+                  ahead for 1 to 10 s, and a buffering report for a minute, except in the 5 s after a seek or a new
+                  episode, which only loads then. It stands aside for Karaoke and Lossless.
                   What is left out moves the position with no report, so SpeedPitch.x's own clock runs at 1x too while it
                   is on, reports go to the mod's observers again (SGReportPlayerStateAgain) and the lock screen is sent its
                   elapsed time once it is 2 s behind. Tested on the Mac against harness/trim-silence/.
