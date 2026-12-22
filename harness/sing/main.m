@@ -27,12 +27,12 @@
 // - a track reached as the last one ends, without the model: Spotify reports it a moment after its first frame is
 //   handed over; its position (Sing.x's -position: Spotify's run on less the lead held at the report, never below 0)
 //   starts where its first frame plays, not at the report.
-// - spatial voice, without the model: a separator that hands the whole window back as vocals, so what plays is
-//   the vocals placed. A tone straight ahead plays exactly as it came; at 90 degrees right the right ear has it
-//   louder by the pan's 7.7 dB at the same power and the left ear late by the delay around the head; at 90
-//   degrees left the same mirrored; back ahead it is exact again; and no turn clicks. Then the front the voice
-//   is held off: a turned head has it off to the side, the front catching up over 20 s, across +-180 degrees
-//   without a jump, and ahead again after a gap in the motion.
+// - the stage in the engine, without the model: a separator that hands the whole window back as vocals, so what plays is
+//   the vocals placed (a tone louder in the near ear by the pan's 7.7 dB at the same power, late in the far one,
+//   mirrored at the other side, exact ahead), and one that splits four tones, each part placed on its own; off, and on
+//   with every part home, the song exactly. Then the front the head is read off: a turned head has the stage off to the
+//   side, the front catching up over 20 s, across +-180 degrees without a jump, and ahead again after a gap in the
+//   motion. The stage's own sound is stage.m's.
 // - the start, without the model: how long after a seek the vocals go, and that they stay gone, for a model at the Neural
 //   Engine's pace, the CPU's and one that barely keeps up, and for a decoder at 1.5 times the song.
 // - a break, without the model: the windows inside it pass without the model, the song whole, and none around it does.
@@ -43,7 +43,7 @@
 //   Engine copy that only falls behind reads unfailed; one that fails a window reads failed after CPU windows too.
 //
 //     ./build.sh && build/sing <separator-ane.mlmodelc> <voice> <out dir> [ane|cpu]   (with or without the Neural Engine copy)
-//     ./build.sh && build/sing spatial        (the checks without the model: the lead, spatial voice, falling behind)
+//     ./build.sh && build/sing spatial        (the checks without the model: the lead, the stage, falling behind)
 //     ./build.sh && build/sing instruments    (one of them alone, by its name in sg_modelless)
 //     ./build.sh && build/sing stems <separator-stems.mlmodelc> <song> <out dir> [ane|cpu]   (the Instruments model's stems of a song)
 #import <Foundation/Foundation.h>
@@ -556,7 +556,7 @@ static void checkEngine(SGSingSeparator *separator, Audio mix, Audio voice, Audi
     SGSingEngineDestroy(engine);
 }
 
-#pragma mark - spatial voice
+#pragma mark - the stage
 
 // Every window is all vocals.
 @interface SGWholeSeparator : SGSingSeparator
@@ -1164,9 +1164,9 @@ static void checkSpatial(void) {
     atomic_store(&sg_renderAllocations, 0);
     malloc_logger = countAllocation;
     Audio out = play(engine, tone, &source, 1024, 14, ^(double played) {
-        if (played >= 5 && played < 8) SGSingEngineSetVoiceAngle(engine, (float)M_PI_2);
-        if (played >= 8 && played < 11) SGSingEngineSetVoiceAngle(engine, -(float)M_PI_2);
-        if (played >= 11) SGSingEngineSetVoiceAngle(engine, 0);
+        if (played >= 5 && played < 8) SGSingStageSetHead(SGSingEngineStage(engine), (float)M_PI_2);
+        if (played >= 8 && played < 11) SGSingStageSetHead(SGSingEngineStage(engine), -(float)M_PI_2);
+        if (played >= 11) SGSingStageSetHead(SGSingEngineStage(engine), 0);
     });
     malloc_logger = NULL;
     CHECK(atomic_load(&sg_renderAllocations) == 0, "spatial voice: no allocation on the render thread (%u)", atomic_load(&sg_renderAllocations));
@@ -1216,46 +1216,43 @@ static void checkSpatial(void) {
     writeWAV(@"spatial.wav", out);
     SGSingEngineDestroy(engine);
 
-    // Distance: at 4 m, straight ahead and with no room, the voice is at the square root of 1/4 of its level, -6.02 dB.
-    engine = SGSingEngineCreate();
-    SGSingEngineSetSeparator(engine, [[SGWholeSeparator alloc] initWithModel:nil]);
-    SGSingEngineSetLevel(engine, 1);
-    SGSingEngineSetSpatial(engine, true, 4, 0, 1);
-    SGSingEngineSetOn(engine, true);
-    source = (Source){tone, 0};
-    Audio far = play(engine, tone, &source, 1024, 8, ^(double played) {});
+    // Distance: at 4 m, straight ahead, the voice is at the square root of 1/4 of its level, -6.02 dB. The studio adds to it.
+    double levels[2];
     size_t from = 5 * kSGSingRate, to = 7 * kSGSingRate;
-    double farDB = 10 * log10(energy(far.left, from, to) / energy(tone.left, from, to));
-    CHECK(fabs(farDB + 6.02) < 0.2, "at 4 m the voice is %.2f dB (the square root of 1/4: -6.02)", farDB);
-    // Room, where AUReverb2 is (not on the Mac): the room adds to the far voice.
-    SGSingEngineSetSpatial(engine, true, 4, 1, 1);
-    source = (Source){tone, 0};
-    Audio roomy = play(engine, tone, &source, 1024, 8, ^(double played) {});
-    double roomDB = 10 * log10(energy(roomy.left, from, to) / energy(tone.left, from, to));
-    printf("note: with Room at 100%% the voice at 4 m is %.2f dB (%s)\n", roomDB,
-           roomDB > farDB + 0.5 ? "the room is heard" : "no room here: AUReverb2 is missing or silent");
-    SGSingEngineDestroy(engine);
+    for (int roomy = 0; roomy < 2; roomy++) {
+        engine = SGSingEngineCreate();
+        SGSingEngineSetSeparator(engine, [[SGWholeSeparator alloc] initWithModel:nil]);
+        SGSingStageSetPlace(SGSingEngineStage(engine), SGStageVoice, (SGStageSpot){0, 4});
+        SGSingStageSetVenue(SGSingEngineStage(engine), SGStageVenueVoice, roomy);
+        SGSingEngineSetOn(engine, true);
+        source = (Source){tone, 0};
+        Audio far = play(engine, tone, &source, 1024, 8, ^(double played) {});
+        levels[roomy] = 10 * log10(energy(far.left, from, to) / energy(tone.left, from, to));
+        SGSingEngineDestroy(engine);
+    }
+    CHECK(fabs(levels[0] + 6.02) < 0.2, "at 4 m the voice is %.2f dB (the square root of 1/4: -6.02)", levels[0]);
+    CHECK(levels[1] != levels[0], "in the voice's room it is %.2f dB", levels[1]);
 }
 
-// The front the voice is held off (SGSpatialVoiceAngle), fed at 25 Hz as AirPods send their motion.
+// The front the stage is held off (SGStageHeadAngle), fed at 25 Hz as AirPods send their motion.
 static void checkFront(void) {
-    SGSpatialFront front = {0};
-    double angle = SGSpatialVoiceAngle(&front, 0.3, 10, 20);
+    SGStageFront front = {0};
+    double angle = SGStageHeadAngle(&front, 0.3, 10, 20);
     CHECK(angle == 0, "the first motion is the front: the voice straight ahead (%.3f)", angle);
     // The head turned 60 degrees left (yaw grows) at once, then held there.
-    double turned = SGSpatialVoiceAngle(&front, 0.3 + M_PI / 3, 10.04, 20), held = turned;
+    double turned = SGStageHeadAngle(&front, 0.3 + M_PI / 3, 10.04, 20), held = turned;
     double time = 10.04;
-    for (; time < 30.04 - 1e-9; time += 0.04) held = SGSpatialVoiceAngle(&front, 0.3 + M_PI / 3, time + 0.04, 20);
+    for (; time < 30.04 - 1e-9; time += 0.04) held = SGStageHeadAngle(&front, 0.3 + M_PI / 3, time + 0.04, 20);
     CHECK(fabs(turned - M_PI / 3) < 0.01 && fabs(held - M_PI / 3 * exp(-3)) < 0.01,
           "a head turned 60 degrees left has the voice %.1f degrees right, and 20 s on %.1f (5%% of the turn left: %.1f)",
           turned * 180 / M_PI, held * 180 / M_PI, 60 * exp(-3));
     // Across the back: yaw wraps from +179 to -179 degrees, which is 2 degrees further left, not 358 right.
-    SGSpatialFront back = {0};
-    SGSpatialVoiceAngle(&back, M_PI - 0.01, 0, 20);
-    double wrapped = SGSpatialVoiceAngle(&back, -M_PI + 0.01, 0.04, 20);
+    SGStageFront back = {0};
+    SGStageHeadAngle(&back, M_PI - 0.01, 0, 20);
+    double wrapped = SGStageHeadAngle(&back, -M_PI + 0.01, 0.04, 20);
     CHECK(fabs(wrapped - 0.02) < 0.001, "across +-180 degrees the voice moves %.2f degrees", wrapped * 180 / M_PI);
     // Headphones out for 2 s and in again: the front starts over where the head points.
-    double again = SGSpatialVoiceAngle(&front, -1, time + 2, 20);
+    double again = SGStageHeadAngle(&front, -1, time + 2, 20);
     CHECK(again == 0, "after a gap in the motion the voice is ahead again (%.3f)", again);
 }
 
@@ -1367,6 +1364,53 @@ static void checkInstruments(void) {
     checkInstrumentsAt(kSGSingEngineRate48);
 }
 
+// The whole stage in the engine: never on, and on with everything home, the song to the bit; the four parts placed, each
+// goes its own way; the model stopping, the song as it is again, the venue rung out.
+static void checkStageAt(double rate) {
+    Audio song = makeAudio(20 * kSGSingRate);
+    for (size_t i = 0; i < song.frames; i++) {
+        for (int t = 0; t < kTones; t++) song.left[i] = song.right[i] += (float)(0.1 * sin(2 * M_PI * kToneHz[t] * i / rate));
+    }
+    SGSingEngine *engine = SGSingEngineCreate();
+    SGSingEngineSetRate(engine, rate);
+    SGSingStage *stage = SGSingEngineStage(engine);
+    SGSingEngineSetSeparator(engine, [[SGToneSeparator alloc] initWithModel:nil]);
+    Source source = {song, 0};
+    atomic_store(&sg_renderAllocations, 0);
+    malloc_logger = countAllocation;
+    Audio out = play(engine, song, &source, 512, 19, ^(double played) {
+        SGSingEngineSetOn(engine, played >= 1);
+        if (played >= 7) {
+            SGSingStageSetPlace(stage, SGStageVoice, (SGStageSpot){-90, 1});
+            SGSingStageSetPlace(stage, SGStageDrums, (SGStageSpot){90, 4.5});
+            SGSingStageSetPlace(stage, SGStageBass, (SGStageSpot){0, 2.5});
+            SGSingStageSetPlace(stage, SGStageOther, (SGStageSpot){-90, 2.5});
+        }
+        SGSingStageSetVenue(stage, played >= 11 ? SGStageVenueHall : SGStageVenueOff, 0.5);
+        SGSingEngineSetPaused(engine, played >= 13);
+    });
+    malloc_logger = NULL;
+    CHECK(atomic_load(&sg_renderAllocations) == 0, "the stage at %.0f Hz: no allocation on the render thread (%u)", rate, atomic_load(&sg_renderAllocations));
+    // What plays runs behind what is pulled by the lead, but every frame plays: compared where it was pulled.
+    double off = 0, home = 0, stopped = 0;
+    for (size_t i = 0; i < kSGSingRate; i++) off = fmax(off, fmax(fabsf(out.left[i] - song.left[i]), fabsf(out.right[i] - song.right[i])));
+    for (size_t i = kSGSingRate; i < 7 * kSGSingRate; i++) home = fmax(home, fmax(fabsf(out.left[i] - song.left[i]), fabsf(out.right[i] - song.right[i])));
+    for (size_t i = 18 * kSGSingRate; i < 19 * kSGSingRate - 512; i++) stopped = fmax(stopped, fmax(fabsf(out.left[i] - song.left[i]), fabsf(out.right[i] - song.right[i])));
+    CHECK(off == 0, "off, the song to the bit (%.2g)", off);
+    CHECK(home == 0 && SGSingEngineReadStats(engine).windows > 2, "on with everything home, the song to the bit (%.2g)", home);
+    CHECK(stopped == 0, "the model stopped with everything placed, the song to the bit once the hall has rung out (%.2g)", stopped);
+    size_t at = 9 * kSGSingRate, count = (size_t)rate;
+    double lean[kTones];
+    for (int t = 0; t < kTones; t++) lean[t] = 20 * log10(toneIn(out.right + at, count, kToneHz[t], rate, NULL) / toneIn(out.left + at, count, kToneHz[t], rate, NULL));
+    CHECK(lean[0] < -6 && lean[1] > 6 && fabs(lean[2]) < 0.1 && lean[3] < -6, "placed: the voice %.1f dB to the right, the drums %.1f, the bass %.1f, the rest %.1f", lean[0], lean[1], lean[2], lean[3]);
+    SGSingEngineDestroy(engine);
+}
+
+static void checkStage(void) {
+    checkStageAt(kSGSingRate);
+    checkStageAt(kSGSingEngineRate48);
+}
+
 // The Instruments model through the loader and the separator, a song in, its stems written to the out dir: the same
 // windows as the engine makes, the time of each, and what the stems leave of the song.
 static int runStems(NSString *path, NSString *songPath, bool neural) {
@@ -1395,7 +1439,7 @@ static int runStems(NSString *path, NSString *songPath, bool neural) {
 
 static const struct { const char *name; void (*run)(void); } sg_modelless[] = {
     {"hold", checkHold}, {"cap", checkCap}, {"rate", checkRate}, {"starved", checkStarved}, {"boundary", checkBoundary},
-    {"placing", checkSpatial}, {"front", checkFront}, {"instruments", checkInstruments}, {"start", checkStarts}, {"break", checkBreak},
+    {"placing", checkSpatial}, {"front", checkFront}, {"instruments", checkInstruments}, {"stage", checkStage}, {"start", checkStarts}, {"break", checkBreak},
     {"behind", checkFallingBehind}, {"loading", checkFasterCopyLoading}, {"faults", checkNeuralFaults},
 };
 enum { kModelless = sizeof sg_modelless / sizeof *sg_modelless };

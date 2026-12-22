@@ -339,6 +339,7 @@ static UIView *separator(void) {
                 : [NSString stringWithFormat:SGL(@"It frees %@. Karaoke needs it again to turn the vocals down."), SGSingModelInUseSizeText()],
         SGL(@"Remove"), YES, ^{
             SGSetSingOn(NO);
+            SGSetStageOn(NO);
             SGSingDeleteModel();
             [self refresh];
             self->_changed();
