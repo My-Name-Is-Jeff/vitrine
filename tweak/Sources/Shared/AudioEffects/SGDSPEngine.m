@@ -18,10 +18,10 @@ _Static_assert(kSGDSPEngineBlock == kSGDSPConvolverBlock && kSGDSPEngineBlock ==
 enum { kRing = 4 * kSGDSPEngineBlock };
 
 // The order a block goes through the effects: tone, then dynamics and color, the script, the stereo image,
-// and the rooms last.
+// the rooms, and the ambient sound last, which no other effect is to change.
 typedef enum {
     SlotBass, SlotEqualizer, SlotGraphicEq, SlotDDC, SlotCompander, SlotTube, SlotLiveprog, SlotWide, SlotCrossfeed,
-    SlotConvolver, SlotReverb, SlotCount,
+    SlotConvolver, SlotReverb, SlotAmbient, SlotCount,
 } Slot;
 
 static void runConvolver(void *state, float *left, float *right, uint32_t frames) {
@@ -47,6 +47,7 @@ static const struct {
     [SlotCrossfeed] = {SGDSPCrossfeedRun, free},
     [SlotConvolver] = {runConvolver, freeConvolver},
     [SlotReverb] = {SGDSPReverbRun, SGDSPReverbFree},
+    [SlotAmbient] = {SGDSPAmbientRun, free},
 };
 
 typedef struct {
@@ -68,6 +69,7 @@ struct SGDSPEngine {
     float balanceTarget[2], balance[2];   // the left and right gains the balance asks for, and the ones reached
 
     // The render thread's alone.
+    float sourceGain;                 // what the sound was scaled by before it came
     uint32_t fill;                    // frames in the block being gathered
     uint64_t written, read;           // frames into and out of the ring, the written ones a block ahead
     float blockLeft[kSGDSPEngineBlock], blockRight[kSGDSPEngineBlock];
@@ -131,7 +133,7 @@ SGDSPEngine *SGDSPEngineCreate(double sampleRate) {
     }
     engine->rate = sampleRate;
     storeDouble(&engine->rateBits, sampleRate);
-    engine->gain = engine->gainTarget = engine->limiter = 1;
+    engine->gain = engine->gainTarget = engine->limiter = engine->sourceGain = 1;
     engine->balance[0] = engine->balance[1] = engine->balanceTarget[0] = engine->balanceTarget[1] = 1;
     SGDSPEngineSetOutput(engine, 0, -0.1, 60);
     startOver(engine);
@@ -255,6 +257,9 @@ static void output(SGDSPEngine *engine, float *left, float *right) {
 // The block through what is on; answers whether anything touched it.
 static bool process(SGDSPEngine *engine, float *left, float *right) {
     bool active = false;
+    Effect *ambient = &engine->effects[SlotAmbient];
+    if (ambient->state) SGDSPAmbientFollow(ambient->state, engine->sourceGain);
+    if (ambient->leaving) SGDSPAmbientFollow(ambient->leaving, engine->sourceGain);
     for (int s = 0; s < SlotCount; s++) {
         Effect *effect = &engine->effects[s];
         if (effect->fade) crossfade(engine, (Slot)s, left, right);
@@ -298,6 +303,10 @@ static void runBlock(SGDSPEngine *engine) {
         }
     }
     engine->written += kSGDSPEngineBlock;
+}
+
+void SGDSPEngineSetSourceGain(SGDSPEngine *engine, float gain) {
+    engine->sourceGain = gain;
 }
 
 void SGDSPEngineProcess(SGDSPEngine *engine, float *left, float *right, uint32_t frames) {
@@ -452,6 +461,21 @@ void SGDSPEngineSetReverb(SGDSPEngine *engine, bool on, int preset, float amount
         return;
     }
     install(engine, SlotReverb, SGDSPReverbCreate(engine->rate, preset, amount));
+}
+
+void SGDSPEngineSetAmbient(SGDSPEngine *engine, bool on, int sound, double levelPercent) {
+    if (!on) {
+        install(engine, SlotAmbient, NULL);
+        return;
+    }
+    SGDSPAmbient *ambient = running(engine, SlotAmbient);
+    if (ambient) {
+        bool same = SGDSPAmbientSound(ambient) == sound;
+        if (same) SGDSPAmbientSet(ambient, levelPercent);
+        done(engine);
+        if (same) return;
+    }
+    install(engine, SlotAmbient, SGDSPAmbientCreate(engine->rate, sound, levelPercent));
 }
 
 void SGDSPEngineSetStereoWide(SGDSPEngine *engine, bool on, double levelPercent) {

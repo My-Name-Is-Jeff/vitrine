@@ -21,6 +21,7 @@ and 471 in turn, 512, and a mix down to single frames), and each check prints a 
 - reverb tails by preset, stereo widening (mono stays mono), crossfeed (mono stays mono, presets lightest to
   strongest), the tube (level kept, 2nd over 3rd harmonic, aliases, its filters' delay), the compander (flat at 0,
   dynamics narrowed at +1 and widened at -1);
+- the ambient sounds over silence, all within 1 dB of -18 LUFS at 100%, their level, and silence once switched off;
 - crossfades: no bend sharper than the effect's own while it is switched on, off and swapped;
 - everything on: finite, under the ceiling, no allocation or free on the render thread (counted with
   `malloc_logger`, so Apple's reverb unit is counted too); rate changes, a reset, a thread changing settings while
@@ -44,10 +45,10 @@ into an app whose main executable is the harness, so its `AudioOutputUnitStart` 
 slot as Spotify's does. A second render notify, added after the output started and so after the effects', measures
 what they left in the buffer while a script flips settings: the switch off and a gain that must not apply, the
 switch on and -12 dB, a Liveprog script from the library swapping the channels, a reverb ringing out after the
-source stops, a file missing from the library and its error, then a 16-bit interleaved client at 48 kHz, then a
+source stops, white noise over silence that follows the sleep timer's gain down, a file missing from the library and its error, then a 16-bit interleaved client at 48 kHz, then a
 second chain at 44.1 kHz started beside it: the effects move to the second chain and the first plays untouched,
 and when the second stops they move back. SpeedPitch.x is compiled in, since it names the output the effects
-follow. At each step the output's reader (`SGAudioSetOutputReader`, the player's Visualizer's tap) is checked too:
+follow. The measuring notify clears the buffer after it has read it, so the run is silent. At each step the output's reader (`SGAudioSetOutputReader`, the player's Visualizer's tap) is checked too:
 the mono mix it gets is the measured level 6 dB down, the sine being in one channel, at the output's rate.
 
     THEOS=$HOME/theos ./build-sim.sh

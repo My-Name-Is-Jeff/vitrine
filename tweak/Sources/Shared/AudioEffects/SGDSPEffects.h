@@ -1,5 +1,5 @@
 // The effects SGDSPEngine chains (SGDSPTone.m, SGDSPDynamics.m, SGDSPCrossfeed.m, SGDSPReverb.m,
-// SGDSPLiveprog.m; the convolver is SGDSPConvolver.h). Create, Set and Free are never the render thread's, and
+// SGDSPAmbient.m, SGDSPLiveprog.m; the convolver is SGDSPConvolver.h). Create, Set and Free are never the render thread's, and
 // a Set changes a running state, so it is called under the engine's lock. Run never allocates, locks or logs.
 #import <stdbool.h>
 #import <stddef.h>
@@ -70,6 +70,17 @@ void SGDSPReverbFree(void *reverb);
 void SGDSPReverbSetSend(SGDSPReverb *reverb, int preset);
 // Empties the room's tail. Off the render thread, or on it between two runs.
 void SGDSPReverbReset(SGDSPReverb *reverb);
+
+// Rain, waves, wind or a colored noise added to the music, made as it plays. `level` is a percentage, eased to over a
+// block; another sound is another state.
+enum { SGDSPAmbientRain, SGDSPAmbientWaves, SGDSPAmbientWind, SGDSPAmbientWhite, SGDSPAmbientPink, SGDSPAmbientBrown, SGDSPAmbientSoundCount };
+typedef struct SGDSPAmbient SGDSPAmbient;
+SGDSPAmbient *SGDSPAmbientCreate(double rate, int sound, double level);
+void SGDSPAmbientSet(SGDSPAmbient *ambient, double level);
+int SGDSPAmbientSound(const SGDSPAmbient *ambient);
+// A gain on top of the level, 1 until set. The render thread, between two runs.
+void SGDSPAmbientFollow(SGDSPAmbient *ambient, float gain);
+void SGDSPAmbientRun(void *ambient, float *left, float *right, uint32_t frames);
 
 // A script in JSFX's shape: a desc: line and sliderN: defaults, then @init, @slider, @block and @sample
 // sections, spl0 and spl1 the samples, srate the rate. NULL and why, with the file's line, when it does
