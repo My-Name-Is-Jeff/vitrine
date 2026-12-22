@@ -9,9 +9,11 @@
                                 translations of the settings pages (SGLanguage.h, Languages/)
     tweak/Sources/Headers/      reverse-engineered Spotify classes, one header each, only the selectors used
     tweak/Sources/Settings/     the Mod Settings framework: SGPage (a page on Spotify's stack), SGModPage (sections
-                                of rows: switches, choices, sliders, links, rows shown only while a choice
+                                of rows: switches, choices, picture cards, sliders, links, rows shown only while a choice
                                 asks for them, and rows grayed out while the switch they wait on is off, a tap
-                                on one nudging that switch, a preview pinned over them), SGPageStyle (the system
+                                on one nudging that switch, an ⓘ on some switches' rows that shows two
+                                drawings of Spotify, with the setting off and with it on, a tap on one choosing it
+                                (SGModRow.looks), a preview pinned over the rows), SGPageStyle (the system
                                 Settings look), SGRestartBar (the bar that counts what waits for a restart), SGGlowSwitch,
                                 SGMarquee (a title that glides side to side when it is too long, for every layer)
     tweak/Sources/Shared/       what works the same with either look, see Layers below
@@ -250,15 +252,25 @@ Shared:
     LockScreenLyrics/ the line being sung in the system's now playing (Lock screen translation, SGKeyLockScreenTranslation,
                   off: a translation the line has in its place, its words timed over the line's and cut in pieces
                   by its own length), and on iOS 26 the lyrics as the lock screen's
-                  full-screen artwork (LyricsArtwork.x): a new artwork ID per line, its 3:4 H.264 clip (the line and the
-                  next one dimmed over the blurred cover, SGLyricsClip.m) written only when the lock screen asks for it,
-                  Still (one frame) or Animated (15 fps), into Caches/Vitrine/LyricsClips, a folder that holds nothing
+                  full-screen artwork (LyricsArtwork.x). Mod Settings > Lock screen > Lyrics style picks one of five
+                  styles from picture cards (SGKeyLockScreenLyricsStyle, default Still; the row shows while Full-screen artwork shows lyrics).
+                  Still: the words over the blurred cover. Animated: Still, with the cover slowly breathing behind the
+                  words. Poster: large bold words on a flat color, the hue the cover has most of (gray for a cover without
+                  color). Record: the cover as the label of a vinyl record, above serif words on near-black. Chat: the line
+                  as a sent message bubble. Under the line goes the next line, or with Translation under the line the
+                  line's own translation: dimmed in Still and Animated, dimmed at half the line's size in Poster, in a
+                  smaller, dimmed regular serif in Record, and in Chat as dim text in a received bubble. Chat shows three
+                  dots when there is neither a current nor a next line. Each card is the style's own first
+                  frame over a cover of ours (SGLyricsClipPicture, Shared/AnimatedArtwork).
+                  Each line gets a new artwork ID, and its 3:4 H.264 clip (SGLyricsClip.m) is written only when the lock
+                  screen asks for it. Over the cover a clip lasts 2 s, or 4 s for Animated (15 fps); the other styles are
+                  one frame. Clips go into Caches/Vitrine/LyricsClips, a folder that holds nothing
                   else, as it is emptied at every track. With Translation under the line
                   (SGKeyLockScreenLyricsTranslation, off) a line's translation takes the dimmed place under it, where
                   the next line goes, unless it reads the same as the line. This switch, Lock screen translation
                   and the Live Activity's Translations each sync a saved translation onto the lines themselves
                   (SGLyricsSyncSavedTranslationOnce, once for a set of lines until a saved file or the language
-                  changes), so it shows without the lyrics page opened for the song. The backdrop is blurred small and drawn large, on the CPU as the
+                  changes), so it shows without the lyrics page opened for the song. Still's and Animated's backdrop is blurred small and drawn large, on the CPU as the
                   lock screen asks in the background; previews are drawn on a queue apart from the clips, and while the
                   lock screen is asking, the next line's preview and clip are drawn ahead at QOS_CLASS_UTILITY and a
                   ready preview is handed over at once. iOS still shows the plain cover for about half a second at each change of artwork. Picking it or another artwork applies at once.
@@ -273,9 +285,9 @@ Shared:
                   drawn on; the encoder cuts the 3:4 middle as SGMotionClip.m does, so nothing is scaled on the CPU.
                   The IDs end in the style and, over moving artwork, m and the first 16 characters of the file's name
                   (SGLyricsClipLook), and t with Translation under the line, so the clip arriving, a Canvas after an
-                  animated cover, a change of style or of the translation switch re-offers the line showing. Until it
-                  comes, and for a track with no moving artwork, the lines are drawn
-                  as Lyrics draws them, in the chosen style; so are they over a video that will not draw (turned, its
+                  animated cover, a change of style or of the translation switch re-offers the line showing. Lines over a
+                  video always look like Still, whatever the style. A song without a video uses the chosen style, and so do
+                  the lines until the video comes, and over a video that will not draw (turned, its
                   frames another size than it states, as a video with non-square pixels has, cut short or gone from the
                   store), which is remembered for the launch and tried again only when handed over again. A track with
                   no synced lines, or whose lines are not in yet, shows its moving artwork plain, as Moving artwork does:
@@ -502,8 +514,8 @@ Shared:
                   restart, or lets the old one go if the chosen one is not downloaded) downloaded and checked file by
                   file over Wi-Fi unless cellular is allowed,
                   a stop keeping what came in for the next download to carry on from; the 489 MB model downloaded
-                  before is kept and loaded on the CPU alone until this one is in (the Voice model row then reads
-                  Update available), and deleted as its download ends or at a launch that finds both
+                  before is kept and loaded on the CPU alone until this one is in (the Voice model card then
+                  offers Update), and deleted as its download ends or at a launch that finds both
                   (SGSingRemoveOldModel, which logs the space freed), Sing moving to the new one at its next load;
                   loaded only while Spotify
                   is active (SGSingLoader.m), on any iPhone with iOS 18, a CPU copy first and warmed, only with 1 GB left to the
@@ -737,8 +749,10 @@ Redesigned:
                   Offline or Private Session under the bar), so the now playing bar and the pages move up with it. Under both
                   bars the pages fade to half black (SGRBarFade, the stock bar's own subview), unless the Navbar page's Fade under the bar is off (on by default; iOS 26's glass bar only, the capsule bar below iOS 26 keeps SGRLegacyBottomFade; the bar's next layout drops the fade, and Spotify's own stays hidden, so no fade at all). A page scrolled down
                   minimizes the bar to two circles, the first or current tab and the last, with the now playing card
-                  between them, and a scroll back up, its top, another tab or the player brings it back
-                  (TabBarMinimize.x, MinimizeStep.h; the Player page's Apple Music style). Spotify's container is no
+                  between them, and a scroll back up, its top or another tab brings it back
+                  (TabBarMinimize.x, MinimizeStep.h; the Player page's Apple Music style). It stays minimized while the
+                  player opens and closes; with Stay minimized in player off, under Reduce Motion, or at an iPad's width, the player
+                  brings it back too (SGRTabBarKeepsMinimized). Spotify's container is no
                   UITabBarController, so UIKit's tabBarMinimizeBehavior and bottomAccessory cannot do it. The bars,
                   their circles and the card move as one, on one spring of their own (SGRMotionBar, 0.26 s, no
                   overshoot; at once under Reduce Motion), from what is on screen, so a change turned back half way
@@ -920,7 +934,10 @@ Redesigned:
                   and Album/AlbumLocalRows.m places its rows as a playlist's, the badges first on the second line.
                   Liked Songs has no cover in Spotify's header: its header is given the height a cover takes
                   (`-headerHeight` of its own header controller class) and Spotify's Liked Songs picture, downloaded once from
-                  misc.scdn.co and cached, is drawn as a playlist's cover is.
+                  misc.scdn.co and cached, is drawn as a playlist's cover is. Liked Songs colors (the Library page,
+                  `spotifyglass.redesign.liked.colors`, applies at once) picks a gradient instead from picture cards, drawn here with the white
+                  heart and no download: five of the mod's or one from the accent color (`SGRLikedSongsPicture`). 0, the
+                  default, is Spotify's picture. Spotify's own views of it (Your Library, Home) keep Spotify's.
                   The page of the songs the user liked by one artist (CollectionArtist) is Liked Songs' header kit
                   with no cover and goes through the same files: the artist's photo for a cover, found through
                   Spotify's public oEmbed by the id in the page's link and kept a week in Caches, with the header's height
@@ -946,7 +963,11 @@ Redesigned:
                   stands at its leading edge in a column as wide as "88" (the row's place in its section, the cell's index
                   path, as Spotify's element model is Swift, counted from the last "Disc N" heading above it; a switch on the Albums page), its row's text and hairline
                   after it. The playing row's title and play indicator take the cover's colour in place of the
-                  accent (SGRTintPlayingRow, the playlist page's rows too). A long press of the
+                  accent (SGRTintPlayingRow, the playlist page's rows too). With the Albums page's CD cover switch on (off until
+                  switched on) the cover is the square one whatever Full bleed covers says, and a disc drawn by the mod with
+                  the same picture on it (Kit/SGRDiscView.h) slides out once from behind it, the two centered together;
+                  its highlight turns a little with the phone's tilt, and with Reduce Motion it is there at once and still.
+                  An animated cover covers square and disc alike; an own picture is printed on the disc. A long press of the
                   cover offers Choose picture (the system photo picker, Kit/SGRPhotoPick.h, shared with the player's Photo
                   background), Choose video and, with one set, Remove picture or Remove video (VoiceOver offers the same as
                   actions of the cover; a picture of more than 100 megapixels is refused before it is decoded, with an
@@ -988,8 +1009,8 @@ Redesigned:
                   gives it no Play, Shuffle or Add to library button. The row of buttons under its title is, in
                   order, a gear that opens Spotify's settings page for the show, a Follow capsule that reads Follow
                   or Following (Spotify's own text), and a bell for new-episode notifications, drawn filled while
-                  they are on. Its cover is always the square the Library's Local Files has, whatever Full bleed covers
-                  says, because podcast artwork carries the name up to its edges; Spotify loads it small, so the large one is asked for by the
+                  they are on. Its cover is always the square the Library's Local Files has, whatever Appearance's Cover
+                  choice says, because podcast artwork carries the name up to its edges; Spotify loads it small, so the large one is asked for by the
                   show's URI (SGSpotifyShowCover). ShowPage.x draws the page's tabs as a segmented control, tints the
                   trailer's card, and lays out an episode's row: the plays and the date over the title, the length on
                   a play button at the leading edge, the other buttons at the trailing edge, and the row shorter by
@@ -1424,11 +1445,14 @@ After an update the rows named in `App/Pages.m`'s `SGSettingsNewPages` (edited a
 release, for the version in `SGSettingsNewVersion`: the release the list ships in, which is the version after the one in
 version.txt at the time of editing) wear a "New" capsule right after the title until the page is opened, kept in `spotifyglass.settingsNewSeen`;
 a fresh install, search results, and a row whose title and value leave no room for the capsule show none. It is checked in the simulator
-against harness/mod-settings/. The Appearance page has, in the native look, AMOLED (the redesign is always black), then the stored look's Accent color
+against harness/mod-settings/. The Appearance page has, in the native look, AMOLED (the redesign is always black), then the Accent color
 preset, a pull-down of Spotify, Apple Music, Apple Music (Classic) and Custom read off the color stored (a color set before the presets
 existed reads as Custom, Apple Music's blue as Apple Music, its classic red as Apple Music (Classic)), and Accent color, the hex and a swatch of the color in
 effect, which opens the system picker in a sheet that stores only from its checkmark, as Custom. The custom color is
-kept aside while a preset is in place, so Custom brings it back. From iOS 26 the redesign's page then has a Liquid Glass section (`SGRGlassSection`):
+kept aside while a preset is in place, so Custom brings it back. The redesign has one row in place of those two
+(`Redesigned/Kit/SGRAccentSwatches.m`): circles for Spotify, Apple Music, Apple Music (Classic), Vitrine
+(#37F200, the default), Orange, Purple and a rainbow circle that opens the picker, on the custom color kept aside when there is one.
+The chosen circle wears a white ring, and its name, or a custom color's hex, reads across from the title. From iOS 26 the redesign's page then has a Liquid Glass section (`SGRGlassSection`):
 Glass, Regular or Clear (`spotifyglass.redesign.glassStyle`, 0 Regular, 1 Clear), Tint glass (`spotifyglass.redesign.glassTint`, a 20% tint of the
 accent color) and Glass reacts to touch (`spotifyglass.redesign.glassTouch`, sets `UIGlassEffect.interactive`, which reacts only where the glass view itself takes touches: the SponsorBlock toast and the capsule that confirms an album added to the queue (`SGAlbumQueueNotice`); every other pane has `userInteractionEnabled` off); all default off or Regular.
 `Redesigned/Kit/SGRGlassLook.x` reads them once at launch, so a change shows after a restart, and passes them to
@@ -1455,17 +1479,18 @@ and the rest traced live from the engine's loudness, Karaoke running on the play
 from gone through as sung to the vocals alone, with Sing along, Original and Vocals only under it), Spatial voice
 (where the iPhone reads headphone motion; a page of its own, reading out On or Off, with a live preview at its top that
 follows the head through AirPods, or sways gently without them and holds still under Reduce Motion, a line under it
-saying which, then the switch; its row is on the main page too, under Karaoke's), a Voice model section (Best quality,
-Light and Instruments, a checkmark against the chosen one, each with its size; then the chosen model's download, Paused and Checking
-among its states, and its removal; and Remove the other models, with their size, while one not chosen, or the old
-model with the full one, is on the iPhone), With the lyrics (Your part: All vocals, First singer or Second singer;
+saying which, then the switch; its row is on the main page too, under Karaoke's), a Voice model section (Shared/Sing/SGSingModelPicker.m: Best quality,
+Light and Instruments on a segmented control over one card for the chosen one, with what it is for, how clean it takes the
+voice out in three steps (no speed, which is not measured on an iPhone), its size, a button that reads Download, Pause,
+Use cellular, Resume, Update or Downloaded, its removal, and Remove the other models, with their size, while one not
+chosen, or the old model with the full one, is on the iPhone), With the lyrics (Your part: All vocals, First singer or Second singer;
 Keep backing vocals; Rest in long breaks), with Instruments chosen a slider each for the drums, the bass and Other, Toggle from lyrics (the redesign's mic, on until switched off, issue #12),
 Ignore heat warnings, and under Advanced Runs on (Automatic: the Neural Engine
 beside the CPU; CPU only) and Prepare after updates, all applying straight away. Lock screen, on the main
 page under either look, opens the lock screen widget's page, titled Lock screen: Widget (the line in place of the artist, Artist in the title, which makes the title "Song · Artist" while a line is in the artist's row,
 its translation in the line's place,
 and Spotify's like and dislike buttons' flag, locked off while the star is on) then Artwork (Off, Moving artwork, Lyrics,
-Every song or Moving artwork with lyrics, the lyrics' style, Still or Animated, Translation under the line, Switch with the star, the sources and Low Data Mode; below iOS 26
+Every song or Moving artwork with lyrics, the lyrics' style (Still, Animated, Poster, Record or Chat), Translation under the line, Switch with the star, the sources and Low Data Mode; below iOS 26
 one row saying why not, or with a jailbreak Canvas for the large cover and Lyrics on the large cover, grayed out
 while the first is off). Spotify's podcast, audiobook and artwork flags stay in All flags. Player: Gestures and Blocked artists (with the count on the row), which work with either look;
 in the native look also Now playing bar (its device button and its flags), Queue & devices, and
@@ -1636,7 +1661,8 @@ build. On the simulator that is under
    Spotify's paint, and end with `%ctor { %init; SGRequireClasses(@[...]); }`, gated first on the layer's look
    (`SGNativeUI()` or `SGRedesignedUI()`) in Native/ and Redesigned/.
 4. Add `<Feature>Settings.m` returning an `SGModPage` of `SGSection`s of `SGSwitchRow`/`SGHideRow`/
-   `SGFlagRow`/`SGChoiceRow`/`SGSliderRow` (Settings/SGModPage.h), and put it on the page of the part of
+   `SGFlagRow`/`SGChoiceRow`/`SGSliderRow` (Settings/SGModPage.h; an option that is easier to see than to read
+   is an `SGPictureRow` of drawn cards, or carries a small drawing in the row's `thumbnail`), and put it on the page of the part of
    Spotify it changes in `App/Pages.m` or `App/ModSettings.x`. Write its text in English and add each line to
    every table in `Core/Languages/`. Rows from SGModPage.h are translated when drawn; text the feature draws itself
    goes through `SGL()` (see App language). A setting read once at launch counts in the restart bar (see Mod Settings):

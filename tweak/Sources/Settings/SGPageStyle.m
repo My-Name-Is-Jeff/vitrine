@@ -26,7 +26,7 @@ BOOL SGAccessibilityTextSize(void) {
     return UIContentSizeCategoryIsAccessibilityCategory(UIApplication.sharedApplication.preferredContentSizeCategory);
 }
 
-static CGFloat textHeight(NSString *text, UIFont *font, CGFloat width) {
+CGFloat SGTextHeight(NSString *text, UIFont *font, CGFloat width) {
     if (!text.length) return 0;
     return ceil([text boundingRectWithSize:CGSizeMake(MAX(1, width), CGFLOAT_MAX) options:NSStringDrawingUsesLineFragmentOrigin
                                 attributes:@{NSFontAttributeName: font} context:nil].size.height);
@@ -34,8 +34,8 @@ static CGFloat textHeight(NSString *text, UIFont *font, CGFloat width) {
 
 CGFloat SGSliderTextHeight(NSString *title, NSString *subtitle, CGFloat width) {
     CGFloat line = ceil(SGTitleFont().lineHeight);
-    CGFloat height = SGAccessibilityTextSize() ? textHeight(title, SGTitleFont(), width) + line : line;
-    return height + textHeight(subtitle, SGSubtitleFont(), width);
+    CGFloat height = SGAccessibilityTextSize() ? SGTextHeight(title, SGTitleFont(), width) + line : line;
+    return height + SGTextHeight(subtitle, SGSubtitleFont(), width);
 }
 
 CGFloat SGLayOutSliderText(UILabel *title, UILabel *value, UILabel *subtitle, CGFloat x, CGFloat y, CGFloat width) {
@@ -44,7 +44,7 @@ CGFloat SGLayOutSliderText(UILabel *title, UILabel *value, UILabel *subtitle, CG
     title.numberOfLines = stacked ? 0 : 1;
     value.textAlignment = stacked ? NSTextAlignmentNatural : NSTextAlignmentRight;
     if (stacked) {
-        CGFloat height = textHeight(title.text, title.font, width);
+        CGFloat height = SGTextHeight(title.text, title.font, width);
         title.frame = CGRectMake(x, y, width, height);
         y += height;
         value.frame = CGRectMake(x, y, width, line);
@@ -57,7 +57,7 @@ CGFloat SGLayOutSliderText(UILabel *title, UILabel *value, UILabel *subtitle, CG
     y += line;
     if (subtitle && !subtitle.hidden && subtitle.text.length) {
         subtitle.numberOfLines = 0;
-        CGFloat height = textHeight(subtitle.text, subtitle.font, width);
+        CGFloat height = SGTextHeight(subtitle.text, subtitle.font, width);
         subtitle.frame = CGRectMake(x, y, width, height);
         y += height;
     }
@@ -145,8 +145,7 @@ static UIColor *lookAccent(void) {
 }
 
 UIColor *SGGreen(void) { return lookAccent() ?: [UIColor colorWithRed:0x1E / 255.0 green:0xD7 / 255.0 blue:0x60 / 255.0 alpha:1]; }
-// Relative sRGB luminance, shared by filled controls and small marks on the dark cards.
-static CGFloat luminance(UIColor *color) {
+CGFloat SGLuminance(UIColor *color) {
     CGFloat r = 0, g = 0, b = 0, a = 1;
     [color getRed:&r green:&g blue:&b alpha:&a];
     CGFloat (^linear)(CGFloat) = ^CGFloat(CGFloat c) { return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4); };
@@ -154,12 +153,12 @@ static CGFloat luminance(UIColor *color) {
 }
 
 UIColor *SGOnAccent(void) {
-    CGFloat light = luminance(SGGreen());
+    CGFloat light = SGLuminance(SGGreen());
     return (light + 0.05) / 0.05 >= 1.05 / (light + 0.05) ? UIColor.blackColor : UIColor.whiteColor;
 }
 
 UIColor *SGAccentMark(void) {
-    CGFloat contrast = (luminance(SGGreen()) + 0.05) / (luminance(SGCardBackground()) + 0.05);
+    CGFloat contrast = (SGLuminance(SGGreen()) + 0.05) / (SGLuminance(SGCardBackground()) + 0.05);
     return contrast >= (UIAccessibilityDarkerSystemColorsEnabled() ? 4.5 : 3) ? SGGreen() : UIColor.whiteColor;
 }
 

@@ -28,7 +28,9 @@
 #import "Redesigned/Navbar/Navbar.h"
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
 #import "Redesigned/Kit/SGRAccent.h"
+#import "Redesigned/Kit/SGRAccentSwatches.h"
 #import "Redesigned/Kit/SGRGlassLook.h"
+#import "Redesigned/Kit/SGRMiniatures.h"
 
 // Edited at each release: the main page's rows that wear "New", and the release this list ships in. That is
 // the version after the one in version.txt at the time of editing, since Release Please bumps version.txt
@@ -125,7 +127,7 @@ UIViewController *SGAppearancePage(void) {
     NSMutableArray<SGModRow *> *everywhere = [NSMutableArray arrayWithArray:SGAppFontRows()];
     SGModRow *icon = SGAppIconRow();
     if (icon) [everywhere addObject:icon];
-    [everywhere addObject:SGAIBadgesRow()];
+    [everywhere addObject:SGRWithLooks(SGAIBadgesRow(), SGRMiniatureArtists, SGRMiniatureAIBadge)];
     NSMutableArray<SGModSection *> *sections = [@[
         SGSection(nil, SGRedesignedUIStored() ? SGRAppearanceRows() : SGNativeAppearanceRows()),
     ] mutableCopy];
