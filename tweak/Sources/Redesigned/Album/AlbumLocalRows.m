@@ -99,6 +99,9 @@ CGFloat SGRAlbumPlaceLocalRow(UIView *row, UIView *title, UIView *artists) {
         orderLine(line, artists, rtl);
         closeGap(row, title, line, artists);
         objc_setAssociatedObject(artists, &kLeadKey, @(leadOf(artists, rtl)), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    } else {
+        // A cell shown again for a file with no artist line.
+        for (UIView *v in title.superview.subviews) move(v, 0, 0);
     }
 
     // The element around the button, as the button's own transform is Spotify's to animate a press with.
@@ -132,11 +135,13 @@ BOOL SGRAlbumGlassImport(UICollectionViewCell *cell) {
     if (!on) return NO;
     [cell.contentView layoutIfNeeded];
     UIView *box = SGFindRemembered(cell, &kImportKey, ^BOOL(UIView *v) {
+        // The glass takes the icon's place as the first subview, and the paint is gone by then.
+        if (objc_getAssociatedObject(v, &kImportGlassKey)) return YES;
         return [v isMemberOfClass:UIView.class] && fabs(v.bounds.size.width - 48) < 2 && fabs(v.bounds.size.height - 48) < 2
             && v.backgroundColor && SGClassNamed(v.subviews.firstObject.class, @"IconView");
     });
     if (!box) return YES;
-    if (box.layer.backgroundColor) box.layer.backgroundColor = NULL;
+    if (box.backgroundColor) box.backgroundColor = nil;
     if (box.layer.cornerRadius != SGRRadiusThumb) {
         box.layer.cornerRadius = SGRRadiusThumb;
         box.layer.cornerCurve = kCACornerCurveContinuous;

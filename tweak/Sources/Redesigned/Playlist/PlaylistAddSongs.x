@@ -47,7 +47,7 @@ static void dressBoxInHolder(UIView *holder, UIView *cell) {
     }
     if (!box) return;
     if (!SGBelowiOS26()) {
-        if (box.layer.backgroundColor) box.layer.backgroundColor = NULL;
+        if (box.backgroundColor) box.backgroundColor = nil;
         if (box.layer.cornerRadius != SGRRadiusThumb) {
             box.layer.cornerRadius = SGRRadiusThumb;
             box.layer.cornerCurve = kCACornerCurveContinuous;

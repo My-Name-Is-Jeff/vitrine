@@ -920,12 +920,16 @@ static SGRHeaderInfo *applyInfo(UIView *header, UIView *page, NSString **artist,
     SGRAlbumSetArtist(page, line);
     // The kind and the date are cells the metadata row's collection view makes on its own pass, after the
     // header's, and nothing lays the header out again when they arrive; the collection is Spotify's own Swift
-    // class, which cannot be watched. So an empty row is read again a moment later, a few times at most.
+    // class, which cannot be watched. So an empty row is read again a moment later, a few times at most. Local Files'
+    // line has its room before it comes (reserveLine), so not even the header's size tells of it: that one is read for
+    // half a minute, less and less often.
     NSInteger tries = [objc_getAssociatedObject(header, &kRetryKey) integerValue];
-    if (!length && metadata && tries < 6) {
+    BOOL local = SGRAlbumIsLocalFiles(page);
+    if (!length && (metadata || local) && tries < (local ? 12 : 6)) {
         objc_setAssociatedObject(header, &kRetryKey, @(tries + 1), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         __weak UIView *weakHeader = header, *weakPage = page;
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        double wait = tries < 6 ? 0.25 : 0.25 * (1 << (tries - 5));
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             if (weakHeader && weakPage) applyHeader(weakHeader, weakPage);
         });
     }
