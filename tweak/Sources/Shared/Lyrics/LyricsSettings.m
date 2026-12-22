@@ -82,6 +82,14 @@ SGModRow *SGLyricsRomanisedReplaceRow(void) {
     return row;
 }
 
+SGModRow *SGLyricsRhymesRow(void) {
+    SGModRow *row = SGOptionRow(@"Highlight rhymes", @"Rhyming words in English lyrics share a color", SGKeyLyricsRhymes);
+    row.changed = ^(BOOL on) {
+        [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsRomanisedDidChangeNotification object:nil];
+    };
+    return row;
+}
+
 // Only the redesign's lyrics view sweeps words.
 SGModRow *SGLyricsWordTimingRow(void) {
     return SGNeedsRestart(SGOptionRow(@"Simulate word timing", nil, SGKeyLyricsSimulateWords));

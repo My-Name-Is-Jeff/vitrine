@@ -20,6 +20,7 @@ SGModRow *SGLyricsTranslationLanguageRow(void);
 SGModRow *SGLyricsWordTimingRow(void);
 SGModRow *SGLyricsRomanisedRow(void);
 SGModRow *SGLyricsRomanisedReplaceRow(void);
+SGModRow *SGLyricsRhymesRow(void);
 SGModRow *SGLyricsDelayRow(void);
 
 // Shows a line written in another alphabet (Japanese, Korean, Chinese, Cyrillic, Greek, Thai, Arabic,
@@ -39,6 +40,15 @@ NSString *SGLyricsRomanised(NSString *text, BOOL japanese);
 SGKaraokeLine *SGLyricsRomanisedLine(SGKaraokeLine *line, BOOL japanese);
 // Whether any of the lines has kana in it.
 BOOL SGLyricsLooksJapanese(NSArray<SGKaraokeLine *> *lines);
+
+// Rhyming words of English lyrics share a color, on a chip of it. Off by default. Only the redesign's lyrics view
+// draws it, and it applies at once: the switch posts SGLyricsRomanisedDidChangeNotification, which redraws the lines.
+#define SGKeyLyricsRhymes @"spotifyglass.lyricsRhymes"
+@class SGKaraokeWord;
+// Rhymes.m: the words that rhyme, each with its rhyme's color, 0 to SGLyricsRhymeColors - 1; nil where none do or the
+// lyrics are not English. Offline, and safe off the main thread.
+enum { SGLyricsRhymeColors = 6 };
+NSMapTable<SGKaraokeWord *, NSNumber *> *SGLyricsRhymes(NSArray<SGKaraokeLine *> *lines);
 
 // Sweeps a line timed only by the line word by word, on the estimate of when each word is sung, as if
 // the source had timed them. Off, such a line lights up whole as it starts. Off by default: the

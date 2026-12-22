@@ -825,11 +825,14 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
     NSArray<SGKaraokeLine *> *lines = _lines;
     CGFloat gap = _lineGap;
     NSUInteger build = _build;
+    BOOL rhyming = SGFlag(SGKeyLyricsRhymes, NO);
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0), ^{
         NSArray<NSNumber *> *rooms;
         NSArray<NSNumber *> *tops = SGKaraokeLineTops(lines, width, style, gap, &rooms);
+        NSMapTable<SGKaraokeWord *, NSNumber *> *rhymes = rhyming ? SGLyricsRhymes(lines) : nil;
         dispatch_async(dispatch_get_main_queue(), ^{
             if (build != self->_build) return;   // the song or the width moved on meanwhile
+            style.rhymes = rhymes;
             [self takeTops:tops rooms:rooms];
             [self placeLinesAnimated:NO];
         });
@@ -862,11 +865,14 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
     NSArray<SGKaraokeLine *> *lines = _lines;
     CGFloat width = _builtWidth - 2 * _margin, gap = _lineGap;
     NSUInteger build = ++_build;
+    BOOL rhyming = SGFlag(SGKeyLyricsRhymes, NO);
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0), ^{
         NSArray<NSNumber *> *rooms;
         NSArray<NSNumber *> *tops = SGKaraokeLineTops(lines, width, style, gap, &rooms);
+        NSMapTable<SGKaraokeWord *, NSNumber *> *rhymes = rhyming ? SGLyricsRhymes(lines) : nil;
         dispatch_async(dispatch_get_main_queue(), ^{
             if (build != self->_build) return;
+            style.rhymes = rhymes;
             [self showStyle:style tops:tops rooms:rooms];
         });
     });
