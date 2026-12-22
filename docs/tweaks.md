@@ -140,7 +140,8 @@ Shared:
                   (CleanLinks.x over the cleaner in CleanLinks.m)
     ArtistBlock/  blocked songs and tracks by blocked artists skipped as they start (ArtistSkip.x), at most 10 in a row, then
                   one plays; Block This Song in a song's menu (SongBlockMenu.x; the song is read off the menu's own rows,
-                  SheetSong.swift); the lists and the Blocked artists & songs page under Player (harness/artist-block)
+                  SheetSong.swift), kept by URI and by ISRC (SGSpotifyISRC in Haptics/SystemMusicHaptics.x), so the
+                  recording is blocked on every album; the lists and the Blocked artists & songs page under Player (harness/artist-block)
     Flags/        Spotify's remote-config flags: the provider hook, the generated table, the All flags page and the Labs page;
                   the provider pins 9.1.88's ios-reprise-liquid-glass-override.mode to default in both looks (after an All flags
                   override) and logs the server's own value once, as a force_disabled would take the glass off the redesign.

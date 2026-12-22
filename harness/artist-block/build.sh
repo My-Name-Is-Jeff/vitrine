@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds and runs the block list checks for the Mac: Shared/ArtistBlock/ArtistBlock.m as the tweak compiles it,
-# shim/ standing in for UIKit, SheetSong.swift, and Core/SGMenuFooter.m for Mac Catalyst.
+# shim/ standing in for UIKit, SheetSong.swift, and for Mac Catalyst Core/SGMenuFooter.m and ArtistSkip.x's hooks.
 set -e
 cd "$(dirname "$0")"
 SRC=../../tweak/Sources
@@ -16,3 +16,9 @@ xcrun clang -fobjc-arc -Wall -Werror -target arm64-apple-ios17.0-macabi -isysroo
     -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" -I "$SRC" footer.m "$SRC/Core/SGMenuFooter.m" \
     -framework UIKit -framework CoreGraphics -framework Foundation -o build/footer-check
 build/footer-check
+"${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/Shared/ArtistBlock/ArtistSkip.x" > build/ArtistSkip.m
+xcrun clang -fobjc-arc -Wall -Werror -Wno-objc-designated-initializers -target arm64-apple-ios17.0-macabi -isysroot "$SDK" \
+    -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" -I "$SRC" -I "$SRC/Shared/ArtistBlock" \
+    skip.m build/ArtistSkip.m "$SRC/Shared/ArtistBlock/ArtistBlock.m" \
+    -framework UIKit -framework QuartzCore -framework Foundation -o build/skip-check
+build/skip-check

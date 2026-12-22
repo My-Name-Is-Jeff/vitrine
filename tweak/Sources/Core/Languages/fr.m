@@ -284,7 +284,7 @@ const char *const SGLanguage_fr[] = {
     "Play the song first, then come back here.", "Lis d'abord le titre, puis reviens ici.",
     "Song blocked", "Titre bloqué",
     "Song unblocked", "Titre débloqué",
-    "These songs are always skipped. The same recording on another album is another song to Spotify, so it still plays.", "Ces titres sont toujours passés. Le même enregistrement sur un autre album est un autre titre pour Spotify : il est donc toujours lu.",
+    "These songs are always skipped, and so is the same recording on another album. A live version or a remix is another recording and still plays.", "Ces titres sont toujours passés, tout comme le même enregistrement sur un autre album. Une version live ou un remix est un autre enregistrement et est toujours lu.",
     "Unblock song", "Débloquer le titre",
     "Unblock This Song", "Débloquer ce titre",
     "Blue", "Bleu",

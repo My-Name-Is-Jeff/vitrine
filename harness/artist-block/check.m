@@ -28,6 +28,10 @@ static void skipLimit(void) {
 static NSString *skipped;
 void SGSkipIfPlaying(NSString *uri) { skipped = uri; }
 
+// Spotify's metadata has nothing to say here: skip.m checks the ISRCs.
+NSString *SGKnownISRC(NSString *uri) { return nil; }
+void SGSpotifyISRC(NSString *uri, NSUInteger tries, void (^done)(NSString *isrc)) { done(nil); }
+
 static void songList(void) {
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     [defaults removeObjectForKey:SGKeySongBlockList];

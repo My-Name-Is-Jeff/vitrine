@@ -284,7 +284,7 @@ const char *const SGLanguage_zh_Hans[] = {
     "Play the song first, then come back here.", "请先播放这首歌曲，然后回到这里。",
     "Song blocked", "已屏蔽歌曲",
     "Song unblocked", "已取消屏蔽歌曲",
-    "These songs are always skipped. The same recording on another album is another song to Spotify, so it still plays.", "这些歌曲总会被跳过。同一录音若收录在其他专辑中，对 Spotify 来说是另一首歌曲，因此仍会播放。",
+    "These songs are always skipped, and so is the same recording on another album. A live version or a remix is another recording and still plays.", "这些歌曲总会被跳过，其他专辑中的同一录音也会被跳过。现场版或混音版是另一个录音，仍会播放。",
     "Unblock song", "取消屏蔽歌曲",
     "Unblock This Song", "取消屏蔽这首歌曲",
     "Blue", "蓝色",

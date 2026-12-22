@@ -20,7 +20,7 @@ typedef NS_ENUM(NSInteger, SGArtistSection) {
 @end
 
 static NSString *songsNote(void) {
-    return SGL(@"These songs are always skipped. The same recording on another album is another song to Spotify, so it still plays.");
+    return SGL(@"These songs are always skipped, and so is the same recording on another album. A live version or a remix is another recording and still plays.");
 }
 
 @implementation SGArtistBlockPage {

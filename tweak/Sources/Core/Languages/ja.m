@@ -284,7 +284,7 @@ const char *const SGLanguage_ja[] = {
     "Play the song first, then come back here.", "先にその曲を再生してから、ここに戻ってください。",
     "Song blocked", "曲をブロックしました",
     "Song unblocked", "曲のブロックを解除しました",
-    "These songs are always skipped. The same recording on another album is another song to Spotify, so it still plays.", "これらの曲は常にスキップされます。同じ音源でも別のアルバムにあるものはSpotifyでは別の曲として扱われるため、再生されます。",
+    "These songs are always skipped, and so is the same recording on another album. A live version or a remix is another recording and still plays.", "これらの曲は常にスキップされ、別のアルバムにある同じ音源もスキップされます。ライブ版やリミックスは別の音源なので再生されます。",
     "Unblock song", "曲のブロックを解除",
     "Unblock This Song", "この曲のブロックを解除",
     "Blue", "ブルー",

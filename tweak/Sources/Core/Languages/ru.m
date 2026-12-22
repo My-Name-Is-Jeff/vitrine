@@ -285,7 +285,7 @@ const char *const SGLanguage_ru[] = {
     "Play the song first, then come back here.", "Сначала включите трек, а затем вернитесь сюда.",
     "Song blocked", "Трек заблокирован",
     "Song unblocked", "Трек разблокирован",
-    "These songs are always skipped. The same recording on another album is another song to Spotify, so it still plays.", "Эти треки всегда пропускаются. Та же запись в другом альбоме для Spotify — другой трек, поэтому она будет воспроизводиться.",
+    "These songs are always skipped, and so is the same recording on another album. A live version or a remix is another recording and still plays.", "Эти треки всегда пропускаются, как и та же запись в другом альбоме. Концертная версия или ремикс — это другая запись, и она будет воспроизводиться.",
     "Unblock song", "Разблокировать трек",
     "Unblock This Song", "Разблокировать этот трек",
     "Blue", "Синий",

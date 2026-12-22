@@ -284,7 +284,7 @@ const char *const SGLanguage_vi[] = {
     "Play the song first, then come back here.", "Hãy phát bài hát trước, rồi quay lại đây.",
     "Song blocked", "Đã chặn bài hát",
     "Song unblocked", "Đã bỏ chặn bài hát",
-    "These songs are always skipped. The same recording on another album is another song to Spotify, so it still plays.", "Những bài hát này luôn bị bỏ qua. Cùng một bản thu trong album khác là một bài hát khác đối với Spotify nên vẫn được phát.",
+    "These songs are always skipped, and so is the same recording on another album. A live version or a remix is another recording and still plays.", "Những bài hát này luôn bị bỏ qua, và cùng bản thu đó trong album khác cũng vậy. Bản trực tiếp hoặc bản phối lại là một bản thu khác nên vẫn được phát.",
     "Unblock song", "Bỏ chặn bài hát",
     "Unblock This Song", "Bỏ chặn bài hát này",
     "Blue", "Xanh dương",

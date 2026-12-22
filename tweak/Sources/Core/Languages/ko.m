@@ -284,7 +284,7 @@ const char *const SGLanguage_ko[] = {
     "Play the song first, then come back here.", "먼저 노래를 재생한 다음 여기로 돌아오세요.",
     "Song blocked", "노래를 차단함",
     "Song unblocked", "노래 차단을 해제함",
-    "These songs are always skipped. The same recording on another album is another song to Spotify, so it still plays.", "이 노래는 항상 건너뜁니다. 같은 녹음이라도 다른 앨범에 있으면 Spotify에서는 다른 노래이므로 계속 재생됩니다.",
+    "These songs are always skipped, and so is the same recording on another album. A live version or a remix is another recording and still plays.", "이 노래는 항상 건너뛰며, 다른 앨범에 있는 같은 녹음도 건너뜁니다. 라이브 버전이나 리믹스는 다른 녹음이므로 계속 재생됩니다.",
     "Unblock song", "노래 차단 해제",
     "Unblock This Song", "이 노래 차단 해제",
     "Blue", "파란색",

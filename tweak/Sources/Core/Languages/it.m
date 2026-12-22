@@ -284,7 +284,7 @@ const char *const SGLanguage_it[] = {
     "Play the song first, then come back here.", "Riproduci prima il brano, poi torna qui.",
     "Song blocked", "Brano bloccato",
     "Song unblocked", "Brano sbloccato",
-    "These songs are always skipped. The same recording on another album is another song to Spotify, so it still plays.", "Questi brani vengono sempre saltati. La stessa registrazione in un altro album è un altro brano per Spotify, quindi viene ancora riprodotta.",
+    "These songs are always skipped, and so is the same recording on another album. A live version or a remix is another recording and still plays.", "Questi brani vengono sempre saltati, così come la stessa registrazione in un altro album. Una versione dal vivo o un remix è un'altra registrazione e viene ancora riprodotta.",
     "Unblock song", "Sblocca brano",
     "Unblock This Song", "Sblocca questo brano",
     "Blue", "Blu",

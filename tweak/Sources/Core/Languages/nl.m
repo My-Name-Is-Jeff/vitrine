@@ -284,7 +284,7 @@ const char *const SGLanguage_nl[] = {
     "Play the song first, then come back here.", "Speel eerst het nummer af en kom dan hier terug.",
     "Song blocked", "Nummer geblokkeerd",
     "Song unblocked", "Nummer gedeblokkeerd",
-    "These songs are always skipped. The same recording on another album is another song to Spotify, so it still plays.", "Deze nummers worden altijd overgeslagen. Dezelfde opname op een ander album is voor Spotify een ander nummer en wordt dus nog afgespeeld.",
+    "These songs are always skipped, and so is the same recording on another album. A live version or a remix is another recording and still plays.", "Deze nummers worden altijd overgeslagen, net als dezelfde opname op een ander album. Een liveversie of remix is een andere opname en wordt nog afgespeeld.",
     "Unblock song", "Nummer deblokkeren",
     "Unblock This Song", "Dit nummer deblokkeren",
     "Blue", "Blauw",

@@ -29,21 +29,17 @@ static char kRowKey, kDecidedKey;
 @implementation SGSongBlockRow {
     UILabel *_title;
     UIImageView *_icon;
+    BOOL _blocked;
 }
 
 - (instancetype)initWithSong:(NSDictionary *)song {
     CGFloat height = MAX(56, [UIFont preferredFontForTextStyle:UIFontTextStyleBody].lineHeight + 24);
     if (!(self = [super initWithFrame:CGRectMake(0, 0, 0, height)])) return nil;
     _song = [song copy];
-    BOOL blocked = SGSongBlocked(song[SGArtistURI]);
     _title = [UILabel new];
-    _title.text = blocked ? SGL(@"Unblock This Song") : SGL(@"Block This Song");
     _title.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
     _title.textColor = UIColor.whiteColor;
-    UIColor *secondary = [UIColor colorWithWhite:1 alpha:UIAccessibilityDarkerSystemColorsEnabled() ? 0.80 : 0.65];
-    UIImage *glyph = [UIImage systemImageNamed:blocked ? @"checkmark.circle" : @"nosign"
-                             withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightRegular]];
-    _icon = [[UIImageView alloc] initWithImage:[glyph imageWithTintColor:secondary renderingMode:UIImageRenderingModeAlwaysOriginal]];
+    _icon = [UIImageView new];
     _icon.contentMode = UIViewContentModeCenter;
     for (UIView *view in @[_title, _icon]) {
         view.userInteractionEnabled = NO;
@@ -51,10 +47,25 @@ static char kRowKey, kDecidedKey;
     }
     self.isAccessibilityElement = YES;
     self.accessibilityTraits = UIAccessibilityTraitButton;
-    self.accessibilityLabel = _title.text;
     self.accessibilityIdentifier = @"spotifyglass.songBlock";
     [self addTarget:self action:@selector(picked) forControlEvents:UIControlEventTouchUpInside];
+    [self show:SGSongBlocked(song[SGArtistURI])];
+    __weak SGSongBlockRow *weakSelf = self;
+    SGAskSongBlocked(song[SGArtistURI], ^(BOOL blocked) {
+        // The redesign's menu has read the row's title by then and would do the opposite of what it says: there the
+        // answer is kept for the next time.
+        if (blocked && !SGRedesignedUI()) [weakSelf show:YES];
+    });
     return self;
+}
+
+- (void)show:(BOOL)blocked {
+    _blocked = blocked;
+    self.accessibilityLabel = _title.text = blocked ? SGL(@"Unblock This Song") : SGL(@"Block This Song");
+    UIColor *secondary = [UIColor colorWithWhite:1 alpha:UIAccessibilityDarkerSystemColorsEnabled() ? 0.80 : 0.65];
+    UIImage *glyph = [UIImage systemImageNamed:blocked ? @"checkmark.circle" : @"nosign"
+                             withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightRegular]];
+    _icon.image = [glyph imageWithTintColor:secondary renderingMode:UIImageRenderingModeAlwaysOriginal];
 }
 
 - (void)layoutSubviews {
@@ -71,7 +82,7 @@ static char kRowKey, kDecidedKey;
 
 - (void)picked {
     NSString *uri = self.song[SGArtistURI], *title = self.song[SGArtistName];
-    BOOL blocked = SGSongBlocked(uri);
+    BOOL blocked = _blocked;   // what the row says
     if (blocked) SGUnblockSong(uri);
     else SGBlockSong(uri, title, self.song[SGSongArtist]);
     SGLog(@"song block: %@ %@", uri, blocked ? @"unblocked" : @"blocked");
