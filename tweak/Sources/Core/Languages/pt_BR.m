@@ -1710,5 +1710,11 @@ const char *const SGLanguage_pt_BR[] = {
     "%d changes need a restart", "%d mudanças precisam reiniciar",
     "Restart", "Reiniciar",
     "Your changes apply when Spotify starts again. Spotify closes now; open it again to see them.", "As mudanças valem quando o Spotify iniciar de novo. O Spotify fecha agora; abra-o de novo para ver.",
+    "Copy", "Copiar",
+    "Share Lyrics", "Compartilhar letra",
+    "Show Meaning", "Mostrar significado",
+    "Pronunciation, translation and sharing", "Pronúncia, tradução e compartilhamento",
+    "Choose up to 5 lines", "Escolha até 5 linhas",
+    "Could not make the picture", "Não foi possível criar a imagem",
     0,
 };

@@ -1711,5 +1711,11 @@ const char *const SGLanguage_ru[] = {
     "%d changes need a restart", "Изменений, требующих перезапуска: %d",
     "Restart", "Перезапустить",
     "Your changes apply when Spotify starts again. Spotify closes now; open it again to see them.", "Изменения вступят в силу при следующем запуске Spotify. Сейчас Spotify закроется — откройте его снова.",
+    "Copy", "Скопировать",
+    "Share Lyrics", "Поделиться текстом",
+    "Show Meaning", "Показать смысл",
+    "Pronunciation, translation and sharing", "Транскрипция, перевод и отправка",
+    "Choose up to 5 lines", "Выберите до 5 строк",
+    "Could not make the picture", "Не удалось создать изображение",
     0,
 };

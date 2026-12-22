@@ -1710,5 +1710,11 @@ const char *const SGLanguage_ja[] = {
     "%d changes need a restart", "%d件の変更に再起動が必要です",
     "Restart", "再起動",
     "Your changes apply when Spotify starts again. Spotify closes now; open it again to see them.", "Spotifyを再起動すると変更が反映されます。今Spotifyを閉じますので、もう一度開いて確認してください。",
+    "Copy", "コピー",
+    "Share Lyrics", "歌詞を共有",
+    "Show Meaning", "意味を表示",
+    "Pronunciation, translation and sharing", "発音、翻訳、共有",
+    "Choose up to 5 lines", "5行まで選択",
+    "Could not make the picture", "画像を作成できませんでした",
     0,
 };

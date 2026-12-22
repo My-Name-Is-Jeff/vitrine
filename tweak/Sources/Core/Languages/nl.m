@@ -1710,5 +1710,11 @@ const char *const SGLanguage_nl[] = {
     "%d changes need a restart", "%d wijzigingen vereisen een herstart",
     "Restart", "Herstarten",
     "Your changes apply when Spotify starts again. Spotify closes now; open it again to see them.", "Je wijzigingen gelden als Spotify opnieuw start. Spotify sluit nu; open het opnieuw om ze te zien.",
+    "Copy", "Kopieer",
+    "Share Lyrics", "Deel songtekst",
+    "Show Meaning", "Toon betekenis",
+    "Pronunciation, translation and sharing", "Uitspraak, vertaling en delen",
+    "Choose up to 5 lines", "Kies maximaal 5 regels",
+    "Could not make the picture", "Kon de afbeelding niet maken",
     0,
 };

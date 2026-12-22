@@ -1710,5 +1710,11 @@ const char *const SGLanguage_ko[] = {
     "%d changes need a restart", "변경 사항 %d개를 적용하려면 재시작이 필요해요",
     "Restart", "재시작",
     "Your changes apply when Spotify starts again. Spotify closes now; open it again to see them.", "변경 사항은 Spotify를 다시 시작하면 적용돼요. 지금 Spotify가 종료돼요. 다시 열어 확인하세요.",
+    "Copy", "복사",
+    "Share Lyrics", "가사 공유",
+    "Show Meaning", "의미 보기",
+    "Pronunciation, translation and sharing", "발음, 번역 및 공유",
+    "Choose up to 5 lines", "최대 5줄 선택",
+    "Could not make the picture", "이미지를 만들 수 없음",
     0,
 };

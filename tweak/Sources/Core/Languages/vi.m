@@ -1710,5 +1710,11 @@ const char *const SGLanguage_vi[] = {
     "%d changes need a restart", "%d thay đổi cần khởi động lại",
     "Restart", "Khởi động lại",
     "Your changes apply when Spotify starts again. Spotify closes now; open it again to see them.", "Các thay đổi có hiệu lực khi Spotify khởi động lại. Spotify sẽ đóng ngay bây giờ; hãy mở lại để xem.",
+    "Copy", "Sao chép",
+    "Share Lyrics", "Chia sẻ lời bài hát",
+    "Show Meaning", "Xem ý nghĩa",
+    "Pronunciation, translation and sharing", "Phiên âm, bản dịch và chia sẻ",
+    "Choose up to 5 lines", "Chọn tối đa 5 dòng",
+    "Could not make the picture", "Không tạo được hình ảnh",
     0,
 };
