@@ -11,9 +11,33 @@
 // Threading: main thread only.
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Redesigned/Kit/SGRGlassLook.h"
 
 static char kTileGlassKey;
 static const CGFloat kTileRadius = 12;
+
+// The system's glass answers only touches its own view gets, so with the glass's touch switch on the pane takes the
+// tile's, and a tap on it runs the action of the tile's control (the UIControl right around the Box).
+@interface SGRSettingsTileTap : NSObject
+@end
+
+@implementation SGRSettingsTileTap
+- (void)tapped:(UITapGestureRecognizer *)tap {
+    UIView *box = tap.view.superview;
+    UIControl *tile = (UIControl *)box.superview;
+    if (![tile isKindOfClass:UIControl.class] || !tile.enabled) return;
+    if ([box isKindOfClass:UIControl.class] && !((UIControl *)box).enabled) return;
+    [tile sendActionsForControlEvents:UIControlEventTouchUpInside];
+}
+@end
+
+static void takeTouches(UIView *pane) {
+    if (!pane || pane.userInteractionEnabled || !SGFlag(SGRKeyGlassTouch, NO)) return;
+    static SGRSettingsTileTap *target;
+    if (!target) target = [SGRSettingsTileTap new];
+    pane.userInteractionEnabled = YES;
+    [pane addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:target action:@selector(tapped:)]];
+}
 
 static void dressTile(UIView *box) {
     if (![box.accessibilityIdentifier isEqualToString:@"QuickSettingsButton"] || !box.window || box.bounds.size.width < 1) return;
@@ -25,7 +49,7 @@ static void dressTile(UIView *box) {
         if (!layer.hidden) layer.hidden = YES;
     }
     if (SGBelowiOS26()) SGRGlassPaneIn(box, &kTileGlassKey, kTileRadius);
-    else SGRGlassRoundedInside(box, &kTileGlassKey, bounds.size, kTileRadius);
+    else takeTouches(SGRGlassRoundedInside(box, &kTileGlassKey, bounds.size, kTileRadius));
 }
 
 // The tiles found from the settings page's own passes, not from a pass on every Encore Box of the app.
