@@ -257,33 +257,51 @@ three runs of it agree. A break of 10 s: 6 windows passed beside 8 with the mode
 
 ## Who sings when (`parts/`)
 
-Karaoke (Sing in the code) can take the vocals out for one singer of a duet and leave the other's in, keep the backing
-vocals, and rest the voice model where there are no vocals to take out. `SingParts.m` works out when, from the start and
-end times of the song's lyric lines. `parts/run.sh` checks it on the Mac, on lines made up in the test and on
-`harness/lyrics/fixtures/duet.ttml`: a line per check, then `all passed`. It plays no sound and needs no model.
+Karaoke (Sing in the code) lowers a song's vocals so the user can sing them. A voice model splits the vocals from the
+music, 2 s of sound (a window) at a time. In a duet the user picks which singer they are, the first heard or the second,
+and that singer alone is lowered. `tweak/Sources/Shared/Sing/SingParts.m` works out when, from the start and end times
+of the lyric lines:
 
-    parts/run.sh
+- the vocals are lowered from 150 ms before each of the user's lines to 250 ms after it. A line everyone sings is the
+  user's, and so is any moment both singers share;
+- the other singer's vocals are left in from 150 ms before their line until the user's next one is due;
+- with Keep backing vocals on, backing vocals are left in from 250 ms after the last word of the lead they follow;
+- the model does not run, to save heat and battery, where no vocals need lowering for 8 s or more: through the other
+  singer's part always, and where nobody sings with Rest in long breaks on. It stops 2 s into such a stretch and starts
+  again 1 s before its end, and always runs in the first and last 12 s of the song, where another may be fading.
 
-The rules it checks: the user's lines go from 150 ms before a line's start to 250 ms after its end, and the other singer
-is heard in between; backing vocals are heard once the lead over them has ended; and the model rests in a stretch of 8 s
-or more with no vocals to take out, from 2 s after the stretch begins to 1 s before it ends.
+This checks those rules on the Mac, on made-up lines and on `harness/lyrics/fixtures/duet.ttml`. It prints a line per
+check, then `all passed`, and needs no model. From the repo's root:
+
+    harness/sing/parts/run.sh
 
 ### In Spotify, on the simulator
 
-2026-12-22, iPhone 18 Pro Max, iOS 27, Spotify 9.1.90, a duet (Flashing Lights), read from the app's `sing:` log lines.
-The setting `spotifyglass.sing.devStandIn` (test builds, read at launch) puts a stand-in in the model's place that calls
-every sound vocals. A window is the 2 s of sound the model takes at a time.
+This shows that the switches happen on time in the app. It says nothing about how it sounds: nobody has listened to it,
+and it has not run on an iPhone or with a real voice model. In place of the model is a stand-in that takes the whole
+song for vocals.
 
-| Checked | The lyrics' times | In the app |
+    SIM_PORT=8098 SG_DRIVER=1 scripts/sim-build.sh <Spotify.ipa> --device <simulator>
+    export PHONE_PORT=8098
+    scripts/phone.py gain 0                                            (mutes the app; again after each launch)
+    scripts/phone.py pref --key spotifyglass.sing.devStandIn --value 1  (the stand-in; read at launch, so launch again)
+    scripts/phone.py pref --key spotifyglass.sing.part --value 1        (the user is the first singer; 2 for the second)
+    scripts/phone.py pref --key spotifyglass.sing.keepBacking --value 1
+    scripts/phone.py pref --key spotifyglass.sing.restInBreaks --value 1
+    scripts/phone.py sing 1
+    scripts/phone.py seek 38
+    scripts/phone.py log                                               (the `sing:` lines: "the vocals stay in", "the vocals go")
+
+2026-12-22, iPhone 18 Pro Max, iOS 27, Spotify 9.1.90, Flashing Lights:
+
+| Switch | Due, by the rules above | In the app |
 |---|---|---|
-| The second singer's vocals come in | line from 42.42 s | 42.28 s |
-| They go again for the user's line | singer until 83.42 s | 83.32 s |
-| Backing vocals heard after the lead | lead ends at 104.00 s | 104.26 to 106.97 s |
-| The model rests in a break | 191.5 to 202.8 s | 4 windows skipped |
-| The model rests through the other singer's part | 42.42 to 83.42 s, played from 38 s, then from 60 s | 15 windows skipped, 8 run |
+| The second singer's line at 42.42 s: vocals left in | 42.27 s | 42.28 s |
+| The user's next line (its start was not written down): vocals lowered | 150 ms before it | 83.32 s |
+| Backing vocals after a lead that ends at 104.00 s: left in | 104.25 s | 104.26 s |
 
-The break gives the same in the native look with every other lyrics feature off. Nobody has listened to the result, and
-it has not run on an iPhone or with a real voice model.
+The log also counts the windows the model did not run for: 4 in a break from 191.5 to 202.8 s, and 15 (with 8 it ran for)
+when the second singer's part was played from 38 s for 7 s and then from 60 s to its end.
 
 ## Sing end to end in the simulator (`sim/main.m`)
 
