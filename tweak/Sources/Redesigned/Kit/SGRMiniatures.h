@@ -10,5 +10,5 @@ typedef NS_ENUM(NSInteger, SGRMiniature) {
     SGRMiniatureNote,          // a page with a note under its tracks
 };
 
-// Corners are rounded by 0.12 of the width, which a picture card's ring follows (SGPictureCell.m).
+// Corners are rounded by 0.12 of the width, as a picture card rounds its picture (SGPictureCell.m).
 UIImage *SGRMiniatureImage(SGRMiniature kind, CGSize size);

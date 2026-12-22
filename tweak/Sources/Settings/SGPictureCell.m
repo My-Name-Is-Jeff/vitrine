@@ -63,6 +63,9 @@ static CGFloat namesHeight(SGModRow *row, CGSize picture) {
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
     _picture = [UIImageView new];
+    _picture.contentMode = UIViewContentModeScaleAspectFill;
+    _picture.layer.masksToBounds = YES;
+    _picture.layer.cornerCurve = kCACornerCurveContinuous;
     _ring = [UIView new];
     _ring.layer.borderWidth = 2.5;
     _ring.layer.cornerCurve = kCACornerCurveContinuous;
@@ -89,8 +92,8 @@ static CGFloat namesHeight(SGModRow *row, CGSize picture) {
     CGSize size = _picture.bounds.size, card = self.bounds.size;
     _picture.frame = CGRectMake((card.width - size.width) / 2, kRing, size.width, size.height);
     _ring.frame = CGRectInset(_picture.frame, -kRing, -kRing);
-    // Round the miniatures' corners (SGRMiniatures.m), `kRing` further out.
-    _ring.layer.cornerRadius = size.width * 0.12 + kRing;
+    _picture.layer.cornerRadius = size.width * 0.12;
+    _ring.layer.cornerRadius = _picture.layer.cornerRadius + kRing;
     CGFloat y = CGRectGetMaxY(_ring.frame) + kNameGap;
     _name.frame = CGRectMake(0, y, card.width, textHeight(_name.text, _name.font, card.width));
 }
