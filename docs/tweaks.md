@@ -589,8 +589,8 @@ Shared:
                   (`update` for the old model kept until it, `dev` for the dev folder), the pages in the simulator against harness/spatial-page/
     Haptics/      Vibrations (Haptics.h lists its files): a tap of UIKit's feedback generators for the player's and the now
                   playing bar's controls, the scrubber's tenths and ends, the ends of the redesigned player's volume slider
-                  (Redesigned/Player/PlayerVolume.m), the redesign's landscape lyrics screen's play, previous and next,
-                  which carry no identifier of Spotify's and play their own (PlayerLandscape.x), cover swipes, gestures and the lyrics page's tap to
+                  (Redesigned/Player/PlayerVolume.m), the redesign's landscape player's play, previous, next and progress bar,
+                  which carry no identifier of Spotify's and play their own (PlayerLandscape.x, PlayerScrubber.m), cover swipes, gestures and the lyrics page's tap to
                   seek, at the strength set for them (ControlHaptics.x, SGFeedback.m); and Music Haptics, Core Haptics
                   playing along with the song: the music's RemoteIO output unit (SGPlayerMusicOutput, Shared/Player)
                   gets a render notify, the samples, in the unit's output format (the hardware's), go through a drum
@@ -819,7 +819,22 @@ Redesigned:
                   with Reduce Motion, where the bands ease over seconds) draws them while the player is on screen,
                   Spotify is in front, the player is not opening or closing and Low Power Mode is off, and stops once
                   a paused song's hills have settled. The spectrum is checked on the Mac against harness/visualiser/,
-                  the view in the simulator against harness/player/ (`visualiser`)
+                  the view in the simulator against harness/player/ (`visualiser`).
+                  The player turns sideways with the phone onto a screen of its own (PlayerLandscape.x), a window over Spotify's
+                  that alone answers landscape, so Spotify's own windows stay upright: the cover or its clip over the leading side
+                  from edge to edge, melting into the field (PlayerLandscapeCover.m: the picture's mirror image goes on past its
+                  edge under a growing blur, drawn once for each picture off the main thread, so nothing is blurred as frames
+                  are), and beside it the title, the progress bar (PlayerScrubber.m), the controls and the volume, or the lyrics in
+                  their place. It opens as the phone turns with the player open, or as the player opens on a phone already on its
+                  side; not under a sheet, nor over Spotify's music video unless the lyrics are open, and on an iPad, where
+                  Spotify turns by itself, only for the lyrics. Whether the lyrics are open is the portrait player's state, and
+                  add, shuffle, repeat, Connect, the queue and the ⋯ fire Spotify's buttons there. Whatever Spotify presents
+                  turns the screen back, and so does Exit Full Screen in the ⋯ menu, until the phone has stood upright again.
+                  Once it covers the portrait player, that one's field, clip, visualizer and lines hold still
+                  (SGRSetCoveringWindow); its own progress timer runs only while the bar shows and the song plays, and its clip not
+                  under Reduce Motion, in Low Power Mode or while paused. The Lyrics page's Landscape player switch
+                  (`spotifyglass.redesign.lyrics.landscape`, on by default) was Landscape lyrics and kept its key, so whoever had that off
+                  has no player that turns. The layout is michaelmelita1's (PR 199). Checked against harness/player/ (`landscape`)
     Lyrics/       the full screen lyrics page on glass with Apple Music style lyrics over it, always on (SGRKaraokeView,
                   which the player shows in itself too, Player/PlayerLyrics.x, where with Hide the controls set to
                   Everything, everything else -- the header row, the thumbnail, the title row and the controls --
@@ -1451,7 +1466,7 @@ PlayerSettings.m): the background chosen edge to edge, and over its foot the cov
 for Animated while the player has no clip, the card looks the playing track's up itself while it is on screen
 (SGMotionClipFor, the player's sources, size and Low Data Mode, into the store the player reads), Fluid until it
 is in, then the clip over it, poster first (harness/player/ `preview`);
-under it a segmented control of the seven backgrounds (Still, Colors, Fluid, Animated, Visualizer, Black, Photo, changing the card at once; Black is plain #000000 with no color read from the cover, no backdrop and no display link, in the player and in the landscape lyrics, SGRArtworkField's solidBlack; Photo is a picture picked from the photo library through the system picker with the Choose photo row, scaled down to what aspect-fills the screen in pixels (at most twice the screen's longer side, so a panorama stays small), stored as Application Support/Vitrine/Player/Photo.jpg (a new pick replaces the file, and of two quick picks the newer wins) and drawn with nothing moving, aspect-fill over the screen's part of the field under a 50 % black veil over black, read from its file off the main thread when the player first opens, the `photo` property of SGRArtworkField in Redesigned/Kit/SGRField.h; the player and the card are plain black while no picture is stored or the file cannot be read; like Still, Colors and Black, choosing Photo changes the player at the next launch of Spotify)
+under it a segmented control of the seven backgrounds (Still, Colors, Fluid, Animated, Visualizer, Black, Photo, changing the card at once; Black is plain #000000 with no color read from the cover, no backdrop and no display link, in the player and in the landscape one, SGRArtworkField's solidBlack; Photo is a picture picked from the photo library through the system picker with the Choose photo row, scaled down to what aspect-fills the screen in pixels (at most twice the screen's longer side, so a panorama stays small), stored as Application Support/Vitrine/Player/Photo.jpg (a new pick replaces the file, and of two quick picks the newer wins) and drawn with nothing moving, aspect-fill over the screen's part of the field under a 50 % black veil over black, read from its file off the main thread when the player first opens, the `photo` property of SGRArtworkField in Redesigned/Kit/SGRField.h; the player and the card are plain black while no picture is stored or the file cannot be read; like Still, Colors and Black, choosing Photo changes the player at the next launch of Spotify)
 with a note on what the one picked does, Artwork sources and Download in Low Data Mode while Animated is chosen,
 while Fluid is chosen its five sliders and a red Reset (Redesigned/Kit/SGRFluid.h, spotifyglass.redesign.fluid.*):
 Speed (25-300 %, how fast the four blurred copies turn, picked up from the angle each is at), Warp (0-100 %, how

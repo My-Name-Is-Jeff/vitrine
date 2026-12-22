@@ -264,6 +264,7 @@ void SGRRefreshTabBar(void) {}
 // The ⋯'s system menu (PlayerMenu.m, ContextMenu.x), which this harness does not build; PlayerHeader.x hands it
 // the ⋯, and with no button of the mod's over it the ⋯'s own touches press its circle.
 void SGRPlayerMenuWatch(UIView *button) {}
+void SGRPlayerLandscapeMenuWatch(UIView *button, void (^turnBack)(void)) {}
 // The hold on the lyrics button (PlayerMenu.m), which PlayerFooter.x hands the button: no menu here either.
 void SGRPlayerLyricsMenuWatch(UIView *button) {}
 UIControl *SGRSystemMenuFront(UIView *button) { return nil; }
@@ -324,3 +325,5 @@ UIImage *SGRPlayerPhoto(void) { return nil; }
 void SGRPlayerPickPhoto(void (^done)(void)) {}
 // PlayerMenu.m: no system menu over the header in the harness.
 void SGRDJPlayerMenuWatch(UIView *button) {}
+// SGRPlainCheck.x.
+BOOL SGRPlainCheckOn(void) { return NO; }

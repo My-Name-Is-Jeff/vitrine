@@ -324,6 +324,10 @@ BOOL SGRPlayerLyricsOpen(void) {
     return sg_open;
 }
 
+UIView *SGRPlayerSpotifyView(void) {
+    return sg_host;
+}
+
 CGRect SGRPlayerLyricsThumbFrameIn(UIView *host) {
     if (!sg_open || !host) return CGRectNull;
     UIView *playerHost = sg_host;
@@ -516,7 +520,7 @@ static void setAlone(BOOL alone, BOOL animated);
 // in. The queue, devices and ⋯ sheets can be presented from the player's topmost parent rather than the
 // player, which the player's own presentedViewController would miss, and Sing's explanation is an alert on
 // the top controller (SGRSingButton.m).
-static BOOL coveredBySheet(void) {
+BOOL SGRPlayerCoveredBySheet(void) {
     UIViewController *top = SGTopController();
     UIView *host = sg_host;
     if (!top.viewIfLoaded || !host || [host isDescendantOfView:top.viewIfLoaded]) return NO;
@@ -537,7 +541,7 @@ static BOOL mayCount(void) {
 
 // Whether the controls may fade as it runs out: not under a sheet, nor while Sing gets ready.
 static BOOL mayRest(void) {
-    return mayCount() && !coveredBySheet() && SGSingCurrentState() != SGSingStatePreparing;
+    return mayCount() && !SGRPlayerCoveredBySheet() && SGSingCurrentState() != SGSingStatePreparing;
 }
 
 // The clock starts again at every touch. Run out while something keeps the controls up (a sheet, Sing getting
@@ -758,7 +762,7 @@ static void setOpen(BOOL open, BOOL animated) {
         if (!overlay.lyrics.browsingBegan) {
             overlay.lyrics.browsingBegan = ^(BOOL onward) {
                 if (!onward) setAlone(NO, YES);
-                else if (!UIAccessibilityIsVoiceOverRunning() && !coveredBySheet()) setAlone(YES, YES);
+                else if (!UIAccessibilityIsVoiceOverRunning() && !SGRPlayerCoveredBySheet()) setAlone(YES, YES);
             };
         }
         // Spotify's cover goes the moment the redesign's own takes its place: the same picture at the
@@ -867,7 +871,7 @@ static void replace(void) {
         if (!overlay.lyrics.browsingBegan) {
             overlay.lyrics.browsingBegan = ^(BOOL onward) {
                 if (!onward) setAlone(NO, YES);
-                else if (!UIAccessibilityIsVoiceOverRunning() && !coveredBySheet()) setAlone(YES, YES);
+                else if (!UIAccessibilityIsVoiceOverRunning() && !SGRPlayerCoveredBySheet()) setAlone(YES, YES);
             };
         }
     }
@@ -1057,7 +1061,7 @@ static void durationUnitLaidOut(UIViewController *unit) {
     if (![note.object isEqual:SGKaraokePlayingTrack()]) return;
     if (SGRPlayerLyricsAvailable()) SGRPlayerLyricsChanged();
     else [self closeIfNone];
-    SGRPlayerLandscapeLinesChanged();
+    SGRPlayerLandscapeLyricsChanged();
 }
 
 - (BOOL)none {
@@ -1090,7 +1094,7 @@ static void durationUnitLaidOut(UIViewController *unit) {
         _graceOver = YES;
         if (sg_open) setOpen(NO, NO);
         else SGRPlayerLyricsChanged();
-        SGRPlayerLandscapeLinesChanged();
+        SGRPlayerLandscapeLyricsChanged();
         return;
     }
     _graceOver = NO;
@@ -1100,7 +1104,7 @@ static void durationUnitLaidOut(UIViewController *unit) {
         if (![self->_track isEqualToString:track]) return;
         self->_graceOver = YES;
         [self closeIfNone];
-        SGRPlayerLandscapeLinesChanged();
+        SGRPlayerLandscapeLyricsChanged();
     });
 }
 

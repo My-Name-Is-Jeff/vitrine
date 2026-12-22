@@ -632,6 +632,21 @@ static BOOL seen(UIView *view) {
     return view.window && UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
 }
 
+NSNotificationName const SGRPlayerMotionDidChangeNotification = @"SGRPlayerMotionDidChange";
+
+static void tellChanged(void) {
+    [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerMotionDidChangeNotification object:nil];
+}
+
+NSURL *SGRPlayerMotionClip(UIImage **poster) {
+    if (poster) *poster = sg_motionPoster;
+    return sg_motionFile;
+}
+
+BOOL SGRPlayerVideoShowing(void) {
+    return videoShowing();
+}
+
 // The clip fades out over the cover coming back where the player is seen, and goes at once where not.
 static void clear(BOOL animated) {
     SGRPlayerMotionView *old = sg_motion;
@@ -646,6 +661,7 @@ static void clear(BOOL animated) {
     setCoverShown(YES, animated);
     if (animated) [old disappear:^{ [old removeFromSuperview]; }];
     else [old removeFromSuperview];
+    if (old) tellChanged();
 }
 
 static void show(NSString *track, NSURL *file) {
@@ -674,6 +690,7 @@ static void show(NSString *track, NSURL *file) {
             if (sg_motion == motion) cover(YES);
         }];
         setCoverShown(NO, animated);
+        tellChanged();
         SGLog(@"redesign player: animated artwork %@, %.0fx%.0f", file.lastPathComponent, poster.size.width, poster.size.height);
     });
 }
