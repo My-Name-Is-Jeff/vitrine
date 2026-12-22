@@ -493,8 +493,11 @@ Shared:
                   the default, is Mel-Band RoFormer, MIT, exported by Vitrine for the Neural Engine and palettized to
                   6 bits: separator-ane.mlmodelc, 210 MB; Light is the vocals of HiDolen's Mini-BS-RoFormer-18M, MIT,
                   exported in float16 by harness/sing/export_light.py with the same input and output:
-                  separator-light.mlmodelc, 31 MB, more of the voice left in and the music dipping under it; both
-                  from the same Hugging Face repo, each with its own pins, staging folder, resume data and paused
+                  separator-light.mlmodelc, 31 MB, more of the voice left in and the music dipping under it; Instruments is
+                  SCNet, MIT, exported in float16 by harness/sing/export_stems.py: separator-stems.mlmodelc, 22 MB, which gives
+                  the vocals, the drums and the bass, its STFT its own (SGSingSeparator picks it by the name of the model's
+                  output), and shows a level each for the drums, the bass and the rest on the page, 1 each with the other
+                  models; all three from the same Hugging Face repo, each with its own pins, staging folder, resume data and paused
                   bytes; on a FLEX build a copy of the chosen one in Sing/dev/<its folder> comes first; a switch
                   stops a running download, keeping what came in, and Sing.x loads the chosen model at once, no
                   restart, or lets the old one go if the chosen one is not downloaded) downloaded and checked file by

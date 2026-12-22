@@ -30,9 +30,10 @@ static const unsigned long long kLightFirstRoom = 400ull * 1000 * 1000, kLightCo
                                 kLightNeuralRoom = 250ull * 1000 * 1000;
 static const int kStillEvery = 30;
 
-// The rooms of the model at `url`: the light model's by its folder's name, which its dev copy shares.
+// The rooms of the model at `url`, by its folder's name, which its dev copy shares. Instruments (separator-stems.mlmodelc,
+// 22 MB) has the light model's: on an M4 its CPU copy warm took 0.02 GB of footprint, its Neural Engine copy 0.16 GB more.
 static BOOL isLight(NSURL *url) {
-    return [url.lastPathComponent isEqualToString:@"separator-light.mlmodelc"];
+    return [@[@"separator-light.mlmodelc", @"separator-stems.mlmodelc"] containsObject:url.lastPathComponent];
 }
 
 static unsigned long long firstRoom(NSURL *url) {

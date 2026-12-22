@@ -463,6 +463,20 @@ void SGSetSingSpatialSound(double meters, double roomPercent, double frontSecond
     applySpatialSound(atomic_load(&sg_engine));
 }
 
+// 1 each unless the model running can tell the instruments apart, which leaves the stored levels for when it is chosen again.
+static const float *instruments(void) {
+    static float levels[3];
+    NSString *const keys[3] = {SGKeySingDrums, SGKeySingBass, SGKeySingOther};
+    BOOL apart = SGSingChosenModel() == SGSingModelStems;
+    for (int k = 0; k < 3; k++) levels[k] = apart ? SGSingInstrument(keys[k]) : 1;
+    return levels;
+}
+
+static void applyInstruments(SGSingEngine *engine) {
+    const float *levels = instruments();
+    if (engine) SGSingEngineSetInstruments(engine, levels[0], levels[1], levels[2]);
+}
+
 static void updateRest(void);
 
 void SGSetSingSpatial(BOOL on) {
@@ -478,8 +492,8 @@ void SGSetSingSpatial(BOOL on) {
 
 static void watch(void);
 
-// Resting: nothing needs the model, so the engine is held as for the heat and the song plays straight. The vocals are
-// as sung (which plays exactly the song), Spatial voice is off, and no page traces the lines: the Sing page's card
+// Resting: nothing needs the model, so the engine is held as for the heat and the song plays straight. The vocals and
+// the instruments are as sung (which plays exactly the song), Spatial voice is off, and no page traces the lines: the Sing page's card
 // reads them thirty times a second while it shows with Spotify in front (SGSingReadLevels), so a second without a
 // read is the page gone (popped, covered or in the background). The lyrics page reads none: it is not a viewer.
 static const CFTimeInterval kLinesGoneAfter = 1;
@@ -488,6 +502,8 @@ static BOOL sg_resting;
 
 static BOOL restful(void) {
     BOOL held = sg_hot && !SGHidden(SGKeySingIgnoreHeat) && !standIn();
+    const float *levels = instruments();
+    if (levels[0] < 1 || levels[1] < 1 || levels[2] < 1) return NO;
     return SGSingOn() && !SGSingMissing() && !held && !sg_stopped && !sg_refused && fabsf(SGSingLevel() - 1) <= 0.001f && !SGSingSpatial()
            && CFAbsoluteTimeGetCurrent() - sg_linesReadAt > kLinesGoneAfter;
 }
@@ -502,6 +518,7 @@ static void apply(void) {
             return;
         }
         SGSingEngineSetLevel(engine, SGSingLevel());
+        applyInstruments(engine);
         applySpatialSound(engine);
         atomic_store(&sg_engine, engine);
         // musicOutputChanged may tell the engine a newer rate while this runs: told again until the rate is still sg_rate.
@@ -599,6 +616,17 @@ void SGSetSingLevel(float level) {
     [NSUserDefaults.standardUserDefaults setFloat:level forKey:SGKeySingLevel];
     SGSingEngine *engine = atomic_load(&sg_engine);
     if (engine) SGSingEngineSetLevel(engine, level);
+    updateRest();
+}
+
+float SGSingInstrument(NSString *key) {
+    NSNumber *stored = [NSUserDefaults.standardUserDefaults objectForKey:key];
+    return stored ? fmaxf(0, fminf(stored.floatValue, 1)) : 1;
+}
+
+void SGSetSingInstrument(NSString *key, float level) {
+    [NSUserDefaults.standardUserDefaults setFloat:fmaxf(0, fminf(level, 1)) forKey:key];
+    applyInstruments(atomic_load(&sg_engine));
     updateRest();
 }
 
@@ -1360,6 +1388,9 @@ static void readHeat(void) {
             announce();
         }];
         [center addObserverForName:SGSingChangedNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+            // The model chosen may be another, with or without the instruments apart.
+            applyInstruments(atomic_load(&sg_engine));
+            updateRest();
             if (SGSingModelCurrentState() != SGSingModelReady) {
                 SGSingLoaderPurge(@"the voice model is gone from the iPhone");
             } else if (SGSingOn() && sg_active && !sg_resting && !(sg_hot && !SGHidden(SGKeySingIgnoreHeat))
