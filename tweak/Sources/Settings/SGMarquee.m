@@ -12,7 +12,6 @@ static NSString *const kScroll = @"sg.marquee";
     CAGradientLayer *_fade;
     CGFloat _scrolled;        // how far the running animation travels, 0 while still
     CGFloat _measuredWidth;   // cached label width, -1 when text or font changed
-    CGFloat _lastWidth;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -28,7 +27,6 @@ static NSString *const kScroll = @"sg.marquee";
     _fade.startPoint = CGPointMake(0, 0.5);
     _fade.endPoint = CGPointMake(1, 0.5);
     _measuredWidth = -1;
-    _lastWidth = -1;
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(setNeedsLayout)
                                                name:UIAccessibilityReduceMotionStatusDidChangeNotification object:nil];
     return self;
@@ -82,17 +80,7 @@ static NSString *const kScroll = @"sg.marquee";
 
     CALayer *wantMask = scrolls ? _fade : nil;
     if (self.layer.mask != wantMask) self.layer.mask = wantMask;
-    CGFloat edge = size.width > 0 ? MIN(kFade / size.width, 0.2) : 0;
-    // The trailing edge fades, where the text runs on; its start stays crisp at rest.
-    NSArray<NSNumber *> *atStart = @[@0, @0, @(1 - edge), @1], *away = @[@0, @(edge), @(1 - edge), @1];
-    if (scrolls) {
-        if (!CGRectEqualToRect(_fade.frame, self.bounds)) _fade.frame = self.bounds;
-        if (size.width != _lastWidth) {
-            _lastWidth = size.width;
-            _fade.locations = atStart;
-            _scrolled = -1;
-        }
-    }
+    if (scrolls && !CGRectEqualToRect(_fade.frame, self.bounds)) _fade.frame = self.bounds;
 
     CGFloat travel = scrolls ? overflow + kFade : 0;
     if (travel == _scrolled && [_label.layer animationForKey:kScroll]) return;
@@ -100,6 +88,10 @@ static NSString *const kScroll = @"sg.marquee";
     [_label.layer removeAnimationForKey:kScroll];
     [_fade removeAnimationForKey:kScroll];
     if (!scrolls) return;
+    CGFloat edge = MIN(kFade / size.width, 0.2);
+    // The trailing edge fades, where the text runs on; its start stays crisp at rest.
+    NSArray<NSNumber *> *atStart = @[@0, @0, @(1 - edge), @1], *away = @[@0, @(edge), @(1 - edge), @1];
+    _fade.locations = atStart;
     CFTimeInterval glide = travel / kSpeed, total = 2 * (kRest + glide);
     CAKeyframeAnimation *scroll = [CAKeyframeAnimation animationWithKeyPath:@"transform.translation.x"];
     scroll.values = @[@0, @0, @(-travel), @(-travel), @0];
