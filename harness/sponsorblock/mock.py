@@ -2,7 +2,8 @@
 """A SponsorBlock server on 127.0.0.1 for testing submitting and voting. Nothing leaves this Mac.
 
 POSTs are checked the way SponsorBlockServer checks them and answered in its words. A videoID or UUID of
-"refuse-<status>" is answered with that status. GET /_last returns the last POST. With --episode <id>,
+"refuse-<status>" is answered with that status, and one of "redirect:<base>" is
+redirected there. GET /_last returns the last POST. With --episode <id>,
 GET /api/skipSegments/<prefix> offers two segments for that episode, for a simulator.
 
 Usage: mock.py [port, 0 for any free one] [--episode <id>]; prints the port it listens on.
@@ -61,6 +62,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.answer(400, "Bad Request: UUID and one of type or category")
         else:
             return self.answer(404, "Not Found")
+        if target.startswith("redirect:"):
+            self.send_response(307)  # keeps the method and body, so a client that follows leaks both
+            self.send_header("Location", target[9:] + self.path)
+            self.send_header("Content-Length", "0")
+            return self.end_headers()
         if len(user) < 30:
             return self.answer(400, "No valid userID. userID must be at least 30 characters long")
         if target.startswith("refuse-"):

@@ -1765,5 +1765,10 @@ const char *const SGLanguage_ru[] = {
     "A new ID is made at your next submission or vote. The old one cannot be recovered, so your past submissions stop being yours.", "Новый ID будет создан при следующей отправке или голосовании. Старый восстановить нельзя, поэтому прошлые отправки перестанут быть вашими.",
     "Contribute", "Участие",
     "Adds SponsorBlock to the player's ⋯ menu for episodes and a vote button to the skip banner. What you send is public.", "Добавляет SponsorBlock в меню ⋯ плеера для выпусков и кнопку голосования на баннер пропуска. Всё отправленное видно всем.",
+    "Another server", "Другой сервер",
+    "Your private ID belongs to %@. The server is now %@. The ID controls everything you have submitted, so send it only to a server you trust.", "Ваш секретный ID принадлежит серверу %@. Сейчас выбран сервер %@. ID управляет всем, что вы отправили, поэтому передавайте его только серверу, которому доверяете.",
+    "Make a new ID", "Создать новый ID",
+    "Use my existing ID", "Использовать мой ID",
+    "Saved for %@", "Сохранён для %@",
     0,
 };

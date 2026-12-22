@@ -1,5 +1,5 @@
 // Submitting and voting, against mock.py: the id rules, the drafts, the two requests and the refusals.
-// The server address is build.sh's local mock, never a real server.
+// The server addresses are build.sh's local mocks, never a real server.
 #import <Foundation/Foundation.h>
 #import "Shared/SponsorBlock/SGSponsorBlockContribute.h"
 
@@ -16,9 +16,13 @@ static NSString *send(NSURLRequest *request) {
     return result;
 }
 
-static NSDictionary *lastPost(void) {
-    NSData *data = [NSData dataWithContentsOfURL:[NSURL URLWithString:[server stringByAppendingString:@"/_last"]]];
+static NSDictionary *lastPostAt(NSString *base) {
+    NSData *data = [NSData dataWithContentsOfURL:[NSURL URLWithString:[base stringByAppendingString:@"/_last"]]];
     return [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+}
+
+static NSDictionary *lastPost(void) {
+    return lastPostAt(server);
 }
 
 static SGSponsorBlockDraft *draft(NSString *category, NSString *action, double start, double end) {
@@ -35,19 +39,29 @@ int main(int argc, char **argv) {
         server = @(argv[1]);
         if (![server hasPrefix:@"http://127.0.0.1:"]) return 2;
         NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
-        [defaults removeObjectForKey:SGKeySponsorBlockUserID];
-        [defaults removeObjectForKey:SGKeySponsorBlockDrafts];
+        NSArray *keys = @[SGKeySponsorBlockUserIDs, SGKeySponsorBlockUserIDServer, SGKeySponsorBlockDrafts];
+        for (NSString *key in keys) [defaults removeObjectForKey:key];
+        NSString *there = @(argv[2]);   // a second mock: another server
+        if (![there hasPrefix:@"http://127.0.0.1:"]) return 2;
 
         // The id: none until asked for, then one that stays; what may be pasted.
-        CHECK(SGSponsorBlockUserID() == nil);
-        NSString *made = SGSponsorBlockMakeUserID();
-        CHECK(made.length == 36 && [made isEqualToString:SGSponsorBlockMakeUserID()]);
-        CHECK(!SGSponsorBlockSetUserID(@"too short") && !SGSponsorBlockSetUserID(@"abcdefghijklmnopqrstuvwxyz abcdef"));
-        CHECK(!SGSponsorBlockSetUserID([@"" stringByPaddingToLength:64 withString:@"0f" startingAtIndex:0]));   // a public id
-        CHECK([SGSponsorBlockUserID() isEqualToString:made]);
-        CHECK(SGSponsorBlockSetUserID(@"  abcdefghijklmnopqrstuvwxyz1234\n") && [SGSponsorBlockUserID() isEqualToString:@"abcdefghijklmnopqrstuvwxyz1234"]);
-        SGSponsorBlockResetUserID();
-        CHECK(SGSponsorBlockUserID() == nil && ![SGSponsorBlockMakeUserID() isEqualToString:made]);
+        CHECK(SGSponsorBlockUserID(server) == nil && SGSponsorBlockOtherUserIDServer(server) == nil);
+        NSString *made = SGSponsorBlockMakeUserID(server);
+        CHECK(made.length == 36 && [made isEqualToString:SGSponsorBlockMakeUserID(server)]);
+        CHECK(!SGSponsorBlockSetUserID(@"too short", server) && !SGSponsorBlockSetUserID(@"abcdefghijklmnopqrstuvwxyz abcdef", server));
+        CHECK(!SGSponsorBlockSetUserID([@"" stringByPaddingToLength:64 withString:@"0f" startingAtIndex:0], server));   // a public id
+        CHECK([SGSponsorBlockUserID(server) isEqualToString:made]);
+        CHECK(SGSponsorBlockSetUserID(@"  abcdefghijklmnopqrstuvwxyz1234\n", server) && [SGSponsorBlockUserID(server) isEqualToString:@"abcdefghijklmnopqrstuvwxyz1234"]);
+        SGSponsorBlockResetUserID(server);
+        CHECK(SGSponsorBlockUserID(server) == nil && ![SGSponsorBlockMakeUserID(server) isEqualToString:made]);
+
+        // One server is scheme, host and port: the path and the case do not matter.
+        CHECK([SGSponsorBlockServerName(@"https://Sponsor.Ajay.app:443/api") isEqualToString:@"sponsor.ajay.app"]);
+        CHECK(SGSponsorBlockSetUserID(@"public-server-id-000000000000000", @"https://sponsor.ajay.app"));
+        CHECK(SGSponsorBlockUserID(@"https://SPONSOR.ajay.app:443/api/") != nil);
+        CHECK(SGSponsorBlockUserID(@"http://sponsor.ajay.app") == nil && SGSponsorBlockUserID(@"https://sponsor.ajay.app:444") == nil);
+        CHECK(SGSponsorBlockUserID(@"https://sponsor.ajay.app.example") == nil);
+        SGSponsorBlockResetUserID(@"https://sponsor.ajay.app");
 
         // Drafts: several to an episode, replaced by identifier, gone only when deleted.
         SGSponsorBlockDraft *first = draft(@"sponsor", @"skip", 10, -1), *second = draft(@"intro", @"mute", 0, 5);
@@ -76,8 +90,8 @@ int main(int argc, char **argv) {
         CHECK(SGSponsorBlockDraftProblem(draft(@"intro", @"skip", 1, 101), 100));
 
         // A submission as the server reads it. A custom address ending in /api is not doubled.
-        NSString *user = SGSponsorBlockUserID(), *slashApi = [server stringByAppendingString:@"/api"];
-        CHECK(send(SGSponsorBlockSubmitRequest(slashApi, @"ep", draft(@"sponsor", @"skip", 1.23456, 9), 100, user, @"Vitrine/test")) == nil);
+        NSString *user = SGSponsorBlockUserID(server), *slashApi = [server stringByAppendingString:@"/api"];
+        CHECK(send(SGSponsorBlockSubmitRequest(slashApi, @"ep", draft(@"sponsor", @"skip", 1.23456, 9), 100, @"Vitrine/test")) == nil);
         NSDictionary *post = lastPost(), *body = post[@"body"];
         CHECK([post[@"path"] isEqualToString:@"/api/skipSegments"] && [post[@"agent"] isEqualToString:@"Vitrine/test"]);
         CHECK([body[@"service"] isEqualToString:@"Spotify"] && [body[@"videoID"] isEqualToString:@"ep"]);
@@ -86,30 +100,60 @@ int main(int argc, char **argv) {
         NSDictionary *segment = [body[@"segments"] firstObject];
         CHECK(([segment[@"segment"] isEqualToArray:@[@1.235, @9]]));
         CHECK([segment[@"category"] isEqualToString:@"sponsor"] && [segment[@"actionType"] isEqualToString:@"skip"]);
-        CHECK(send(SGSponsorBlockSubmitRequest(server, @"ep", draft(@"sponsor", @"full", 3, 4), 0, user, @"Vitrine/test")) == nil);
+        CHECK(send(SGSponsorBlockSubmitRequest(server, @"ep", draft(@"sponsor", @"full", 3, 4), 0, @"Vitrine/test")) == nil);
         body = lastPost()[@"body"];
         CHECK(body[@"videoDuration"] == nil && ([[body[@"segments"] firstObject][@"segment"] isEqualToArray:@[@0, @0]]));
 
         // Votes go in the query: a type, or a category and no type.
-        CHECK(send(SGSponsorBlockVoteRequest(server, @"uuid", SGSponsorBlockVoteUndo, nil, user, @"Vitrine/test")) == nil);
+        CHECK(send(SGSponsorBlockVoteRequest(server, @"uuid", SGSponsorBlockVoteUndo, nil, @"Vitrine/test")) == nil);
         post = lastPost();
         CHECK(([post[@"query"] isEqualToDictionary:@{@"UUID": @"uuid", @"userID": user, @"type": @"20"}]));
-        CHECK(send(SGSponsorBlockVoteRequest(server, @"uuid", SGSponsorBlockVoteWrong, @"intro", user, @"Vitrine/test")) == nil);
+        CHECK(send(SGSponsorBlockVoteRequest(server, @"uuid", SGSponsorBlockVoteWrong, @"intro", @"Vitrine/test")) == nil);
         CHECK(([lastPost()[@"query"] isEqualToDictionary:@{@"UUID": @"uuid", @"userID": user, @"category": @"intro"}]));
 
         // Refusals carry the server's own words and the status.
         SGSponsorBlockDraft *fine = draft(@"sponsor", @"skip", 1, 9);
-        NSString *refusal = send(SGSponsorBlockSubmitRequest(server, @"refuse-409", fine, 100, user, @"Vitrine/test"));
+        NSString *refusal = send(SGSponsorBlockSubmitRequest(server, @"refuse-409", fine, 100, @"Vitrine/test"));
         CHECK([refusal isEqualToString:@"Segment has already been submitted before. (409)"]);
-        CHECK([send(SGSponsorBlockSubmitRequest(server, @"refuse-403", fine, 100, user, @"Vitrine/test")) containsString:@"mock reason (403)"]);
-        CHECK([send(SGSponsorBlockVoteRequest(server, @"refuse-429", SGSponsorBlockVoteRight, nil, user, @"Vitrine/test")) hasSuffix:@"(429)"]);
-        CHECK([send(SGSponsorBlockVoteRequest(server, @"uuid", SGSponsorBlockVoteRight, nil, @"short", @"Vitrine/test")) containsString:@"30 characters"]);
-        refusal = send(SGSponsorBlockVoteRequest(server, @"refuse-502", SGSponsorBlockVoteRight, nil, user, @"Vitrine/test"));
+        CHECK([send(SGSponsorBlockSubmitRequest(server, @"refuse-403", fine, 100, @"Vitrine/test")) containsString:@"mock reason (403)"]);
+        CHECK([send(SGSponsorBlockVoteRequest(server, @"refuse-429", SGSponsorBlockVoteRight, nil, @"Vitrine/test")) hasSuffix:@"(429)"]);
+        refusal = send(SGSponsorBlockVoteRequest(server, @"refuse-502", SGSponsorBlockVoteRight, nil, @"Vitrine/test"));
         CHECK([refusal hasSuffix:@"(502)"] && ![refusal containsString:@"<"]);
-        CHECK(send(SGSponsorBlockVoteRequest(@"http://127.0.0.1:1", @"uuid", SGSponsorBlockVoteRight, nil, user, @"Vitrine/test")) != nil);   // nobody there
+        NSString *nobody = @"http://127.0.0.1:1";
+        SGSponsorBlockMakeUserID(nobody);
+        CHECK(send(SGSponsorBlockVoteRequest(nobody, @"uuid", SGSponsorBlockVoteRight, nil, @"Vitrine/test")) != nil);
+        SGSponsorBlockResetUserID(nobody);
+        SGSponsorBlockSetUserID(user, server);
 
-        [defaults removeObjectForKey:SGKeySponsorBlockUserID];
-        [defaults removeObjectForKey:SGKeySponsorBlockDrafts];
+        // The server changed, then a vote: there is nothing to send until the user chooses.
+        CHECK(SGSponsorBlockVoteRequest(there, @"uuid", SGSponsorBlockVoteRight, nil, @"Vitrine/test") == nil);
+        CHECK([SGSponsorBlockOtherUserIDServer(there) isEqualToString:SGSponsorBlockServerName(server)]);
+        // An import changes the address and cannot touch the ids, then a submission: still nothing for that server.
+        CHECK(send(SGSponsorBlockSubmitRequest(there, @"ep", fine, 100, @"Vitrine/test")) != nil);
+        CHECK(lastPostAt(there).count == 0);
+        // A new id there is another one, and leaves the first alone.
+        NSString *otherID = SGSponsorBlockMakeUserID(there);
+        CHECK(![otherID isEqualToString:user]);
+        CHECK(send(SGSponsorBlockSubmitRequest(there, @"ep", fine, 100, @"Vitrine/test")) == nil);
+        CHECK([lastPostAt(there)[@"body"][@"userID"] isEqualToString:otherID]);
+        // Back to the first server: its own id again.
+        CHECK(send(SGSponsorBlockVoteRequest(server, @"uuid", SGSponsorBlockVoteRight, nil, @"Vitrine/test")) == nil);
+        CHECK([lastPost()[@"query"][@"userID"] isEqualToString:user]);
+        // The existing one, only when chosen.
+        SGSponsorBlockResetUserID(there);
+        SGSponsorBlockUseOtherUserID(there);
+        CHECK([SGSponsorBlockUserID(there) isEqualToString:user]);
+
+        // A redirect to another server is refused, for the id in a body and in a URL.
+        SGSponsorBlockResetUserID(there);
+        SGSponsorBlockMakeUserID(there);
+        NSDictionary *untouched = lastPostAt(there);
+        NSString *elsewhere = [@"redirect:" stringByAppendingString:there];
+        CHECK([send(SGSponsorBlockSubmitRequest(server, elsewhere, fine, 100, @"Vitrine/test")) hasSuffix:@"(307)"]);
+        CHECK([send(SGSponsorBlockVoteRequest(server, elsewhere, SGSponsorBlockVoteRight, nil, @"Vitrine/test")) hasSuffix:@"(307)"]);
+        CHECK([lastPostAt(there) isEqualToDictionary:untouched]);
+
+        for (NSString *key in keys) [defaults removeObjectForKey:key];
         printf(failures ? "%d failed\n" : "all passed\n", failures);
         return failures != 0;
     }

@@ -1764,5 +1764,10 @@ const char *const SGLanguage_fr[] = {
     "A new ID is made at your next submission or vote. The old one cannot be recovered, so your past submissions stop being yours.", "Un nouvel identifiant sera créé à votre prochain envoi ou vote. L'ancien est irrécupérable : vos envois passés ne seront plus les vôtres.",
     "Contribute", "Contribuer",
     "Adds SponsorBlock to the player's ⋯ menu for episodes and a vote button to the skip banner. What you send is public.", "Ajoute SponsorBlock au menu ⋯ du lecteur pour les épisodes et un bouton de vote à la bannière de saut. Vos envois sont publics.",
+    "Another server", "Autre serveur",
+    "Your private ID belongs to %@. The server is now %@. The ID controls everything you have submitted, so send it only to a server you trust.", "Votre identifiant privé appartient à %@. Le serveur est maintenant %@. Il contrôle tout ce que vous avez envoyé : ne l'envoyez qu'à un serveur de confiance.",
+    "Make a new ID", "Créer un nouvel identifiant",
+    "Use my existing ID", "Utiliser mon identifiant actuel",
+    "Saved for %@", "Enregistré pour %@",
     0,
 };

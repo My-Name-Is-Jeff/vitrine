@@ -1764,5 +1764,10 @@ const char *const SGLanguage_nl[] = {
     "A new ID is made at your next submission or vote. The old one cannot be recovered, so your past submissions stop being yours.", "Bij je volgende inzending of stem wordt een nieuwe ID gemaakt. De oude is niet te herstellen, dus eerdere inzendingen zijn dan niet meer van jou.",
     "Contribute", "Bijdragen",
     "Adds SponsorBlock to the player's ⋯ menu for episodes and a vote button to the skip banner. What you send is public.", "Zet SponsorBlock in het ⋯-menu van de speler bij afleveringen en een stemknop op de overslaanmelding. Wat je verstuurt is openbaar.",
+    "Another server", "Andere server",
+    "Your private ID belongs to %@. The server is now %@. The ID controls everything you have submitted, so send it only to a server you trust.", "Je privé-ID hoort bij %@. De server is nu %@. Met de ID beheer je alles wat je hebt ingestuurd, dus stuur hem alleen naar een server die je vertrouwt.",
+    "Make a new ID", "Nieuwe ID maken",
+    "Use my existing ID", "Mijn bestaande ID gebruiken",
+    "Saved for %@", "Opgeslagen voor %@",
     0,
 };

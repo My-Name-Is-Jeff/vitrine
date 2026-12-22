@@ -1764,5 +1764,10 @@ const char *const SGLanguage_ko[] = {
     "A new ID is made at your next submission or vote. The old one cannot be recovered, so your past submissions stop being yours.", "다음에 제출하거나 투표할 때 새 ID가 만들어집니다. 이전 ID는 복구할 수 없으므로 지난 제출은 더 이상 내 것이 아니게 됩니다.",
     "Contribute", "기여",
     "Adds SponsorBlock to the player's ⋯ menu for episodes and a vote button to the skip banner. What you send is public.", "에피소드에서 플레이어의 ⋯ 메뉴에 SponsorBlock을, 건너뛰기 배너에 투표 버튼을 추가합니다. 보낸 내용은 공개됩니다.",
+    "Another server", "다른 서버",
+    "Your private ID belongs to %@. The server is now %@. The ID controls everything you have submitted, so send it only to a server you trust.", "비공개 ID는 %@의 것입니다. 현재 서버는 %@입니다. 이 ID로 제출한 모든 것을 관리하므로 신뢰하는 서버에만 보내세요.",
+    "Make a new ID", "새 ID 만들기",
+    "Use my existing ID", "기존 ID 사용하기",
+    "Saved for %@", "%@용으로 저장됨",
     0,
 };

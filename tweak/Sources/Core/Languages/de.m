@@ -1764,5 +1764,10 @@ const char *const SGLanguage_de[] = {
     "A new ID is made at your next submission or vote. The old one cannot be recovered, so your past submissions stop being yours.", "Bei der nächsten Einsendung oder Stimme wird eine neue ID erstellt. Die alte lässt sich nicht wiederherstellen, deine bisherigen Einsendungen gehören dir dann nicht mehr.",
     "Contribute", "Mitmachen",
     "Adds SponsorBlock to the player's ⋯ menu for episodes and a vote button to the skip banner. What you send is public.", "Fügt SponsorBlock bei Folgen zum ⋯-Menü des Players hinzu und eine Abstimmtaste zum Überspringen-Banner. Was du sendest, ist öffentlich.",
+    "Another server", "Anderer Server",
+    "Your private ID belongs to %@. The server is now %@. The ID controls everything you have submitted, so send it only to a server you trust.", "Deine private ID gehört zu %@. Der Server ist jetzt %@. Die ID steuert alles, was du eingesendet hast, also sende sie nur an einen Server, dem du vertraust.",
+    "Make a new ID", "Neue ID erstellen",
+    "Use my existing ID", "Meine vorhandene ID verwenden",
+    "Saved for %@", "Gespeichert für %@",
     0,
 };

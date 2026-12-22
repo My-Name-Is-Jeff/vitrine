@@ -127,8 +127,9 @@ Shared:
                   Submit and vote (`spotifyglass.sponsorblock.contribute`, off) adds a SponsorBlock sheet to the
                   player's ⋯ menu for episodes and a vote button to the banner (SGSponsorBlockEditor.m): mark
                   start and end, check each edge, confirm, send. Drafts (`.drafts`) stay on the phone until sent or
-                  deleted and are drawn outlined on the bar. The private id (`.userID`) is made at the first send
-                  or vote; both are install state, so no export carries them. Nothing is sent or retried on its own.
+                  deleted and are drawn outlined on the bar. A private id is made at the first send or vote and belongs
+                  to that server's origin (`.userIDs`): a changed address asks before anything is sent, and no redirect
+                  is followed. Ids and drafts are install state, so no export carries them and no import sets them. Nothing is sent or retried on its own.
                   Requests are SGSponsorBlockContribute.m, checked by harness/sponsorblock/ against a local mock;
                   never test against a real server.
     AlbumQueue/   With Spoof Premium on, adds Add to Queue to an album page's header menu when Spotify leaves

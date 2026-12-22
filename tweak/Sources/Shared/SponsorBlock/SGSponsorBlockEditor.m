@@ -59,19 +59,54 @@ BOOL SGSponsorBlockContributeAvailable(void) {
     return SGFlag(SGKeySponsorBlockEnabled, NO) && SGFlag(SGKeySponsorBlockContribute, NO) && playingEpisode().length;
 }
 
+#pragma mark - the id
+
+// Runs `proceed` once this server has an id. When only another server has one, the user says which to use.
+static void withUserID(NSString *server, void (^proceed)(void)) {
+    NSString *other = SGSponsorBlockOtherUserIDServer(server);
+    if (!other) {
+        SGSponsorBlockMakeUserID(server);
+        proceed();
+        return;
+    }
+    NSString *message = [NSString stringWithFormat:SGL(@"Your private ID belongs to %@. The server is now %@. The ID controls everything you have submitted, so send it only to a server you trust."),
+                         other, SGSponsorBlockServerName(server)];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Another server") message:message preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertAction *fresh = [UIAlertAction actionWithTitle:SGL(@"Make a new ID") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+        SGSponsorBlockMakeUserID(server);
+        proceed();
+    }];
+    [alert addAction:fresh];
+    [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Use my existing ID") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+        SGSponsorBlockUseOtherUserID(server);
+        proceed();
+    }]];
+    [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    alert.preferredAction = fresh;
+    present(alert);
+}
+
 #pragma mark - voting
 
-static void sendVote(SGSponsorBlockSegment *segment, SGSponsorBlockVote type, NSString *category) {
-    NSURLRequest *request = SGSponsorBlockVoteRequest(SGSponsorBlockServerURL(), segment.uuid, type, category,
-                                                      SGSponsorBlockMakeUserID(), userAgent());
-    SGSponsorBlockSend(request, ^(NSString *refusal) {
-        if (refusal) {
-            showResult(SGL(@"Vote refused"), refusal);
-            return;
-        }
-        SGSponsorBlockReload();
-        // The server also answers this to a vote it does not count, so no more is claimed.
-        showResult(SGL(@"Vote sent"), nil);
+// A server that is not the standard one is named wherever something is about to be sent to it.
+static NSString *voteNote(NSString *server) {
+    NSString *name = SGSponsorBlockServerName(server);
+    return [name isEqualToString:@"sponsor.ajay.app"] ? SGL(@"Votes are public.")
+        : [NSString stringWithFormat:@"%@\n%@: %@", SGL(@"Votes are public."), SGL(@"Server"), name];
+}
+
+static void sendVote(NSString *server, SGSponsorBlockSegment *segment, SGSponsorBlockVote type, NSString *category) {
+    withUserID(server, ^{
+        NSURLRequest *request = SGSponsorBlockVoteRequest(server, segment.uuid, type, category, userAgent());
+        SGSponsorBlockSend(request, ^(NSString *refusal) {
+            if (refusal) {
+                showResult(SGL(@"Vote refused"), refusal);
+                return;
+            }
+            SGSponsorBlockReload();
+            // The server also answers this to a vote it does not count, so no more is claimed.
+            showResult(SGL(@"Vote sent"), nil);
+        });
     });
 }
 
@@ -88,24 +123,25 @@ static void addAction(UIAlertController *sheet, NSString *title, void (^run)(voi
     [sheet addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) { run(); }]];
 }
 
-static void showCategoryVote(SGSponsorBlockSegment *segment) {
-    UIAlertController *sheet = actionSheet(SGL(@"Suggest another category"), SGL(@"Votes are public."));
+static void showCategoryVote(NSString *server, SGSponsorBlockSegment *segment) {
+    UIAlertController *sheet = actionSheet(SGL(@"Suggest another category"), voteNote(server));
     for (NSString *category in SGSponsorBlockAllCategories()) {
         if ([category isEqualToString:segment.category] || ![SGSponsorBlockActions(category) containsObject:segment.actionType]) continue;
-        addAction(sheet, categoryName(category), ^{ sendVote(segment, SGSponsorBlockVoteWrong, category); });
+        addAction(sheet, categoryName(category), ^{ sendVote(server, segment, SGSponsorBlockVoteWrong, category); });
     }
     [sheet addAction:[UIAlertAction actionWithTitle:SGL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     present(sheet);
 }
 
 void SGSponsorBlockShowVote(SGSponsorBlockSegment *segment) {
+    NSString *server = SGSponsorBlockServerURL();
     NSString *message = [NSString stringWithFormat:@"%@, %@ – %@\n%@", categoryName(segment.category),
-                         timeText(segment.start), timeText(segment.end), SGL(@"Votes are public.")];
+                         timeText(segment.start), timeText(segment.end), voteNote(server)];
     UIAlertController *sheet = actionSheet(@"SponsorBlock", message);
-    addAction(sheet, SGL(@"This segment is right"), ^{ sendVote(segment, SGSponsorBlockVoteRight, nil); });
-    addAction(sheet, SGL(@"This segment is wrong"), ^{ sendVote(segment, SGSponsorBlockVoteWrong, nil); });
-    addAction(sheet, SGL(@"Suggest another category"), ^{ showCategoryVote(segment); });
-    addAction(sheet, SGL(@"Undo my vote"), ^{ sendVote(segment, SGSponsorBlockVoteUndo, nil); });
+    addAction(sheet, SGL(@"This segment is right"), ^{ sendVote(server, segment, SGSponsorBlockVoteRight, nil); });
+    addAction(sheet, SGL(@"This segment is wrong"), ^{ sendVote(server, segment, SGSponsorBlockVoteWrong, nil); });
+    addAction(sheet, SGL(@"Suggest another category"), ^{ showCategoryVote(server, segment); });
+    addAction(sheet, SGL(@"Undo my vote"), ^{ sendVote(server, segment, SGSponsorBlockVoteUndo, nil); });
     [sheet addAction:[UIAlertAction actionWithTitle:SGL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     present(sheet);
 }
@@ -135,7 +171,7 @@ static UITableViewCell *buttonCell(NSString *title, UIColor *color, BOOL enabled
 
 // The last step before anything is public. What it shows is what it sends, held from the moment it opened.
 @interface SGSponsorBlockConfirm : UITableViewController
-@property (nonatomic, copy) NSString *episode, *episodeTitle;
+@property (nonatomic, copy) NSString *episode, *episodeTitle, *server;
 @property (nonatomic) double duration;
 @property (nonatomic) SGSponsorBlockDraft *draft;
 @end
@@ -162,7 +198,7 @@ static UITableViewCell *buttonCell(NSString *title, UIColor *color, BOOL enabled
         [rows addObject:@[SGL(@"Start"), timeText(_draft.start)]];
         [rows addObject:@[SGL(@"End"), timeText(_draft.end)]];
     }
-    [rows addObject:@[SGL(@"Server"), [NSURL URLWithString:SGSponsorBlockServerURL()].host ?: @""]];
+    [rows addObject:@[SGL(@"Server"), SGSponsorBlockServerName(_server)]];
     return rows;
 }
 
@@ -192,10 +228,15 @@ static UITableViewCell *buttonCell(NSString *title, UIColor *color, BOOL enabled
 - (void)tableView:(UITableView *)table didSelectRowAtIndexPath:(NSIndexPath *)path {
     [table deselectRowAtIndexPath:path animated:YES];
     if (!path.section || _sending) return;
+    __weak SGSponsorBlockConfirm *weakSelf = self;
+    withUserID(_server, ^{ [weakSelf send]; });
+}
+
+- (void)send {
+    if (_sending) return;
     _sending = YES;
-    [table reloadData];
-    NSURLRequest *request = SGSponsorBlockSubmitRequest(SGSponsorBlockServerURL(), _episode, _draft, _duration,
-                                                        SGSponsorBlockMakeUserID(), userAgent());
+    [self.tableView reloadData];
+    NSURLRequest *request = SGSponsorBlockSubmitRequest(_server, _episode, _draft, _duration, userAgent());
     NSString *episode = _episode;
     SGSponsorBlockDraft *draft = _draft;
     __weak SGSponsorBlockConfirm *weakSelf = self;
@@ -591,6 +632,7 @@ typedef NS_ENUM(NSInteger, SGEditorRow) { SGRowStart, SGRowEnd, SGRowCategory, S
         confirm.episodeTitle = _episodeTitle;
         confirm.duration = _duration;
         confirm.draft = _draft;
+        confirm.server = SGSponsorBlockServerURL();
         [self.navigationController pushViewController:confirm animated:YES];
     } else if (row == SGRowDelete) {
         UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Delete draft?") message:nil preferredStyle:UIAlertControllerStyleAlert];

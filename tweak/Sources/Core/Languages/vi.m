@@ -1764,5 +1764,10 @@ const char *const SGLanguage_vi[] = {
     "A new ID is made at your next submission or vote. The old one cannot be recovered, so your past submissions stop being yours.", "ID mới được tạo khi bạn gửi hoặc bầu lần tới. Không thể khôi phục ID cũ, nên các bài đã gửi sẽ không còn là của bạn.",
     "Contribute", "Đóng góp",
     "Adds SponsorBlock to the player's ⋯ menu for episodes and a vote button to the skip banner. What you send is public.", "Thêm SponsorBlock vào menu ⋯ của trình phát khi nghe tập và nút bầu vào biểu ngữ bỏ qua. Những gì bạn gửi là công khai.",
+    "Another server", "Máy chủ khác",
+    "Your private ID belongs to %@. The server is now %@. The ID controls everything you have submitted, so send it only to a server you trust.", "ID riêng tư của bạn thuộc về %@. Máy chủ hiện là %@. ID này kiểm soát mọi thứ bạn đã gửi, nên chỉ gửi nó tới máy chủ bạn tin tưởng.",
+    "Make a new ID", "Tạo ID mới",
+    "Use my existing ID", "Dùng ID hiện có",
+    "Saved for %@", "Đã lưu cho %@",
     0,
 };

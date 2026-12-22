@@ -284,16 +284,21 @@ static SGModSection *contributeSection(void (^reload)(void)) {
     contribute.changed = ^(BOOL on) { SGSponsorBlockPreferencesDidChange(); };
 
     SGModRow *identity = SGWithSymbol(SGStatRow(@"Private user ID", ^NSString *{
-        return SGSponsorBlockUserID() ? SGL(@"Saved") : SGL(@"Made at first use");
+        NSString *server = SGSponsorBlockServerURL(), *other = SGSponsorBlockOtherUserIDServer(server);
+        if (SGSponsorBlockUserID(server)) return SGL(@"Saved");
+        return other ? [NSString stringWithFormat:SGL(@"Saved for %@"), other] : SGL(@"Made at first use");
     }), @"person.badge.key");
 
     SGModRow *paste = SGWithSymbol(SGActionRow(@"Use an existing ID", nil, ^{
+        NSString *server = SGSponsorBlockServerURL();
+        NSString *message = [NSString stringWithFormat:@"%@\n%@: %@", SGL(@"Paste your private SponsorBlock user ID. Keep it secret."),
+                             SGL(@"Server"), SGSponsorBlockServerName(server)];
         UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Use an existing ID")
-                                                                        message:SGL(@"Paste your private SponsorBlock user ID. Keep it secret.")
+                                                                        message:message
                                                                  preferredStyle:UIAlertControllerStyleAlert];
         __weak UIAlertController *weakAlert = alert;
         UIAlertAction *save = [UIAlertAction actionWithTitle:SGL(@"Save") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
-            SGSponsorBlockSetUserID(weakAlert.textFields.firstObject.text);
+            SGSponsorBlockSetUserID(weakAlert.textFields.firstObject.text, server);
             reload();
         }];
         save.enabled = NO;
@@ -313,11 +318,14 @@ static SGModSection *contributeSection(void (^reload)(void)) {
     }), @"key");
 
     SGModRow *reset = SGWithSymbol(SGActionRow(@"Reset ID", nil, ^{
+        NSString *server = SGSponsorBlockServerURL();
+        NSString *message = [NSString stringWithFormat:@"%@\n\n%@: %@", SGL(@"A new ID is made at your next submission or vote. The old one cannot be recovered, so your past submissions stop being yours."),
+                             SGL(@"Server"), SGSponsorBlockServerName(server)];
         UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Reset ID?")
-                                                                        message:SGL(@"A new ID is made at your next submission or vote. The old one cannot be recovered, so your past submissions stop being yours.")
+                                                                        message:message
                                                                  preferredStyle:UIAlertControllerStyleAlert];
         [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Reset") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
-            SGSponsorBlockResetUserID();
+            SGSponsorBlockResetUserID(server);
             reload();
         }]];
         [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];

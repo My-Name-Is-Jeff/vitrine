@@ -5,8 +5,9 @@
 #import <Foundation/Foundation.h>
 
 #define SGKeySponsorBlockContribute @"spotifyglass.sponsorblock.contribute"   // off until switched on
-// Both are this install's (SGPrefsKeyIsInstallState): a settings export never carries them.
-#define SGKeySponsorBlockUserID     @"spotifyglass.sponsorblock.userID"
+// All three are this install's (SGPrefsKeyIsInstallState): no export carries them and no import sets them.
+#define SGKeySponsorBlockUserIDs      @"spotifyglass.sponsorblock.userIDs"       // server origin -> private id
+#define SGKeySponsorBlockUserIDServer @"spotifyglass.sponsorblock.userIDServer"  // where an id was last set
 #define SGKeySponsorBlockDrafts     @"spotifyglass.sponsorblock.drafts"
 
 typedef NS_ENUM(NSInteger, SGSponsorBlockVote) {
@@ -25,12 +26,18 @@ typedef NS_ENUM(NSInteger, SGSponsorBlockVote) {
 // The actions the server takes for a category; the first is the usual one.
 NSArray<NSString *> *SGSponsorBlockActions(NSString *category);
 
-// The private id, never logged or shown. Nil until the first submission or vote makes one.
-NSString *SGSponsorBlockUserID(void);
-NSString *SGSponsorBlockMakeUserID(void);       // the stored one, or a new one stored now
+// A private id controls everything sent with it, so it belongs to one server (scheme, host, port) and is never
+// sent to another. An imported setting can change the server address, so it is looked up by that address.
+NSString *SGSponsorBlockServerName(NSString *server);   // the host, with a port that is not the scheme's own
+// Never logged or shown. Nil until this server has one.
+NSString *SGSponsorBlockUserID(NSString *server);
+// When this server has no id and another one does, that one's name; ask before making or copying one. Else nil.
+NSString *SGSponsorBlockOtherUserIDServer(NSString *server);
+NSString *SGSponsorBlockMakeUserID(NSString *server);   // this server's, or a new one stored now
+void SGSponsorBlockUseOtherUserID(NSString *server);    // only on the user's choice
 BOOL SGSponsorBlockUserIDIsValid(NSString *text);
-BOOL SGSponsorBlockSetUserID(NSString *text);   // NO, and nothing stored, for an invalid one
-void SGSponsorBlockResetUserID(void);
+BOOL SGSponsorBlockSetUserID(NSString *text, NSString *server);   // NO, and nothing stored, for an invalid one
+void SGSponsorBlockResetUserID(NSString *server);
 
 // Oldest first. Saving replaces the draft with the same identifier.
 NSArray<SGSponsorBlockDraft *> *SGSponsorBlockDrafts(NSString *episodeID);
@@ -39,11 +46,12 @@ void SGSponsorBlockDeleteDraft(SGSponsorBlockDraft *draft, NSString *episodeID);
 // Why the server would refuse the draft, in English, or nil. `duration` 0 is unknown.
 NSString *SGSponsorBlockDraftProblem(SGSponsorBlockDraft *draft, double duration);
 
+// Both carry the server's own id, and are nil while it has none.
 NSURLRequest *SGSponsorBlockSubmitRequest(NSString *server, NSString *episodeID, SGSponsorBlockDraft *draft,
-                                          double duration, NSString *userID, NSString *userAgent);
+                                          double duration, NSString *userAgent);
 // A vote of `type`, or, with a category, a vote to move the segment there.
 NSURLRequest *SGSponsorBlockVoteRequest(NSString *server, NSString *uuid, SGSponsorBlockVote type, NSString *category,
-                                        NSString *userID, NSString *userAgent);
+                                        NSString *userAgent);
 
-// Sends once, with no retry. On the main queue: nil when the server accepted it, else its own reason.
+// Sends once, with no retry and following no redirect. On the main queue: nil when the server accepted it, else its own reason.
 void SGSponsorBlockSend(NSURLRequest *request, void (^completion)(NSString *refusal));

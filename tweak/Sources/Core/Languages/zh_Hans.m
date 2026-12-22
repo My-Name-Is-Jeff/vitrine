@@ -1764,5 +1764,10 @@ const char *const SGLanguage_zh_Hans[] = {
     "A new ID is made at your next submission or vote. The old one cannot be recovered, so your past submissions stop being yours.", "下次提交或投票时会生成新 ID。旧 ID 无法找回，因此过去的提交将不再属于您。",
     "Contribute", "参与贡献",
     "Adds SponsorBlock to the player's ⋯ menu for episodes and a vote button to the skip banner. What you send is public.", "在单集播放器的 ⋯ 菜单中加入 SponsorBlock，并在跳过横幅上添加投票按钮。您发送的内容是公开的。",
+    "Another server", "其他服务器",
+    "Your private ID belongs to %@. The server is now %@. The ID controls everything you have submitted, so send it only to a server you trust.", "您的私有 ID 属于 %@。当前服务器是 %@。该 ID 掌控您提交过的全部内容，请只发送给您信任的服务器。",
+    "Make a new ID", "生成新 ID",
+    "Use my existing ID", "使用现有 ID",
+    "Saved for %@", "已为 %@ 保存",
     0,
 };

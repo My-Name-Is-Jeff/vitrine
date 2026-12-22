@@ -1764,5 +1764,10 @@ const char *const SGLanguage_ja[] = {
     "A new ID is made at your next submission or vote. The old one cannot be recovered, so your past submissions stop being yours.", "次の送信か投票のときに新しいIDが作られます。古いIDは復元できないため、過去の送信はあなたのものではなくなります。",
     "Contribute", "貢献",
     "Adds SponsorBlock to the player's ⋯ menu for episodes and a vote button to the skip banner. What you send is public.", "エピソードではプレーヤーの ⋯ メニューに SponsorBlock を、スキップのバナーに投票ボタンを追加します。送信内容は公開されます。",
+    "Another server", "別のサーバー",
+    "Your private ID belongs to %@. The server is now %@. The ID controls everything you have submitted, so send it only to a server you trust.", "非公開IDは %@ のものです。現在のサーバーは %@ です。このIDは送信したすべてを管理するため、信頼できるサーバーにだけ送ってください。",
+    "Make a new ID", "新しいIDを作成",
+    "Use my existing ID", "今のIDを使う",
+    "Saved for %@", "%@ 用に保存済み",
     0,
 };

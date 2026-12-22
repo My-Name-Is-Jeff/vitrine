@@ -20,9 +20,49 @@ NSArray<NSString *> *SGSponsorBlockActions(NSString *category) {
 
 #pragma mark - the user id
 
-NSString *SGSponsorBlockUserID(void) {
-    NSString *stored = [NSUserDefaults.standardUserDefaults stringForKey:SGKeySponsorBlockUserID];
+static NSString *origin(NSString *server) {
+    NSURLComponents *parts = [NSURLComponents componentsWithString:server];
+    NSString *scheme = parts.scheme.lowercaseString;
+    NSNumber *port = parts.port ?: ([scheme isEqualToString:@"http"] ? @80 : @443);
+    return [NSString stringWithFormat:@"%@://%@:%@", scheme, parts.host.lowercaseString, port];
+}
+
+NSString *SGSponsorBlockServerName(NSString *server) {
+    NSURLComponents *parts = [NSURLComponents componentsWithString:server];
+    BOOL usual = !parts.port || parts.port.intValue == ([parts.scheme.lowercaseString isEqualToString:@"http"] ? 80 : 443);
+    return usual ? parts.host.lowercaseString : [NSString stringWithFormat:@"%@:%@", parts.host.lowercaseString, parts.port];
+}
+
+static NSDictionary *userIDs(void) {
+    return [NSUserDefaults.standardUserDefaults dictionaryForKey:SGKeySponsorBlockUserIDs] ?: @{};
+}
+
+NSString *SGSponsorBlockUserID(NSString *server) {
+    NSString *stored = userIDs()[origin(server)];
     return SGSponsorBlockUserIDIsValid(stored) ? stored : nil;
+}
+
+static NSString *otherOrigin(NSString *server) {
+    if (SGSponsorBlockUserID(server)) return nil;
+    NSString *last = [NSUserDefaults.standardUserDefaults stringForKey:SGKeySponsorBlockUserIDServer];
+    return userIDs()[last] ? last : userIDs().allKeys.firstObject;
+}
+
+NSString *SGSponsorBlockOtherUserIDServer(NSString *server) {
+    NSString *other = otherOrigin(server);
+    return other ? SGSponsorBlockServerName(other) : nil;
+}
+
+static void storeUserID(NSString *userID, NSString *server) {
+    NSMutableDictionary *all = [userIDs() mutableCopy];
+    all[origin(server)] = userID;
+    [NSUserDefaults.standardUserDefaults setObject:all forKey:SGKeySponsorBlockUserIDs];
+    if (userID) [NSUserDefaults.standardUserDefaults setObject:origin(server) forKey:SGKeySponsorBlockUserIDServer];
+}
+
+void SGSponsorBlockUseOtherUserID(NSString *server) {
+    NSString *other = otherOrigin(server);
+    if (other) storeUserID(userIDs()[other], server);
 }
 
 // The server takes 30 characters or more and ignores shorter ids without a word. 64 hex digits is the
@@ -34,25 +74,25 @@ BOOL SGSponsorBlockUserIDIsValid(NSString *text) {
     return text.length != 64 || [text rangeOfCharacterFromSet:notHex].location != NSNotFound;
 }
 
-BOOL SGSponsorBlockSetUserID(NSString *text) {
+BOOL SGSponsorBlockSetUserID(NSString *text, NSString *server) {
     NSString *trimmed = [text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     if (!SGSponsorBlockUserIDIsValid(trimmed)) return NO;
-    [NSUserDefaults.standardUserDefaults setObject:trimmed forKey:SGKeySponsorBlockUserID];
+    storeUserID(trimmed, server);
     return YES;
 }
 
-NSString *SGSponsorBlockMakeUserID(void) {
-    NSString *stored = SGSponsorBlockUserID();
+NSString *SGSponsorBlockMakeUserID(NSString *server) {
+    NSString *stored = SGSponsorBlockUserID(server);
     if (stored) return stored;
     static const char characters[] = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
     NSMutableString *made = [NSMutableString stringWithCapacity:36];
     for (int i = 0; i < 36; i++) [made appendFormat:@"%c", characters[arc4random_uniform(sizeof(characters) - 1)]];
-    [NSUserDefaults.standardUserDefaults setObject:made forKey:SGKeySponsorBlockUserID];
+    storeUserID(made, server);
     return made;
 }
 
-void SGSponsorBlockResetUserID(void) {
-    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeySponsorBlockUserID];
+void SGSponsorBlockResetUserID(NSString *server) {
+    storeUserID(nil, server);
 }
 
 #pragma mark - drafts
@@ -146,7 +186,9 @@ static double milliseconds(double seconds) {
 }
 
 NSURLRequest *SGSponsorBlockSubmitRequest(NSString *server, NSString *episodeID, SGSponsorBlockDraft *draft,
-                                          double duration, NSString *userID, NSString *userAgent) {
+                                          double duration, NSString *userAgent) {
+    NSString *userID = SGSponsorBlockUserID(server);
+    if (!userID) return nil;
     // A segment over the whole episode is sent as 0 to 0.
     BOOL full = [draft.action isEqualToString:@"full"];
     NSMutableDictionary *body = [@{
@@ -168,7 +210,9 @@ NSURLRequest *SGSponsorBlockSubmitRequest(NSString *server, NSString *episodeID,
 }
 
 NSURLRequest *SGSponsorBlockVoteRequest(NSString *server, NSString *uuid, SGSponsorBlockVote type, NSString *category,
-                                        NSString *userID, NSString *userAgent) {
+                                        NSString *userAgent) {
+    NSString *userID = SGSponsorBlockUserID(server);
+    if (!userID) return nil;
     // The server reads a vote from the query alone. A category vote carries no type.
     return post(server, @"/api/voteOnSponsorTime", @[
         [NSURLQueryItem queryItemWithName:@"UUID" value:uuid],
@@ -178,13 +222,27 @@ NSURLRequest *SGSponsorBlockVoteRequest(NSString *server, NSString *uuid, SGSpon
     ], userAgent);
 }
 
+// A redirect would carry the private id, in the URL or the body, to wherever the server names.
+@interface SGSponsorBlockNoRedirect : NSObject <NSURLSessionTaskDelegate>
+@end
+@implementation SGSponsorBlockNoRedirect
+- (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task willPerformHTTPRedirection:(NSHTTPURLResponse *)response
+        newRequest:(NSURLRequest *)request completionHandler:(void (^)(NSURLRequest *))completionHandler {
+    completionHandler(nil);
+}
+@end
+
 void SGSponsorBlockSend(NSURLRequest *request, void (^completion)(NSString *refusal)) {
+    if (!request) {
+        dispatch_async(dispatch_get_main_queue(), ^{ completion(@"No private ID for this server"); });
+        return;
+    }
     static NSURLSession *session;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         NSURLSessionConfiguration *configuration = NSURLSessionConfiguration.ephemeralSessionConfiguration;
         configuration.timeoutIntervalForRequest = 15;
-        session = [NSURLSession sessionWithConfiguration:configuration];
+        session = [NSURLSession sessionWithConfiguration:configuration delegate:[SGSponsorBlockNoRedirect new] delegateQueue:nil];
     });
     [[session dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
         NSString *refusal = nil;
