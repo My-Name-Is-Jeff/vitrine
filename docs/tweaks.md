@@ -939,7 +939,9 @@ Redesigned:
                   video plays muted and looping where an animated cover would, under the same conditions and only with
                   the Albums page's Animated covers switch on; otherwise its first frame shows. Apple Music's animated cover is not fetched or played
                   for an album with a picture or a video of its own; the player,
-                  Home, Search and the Library keep Spotify's cover. Without an own cover, and with animated covers
+                  Home, Search and the Library keep Spotify's cover. A long press of the album's name offers a logo of the
+                  user's own in its place, with the same menu, folder and White logo as an artist's (Kit/SGRLogo.h; Apple
+                  Music has none for albums, 12 checked 2026-12-21). Without an own cover, and with animated covers
                   on, the same menu has Animated cover: a sheet of the album's editions in Apple Music's catalog that
                   each have an animated cover (SGMotionAlbumEditions, one search when the sheet is asked for), and the
                   one picked is kept per album (spotifyglass.motion.editions) and shows wherever the album's animated
@@ -979,7 +981,7 @@ Redesigned:
                   or the logo offers Choose logo and, once the user has chosen one, White logo (a check mark: the logo is drawn with its shape in white, for one too dark to read; kept per artist in spotifyglass.redesign.artist.logo.white, the file unchanged) and Remove logo. The chosen picture comes
                   through Kit/SGRPhotoPick.h. On iOS 17 and later Vision takes its background off; below that, or when
                   Vision finds no subject, the picture is kept whole. It is then cropped to its pixels that are not
-                  transparent and kept as Application Support/Vitrine/Logos/<artist id>.png (ArtistLogo.m), its longest
+                  transparent and kept as Application Support/Vitrine/Logos/<artist id>.png (Kit/SGRLogo.m), its longest
                   side 1024 px at most. The id is the base-62 part of the page's spotify:artist: URI (SGRArtistID). A logo
                   the user chose is shown instead of Apple Music's. Each artist page checks once whether that file exists,
                   and not at all with the switch off

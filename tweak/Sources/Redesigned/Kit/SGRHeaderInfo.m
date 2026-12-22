@@ -200,6 +200,7 @@ static char kInfoGlassKey, kInfoDimKey;
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
     _measuredWidth = -1;
+    _titleImageMaxHeight = kLogoMaxHeight;
     _title = infoLabel(self, 2, NSTextAlignmentCenter);
     _title.accessibilityTraits = UIAccessibilityTraitHeader;
     _creator = infoLabel(self, 1, NSTextAlignmentCenter);
@@ -311,7 +312,7 @@ static char kInfoGlassKey, kInfoDimKey;
     if (label != _title || !_titleImage) return [label sizeThatFits:CGSizeMake(text, CGFLOAT_MAX)];
     CGSize image = _titleImage.size;
     if (image.width <= 0 || image.height <= 0) return CGSizeZero;
-    CGFloat scale = MIN(text * kLogoWidthShare / image.width, kLogoMaxHeight / image.height);
+    CGFloat scale = MIN(text * kLogoWidthShare / image.width, _titleImageMaxHeight / image.height);
     return CGSizeMake(round(image.width * scale), round(image.height * scale));
 }
 
