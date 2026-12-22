@@ -257,17 +257,33 @@ three runs of it agree. A break of 10 s: 6 windows passed beside 8 with the mode
 
 ## Who sings when (`parts/`)
 
-`SingParts.m` on the Mac, on lines built there and on `harness/lyrics/fixtures/duet.ttml`: the user's part, the other's
-and the backing vocals', the next turn, and the breaks.
+Karaoke (Sing in the code) can take the vocals out for one singer of a duet and leave the other's in, keep the backing
+vocals, and rest the voice model where there are no vocals to take out. `SingParts.m` works out when, from the start and
+end times of the song's lyric lines. `parts/run.sh` checks it on the Mac, on lines made up in the test and on
+`harness/lyrics/fixtures/duet.ttml`: a line per check, then `all passed`. It plays no sound and needs no model.
 
     parts/run.sh
 
-2026-12-22, iPhone 18 Pro Max simulator, iOS 27, Spotify 9.1.90 with the stand-in model (`spotifyglass.sing.devStandIn`;
-the sound not listened to), a duet whose second singer has 42.42 to 83.42 s: the vocals come back in at 42.28 s and go
-at 83.32 s. Backing vocals after a lead that ends at 104.00 s: in at 104.26 s, out at 106.97 s. Seeked to 184 s, before a
-break from 191.5 to 202.8 s, the run ends with
-4 windows passed without the model, and so does one in the native look with Spotify's own lyrics alone. With the model
-resting through the other singer's part too, the same duet sought to 38 and 60 s: 15 windows passed beside 8 with it.
+The rules it checks: the user's lines go from 150 ms before a line's start to 250 ms after its end, and the other singer
+is heard in between; backing vocals are heard once the lead over them has ended; and the model rests in a stretch of 8 s
+or more with no vocals to take out, from 2 s after the stretch begins to 1 s before it ends.
+
+### In Spotify, on the simulator
+
+2026-12-22, iPhone 18 Pro Max, iOS 27, Spotify 9.1.90, a duet (Flashing Lights), read from the app's `sing:` log lines.
+The setting `spotifyglass.sing.devStandIn` (test builds, read at launch) puts a stand-in in the model's place that calls
+every sound vocals. A window is the 2 s of sound the model takes at a time.
+
+| Checked | The lyrics' times | In the app |
+|---|---|---|
+| The second singer's vocals come in | line from 42.42 s | 42.28 s |
+| They go again for the user's line | singer until 83.42 s | 83.32 s |
+| Backing vocals heard after the lead | lead ends at 104.00 s | 104.26 to 106.97 s |
+| The model rests in a break | 191.5 to 202.8 s | 4 windows skipped |
+| The model rests through the other singer's part | 42.42 to 83.42 s, played from 38 s, then from 60 s | 15 windows skipped, 8 run |
+
+The break gives the same in the native look with every other lyrics feature off. Nobody has listened to the result, and
+it has not run on an iPhone or with a real voice model.
 
 ## Sing end to end in the simulator (`sim/main.m`)
 

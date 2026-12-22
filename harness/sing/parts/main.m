@@ -80,6 +80,9 @@ int main(int argc, char **argv) {
         CHECK(!mineOf(@[plain], SGSingPartAll, NO) && !othersOf(@[plain], SGSingPartFirst, YES), "lyrics with no times say nothing");
         CHECK(!SGSingOutside(mineOf(@[plain], SGSingPartAll, NO)).count, "nor are they a break from end to end");
 
+        NSArray *wrong = @[line(15000, NSIntegerMax - 1000, @"v1"), line(NSIntegerMax - 2000, NSIntegerMax - 1000, @"v2"), line(9000, 8000, @"v2")];
+        CHECK(has(mineOf(wrong, SGSingPartAll, NO), 16000) && has(mineOf(wrong, SGSingPartFirst, YES), 16000), "times gone wrong do no harm");
+
         CHECK(SGSingNextTurn(others, 0) == 17250 && SGSingNextTurn(others, 17250) == (NSInteger)19250 - 17250 && SGSingNextTurn(others, 100000) == -1, "the next turn");
 
         NSIndexSet *idle = SGSingOutside(all);

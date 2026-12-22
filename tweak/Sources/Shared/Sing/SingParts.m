@@ -14,7 +14,8 @@ static const NSInteger kBreak = 8000, kBreakAfter = 2000, kBreakBefore = 1000, k
 static NSString *const kEveryone = @"v1000";
 
 static void add(NSMutableIndexSet *set, NSInteger start, NSInteger end) {
-    start = MAX(0, start);
+    // The times come from a source: one gone wrong is no reason for a range NSIndexSet throws at.
+    start = MAX(0, start), end = MIN(end, INT32_MAX);
     if (end > start) [set addIndexesInRange:NSMakeRange((NSUInteger)start, (NSUInteger)(end - start))];
 }
 

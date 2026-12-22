@@ -550,17 +550,16 @@ Shared:
                   front: its reads of its two lines (SGSingReadLevels; the card's traces, not the lyrics, which are no
                   viewer) keep Karaoke separating the playing song, so the lines move and the slider is heard at once
                   ("sing: separates again"), and a second after the page is popped, covered or in the background it
-                  rests again. The song's timed lyrics steer it too (SingParts.m; Sing.x's updatePart), all off until chosen
-                  and only below As sung: Your part (spotifyglass.sing.part) takes the vocals out for one side of a
-                  duet alone, the singers in the order heard (the lines' voice, or their align in lyrics that name none),
-                  a line everyone sings (Apple's v1000) always the user's;
-                  Keep backing vocals brings them back where no lead is sung over them; Rest in long breaks tells the
-                  engine of a stretch of 8 s or more with nothing sung (SGSingEngineSetBreak; the other singer's long parts
-                  count whatever this switch says), whose windows pass without
-                  the model, clear of the lines around it and of 12 s at each end of the song, where a crossfade plays
-                  another one, and never with Spatial voice on or an instrument below 1. A song with no timed lyrics
-                  plays as with none of the three. From the
-                  thermal state Serious up Karaoke is held and lets the model go,
+                  rests again. Three settings follow the song's timed lyrics (SingParts.m says who sings when,
+                  Sing.x's updatePart acts on it), all off until chosen, and only with the vocals below As sung. Your
+                  part (spotifyglass.sing.part) takes out one singer of a duet and leaves the other. The singers are
+                  told apart by the lines' voice, in the order heard, or by their align where the lyrics name none; a
+                  line everyone sings (Apple's v1000) is always the user's. Keep backing vocals leaves them in where
+                  no lead is sung over them. Rest in long breaks lets the model rest where nothing is sung for 8 s or
+                  more (SGSingEngineSetBreak). It rests through the other singer's long parts whatever that switch
+                  says, and never near a line, within 12 s of either end of the song (a crossfade may play another one
+                  there), with Spatial voice on or with an instrument below 1. A song with no timed lyrics plays as
+                  with all three off. From the thermal state Serious up Karaoke is held and lets the model go,
                   unless Ignore heat warnings is on, and runs again at Fair. Spatial
                   voice holds the separated vocals in front as the head turns: HeadGestures' motion gives the yaw off a
                   front that follows the head (Back in front, 5 s unless set), and the render thread pans the vocals' middle at equal power,
