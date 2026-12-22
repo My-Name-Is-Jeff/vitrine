@@ -60,7 +60,7 @@ void SGSpotifyPlayCounts(NSString *albumURI, void (^done)(NSDictionary<NSString 
             NSDictionary *counts = status == 200 ? SGPlayCountsIn(data) : nil;
             SGLog(@"spotify metadata: play counts for %lu of %lu tracks, status %ld", (unsigned long)counts.count, (unsigned long)uris.count, (long)status);
             dispatch_async(dispatch_get_main_queue(), ^{
-                if (counts) [kept setObject:counts forKey:albumURI];
+                if (counts.count) [kept setObject:counts forKey:albumURI];
                 done(counts);
             });
         });
