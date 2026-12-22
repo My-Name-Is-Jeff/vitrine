@@ -41,7 +41,7 @@ static const CGFloat kMinHero = 120, kMinCover = 80;
 static const CGFloat kSquareRadius = 4;
 
 static char kHeaderKey, kCoverKey, kTitleKey, kParentKey, kMetaKey, kAddKey, kPlayKey, kShuffleKey;
-static char kHeroKey, kHeroHeightKey, kHeaderHeightKey, kInfoKey, kHeaderWatchedKey, kRetryKey, kLogoKey;
+static char kHeroKey, kHeroHeightKey, kHeaderHeightKey, kInfoKey, kHeaderWatchedKey, kRetryKey;
 static char kExploreKey, kRowWatchedKey, kMoreKey, kPinnedMoreKey, kFollowKey, kBellKey, kSettingsKey;
 static char kLocalFilesKey, kDrawnHostKey, kLineRoomKey;
 // Local Files' cover, where a playlist's square is on a 402pt page (68pt down, 80pt in), and from its bottom to the title.
@@ -1067,18 +1067,6 @@ static void applyWash(UIView *page) {
     }
 }
 
-// The album's own logo in place of its name, read once per header and again after the menu changed it. Of the answers that
-// come back only the newest is shown.
-static void showLogo(SGRHeaderInfo *info, NSString *albumID) {
-    id token = [NSObject new];
-    objc_setAssociatedObject(info, &kLogoKey, token, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    __weak SGRHeaderInfo *weakInfo = info;
-    SGRLoadLogo(albumID, ^(UIImage *logo) {
-        SGRHeaderInfo *shown = weakInfo;
-        if (shown && objc_getAssociatedObject(shown, &kLogoKey) == token) [shown showTitleImage:logo];
-    });
-}
-
 static void applyHeader(UIView *header, UIView *page) {
     if (!SGRFindByIdentifier(header, @"CreativeWorkPlatform.Components.UI.TitleRow", &kTitleKey)) return;
     SGRAlbumHoldPage(page);
@@ -1100,14 +1088,14 @@ static void applyHeader(UIView *header, UIView *page) {
     if (!hero.albumID) return;
     if (!info.titleMenu) {
         NSString *albumID = hero.albumID;
-        // The square cover ends 48pt above the artist's line.
+        // From the square cover to the artist's line are 48pt with a title of one line, more with a longer or larger one:
+        // 8 go under the logo, which leaves 4 over it.
         if (!SGRFullBleedCovers()) info.titleImageMaxHeight = 36;
         __weak SGRHeaderInfo *weakInfo = info;
+        void (^show)(void) = ^{ SGRLoadLogo(albumID, ^(UIImage *logo) { [weakInfo showTitleImage:logo]; }); };
         // A long press of the name or the logo, as on an artist's page.
-        info.titleMenu = ^UIMenu *{
-            return SGRLogoMenu(albumID, ^{ if (weakInfo) showLogo(weakInfo, albumID); });
-        };
-        showLogo(info, albumID);
+        info.titleMenu = ^UIMenu *{ return SGRLogoMenu(albumID, show); };
+        if (SGRHasLogo(albumID)) show();
     }
     __weak UIView *weakHeader = header, *weakPage = page;
     SGRAlbumAskCounts(page, hero.albumID);
