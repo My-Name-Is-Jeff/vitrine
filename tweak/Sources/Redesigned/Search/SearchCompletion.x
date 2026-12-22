@@ -51,8 +51,11 @@ static NSString *completionOf(NSString *typed) {
 
 static BOOL accept(UITextView *field) {
     NSString *rest = ((SGRSearchGhost *)objc_getAssociatedObject(field, &kGhostKey)).rest;
-    if (rest.length) [field insertText:rest];
-    return rest.length > 0;
+    if (!rest.length) return NO;
+    // The gray text goes on from the end, wherever the caret is.
+    field.selectedTextRange = [field textRangeFromPosition:field.endOfDocument toPosition:field.endOfDocument];
+    [field insertText:rest];
+    return YES;
 }
 
 static SGRSearchGhost *ghostOf(UITextView *field) {
@@ -80,7 +83,8 @@ static NSString *placeGhost(UITextView *field) {
     if (!field) return nil;
     NSString *typed = field.text ?: @"";
     // shortcut: left to right only, upgrade when a right-to-left user asks for it.
-    BOOL shown = field.isFirstResponder && !field.markedTextRange &&
+    // The suggestions are the page's: with its list gone they are an old search's.
+    BOOL shown = field.isFirstResponder && !field.markedTextRange && sg_list.window &&
         field.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionLeftToRight;
     NSString *whole = shown ? completionOf(typed) : nil;
     SGRSearchGhost *ghost = objc_getAssociatedObject(field, &kGhostKey);
@@ -253,10 +257,13 @@ static void showSuggestions(void) {
 // Reads the suggestions on the page, in order. With the first row scrolled off, the last ones read hold.
 static void refresh(void) {
     UICollectionView *list = sg_list.window ? sg_list : nil;
-    UICollectionViewCell *first = [list cellForItemAtIndexPath:[NSIndexPath indexPathForItem:0 inSection:0]];
+    NSArray<NSIndexPath *> *rows = [list.indexPathsForVisibleItems sortedArrayUsingSelector:@selector(compare:)];
+    // Not -cellForItemAtIndexPath: alone, which still gives the first row's cell just after it left the visible ones.
+    BOOL fromTop = rows.count && rows.firstObject.section == 0 && rows.firstObject.item == 0;
+    UICollectionViewCell *first = fromTop ? [list cellForItemAtIndexPath:rows.firstObject] : nil;
     if (first || !list) {
         NSMutableArray<NSString *> *texts = [NSMutableArray array];
-        for (NSIndexPath *path in [list.indexPathsForVisibleItems sortedArrayUsingSelector:@selector(compare:)]) {
+        for (NSIndexPath *path in rows) {
             UICollectionViewCell *cell = [list cellForItemAtIndexPath:path];
             if (!cell || !SGRSearchIsSuggestionRow(cell)) break;
             NSString *text = suggestionRowIn(cell).accessibilityLabel;
