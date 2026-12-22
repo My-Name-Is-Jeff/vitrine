@@ -23,20 +23,18 @@ static const CGFloat kPillHeight = 34, kPillsHeight = 50;
 static const CGFloat kArrowSide = 24, kArrowGap = 8;
 static const CGFloat kLeastRoom = 24;   // a completion with less room than this is not shown
 
-static char kNaturalKey, kPillsKey, kGhostKey;
+static char kNaturalKey, kGhostKey, kRowKey;
 static __weak UICollectionView *sg_list;
 static __weak UITextView *sg_field;
 static NSArray<NSString *> *sg_suggestions;
 static BOOL sg_queued;
-
-static void refreshSoon(void);
 
 #pragma mark - the completion in the field
 
 @interface SGRSearchGhost : NSObject
 @property (nonatomic, strong) UILabel *label;
 @property (nonatomic, strong) UIButton *arrow;
-@property (nonatomic, copy) NSString *typed, *rest;
+@property (nonatomic, copy) NSString *rest;   // what the arrow types; nil while hidden
 @end
 @implementation SGRSearchGhost
 @end
@@ -77,8 +75,9 @@ static SGRSearchGhost *ghostOf(UITextView *field) {
     return ghost;
 }
 
-static void placeGhost(UITextView *field) {
-    if (!field) return;
+// Returns the suggestion the field shows completed, nil for none.
+static NSString *placeGhost(UITextView *field) {
+    if (!field) return nil;
     NSString *typed = field.text ?: @"";
     // shortcut: left to right only, upgrade when a right-to-left user asks for it.
     BOOL shown = field.isFirstResponder && !field.markedTextRange &&
@@ -86,11 +85,11 @@ static void placeGhost(UITextView *field) {
     NSString *whole = shown ? completionOf(typed) : nil;
     SGRSearchGhost *ghost = objc_getAssociatedObject(field, &kGhostKey);
     if (!whole) {
-        if (!ghost.rest) return;
+        if (!ghost.rest) return nil;
         ghost.label.hidden = ghost.arrow.hidden = YES;
         ghost.rest = nil;
         field.accessibilityCustomActions = nil;
-        return;
+        return nil;
     }
     ghost = ghostOf(field);
     NSString *rest = [whole substringFromIndex:typed.length];
@@ -111,23 +110,40 @@ static void placeGhost(UITextView *field) {
     CGRect caret = [field convertRect:[field caretRectForPosition:field.endOfDocument] toView:host];
     CGFloat end = CGRectGetMaxX(field.frame);
     CGFloat room = end - CGRectGetMaxX(caret) - kArrowGap - kArrowSide;
-    BOOL fits = room >= kLeastRoom && !CGRectIsInfinite(caret) && !CGRectIsNull(caret);
+    BOOL fits = room >= kLeastRoom;
     ghost.label.hidden = ghost.arrow.hidden = !fits;
-    if (!fits) return;
+    if (!fits) return nil;
     CGFloat wide = MIN(room, ceil([ghost.label sizeThatFits:CGSizeMake(CGFLOAT_MAX, field.bounds.size.height)].width));
     ghost.label.frame = CGRectMake(CGRectGetMaxX(caret), CGRectGetMinY(field.frame), wide, field.frame.size.height);
     ghost.arrow.frame = CGRectMake(CGRectGetMaxX(ghost.label.frame) + kArrowGap, CGRectGetMidY(field.frame) - kArrowSide / 2, kArrowSide, kArrowSide);
+    return whole;
 }
 
 #pragma mark - the pills
 
+static UIView *suggestionRowIn(UICollectionViewCell *cell) {
+    return SGRFindByIdentifier(cell.contentView, @"Components.UI.AutocompleteRowSearch", &kRowKey);
+}
+
+// A tap on Spotify's row for the suggestion.
+static void openSuggestion(NSString *text) {
+    for (UICollectionViewCell *cell in sg_list.visibleCells) {
+        UIView *row = SGRSearchIsSuggestionRow(cell) ? suggestionRowIn(cell) : nil;
+        if (![row.accessibilityLabel isEqualToString:text]) continue;
+        SGRActivate(row);
+        return;
+    }
+    SGLog(@"search completion: no row for the pill tapped");
+}
+
 @interface SGRSearchPills : UIScrollView
-@property (nonatomic, copy) NSArray<NSString *> *titles;
-@property (nonatomic, copy) NSString *typed;
 @end
 
 @implementation SGRSearchPills {
     NSArray<UIButton *> *_pills;
+    NSArray<NSString *> *_titles;
+    NSString *_typed;
+    CGSize _placedIn;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -151,38 +167,44 @@ static NSAttributedString *pillTitle(NSString *text, NSString *typed) {
 }
 
 - (void)showTitles:(NSArray<NSString *> *)titles typed:(NSString *)typed {
-    if ([titles isEqualToArray:_titles] && [typed isEqualToString:_typed]) return;
     BOOL same = [titles isEqualToArray:_titles];
-    self.titles = titles;
-    self.typed = typed;
-    [_pills makeObjectsPerformSelector:@selector(removeFromSuperview)];
-    NSMutableArray<UIButton *> *pills = [NSMutableArray array];
-    for (NSString *text in titles) {
+    if (same && [typed isEqualToString:_typed]) return;
+    _titles = [titles copy];
+    _typed = [typed copy];
+    NSMutableArray<UIButton *> *pills = [NSMutableArray arrayWithArray:_pills ?: @[]];
+    while (pills.count > titles.count) {
+        [pills.lastObject removeFromSuperview];
+        [pills removeLastObject];
+    }
+    while (pills.count < titles.count) {
         UIButtonConfiguration *look = UIButtonConfiguration.filledButtonConfiguration;
-        look.attributedTitle = pillTitle(text, typed);
         look.baseBackgroundColor = SGRSolidGlassFill();
         look.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
         look.contentInsets = NSDirectionalEdgeInsetsMake(0, 16, 0, 16);
         look.titleLineBreakMode = NSLineBreakByTruncatingTail;
         UIButton *pill = [UIButton buttonWithConfiguration:look primaryAction:[UIAction actionWithHandler:^(UIAction *action) {
-            for (UICollectionViewCell *cell in sg_list.visibleCells) {
-                if (!SGRSearchIsSuggestionRow(cell)) continue;
-                UIView *row = SGFirstView(cell.contentView, ^BOOL(UIView *v) { return [v.accessibilityLabel isEqualToString:text]; });
-                if (!row) continue;
-                SGRActivate(row);
-                return;
-            }
+            openSuggestion(((UIButton *)action.sender).configuration.attributedTitle.string);
         }]];
         [self addSubview:pill];
         [pills addObject:pill];
     }
+    [pills enumerateObjectsUsingBlock:^(UIButton *pill, NSUInteger i, BOOL *stop) {
+        UIButtonConfiguration *look = pill.configuration;
+        look.attributedTitle = pillTitle(titles[i], typed);
+        pill.configuration = look;
+    }];
     _pills = pills;
-    if (!same) self.contentOffset = CGPointMake(-self.contentInset.left, 0);
+    if (same) return;
+    self.contentOffset = CGPointMake(-self.contentInset.left, 0);
+    _placedIn = CGSizeZero;
     [self setNeedsLayout];
 }
 
 - (void)layoutSubviews {
     [super layoutSubviews];
+    // A scroll view lays out on every step of its scroll.
+    if (CGSizeEqualToSize(_placedIn, self.bounds.size)) return;
+    _placedIn = self.bounds.size;
     CGFloat x = 0, y = round((self.bounds.size.height - kPillHeight) / 2);
     BOOL rightToLeft = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     for (UIButton *pill in rightToLeft ? _pills.reverseObjectEnumerator.allObjects : _pills) {
@@ -199,69 +221,55 @@ static NSAttributedString *pillTitle(NSString *text, NSString *typed) {
 
 #pragma mark - the suggestions' rows
 
+static SGRSearchPills *sg_pills;   // in the first suggestion's cell
+
 static void fold(UICollectionViewCell *cell) {
     UIView *content = cell.contentView;
     CGFloat natural = [objc_getAssociatedObject(cell, &kNaturalKey) doubleValue];
-    if (content.autoresizingMask & UIViewAutoresizingFlexibleHeight) content.autoresizingMask &= ~UIViewAutoresizingFlexibleHeight;
-    CGRect frame = CGRectMake(0, 0, cell.bounds.size.width, natural);
-    if (!CGRectEqualToRect(content.frame, frame)) content.frame = frame;
+    SGRHoldContent(cell, CGRectMake(0, 0, cell.bounds.size.width, natural));
     if (!content.hidden) content.hidden = YES;
     if (!cell.clipsToBounds) cell.clipsToBounds = YES;
-    UIView *pills = objc_getAssociatedObject(cell, &kPillsKey);
-    if (pills && !CGRectEqualToRect(pills.frame, cell.bounds)) pills.frame = cell.bounds;
+    if (sg_pills.superview == cell && !CGRectEqualToRect(sg_pills.frame, cell.bounds)) sg_pills.frame = cell.bounds;
 }
 
 static void unfold(UICollectionViewCell *cell) {
     if (!objc_getAssociatedObject(cell, &kNaturalKey)) return;
     objc_setAssociatedObject(cell, &kNaturalKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    [objc_getAssociatedObject(cell, &kPillsKey) removeFromSuperview];
-    objc_setAssociatedObject(cell, &kPillsKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    UIView *content = cell.contentView;
-    content.autoresizingMask |= UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    content.frame = cell.bounds;
-    content.hidden = NO;
+    if (sg_pills.superview == cell) [sg_pills removeFromSuperview];
+    SGRReleaseContent(cell);
+    cell.contentView.hidden = NO;
     cell.clipsToBounds = NO;
 }
 
-static NSString *suggestionIn(UICollectionViewCell *cell) {
-    return SGFirstView(cell.contentView, ^BOOL(UIView *v) {
-        return [v.accessibilityIdentifier isEqualToString:@"Components.UI.AutocompleteRowSearch"];
-    }).accessibilityLabel;
+// The field's completion and the pills, from the suggestions last read.
+static void showSuggestions(void) {
+    NSString *shown = placeGhost(sg_field);
+    if (!sg_pills.superview) return;
+    NSMutableArray<NSString *> *rest = [sg_suggestions mutableCopy];
+    if (shown) [rest removeObject:shown];
+    [sg_pills showTitles:rest typed:sg_field.text ?: @""];
 }
 
-// The suggestions on the page, in order; the field's completion and the pills after them.
+// Reads the suggestions on the page, in order. With the first row scrolled off, the last ones read hold.
 static void refresh(void) {
-    UICollectionView *list = sg_list;
-    NSMutableDictionary<NSNumber *, NSString *> *found = [NSMutableDictionary dictionary];
-    UICollectionViewCell *first = nil;
-    for (UICollectionViewCell *cell in list.window ? list.visibleCells : @[]) {
-        if (!SGRSearchIsSuggestionRow(cell)) continue;
-        NSIndexPath *path = [list indexPathForCell:cell];
-        NSString *text = suggestionIn(cell);
-        if (!path || !text.length) continue;
-        found[@(path.item)] = text;
-        if (path.item == 0) first = cell;
-    }
-    // Scrolled off, the rows say nothing: the last ones hold.
-    if (found.count || !list.window || [list numberOfSections] == 0) {
+    UICollectionView *list = sg_list.window ? sg_list : nil;
+    UICollectionViewCell *first = [list cellForItemAtIndexPath:[NSIndexPath indexPathForItem:0 inSection:0]];
+    if (first || !list) {
         NSMutableArray<NSString *> *texts = [NSMutableArray array];
-        for (NSNumber *item in [found.allKeys sortedArrayUsingSelector:@selector(compare:)]) [texts addObject:found[item]];
+        for (NSIndexPath *path in [list.indexPathsForVisibleItems sortedArrayUsingSelector:@selector(compare:)]) {
+            UICollectionViewCell *cell = [list cellForItemAtIndexPath:path];
+            if (!cell || !SGRSearchIsSuggestionRow(cell)) break;
+            NSString *text = suggestionRowIn(cell).accessibilityLabel;
+            if (text.length) [texts addObject:text];
+        }
         sg_suggestions = texts;
     }
-    UITextView *field = sg_field;
-    placeGhost(field);
-    if (!first) return;
-    NSString *typed = field.text ?: @"";
-    SGRSearchGhost *ghost = objc_getAssociatedObject(field, &kGhostKey);
-    NSMutableArray<NSString *> *rest = [sg_suggestions mutableCopy];
-    if (ghost.rest && !ghost.label.hidden) [rest removeObject:completionOf(typed)];
-    SGRSearchPills *pills = objc_getAssociatedObject(first, &kPillsKey);
-    if (!pills) {
-        pills = [[SGRSearchPills alloc] initWithFrame:first.bounds];
-        objc_setAssociatedObject(first, &kPillsKey, pills, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        [first addSubview:pills];
+    if (first && SGRSearchIsSuggestionRow(first) && sg_pills.superview != first) {
+        if (!sg_pills) sg_pills = [[SGRSearchPills alloc] initWithFrame:first.bounds];
+        sg_pills.frame = first.bounds;
+        [first addSubview:sg_pills];
     }
-    [pills showTitles:rest typed:typed];
+    showSuggestions();
 }
 
 static void refreshSoon(void) {
@@ -274,11 +282,13 @@ static void refreshSoon(void) {
 }
 
 // Spotify clearing the field or putting a search back in it, which no notification tells of.
-%hook UITextView
+%group SGRSearchInput
+%hook SGRSearchInputView
 - (void)setText:(NSString *)text {
     %orig;
-    if (self == sg_field) placeGhost(self);
+    if ((UITextView *)self == sg_field) showSuggestions();
 }
+%end
 %end
 
 %hook SGRSearchSuggestionCell
@@ -297,13 +307,10 @@ static void refreshSoon(void) {
 - (void)applyLayoutAttributes:(UICollectionViewLayoutAttributes *)attributes {
     %orig;
     UICollectionViewCell *cell = (UICollectionViewCell *)self;
-    if (!SGRSearchIsSuggestionRow(cell) || !objc_getAssociatedObject(cell, &kNaturalKey)) return;
+    if (!objc_getAssociatedObject(cell, &kNaturalKey)) return;
     BOOL first = attributes.indexPath.item == 0;
     if (first != (attributes.frame.size.height > 1)) [cell invalidateIntrinsicContentSize];
-    if (!first) {
-        [objc_getAssociatedObject(cell, &kPillsKey) removeFromSuperview];
-        objc_setAssociatedObject(cell, &kPillsKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
+    if (!first && sg_pills.superview == cell) [sg_pills removeFromSuperview];
     refreshSoon();
 }
 
@@ -331,14 +338,17 @@ SGModRow *SGRSearchCompletionRow(void) {
         return;
     }
     %init(SGRSearchSuggestionCell = cell);
-    // The field is one of Spotify's own text views: known by its identifier when it starts to be typed into.
+    Class input = NSClassFromString(@"_TtC13Search_ECMKitP33_4AAD529A9116A2BD7185A1FC1B0C08458TextView");
+    if (input) %init(SGRSearchInput, SGRSearchInputView = input);
+    else SGLog(@"class Search_ECMKit TextView not found, a field Spotify clears keeps its completion until the next key");
     for (NSNotificationName name in @[UITextViewTextDidBeginEditingNotification, UITextViewTextDidChangeNotification, UITextViewTextDidEndEditingNotification]) {
         [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
             UITextView *field = note.object;
             if (![field.accessibilityIdentifier isEqualToString:@"SearchBarSearch.TextField"]) return;
             sg_field = field;
-            placeGhost(field);
-            refreshSoon();
+            // The field is still first responder while it tells that editing ends.
+            if (name == UITextViewTextDidEndEditingNotification) refreshSoon();
+            else showSuggestions();
         }];
     }
 }

@@ -17,20 +17,23 @@
 #import "Search.h"
 
 static const CGFloat kCover = 48, kCardCover = 64;   // Spotify's cover, and the card's
+static const CGFloat kCardHeight = 96;
 static const CGFloat kCardInset = 12;                // the card's edge to its cover, and to the last button
 static const CGFloat kCardGap = 4;                   // over and under the card in its cell
 static const CGFloat kTallestRow = 70;               // Spotify's row is 64
 static const CGFloat kRowMargin = 16;                // Spotify's margin inside the row
+// Spotify lists five suggestions at most over the results (9.1.78); no row after this one is looked at.
+static const NSInteger kLastRowLookedAt = 10;
 
-static char kCardKey, kTopKey;
+static char kCardKey, kTopKey, kSuggestionsKey;
 
-BOOL SGRSearchIsEntityRow(UICollectionViewCell *cell) {
+static BOOL isResultRow(UICollectionViewCell *cell) {
     Class content = object_getClass(cell.contentView);
-    return SGClassNamed(content, @"EntityElementProps") || SGClassNamed(content, @"MainSERPListContentStructure");
+    return (SGClassNamed(content, @"EntityElementProps") || SGClassNamed(content, @"MainSERPListContentStructure")) && !SGRSearchIsSuggestionRow(cell);
 }
 
 BOOL SGRSearchIsSuggestionRow(UICollectionViewCell *cell) {
-    return SGRSearchIsEntityRow(cell) && SGClassNamed(object_getClass(cell.contentView), @"AutocompleteQuery");
+    return SGClassNamed(object_getClass(cell.contentView), @"AutocompleteQuery");
 }
 
 BOOL SGRSearchIsTypedList(UIView *list) {
@@ -42,16 +45,44 @@ static BOOL showsResult(UICollectionViewCell *cell) {
     return SGFirstView(cell.contentView, ^BOOL(UIView *v) { return [v.accessibilityIdentifier hasSuffix:@"RowSearch"]; }) != nil;
 }
 
-// The first result: the first row of the results page, and on the typed page the first after the suggestions, which are in
-// the same section. With the row before it not made yet the answer is NO, and -applyLayoutAttributes: asks again.
+// Which rows of a typed page's list are suggestions, as their cells were last placed: they are in one section with the
+// results, and a row's own cell does not say what the row before it is, which may be scrolled off.
+static NSMutableIndexSet *suggestionsOf(UICollectionView *list) {
+    NSMutableIndexSet *rows = objc_getAssociatedObject(list, &kSuggestionsKey);
+    if (rows) return rows;
+    rows = [NSMutableIndexSet indexSet];
+    objc_setAssociatedObject(list, &kSuggestionsKey, rows, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    return rows;
+}
+
+// The first result: the first row of the results page, and on the typed page the first after the suggestions.
 static BOOL isTopResult(UICollectionViewCell *cell, NSIndexPath *path) {
     UICollectionView *list = (UICollectionView *)cell.superview;
-    if (!path || path.section != 0 || ![list isKindOfClass:UICollectionView.class]) return NO;
-    if ([list.accessibilityIdentifier isEqualToString:@"search.results"]) return path.item == 0;
+    if (!path || path.section != 0 || path.item > kLastRowLookedAt || ![list isKindOfClass:UICollectionView.class]) return NO;
+    if ([list.accessibilityIdentifier isEqualToString:SGRSearchResultsIdentifier]) return path.item == 0;
     if (!SGRSearchIsTypedList(list)) return NO;
-    if (path.item == 0) return YES;
-    UICollectionViewCell *before = [list cellForItemAtIndexPath:[NSIndexPath indexPathForItem:path.item - 1 inSection:0]];
-    return before && SGRSearchIsSuggestionRow(before);
+    return path.item == 0 || [suggestionsOf(list) containsIndex:path.item - 1];
+}
+
+// A new query can keep a result and move it to or from the top, and the list then keeps the height it had for it.
+static void checkTop(UICollectionViewCell *cell, NSIndexPath *path) {
+    BOOL top = isTopResult(cell, path), was = objc_getAssociatedObject(cell, &kTopKey) != nil;
+    if (top == was) return;
+    objc_setAssociatedObject(cell, &kTopKey, top ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (top != (objc_getAssociatedObject(cell, &kCardKey) != nil)) [cell invalidateIntrinsicContentSize];
+}
+
+// Notes what the row at `path` is, for the row after it, which is asked again when that changed.
+static void noteRow(UICollectionViewCell *cell, NSIndexPath *path, BOOL suggestion) {
+    UICollectionView *list = (UICollectionView *)cell.superview;
+    if (!path || path.section != 0 || path.item > kLastRowLookedAt || ![list isKindOfClass:UICollectionView.class]) return;
+    NSMutableIndexSet *rows = suggestionsOf(list);
+    if ([rows containsIndex:path.item] == suggestion) return;
+    if (suggestion) [rows addIndex:path.item];
+    else [rows removeIndex:path.item];
+    NSIndexPath *next = [NSIndexPath indexPathForItem:path.item + 1 inSection:0];
+    UICollectionViewCell *after = [list cellForItemAtIndexPath:next];
+    if (after && isResultRow(after)) checkTop(after, next);
 }
 
 // The card of one cell: the fill behind the row, and the two lines over it. Kept on the cell while it is the first result.
@@ -62,7 +93,7 @@ static BOOL isTopResult(UICollectionViewCell *cell, NSIndexPath *path) {
 @property (nonatomic, weak) UIImageView *picture;     // the one in the cover
 @property (nonatomic, copy) NSArray *read;            // what the two lines were made from
 @property (nonatomic, weak) UIImage *tinted;          // the cover the fill took its color from
-@property (nonatomic) NSUInteger misses;              // passes that did not find the cover and the column
+@property (nonatomic) BOOL looksAgain;                // the row had no cover or column yet, and is laid out again
 @property (nonatomic) CGFloat natural;                // the row's own height
 @end
 
@@ -162,7 +193,7 @@ static void followCover(SGRSearchTopCard *card) {
     if (!picture) return;
     card.picture = picture;
     __weak SGRSearchTopCard *weakCard = card;
-    SGRObserveImage(picture, ^(UIImageView *view) {
+    SGRObserveImage(picture, &kCardKey, ^(UIImageView *view) {
         SGRSearchTopCard *strongCard = weakCard;
         if (strongCard) tint(strongCard, view.image);
     });
@@ -177,16 +208,12 @@ static void layoutCard(UICollectionViewCell *cell, SGRSearchTopCard *card) {
     if (card.fill.superview != cell) [cell insertSubview:card.fill atIndex:0];
 
     // Spotify's row at its own height in the middle of the card, its margins inside the card's.
-    if (content.autoresizingMask & UIViewAutoresizingFlexibleHeight) content.autoresizingMask &= ~UIViewAutoresizingFlexibleHeight;
-    CGRect row = CGRectMake(kCardInset, round((size.height - card.natural) / 2), size.width - 2 * kCardInset, card.natural);
-    if (!CGRectEqualToRect(content.frame, row)) {
-        content.frame = row;
-        [content layoutIfNeeded];
-    }
+    if (SGRHoldContent(cell, CGRectMake(kCardInset, round((size.height - card.natural) / 2), size.width - 2 * kCardInset, card.natural))) [content layoutIfNeeded];
     if (!findParts(card, content)) {
-        // Spotify's stacks size what is in them after the cell's first pass, and lay the cell out no more: look again then.
-        __weak UICollectionViewCell *weakCell = cell;
-        if (card.misses++ < 3) dispatch_async(dispatch_get_main_queue(), ^{ [weakCell setNeedsLayout]; });
+        // Spotify's stacks size what is in them after the cell's first pass, and lay the cell out no more.
+        if (card.looksAgain) return;
+        card.looksAgain = YES;
+        SGRRepeatViewPass(cell, SGRSettleDelays, ^(UIView *view) { [view setNeedsLayout]; });
         return;
     }
 
@@ -212,8 +239,9 @@ static void layoutCard(UICollectionViewCell *cell, SGRSearchTopCard *card) {
     CGFloat right = rightToLeft ? CGRectGetMinX(cover) - kCardInset : CGRectGetMaxX(column);
     CGFloat titleHeight = ceil(titleFont.lineHeight), subtitleHeight = card.subtitle.text.length ? ceil(subtitleFont.lineHeight) : 0;
     CGFloat top = round((host.bounds.size.height - titleHeight - subtitleHeight) / 2), wide = MAX(0, right - left);
-    card.title.frame = CGRectMake(left, top, wide, titleHeight);
-    card.subtitle.frame = CGRectMake(left, top + titleHeight, wide, subtitleHeight);
+    CGRect title = CGRectMake(left, top, wide, titleHeight), subtitle = CGRectMake(left, top + titleHeight, wide, subtitleHeight);
+    if (!CGRectEqualToRect(card.title.frame, title)) card.title.frame = title;
+    if (!CGRectEqualToRect(card.subtitle.frame, subtitle)) card.subtitle.frame = subtitle;
 }
 
 // The cell as Spotify made it.
@@ -226,38 +254,38 @@ static void takeOff(UICollectionViewCell *cell) {
     [card.subtitle removeFromSuperview];
     card.cover.transform = CGAffineTransformIdentity;
     card.column.alpha = 1;
-    cell.contentView.autoresizingMask |= UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    cell.contentView.frame = cell.bounds;
+    SGRReleaseContent(cell);
 }
 
 %hook SGRSearchTopRowCell
 - (UICollectionViewLayoutAttributes *)preferredLayoutAttributesFittingAttributes:(UICollectionViewLayoutAttributes *)attributes {
     UICollectionViewCell *cell = (UICollectionViewCell *)self;
-    if (!SGRSearchIsEntityRow(cell)) return %orig;
+    BOOL suggestion = SGRSearchIsSuggestionRow(cell);
+    if (!suggestion && !isResultRow(cell)) return %orig;
+    noteRow(cell, attributes.indexPath, suggestion);
+    if (suggestion) return %orig;
     UICollectionViewLayoutAttributes *result = %orig;
     // A taller row (an episode, a playlist with its genres) says more than a card has room for.
-    if (SGRSearchIsSuggestionRow(cell) || result.size.height > kTallestRow || !isTopResult(cell, attributes.indexPath) || !showsResult(cell)) {
+    if (result.size.height > kTallestRow || !isTopResult(cell, attributes.indexPath) || !showsResult(cell)) {
         takeOff(cell);
         return result;
     }
     SGRSearchTopCard *card = objc_getAssociatedObject(cell, &kCardKey) ?: [[SGRSearchTopCard alloc] initWithCell:cell];
     card.natural = result.size.height;
-    card.misses = 0;
+    card.looksAgain = NO;
     [cell setNeedsLayout];
     objc_setAssociatedObject(cell, &kCardKey, card, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    result.size = CGSizeMake(result.size.width, MAX(result.size.height, kCardCover + 2 * kCardInset + 8) + 2 * kCardGap);
+    result.size = CGSizeMake(result.size.width, kCardHeight + 2 * kCardGap);
     return result;
 }
 
-// A new query can keep a result and move it to or from the top, and the list then keeps the height it had for it.
 - (void)applyLayoutAttributes:(UICollectionViewLayoutAttributes *)attributes {
     %orig;
     UICollectionViewCell *cell = (UICollectionViewCell *)self;
-    if (!SGRSearchIsEntityRow(cell) || SGRSearchIsSuggestionRow(cell)) return;
-    BOOL top = isTopResult(cell, attributes.indexPath), was = objc_getAssociatedObject(cell, &kTopKey) != nil;
-    if (top == was) return;
-    objc_setAssociatedObject(cell, &kTopKey, top ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    if (top != (objc_getAssociatedObject(cell, &kCardKey) != nil)) [cell invalidateIntrinsicContentSize];
+    BOOL suggestion = SGRSearchIsSuggestionRow(cell);
+    if (!suggestion && !isResultRow(cell)) return;
+    noteRow(cell, attributes.indexPath, suggestion);
+    if (!suggestion) checkTop(cell, attributes.indexPath);
 }
 
 - (void)layoutSubviews {

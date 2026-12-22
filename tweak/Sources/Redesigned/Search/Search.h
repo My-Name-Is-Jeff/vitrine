@@ -25,6 +25,8 @@
 extern NSString *const SGRSearchListIdentifier;
 // The row of filter chips (Songs, Videos, Artists...) in the results header.
 #define SGRSearchFiltersIdentifier @"Components.UI.FiltersView"
+// The results page's list.
+#define SGRSearchResultsIdentifier @"search.results"
 
 // SearchSections.x: measures how far the cards sit below the top of the list because of the sections collapsed above
 // them, and moves every cell of the list up by that much. Cheap to call on every layout pass of the page.
@@ -43,8 +45,7 @@ SGModRow *SGRSearchResultColorRow(void);
 // SearchTopCard.x: the first result as a card.
 #define SGRKeySearchTopCard @"spotifyglass.redesign.search.topCard"
 SGModRow *SGRSearchTopCardRow(void);
-// A list cell that shows a search result or a suggestion, one that shows a suggestion, and the list of the page typed into.
-BOOL SGRSearchIsEntityRow(UICollectionViewCell *cell);
+// Whether a list cell shows a suggestion, and whether a list is the one of the page typed into.
 BOOL SGRSearchIsSuggestionRow(UICollectionViewCell *cell);
 BOOL SGRSearchIsTypedList(UIView *list);
 
