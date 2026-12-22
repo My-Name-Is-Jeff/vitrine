@@ -13,10 +13,10 @@ UIViewController *SGRLibrarySettingsPage(void) {
         ^NSInteger { return SGInt(SGRKeyLikedColors, 0); },
         ^(NSInteger index) {
             SGSetInt(SGRKeyLikedColors, index);
-            SGRLikedSongsColorsChanged();
+            SGRLikedSongsCoverChanged();
         },
         // The cover is square and the card is not: drawn square, the card cuts its sides.
-        ^UIImage *(NSInteger index, CGSize size) { return SGRLikedSongsPicture(index, CGSizeMake(size.height, size.height)); }));
+        ^UIImage *(NSInteger index, CGSize size) { return SGRLikedSongsPicture(index, size.height); }));
     return [[SGModPage alloc] initWithTitle:@"Library" intro:SGRestartNote sections:@[
         SGSection(nil, @[
             SGOptionRow(@"Playing song's color", @"Your Library takes the color of the song in the player", SGRKeyLibraryPlayingColour),

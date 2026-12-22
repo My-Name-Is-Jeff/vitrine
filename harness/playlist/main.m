@@ -574,7 +574,7 @@ static void buildLikedSongs(UIViewController *page, CGFloat W) {
             SGSetInt(SGRKeyLikedColors, 0);
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
                 SGSetInt(SGRKeyLikedColors, 2);
-                SGRLikedSongsColorsChanged();
+                SGRLikedSongsCoverChanged();
                 NSLog(@"[harness] liked: colors changed to 2");
             });
         }
