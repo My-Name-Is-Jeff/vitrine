@@ -1,17 +1,16 @@
-// The Sing page (Shared/Sing/SingSettings.m) and the Spatial voice page under it, with its preview
-// (SGSpatialPreview.m), on the real Settings/ framework; stubs.m stands in for Sing's state and plays the head's
+// The Sing page (Shared/Sing/SingSettings.m) and the Stage page under it, with its drawing
+// (SGStageView.m), on the real Settings/ framework; stubs.m stands in for Sing's state and plays the head's
 // motion. The launch line sets things up and then plays actions, one every 0.7 s from 1 s in; screenshot after.
 //
-//     ./build.sh && xcrun simctl install <udid> build/SpatialPageHarness.app
-//     xcrun simctl launch <udid> com.vojta.spatialpageharness [setup...] [action...]
+//     ./build.sh && xcrun simctl install <udid> build/StagePageHarness.app
+//     xcrun simctl launch <udid> com.vojta.stagepageharness [setup...] [action...]
 //
-// Setup: keep (the stored Sing keys stay; otherwise they are cleared first), on (spatial voice on), allowed or
-// denied (what Motion & Fitness answers; unasked otherwise, so the preview never listens), head=sweep (the head
+// Setup: keep (the stored Sing keys stay; otherwise they are cleared first), on (Stage and its Head tracking on), allowed or
+// denied (what Motion & Fitness answers; unasked otherwise, so the drawing never listens), head=sweep (the head
 // turning 45 degrees each way every 6 s), head=<degrees> (still, then turned that far left at 2 s and held), width=<points>
 // (the window that narrow, centered), slow (animations at a tenth of their speed).
-// Actions: spatial (the Spatial voice row tapped), toggle=<section>.<row> (that row's switch flipped the way a tap
-// does), pop, dump (the rows, the header's height and what VoiceOver reads on the preview, to the log), lag (how far
-// the disc on screen trails the head over the next 3 s, to the log), lines (how the Sing card's lines move over the
+// Actions: stage (the Stage row tapped), move=<SGStagePlace>.<degrees>.<tenths of a meter> (a part placed), toggle=<section>.<row> (that row's switch flipped the way a tap
+// does), pop, dump (the rows, the header's height and what VoiceOver reads on the drawing, to the log), lines (how the Sing card's lines move over the
 // next 5 s: the frames where they jump back or ahead, to the log), scroll[=<points further>] (the Voice model section scrolled to), choose=<SGSingModelKind> and press=<a card button's title, _ for a space>
 // (a tap on that card, after scroll).
 // The Sing page's card: state=<SGSingState number> (Sing on for the states that are on), level=<0 to 2>, playing,
@@ -33,53 +32,17 @@ extern SGSingState sg_singState;
 extern long long sg_pausedBytes;
 extern BOOL sg_playing;
 extern double (^sg_headYaw)(double seconds);
-extern CFTimeInterval sg_headStarted;
 extern double sg_renderChunk;
 extern NSString *sg_trackTitle;
 extern long sg_newestTenth;
 extern BOOL sg_noTrack;
 extern BOOL sg_waiting, sg_checking, sg_failed;
 extern long long sg_otherBytes;
-extern double sg_sentYaw;
 
 static void findViews(UIView *root, Class kind, NSMutableArray *found) {
     if ([root isKindOfClass:kind]) [found addObject:root];
     for (UIView *sub in root.subviews) findViews(sub, kind, found);
 }
-
-@interface LagProbe : NSObject
-@property (nonatomic, weak) UIView *preview;
-@end
-
-@implementation LagProbe {
-    double _behind, _off, _most, _speed;
-    int _frames;
-}
-// The voice's true angle now is the one in the last motion the preview heard, moved on by as far as the head has
-// turned since that motion was sent (the preview's ivars, read through KVC: _heard, or _angle before it had one).
-// The drawn one is the disc layer's on screen. Behind counts the gap the way the head is turning.
-- (void)tick:(CADisplayLink *)link {
-    UIView *preview = self.preview;
-    BOOL hears = class_getInstanceVariable(preview.class, "_heard") != NULL;
-    double heard = [[preview valueForKey:hears ? @"heard" : @"angle"] doubleValue];
-    CALayer *field = [preview valueForKey:@"field"];
-    NSNumber *shown = [field.presentationLayer valueForKeyPath:@"transform.rotation.z"];
-    double t = CACurrentMediaTime() - sg_headStarted;
-    if (!shown || !sg_headStarted) return;
-    double truth = heard + sg_headYaw(t) - sg_sentYaw, turning = (sg_headYaw(t + 0.001) - sg_headYaw(t)) / 0.001;
-    double gap = remainder(truth - shown.doubleValue, 2 * M_PI) * 180 / M_PI;
-    _behind += turning >= 0 ? gap : -gap;
-    _off += fabs(gap);
-    _most = fmax(_most, fabs(gap));
-    _speed += fabs(turning) * 180 / M_PI;
-    _frames++;
-}
-- (void)report {
-    double behind = _frames ? _behind / _frames : 0, off = _frames ? _off / _frames : 0, speed = _frames ? _speed / _frames : 0;
-    NSLog(@"[harness] lag over %d frames: %.2f deg behind the head on average (%.2f off either way, %.2f at most), the head at "
-          @"%.0f deg/s, so %.0f ms behind", _frames, behind, off, _most, speed, speed > 0 ? 1000 * behind / speed : 0);
-}
-@end
 
 // The Sing card's lines read every frame: where one tenth of the song is on screen (its place in the levels drawn,
 // from the newest tenth the stub handed out at the card's last read, and the line's slide on screen), and how it
@@ -139,7 +102,10 @@ static void findViews(UIView *root, Class kind, NSMutableArray *found) {
     CGFloat width = 0;
     NSMutableArray<NSString *> *actions = [NSMutableArray array];
     for (NSString *arg in [args subarrayWithRange:NSMakeRange(1, args.count - 1)]) {
-        if ([arg isEqualToString:@"on"]) SGSetEnabled(SGKeySingSpatial, YES);
+        if ([arg isEqualToString:@"on"]) {
+            SGSetEnabled(SGKeyStage, YES);
+            SGSetEnabled(SGKeyStageHead, YES);
+        }
         else if ([arg isEqualToString:@"allowed"]) sg_motionAllowed = CMAuthorizationStatusAuthorized;
         else if ([arg isEqualToString:@"denied"]) sg_motionAllowed = CMAuthorizationStatusDenied;
         else if ([arg isEqualToString:@"head=sweep"]) sg_headYaw = ^double(double t) { return M_PI_4 * sin(2 * M_PI * t / 6); };
@@ -205,7 +171,7 @@ static void findViews(UIView *root, Class kind, NSMutableArray *found) {
     NSArray<NSString *> *parts = [action componentsSeparatedByString:@"="];
     NSString *verb = parts.firstObject, *value = parts.count > 1 ? parts[1] : @"";
     UITableView *table = self.table;
-    if ([verb isEqualToString:@"spatial"]) {
+    if ([verb isEqualToString:@"stage"]) {
         [table.delegate tableView:table didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:3]];
     } else if ([verb isEqualToString:@"toggle"]) {
         NSArray<NSString *> *at = [value componentsSeparatedByString:@"."];
@@ -240,21 +206,13 @@ static void findViews(UIView *root, Class kind, NSMutableArray *found) {
         CGFloat y = [table rectForSection:1].origin.y - table.adjustedContentInset.top - lead;
         [table setContentOffset:CGPointMake(0, y + value.doubleValue) animated:NO];
         NSLog(@"[harness] section %@ inset %.0f lead %.0f, scrolled to %.0f", NSStringFromCGRect([table rectForSection:1]), table.adjustedContentInset.top, lead, y);
-    } else if ([verb isEqualToString:@"lag"]) {
-        // How far the disc drawn on screen trails the head's last angle, read every frame for 3 s: the mean and the
-        // largest gap in degrees, and the mean as time at the head's speed then.
-        NSMutableArray<UIView *> *previews = [NSMutableArray array];
-        findViews(self.window, SGSpatialPreview.class, previews);
-        if (!previews.count) return;
-        LagProbe *probe = [LagProbe new];
-        probe.preview = previews.firstObject;
-        CADisplayLink *link = [CADisplayLink displayLinkWithTarget:probe selector:@selector(tick:)];
-        link.preferredFrameRateRange = CAFrameRateRangeMake(60, 120, 120);
-        [link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
-            [link invalidate];
-            [probe report];
-        });
+    } else if ([verb isEqualToString:@"move"]) {
+        // move=<SGStagePlace>.<degrees>.<tenths of a meter>: a part placed as VoiceOver's steps place it.
+        NSArray<NSString *> *to = [value componentsSeparatedByString:@"."];
+        NSMutableArray<SGStageView *> *stages = [NSMutableArray array];
+        findViews(self.window, SGStageView.class, stages);
+        SGSetStageSpot(to[0].intValue, (SGStageSpot){to[1].floatValue, to[2].floatValue / 10});
+        [stages.firstObject placeMarksAnimated:YES];
     } else if ([verb isEqualToString:@"lines"]) {
         NSMutableArray<UIView *> *cards = [NSMutableArray array];
         findViews(self.window, NSClassFromString(@"SGSingCard"), cards);

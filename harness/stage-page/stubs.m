@@ -1,6 +1,6 @@
-// What the Sing page and the Spatial voice page call outside their own files: Sing.x's and SGSingModel.m's state,
+// What the Sing page and the Stage page call outside their own files: Sing.x's and SGSingModel.m's state,
 // a model on the phone and Sing off, and Shared/HeadGestures' motion, played from a script of the head's yaw
-// at 25 motions a second, as AirPods send them, while the preview listens.
+// at 25 motions a second, as AirPods send them, while the drawing listens.
 #import <CoreMotion/CoreMotion.h>
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
@@ -39,30 +39,44 @@ void SGSetSingLevel(float level) {
 void SGSetSingIgnoresHeat(BOOL ignores) {}
 void SGSingPartChanged(void) {}
 BOOL SGKaraokeRuns(void) { return YES; }
-BOOL SGSingSpatialAvailable(void) { return YES; }
-BOOL SGSingSpatial(void) { return SGHidden(SGKeySingSpatial); }
-void SGSetSingSpatial(BOOL on) {
-    SGSetEnabled(SGKeySingSpatial, on);
-    NSLog(@"[harness] spatial voice %@", on ? @"on" : @"off");
+BOOL SGSingRuns(void) { return SGSingOn() || SGStageOn(); }
+NSString *SGSingSummary(void) { return SGSingOn() ? @"On" : @"Off"; }
+BOOL SGStageHeadAvailable(void) { return YES; }
+BOOL SGStageOn(void) { return SGHidden(SGKeyStage); }
+void SGSetStageOn(BOOL on) {
+    SGSetEnabled(SGKeyStage, on);
+    NSLog(@"[harness] stage %@", on ? @"on" : @"off");
 }
+BOOL SGStageHead(void) { return SGHidden(SGKeyStageHead); }
+void SGSetStageHead(BOOL on) { SGSetEnabled(SGKeyStageHead, on); }
+SGSingState SGStageCurrentState(void) { return SGStageOn() ? sg_singState : SGSingStateOff; }
+NSString *SGStageStatusText(void) { return SGStageOn() ? @"As recorded" : @"Off"; }
+NSString *SGStageStatusDetail(void) { return nil; }
+BOOL SGStagePartsApart(void) { return SGSingChosenModel() == SGSingModelStems; }
 // Sing.x's stored sound, with its defaults and ranges; no engine to hand it to.
 static double storedNumber(NSString *key, double fallback, double low, double high) {
     id value = [NSUserDefaults.standardUserDefaults objectForKey:key];
     double number = [value isKindOfClass:NSNumber.class] ? [value doubleValue] : fallback;
     return isfinite(number) ? fmin(high, fmax(low, number)) : fallback;
 }
-double SGSingSpatialDistance(void) { return storedNumber(SGKeySingSpatialDistance, 1.5, 1, 6.5); }
-double SGSingSpatialRoom(void) { return storedNumber(SGKeySingSpatialRoom, 25, 0, 100); }
-double SGSingSpatialFront(void) { return storedNumber(SGKeySingSpatialFront, 5, 5, 60); }
-double SGSingSpatialWidth(void) { return storedNumber(SGKeySingSpatialWidth, 110, 0, 200); }
-void SGSetSingSpatialSound(double meters, double roomPercent, double frontSeconds, double widthPercent) {
-    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
-    [defaults setDouble:meters forKey:SGKeySingSpatialDistance];
-    [defaults setDouble:roomPercent forKey:SGKeySingSpatialRoom];
-    [defaults setDouble:frontSeconds forKey:SGKeySingSpatialFront];
-    [defaults setDouble:widthPercent forKey:SGKeySingSpatialWidth];
-    NSLog(@"[harness] spatial sound %.1f m, room %.0f%%, front %.0f s, width %.0f%%", meters, roomPercent, frontSeconds, widthPercent);
+double SGStageNumber(NSString *key) {
+    if ([key isEqualToString:SGKeyStageFront]) return storedNumber(key, 5, 5, 60);
+    return [key isEqualToString:SGKeyStageWidth] ? storedNumber(key, 100, 0, 200) : storedNumber(key, 50, 0, 100);
 }
+SGStageVenue SGStageVenueNow(void) { return (SGStageVenue)SGInt(SGKeyStageVenue, SGStageVenueOff); }
+void SGStageChanged(void) {
+    NSLog(@"[harness] venue %d, room %.0f%%, front %.0f s, width %.0f%%", SGStageVenueNow(), SGStageNumber(SGKeyStageRoom),
+          SGStageNumber(SGKeyStageFront), SGStageNumber(SGKeyStageWidth));
+}
+static BOOL sg_moved[SGStagePlaces];
+static SGStageSpot sg_spots[SGStagePlaces];
+SGStageSpot SGStageSpotOf(SGStagePlace place) { return sg_moved[place] ? sg_spots[place] : SGStageHome(place); }
+void SGSetStageSpot(SGStagePlace place, SGStageSpot spot) {
+    sg_moved[place] = YES;
+    sg_spots[place] = spot;
+    NSLog(@"[harness] part %d at %.0f degrees, %.1f m", place, spot.degrees, spot.meters);
+}
+void SGStageResetSpots(void) { memset(sg_moved, 0, sizeof sg_moved); }
 // From main.m's launch line (chunk=<ms>): what plays moves on in renders this long, as the engine's clock does, a
 // part of a tenth out of step with the wall clock; 0 for a clock that moves smoothly.
 double sg_renderChunk;
