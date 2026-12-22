@@ -1,4 +1,5 @@
 #import "ArtistBlock.h"
+#import "Core/SGPrefs.h"
 #import "Headers/SPTPlayer.h"
 #import "Shared/Haptics/Haptics.h"
 
@@ -25,7 +26,7 @@ BOOL SGSkipRunTakes(SGSkipRun *run, BOOL blocked, CFTimeInterval now) {
 }
 
 static NSArray<NSDictionary *> *listAt(NSString *key) {
-    return [NSUserDefaults.standardUserDefaults arrayForKey:key] ?: @[];
+    return SGArray(key) ?: @[];
 }
 
 static BOOL listed(NSString *key, NSString *uri) {
@@ -97,7 +98,10 @@ static void fillISRC(NSString *uri, NSUInteger tries) {
 }
 
 void SGFillSongISRCs(void) {
-    for (NSDictionary *song in SGBlockedSongs()) if (!song[SGSongISRC]) fillISRC(song[SGArtistURI], 1);
+    // One a call, in turn: a song Spotify never answers for holds none of the others up.
+    static NSUInteger turn;
+    NSArray<NSDictionary *> *missing = [SGBlockedSongs() filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"%K == nil", SGSongISRC]];
+    if (missing.count) fillISRC(missing[turn++ % missing.count][SGArtistURI], 1);
 }
 
 void SGBlockSong(NSString *uri, NSString *title, NSString *artist) {

@@ -14,6 +14,7 @@ static void expect(BOOL ok, NSString *what) {
 #pragma mark - what the tweak has elsewhere
 
 BOOL SGFlag(NSString *key, BOOL fallback) { return fallback; }
+NSArray *SGArray(NSString *key) { return [NSUserDefaults.standardUserDefaults arrayForKey:key]; }
 void SGLogRemember(NSString *line) {}
 void SGRequireClasses(NSArray<NSString *> *names) {}
 
@@ -142,6 +143,16 @@ int main(void) {
         offline = NO;
         start(@"other");
         expect([SGBlockedSongs().firstObject[SGSongISRC] isEqual:@"A"] && start(@"album") == 1, @"the ISRC is filled in when it can be");
+
+        fresh();
+        offline = YES;
+        block(@"single");
+        block(@"live");
+        [asked removeAllObjects];
+        SGFillSongISRCs();
+        SGFillSongISRCs();
+        expect(asked.count == 2 && [NSSet setWithArray:asked].count == 2, @"songs without one are asked for in turn, one a call");
+        offline = NO;
 
         fresh();
         block(@"single");

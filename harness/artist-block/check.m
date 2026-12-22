@@ -2,6 +2,8 @@
 // track that comes up.
 #import "Shared/ArtistBlock/ArtistBlock.h"
 
+NSArray *SGArray(NSString *key) { return [NSUserDefaults.standardUserDefaults arrayForKey:key]; }
+
 static int failures;
 static void expect(BOOL ok, NSString *what) {
     if (!ok) failures++;

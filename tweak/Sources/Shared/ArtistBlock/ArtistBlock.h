@@ -31,7 +31,7 @@ void SGUnblockSong(NSString *uri);
 BOOL SGSongBlocked(NSString *uri);
 // The same with its ISRC asked for, on the main queue: at once when the URI settles it or no ISRC is on the list.
 void SGAskSongBlocked(NSString *uri, void (^answer)(BOOL blocked));
-// Asks for the ISRC of each blocked song that has none yet.
+// Asks for the ISRC of one blocked song that has none yet, the next one each time.
 void SGFillSongISRCs(void);
 // ArtistSkip.x: the song playing now as a blocked song is kept, nil when it is none (an episode, a local file, an ad).
 NSDictionary *SGPlayingSong(void);
