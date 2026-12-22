@@ -945,7 +945,8 @@ Redesigned:
                   opens the system menu, as every other redesigned page's does. Its download button is the plain one, not the Granular one, so its state is read from its
                   owner's `currentStatus`, whose cases are its own (none, waiting, downloading, downloaded); it keeps no
                   progress while it downloads, so the ring turns (Kit/SGRDownload.m). When Spotify supplies Add and an
-                  enabled Download button for a playlist, mix or album, each gets its own glass control. Play sits on the
+                  enabled Download button for a playlist, mix or album, each gets its own circle. The header's circles beside Play
+                  are flat gray, not glass, and lighter while shuffle is on or the item is added (`SGRKeepFlatCircle`). Play sits on the
                   right and the other controls, to Play's left, scroll when they don't fit the header's width. This
                   multi-control row is derived from [Vitrine-Pixie](https://github.com/Glongq/Vitrine-Pixie);
                   each control fires Spotify's own action. Both pages use `SGRHeaderDownloadControl` in
@@ -1016,7 +1017,7 @@ Redesigned:
                   its frame: a held frame makes UIKit lay the cell out without end during a sheet's animation, and the
                   app hangs. The header's buttons were laid out on the Mac against
                   harness/album/, the rest on the simulator
-    Artist/       the artist page on the same field and header (Artist.h lists its files), whose one row is a glass "i"
+    Artist/       the artist page on the same field and header (Artist.h lists its files), whose one row is an "i"
                   that opens About (Spotify's own spotify:artist:<id>:about link), a round white Play drawn play or
                   pause by the player's context (the artist's own, or its popular tracks' list, which ends in artist_<id>; not its radio), and Follow, no shuffle; its Music / Video / Merch
                   strip gone so the Music list is the page, and off that list its videos (on until switched off) and,
