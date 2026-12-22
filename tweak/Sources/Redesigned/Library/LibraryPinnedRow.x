@@ -42,6 +42,19 @@ static NSCollectionLayoutSection *rowOf(NSCollectionLayoutSection *pins, id<NSCo
 
 static char kCardKey;   // on a cell
 
+// An artist's picture comes already cut to a circle: it is clear just inside its corner, where a cover with the corners
+// of a row's (4 of 64) is not. The tile says nothing else of its kind.
+static BOOL isRound(UIImage *image) {
+    if (!image.CGImage) return NO;
+    uint8_t alpha = 0;
+    CGContextRef pixel = CGBitmapContextCreate(&alpha, 1, 1, 8, 1, NULL, (CGBitmapInfo)kCGImageAlphaOnly);
+    if (!pixel) return NO;
+    CGFloat width = CGImageGetWidth(image.CGImage), height = CGImageGetHeight(image.CGImage);
+    CGContextDrawImage(pixel, CGRectMake(-width * 0.07, -height * 0.07, width, height), image.CGImage);
+    CGContextRelease(pixel);
+    return alpha < 64;
+}
+
 @interface SGRPinnedCard : UIView
 - (void)readTile;
 @end
@@ -51,6 +64,7 @@ static char kCardKey;   // on a cell
     UIImageView *_cover;
     UILabel *_title;
     __weak UIView *_tile;
+    BOOL _round;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -61,6 +75,8 @@ static char kCardKey;   // on a cell
     _holder = [UIView new];
     _holder.accessibilityIdentifier = @"Artwork.Row.Library";   // what LibraryRows.x and an app look know a cover by
     _holder.backgroundColor = SGRElevated(UIColor.blackColor);
+    _holder.layer.cornerCurve = kCACornerCurveContinuous;
+    _holder.clipsToBounds = YES;
     _cover = [UIImageView new];
     _cover.contentMode = UIViewContentModeScaleAspectFill;
     _cover.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
@@ -75,17 +91,28 @@ static char kCardKey;   // on a cell
 - (NSString *)accessibilityLabel { return _tile.accessibilityLabel ?: _title.text; }
 - (NSArray<UIAccessibilityCustomAction *> *)accessibilityCustomActions { return _tile.accessibilityCustomActions; }
 
+- (void)show:(UIImage *)image {
+    if (image == _cover.image) return;
+    _cover.image = image;
+    BOOL round = isRound(image);
+    if (round == _round) return;
+    _round = round;
+    _holder.layer.cornerRadius = 0;
+    [self setNeedsLayout];
+    [self.superview setNeedsLayout];   // the cell, whose pass an app look finishes the cover in
+}
+
 - (void)follow:(UIView *)tile {
     static char kImageKey, kHolderKey;
     _tile = tile;
     UIView *source = nil;
     for (UIView *view in SGRFindByIdentifier(tile, @"Encore.ImageView", &kHolderKey).subviews) if ([view isKindOfClass:UIImageView.class]) source = view;
-    _cover.image = ((UIImageView *)source).image;
+    [self show:((UIImageView *)source).image];
     __weak SGRPinnedCard *weakSelf = self;
     if (source) SGRObserveImage((UIImageView *)source, &kImageKey, ^(UIImageView *view) {
         SGRPinnedCard *card = weakSelf;
         if (!card || ![view isDescendantOfView:card->_tile]) return;
-        card->_cover.image = view.image;
+        [card show:view.image];
         [card readTile];
     });
     [self readTile];
@@ -105,6 +132,8 @@ static char kCardKey;   // on a cell
     [super layoutSubviews];
     CGFloat side = self.bounds.size.width;
     _holder.frame = CGRectMake(0, 0, side, side);
+    // An app look may have made a circle of any cover (Theme/LookPages.x).
+    if (_round || _holder.layer.cornerRadius < side / 2 - 0.5) _holder.layer.cornerRadius = _round ? side / 2 : SGRRadiusCover;
     CGSize text = [_title sizeThatFits:CGSizeMake(side, CGFLOAT_MAX)];
     _title.frame = CGRectMake(0, side + kTextGap, side, MIN(text.height, MAX(0, self.bounds.size.height - side - kTextGap)));
 }
