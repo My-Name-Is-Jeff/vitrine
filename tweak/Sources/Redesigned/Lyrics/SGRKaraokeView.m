@@ -515,7 +515,10 @@ static BOOL hasWords(SGKaraokeLine *line) {
 // UIKit's own hook, which UIButton answers for its menus: without it the menu takes the system's appearance and not
 // this view's, light on a phone in light mode.
 - (id)_contextMenuInteraction:(UIContextMenuInteraction *)interaction styleForMenuWithConfiguration:(UIContextMenuConfiguration *)configuration {
-    id style = [objc_getClass("_UIContextMenuStyle") valueForKey:@"defaultStyle"];
+    id menuStyle = objc_getClass("_UIContextMenuStyle");
+    SEL make = NSSelectorFromString(@"defaultStyle");
+    if (![menuStyle respondsToSelector:make]) return nil;
+    id style = ((id (*)(id, SEL))objc_msgSend)(menuStyle, make);
     SEL follow = NSSelectorFromString(@"set_parentTraitEnvironmentForUserInterfaceStyle:");
     if ([style respondsToSelector:follow]) ((void (*)(id, SEL, id))objc_msgSend)(style, follow, self);
     return style;
