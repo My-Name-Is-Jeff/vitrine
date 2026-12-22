@@ -540,6 +540,10 @@ static void learn(SPTPlayerState *left) {
 }
 
 @implementation SGVitrineDJ
+// A song's first state says 0 until it is left: Spotify makes it before the sound runs.
+- (void)playerStateDidReport:(SPTPlayerState *)state {
+    if ([SGURIString(sPlaying.track.URI) isEqualToString:SGURIString(state.track.URI)]) sPlaying = state;
+}
 - (void)playerStateDidChange:(SPTPlayerState *)state {
     NSString *context = SGURIString(state.contextURI);
     if (context && ![context isEqualToString:sContext]) {
