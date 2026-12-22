@@ -68,7 +68,7 @@ static void applyHairline(UIView *row, CGFloat inset) {
 
 // What a row's credit change touched, and what each was before, to be put back.
 @interface SGRCreditChange : NSObject
-@property (nonatomic, weak) UIView *subtitle, *badge;
+@property (nonatomic, weak) UIView *subtitle, *badge, *count;
 @property (nonatomic, weak) UILabel *title;
 @property (nonatomic) CGFloat subtitleAlpha, badgeAlpha;
 @property (nonatomic) CGAffineTransform shift;
@@ -115,6 +115,7 @@ static BOOL restoreCredit(UIView *cell) {
     if (!change) return NO;
     objc_setAssociatedObject(cell, &kChangeKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     [change.drawnBadge removeFromSuperview];
+    change.count.hidden = YES;
     // Each only where it is still this change's: a pass of Spotify's since may have put its own there.
     UILabel *title = change.title;
     if (title && CGAffineTransformEqualToTransform(title.transform, change.shift)) title.transform = CGAffineTransformIdentity;
@@ -161,52 +162,25 @@ void SGRAlbumLayRows(UIView *page) {
     });
 }
 
-// `inset` is the room the track number took (applyNumber), which the row's text loses at its far end to a mask.
-static void applyCredit(UIView *cell, UIView *row, UIView *page, CGFloat inset) {
-    NSString *album = objc_getAssociatedObject(page, &kArtistKey);
-    if (!album && !SGRAlbumCountsOn()) return;
-    // The content's own pass first: a new row has no size in its text before it.
-    [((UICollectionViewCell *)cell).contentView layoutIfNeeded];
-    BOOL own;
-    UILabel *title = onlyLabel(titleViewOf(row, &own));
-    UIView *subtitle = subtitleViewOf(row, own);
-    UILabel *artist = onlyLabel(subtitle);
-    if (!title || !artist) return;
-    BOOL repeats = album && hidesCredits() && SGRCreditRepeatsAlbum(album, artist.text, title.text), coming;
-    NSString *count = SGRAlbumCountOf(page, title.text, &coming);
-    if (!repeats && !count) return;
-    // Mid animation the title's frame is not where it is going.
-    if (!CGAffineTransformIsIdentity(title.transform) || title.layer.animationKeys.count) return;
-
+// The title alone in the middle of the row, with the badge drawn after its text. `inset` as applyCredit has it.
+static void liftTitle(SGRCreditChange *change, UIView *row, UILabel *title, BOOL own, CGFloat inset) {
     // Tree of 9.1.90's album page: the badge is a view of the class …BadgesView.ExplicitBadge beside the artists.
     UIView *badge = own ? SGFindRemembered(row, &kBadgeKey, ^BOOL(UIView *v) { return SGClassNamed(v.class, @"ExplicitBadge"); })
                         : SGRFindByIdentifier(row, @"Components.UI.ExplicitIcon", &kBadgeKey);
     if (badge && (badge.hidden || badge.alpha < 0.01 || CGRectIsEmpty(badge.bounds))) badge = nil;
-    BOOL rtl = title.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
-    CGFloat width = title.bounds.size.width;
-    CGFloat text = badge ? ceil([title textRectForBounds:CGRectMake(0, 0, CGFLOAT_MAX, CGFLOAT_MAX) limitedToNumberOfLines:1].size.width) : 0;
-    // The drawn badge sits on the row, out of the text's mask, so it has to end where that does.
-    BOOL fits = !badge || (title.textAlignment != NSTextAlignmentCenter && text + kBadgeGap + badge.bounds.size.width + inset <= width);
-
-    SGRCreditChange *change = [SGRCreditChange new];
-    change.subtitle = subtitle;
-    change.subtitleAlpha = subtitle.alpha;
-    change.title = title;
-    change.shift = CGAffineTransformIdentity;
-    subtitle.alpha = 0;
-    objc_setAssociatedObject(cell, &kChangeKey, change, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    // The second line is still needed: for the count, for one still to come, or the title would move twice, or for the badge.
-    if (count) {
-        CGRect place = [title convertRect:title.bounds toView:row];
-        // The count first, as a long list of artists is cut at its end.
-        SGRAlbumLayCount(row, artist, repeats ? count : [NSString stringWithFormat:@"%@ • %@", count, artist.text],
-                         rtl ? place.origin.x + inset : CGRectGetMaxX(place) - inset);
+    CGSize size = badge.bounds.size;
+    CGFloat width = title.bounds.size.width, text = 0;
+    if (badge) {
+        text = ceil([title textRectForBounds:CGRectMake(0, 0, CGFLOAT_MAX, CGFLOAT_MAX) limitedToNumberOfLines:1].size.width);
+        // The drawn badge sits on the row, out of the text's mask, so it has to end where that does. One that does not
+        // stays on the second line, and the title over it.
+        if (title.textAlignment == NSTextAlignmentCenter || text + kBadgeGap + size.width + inset > width) return;
     }
-    if (count || coming || !fits) return;
 
     CGFloat scale = row.window.screen.scale ?: UIScreen.mainScreen.scale;
     CGPoint centre = [title.superview convertPoint:title.center toView:row];
     CGFloat dy = round((CGRectGetMidY(row.bounds) - centre.y) * scale) / scale;
+    change.title = title;
     change.shift = CGAffineTransformMakeTranslation(0, dy);
     title.transform = change.shift;
 
@@ -214,7 +188,7 @@ static void applyCredit(UIView *cell, UIView *row, UIView *page, CGFloat inset) 
         UIImageView *drawn = [[UIImageView alloc] initWithImage:pictureOf(badge)];
         drawn.userInteractionEnabled = NO;
         drawn.isAccessibilityElement = NO;
-        CGSize size = badge.bounds.size;
+        BOOL rtl = title.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
         BOOL textAtRight = title.textAlignment == NSTextAlignmentRight || (title.textAlignment == NSTextAlignmentNatural && rtl);
         CGFloat x = textAtRight ? width - text - kBadgeGap - size.width : text + kBadgeGap;
         CGRect inTitle = CGRectMake(x, (title.bounds.size.height - size.height) / 2, size.width, size.height);
@@ -231,6 +205,41 @@ static void applyCredit(UIView *cell, UIView *row, UIView *page, CGFloat inset) 
     if (!logged) {
         logged = YES;
         SGLog(@"redesign album: a track's artist line hidden as the album's, badge %@", badge ? @"moved up" : @"none");
+    }
+}
+
+// What the row's second line shows: Spotify's artists, the play count over them, or nothing where they only repeat the
+// album's. `inset` is the room the track number took (applyNumber), which the row's text loses at its far end to a mask.
+static void applyCredit(UIView *cell, UIView *row, UIView *page, CGFloat inset) {
+    NSString *album = hidesCredits() ? objc_getAssociatedObject(page, &kArtistKey) : nil;
+    BOOL coming;
+    NSString *count = SGRAlbumCountOf(page, row, &coming);
+    if (!album && !count) return;
+    // The content's own pass first: a new row has no size in its text before it.
+    [((UICollectionViewCell *)cell).contentView layoutIfNeeded];
+    BOOL own;
+    UILabel *title = onlyLabel(titleViewOf(row, &own));
+    UIView *subtitle = subtitleViewOf(row, own);
+    UILabel *artist = onlyLabel(subtitle);
+    if (!title || !artist) return;
+    BOOL repeats = SGRCreditRepeatsAlbum(album, artist.text, title.text);
+    if (!repeats && !count) return;
+    // Mid animation the title's frame is not where it is going.
+    if (!CGAffineTransformIsIdentity(title.transform) || title.layer.animationKeys.count) return;
+
+    SGRCreditChange *change = [SGRCreditChange new];
+    change.subtitle = subtitle;
+    change.subtitleAlpha = subtitle.alpha;
+    subtitle.alpha = 0;
+    objc_setAssociatedObject(cell, &kChangeKey, change, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (count) {
+        CGRect place = [title convertRect:title.bounds toView:row];
+        BOOL rtl = title.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+        // The count first, as a long list of artists is cut at its end.
+        change.count = SGRAlbumLayCount(row, artist, repeats ? count : [NSString stringWithFormat:@"%@ • %@", count, artist.text],
+                                        rtl ? place.origin.x + inset : CGRectGetMaxX(place) - inset);
+    } else if (!coming) {   // the line kept for a count to come, or the title would move twice
+        liftTitle(change, row, title, own, inset);
     }
 }
 
@@ -422,8 +431,7 @@ static void applyRow(UIView *cell, UIView *page) {
         inset = SGRAlbumPlaceLocalRow(row, title, subtitle);
     }
     applyHairline(row, inset);
-    SGRAlbumRemoveCount(row);
-    if (hidesCredits() || SGRAlbumCountsOn()) applyCredit(cell, row, page, inset);
+    applyCredit(cell, row, page, inset);
     noteSize(row);
 }
 
@@ -476,10 +484,7 @@ static BOOL isTrackContent(UIView *content) {
     BOOL restored = restoreCredit(cell);
     if (isTrackContent(cell.contentView.subviews.firstObject)) {
         UIView *row = SGRFindByIdentifier(cell, @"Components.UI.RetrievalRow*", &kRowKey);
-        if (row) {
-            restoreNumber(row);
-            SGRAlbumRemoveCount(row);
-        }
+        if (row) restoreNumber(row);
         restored = YES;
     }
     if (restored) [cell setNeedsLayout];

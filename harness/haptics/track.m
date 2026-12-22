@@ -1,6 +1,7 @@
 // The pure steps of Native iOS Music Haptics (Shared/Haptics/SGHapticTrack.m) on the Mac: the ISRC check,
 // TRACK_V4 replies built by hand (a good one, one for another URI, one whose entity is not 200, one cut short,
-// one from a provider that failed, one with no ISRC), and Apple's catalog songs matched and each rejection.
+// one from a provider that failed, one with no ISRC), Apple's catalog songs matched and each rejection,
+// and the play counts of several tracks (Shared/SpotifyMetadata).
 //     ./build.sh && build/track
 #import "Shared/Haptics/SGHapticTrack.h"
 #import "Shared/SpotifyMetadata/SGExtendedMetadata.h"
@@ -102,10 +103,8 @@ int main(void) {
 
         NSArray<SGPBField *> *asked = SGPBParse(SGMetadataRequest(@[@"a", @"b"], @[@10, @185]));
         check(asked.count == 2 && SGPBParse(asked[1].payload).count == 3, @"two tracks, two kinds of each");
-        NSDictionary *counts = SGPlayCountsIn(message(@[
-            said(10, @{@"a": @"Espresso", @"b": @"Intro", @"c": @"Intro", @"d": @"Twice", @"e": @"Twice", @"f": @"Unknown", @"g": @"Half", @"h": @"Half"}),
-            said(185, @{@"a": @3294567486, @"b": @5, @"c": @6, @"d": @7, @"e": @7, @"g": @8, @"x": @9})]));
-        check([counts isEqual:(@{@"Espresso": @3294567486, @"Twice": @7})], @"counts by title; two of one title only where they agree, none unknown");
+        NSDictionary *counts = SGPlayCountsIn(message(@[said(10, @{@"a": @"Espresso"}), said(185, @{@"a": @3294567486, @"b": @0, @"c": @7})]));
+        check([counts isEqual:(@{@"a": @3294567486, @"c": @7})], @"counts by track, none for 0 or of another kind");
         check(SGPlayCountsIn([NSData data]).count == 0 && SGPlayCountsIn([@"junk" dataUsingEncoding:NSUTF8StringEncoding]).count == 0, @"no counts in nothing or in junk");
 
         printf("%s: %d failed\n", failures ? "FAILED" : "all passed", failures);

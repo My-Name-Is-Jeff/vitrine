@@ -476,8 +476,8 @@ Shared:
                   requests (SpotifyMetadata.h): an album's track URIs from context-resolve, which AlbumQueue/ uses too, and
                   messages about tracks from extended-metadata (SGExtendedMetadata.m builds the request and reads the
                   reply). Music Haptics takes a track's ISRC from it, the redesign's album page each track's play count
-                  (SGPlayCounts.m: extension kind 185, OnPlatformReputationTrait, field 3; two tracks of one title with
-                  different counts get none). Checked by harness/haptics/track.m
+                  (SGPlayCounts.m: extension kind 185, OnPlatformReputationTrait, field 3). Checked by harness/haptics/track.m and
+                  harness/album-queue/
     SpotifyPrefs/ Spotify's preferences object, the one Settings > Playback writes, captured as Spotify makes it at
                   launch, for Lossless's streaming quality and AutoMix. Its user's settings read 0 until they are read
                   in, about 3 s into a launch, so SGSpotifyPreferences is nil until the playback speed (a percent, never
@@ -951,7 +951,7 @@ Redesigned:
                   AlbumRows.x reads those once a row has them). With the Albums page's Play counts switch on (off until
                   switched on), that second line has how often the track was played on Spotify, before the artists where
                   they still show (AlbumCounts.m; the counts are from Shared/SpotifyMetadata/, asked for once per album
-                  and launch, and matched to a row by the track's title). Under the tracks
+                  and launch, and matched to a row by the track's id, which ends the identifier of the row's ⋯). Under the tracks
                   everything the server sends is dropped -- more by the artist, videos, concerts, merch, you might also
                   like, and whatever it adds next -- but the album's own line and its copyright. Between the two is
                   what Apple Music's editors wrote about the album, a line or two with the whole text in a sheet at a tap,

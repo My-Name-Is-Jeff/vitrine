@@ -1,6 +1,7 @@
 // Album redesign: how often each track was played on Spotify, on the row's second line, where Spotify's artist page has it.
 // Off until switched on, as the Music app's rows have a title alone. The counts are Spotify's own
-// (Shared/SpotifyMetadata), asked for once a page, and matched to a row by its title.
+// (Shared/SpotifyMetadata), asked for once a page, and matched to a row by the track's
+// id, which ends the identifier of its ⋯.
 //
 // The line is a label of the mod's on the row, over the place of Spotify's artists, which go by alpha (AlbumRows.x): the
 // count alone where the artists only repeat the album's, else before them.
@@ -9,19 +10,19 @@
 #import "Shared/SpotifyMetadata/SpotifyMetadata.h"
 #import "Album.h"
 
-static char kCountsKey, kLabelKey;
+static NSString *const kTrack = @"spotify:track:";
+
+static char kCountsKey, kLabelKey, kMoreKey;
 
 @interface SGRAlbumPlays : NSObject
 @property (nonatomic, copy) NSString *albumID;
-@property (nonatomic, copy) NSDictionary<NSString *, NSNumber *> *counts;   // nil until they came
+@property (nonatomic, copy) NSDictionary<NSString *, NSString *> *counts;   // by track id, written out; nil until they came
 @end
 @implementation SGRAlbumPlays
 @end
 
-BOOL SGRAlbumCountsOn(void) { return SGFlag(SGRKeyAlbumPlayCounts, NO); }
-
-void SGRAlbumAskCounts(UIView *page, NSString *albumID, void (^arrived)(void)) {
-    if (!SGRAlbumCountsOn()) return;
+void SGRAlbumAskCounts(UIView *page, NSString *albumID) {
+    if (!SGFlag(SGRKeyAlbumPlayCounts, NO)) return;
     SGRAlbumPlays *plays = objc_getAssociatedObject(page, &kCountsKey);
     if ([plays.albumID isEqualToString:albumID]) return;
     plays = [SGRAlbumPlays new];
@@ -32,26 +33,31 @@ void SGRAlbumAskCounts(UIView *page, NSString *albumID, void (^arrived)(void)) {
     SGSpotifyPlayCounts([@"spotify:album:" stringByAppendingString:albumID], ^(NSDictionary<NSString *, NSNumber *> *counts) {
         SGRAlbumPlays *now = weakPlays;
         if (!now || objc_getAssociatedObject(weakPage, &kCountsKey) != now) return;
-        now.counts = counts ?: @{};
-        arrived();
+        NSMutableDictionary<NSString *, NSString *> *written = [NSMutableDictionary dictionary];
+        [counts enumerateKeysAndObjectsUsingBlock:^(NSString *uri, NSNumber *count, BOOL *stop) {
+            written[[uri substringFromIndex:kTrack.length]] = [NSNumberFormatter localizedStringFromNumber:count numberStyle:NSNumberFormatterDecimalStyle];
+        }];
+        now.counts = written;
+        SGRAlbumLayRows(weakPage);
     });
 }
 
-NSString *SGRAlbumCountOf(UIView *page, NSString *title, BOOL *coming) {
-    SGRAlbumPlays *plays = SGRAlbumCountsOn() ? objc_getAssociatedObject(page, &kCountsKey) : nil;
+NSString *SGRAlbumCountOf(UIView *page, UIView *row, BOOL *coming) {
+    SGRAlbumPlays *plays = objc_getAssociatedObject(page, &kCountsKey);
     *coming = plays && !plays.counts;
-    NSNumber *count = title ? plays.counts[title] : nil;
-    return count ? [NSNumberFormatter localizedStringFromNumber:count numberStyle:NSNumberFormatterDecimalStyle] : nil;
+    if (!plays.counts.count) return nil;
+    NSString *more = SGRFindByIdentifier(row, @"Components.UI.ContextMenuButton*", &kMoreKey).accessibilityIdentifier;
+    NSString *trackID = [more componentsSeparatedByString:@"-"].lastObject;
+    return trackID ? plays.counts[trackID] : nil;
 }
 
-void SGRAlbumLayCount(UIView *row, UILabel *artists, NSString *text, CGFloat end) {
-    UILabel *label = objc_getAssociatedObject(row, &kLabelKey);
-    if (!label) {
-        label = [UILabel new];
-        label.isAccessibilityElement = NO;
-        label.textColor = SGRSecondary();
-        objc_setAssociatedObject(row, &kLabelKey, label, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
+UIView *SGRAlbumLayCount(UIView *row, UILabel *artists, NSString *text, CGFloat end) {
+    UILabel *label = (UILabel *)SGLazyChild(row, &kLabelKey, ^UIView *{
+        UILabel *made = [UILabel new];
+        made.isAccessibilityElement = NO;
+        made.textColor = SGRSecondary();
+        return made;
+    });
     BOOL rtl = row.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     label.textAlignment = rtl ? NSTextAlignmentRight : NSTextAlignmentLeft;
     if (![label.font isEqual:artists.font]) label.font = artists.font;
@@ -61,8 +67,6 @@ void SGRAlbumLayCount(UIView *row, UILabel *artists, NSString *text, CGFloat end
     CGRect frame = CGRectMake(MIN(start, end), place.origin.y, fabs(end - start), place.size.height);
     if (!CGRectEqualToRect(label.frame, frame)) label.frame = frame;
     if (label.superview != row) [row addSubview:label];
-}
-
-void SGRAlbumRemoveCount(UIView *row) {
-    [(UIView *)objc_getAssociatedObject(row, &kLabelKey) removeFromSuperview];
+    label.hidden = NO;
+    return label;
 }

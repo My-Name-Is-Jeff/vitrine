@@ -39,7 +39,6 @@
 #import <objc/message.h>
 #import "Core/SGCore.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
-#import "Shared/Lyrics/Lyrics.h"
 #import "Shared/Player/NowPlayingExtras.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/SpotifyMetadata/SpotifyMetadata.h"

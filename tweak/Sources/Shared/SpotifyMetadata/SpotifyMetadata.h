@@ -7,6 +7,6 @@ void SGSpotifyMetadata(NSData *body, void (^done)(NSData *data, NSInteger status
 // The album's track URIs in its order. `done` runs on the main queue, with nil and a sentence for the user when the whole
 // album could not be read.
 void SGSpotifyAlbumTracks(NSString *albumURI, void (^done)(NSArray<NSString *> *uris, NSString *error));
-// How often each of the album's tracks was played on Spotify, by title (SGPlayCounts.h), nil when it could not be asked.
+// How often each of the album's tracks was played on Spotify, by URI (SGPlayCounts.h), nil when it could not be asked.
 // Kept for the launch. `done` runs on the main queue.
 void SGSpotifyPlayCounts(NSString *albumURI, void (^done)(NSDictionary<NSString *, NSNumber *> *counts));

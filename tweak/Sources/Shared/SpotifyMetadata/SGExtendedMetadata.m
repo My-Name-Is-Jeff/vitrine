@@ -20,16 +20,8 @@ NSData *SGMetadataRequest(NSArray<NSString *> *uris, NSArray<NSNumber *> *kinds)
     return SGPBSerialize(entities);
 }
 
-static SGPBField *field(NSArray<SGPBField *> *fields, uint32_t number, uint8_t wire) {
-    for (SGPBField *field in fields) {
-        if (field.number == number && field.wire == wire) return field;
-    }
-    return nil;
-}
-
 static NSArray<SGPBField *> *messageIn(NSArray<SGPBField *> *fields, uint32_t number) {
-    SGPBField *found = field(fields, number, 2);
-    return found ? SGPBParse(found.payload) : nil;
+    return SGPBParse(SGPBFirst(fields, number).payload);
 }
 
 void SGMetadataEach(NSData *reply, void (^use)(NSString *uri, uint64_t kind, NSArray<SGPBField *> *message)) {
@@ -37,17 +29,17 @@ void SGMetadataEach(NSData *reply, void (^use)(NSString *uri, uint64_t kind, NSA
         if (arrayField.number != kReplyArrays || arrayField.wire != 2) continue;
         NSArray<SGPBField *> *array = SGPBParse(arrayField.payload);
         // A provider's status may be missing, but not other than 200 when it is there.
-        SGPBField *provider = field(messageIn(array, kArrayHeader), kArrayStatus, 0);
+        SGPBField *provider = SGPBFirst(messageIn(array, kArrayHeader), kArrayStatus);
         if (provider && provider.varint != 200) continue;
         for (SGPBField *dataField in array) {
             if (dataField.number != kArrayData || dataField.wire != 2) continue;
             NSArray<SGPBField *> *data = SGPBParse(dataField.payload);
-            NSString *uri = SGPBText(field(data, kDataURI, 2));
+            NSString *uri = SGPBText(SGPBFirst(data, kDataURI));
             // proto3 leaves a 0 off the wire, so a missing status reads 0.
-            if (!uri || field(messageIn(data, kDataHeader), kDataStatus, 0).varint != 200) continue;
-            SGPBField *value = field(messageIn(data, kDataAny), kAnyValue, 2);
+            if (!uri || SGPBFirst(messageIn(data, kDataHeader), kDataStatus).varint != 200) continue;
+            SGPBField *value = SGPBFirst(messageIn(data, kDataAny), kAnyValue);
             NSArray<SGPBField *> *message = value ? SGPBParse(value.payload) : nil;
-            if (message) use(uri, field(array, kArrayKind, 0).varint, message);
+            if (message) use(uri, SGPBFirst(array, kArrayKind).varint, message);
         }
     }
 }
