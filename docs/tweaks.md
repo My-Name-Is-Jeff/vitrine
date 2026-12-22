@@ -828,8 +828,12 @@ Redesigned:
                   their place. It opens as the phone turns with the player open, or as the player opens on a phone already on its
                   side; not under a sheet, nor over Spotify's music video unless the lyrics are open, and on an iPad, where
                   Spotify turns by itself, only for the lyrics. Whether the lyrics are open is the portrait player's state, and
-                  add, shuffle, repeat, Connect, the queue and the ⋯ fire Spotify's buttons there. Whatever Spotify presents
-                  turns the screen back, and so does Exit Full Screen in the ⋯ menu, until the phone has stood upright again.
+                  add, shuffle, repeat, Connect, the queue and the ⋯ fire Spotify's buttons there. A sheet of Spotify's or its
+                  music video turns the screen back, and it returns once that has gone if the phone is still on its side; a
+                  sheet the ⋯ menu only reads (Sleep timer's) stays hidden and turns nothing (SGRSystemMenuHolds), and one the
+                  menu shows in its own window (Show Spotify Code) comes up over the screen, still sideways
+                  (SGRSystemMenuShowsSheet). Exit Full Screen in the ⋯ menu turns it back until the phone has stood upright
+                  again.
                   Once it covers the portrait player, that one's field, clip, visualizer and lines hold still
                   (SGRSetCoveringWindow); its own progress timer runs only while the bar shows and the song plays, and its clip not
                   under Reduce Motion, in Low Power Mode or while paused. The Lyrics page's Landscape player switch

@@ -100,8 +100,6 @@ void SGRPlayerSetCoverHidden(BOOL hidden);
 #pragma mark - the lyrics in the player (PlayerLyrics.x)
 
 BOOL SGRPlayerLyricsAvailable(void);
-// Whether the playing track has none: its grace is over and nothing is looking for them any more.
-BOOL SGRPlayerLyricsNone(void);
 BOOL SGRPlayerLyricsOpen(void);
 // The thumbnail on screen while the lyrics are open, in `host`'s coordinates; CGRectNull when lyrics are closed
 // or the thumbnail has not laid out.
@@ -200,6 +198,8 @@ void SGRPlayerShowLandscape(BOOL show);
 // The lyrics opened or closed, or the playing track's lines came in or turned out to be none (PlayerFooter.x,
 // PlayerLyrics.x): the landscape screen shows them as the portrait player does.
 void SGRPlayerLandscapeLyricsChanged(void);
+// Spotify's music video came up in the player or went (PlayerMotion.x): the landscape screen has no place for it.
+void SGRPlayerLandscapeVideoChanged(void);
 // The ⋯ menu switched the background (PlayerVisualiser.m).
 void SGRPlayerLandscapeBackgroundChanged(void);
 

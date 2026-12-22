@@ -215,6 +215,10 @@ static void hidePageSheet(UIViewController *controller) {
     container.userInteractionEnabled = NO;
 }
 
+BOOL SGRSystemMenuHoldsIOS26(UIViewController *sheet) {
+    return sg_pageSheet && sheet == sg_pageSheet;
+}
+
 static NSString *pageMenuIdentifier(NSString *title) {
     return [@"com.vitrine.systemmenu.page." stringByAppendingString:title ?: @""];
 }
@@ -455,9 +459,14 @@ static void lowerWhenEmpty(void) {
     });
 }
 
+BOOL SGRSystemMenuShowsSheetIOS26(void) {
+    return sg_host.windowLevel > UIWindowLevelNormal && sg_host.rootViewController.presentedViewController;
+}
+
 static void raiseHost(UIWindow *window) {
     if (!window || window != sg_host || sg_host.windowLevel >= UIWindowLevelNormal) return;
-    sg_host.windowLevel = UIWindowLevelNormal + 1;
+    // Over the landscape player (PlayerLandscape.x) too, which stays: Spotify takes this sheet down when the scene turns.
+    sg_host.windowLevel = UIWindowLevelNormal + 2;
     lowerWhenEmpty();
 }
 
@@ -956,13 +965,13 @@ static NSString *pageMenuKey(NSString *kind, NSString *title) {
 - (void)pageArrived {
     [_pagePoll invalidate];
     _pageCameAt = CACurrentMediaTime();
-    __weak SGR26MenuSession *weakSelf = self;
     CFTimeInterval started = CACurrentMediaTime();
     __weak UIViewController *weakPage = _page;
     // timer: exact (a 0.1 s poll for the page sheet, which the user waits to see; it ends when the page is read or after kPageWait)
     _pagePoll = [NSTimer timerWithTimeInterval:kRowsPoll repeats:YES block:^(NSTimer *timer) {
-        SGR26MenuSession *session = weakSelf;
-        if (!session || !session->_page) {
+        // Held here: Spotify can have taken down the sheet that held it by now, and the page would stay unseen.
+        SGR26MenuSession *session = self;
+        if (!session->_page) {
             [timer invalidate];
             // A page sheet still held hidden with no session left to show or close it would stay up unseen: it goes.
             UIViewController *left = weakPage;

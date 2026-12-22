@@ -8,8 +8,6 @@
 // How wide the picture is drawn. It reaches SGRLandscapeCoverReach of this as it dissolves, which is how wide the
 // view is to be.
 @property (nonatomic) CGFloat pictureWidth;
-// Takes the picture or the clip there is now, the new one fading in over the last with `animated`.
-- (void)refresh:(BOOL)animated;
 @end
 extern const CGFloat SGRLandscapeCoverReach;
 

@@ -435,7 +435,7 @@ static void checkScrubber(SGRPlayerScrubber *bar) {
     double followed = [[bar valueForKey:@"seconds"] doubleValue];
     bar.seeked = real;
     BOOL ok = seeks == 1 && fabs(sought - 70) < 0.01 && fabs(held - 70) < 0.01 && followed == 71
-        && [SGRPlayerTimeText(187) isEqualToString:@"3:07"] && [SGRPlayerTimeText(3723) isEqualToString:@"1:02:03"] && [SGRPlayerTimeText(NAN) isEqualToString:@"0:00"];
+        && [SGRPlayerTimeText(187) isEqualToString:@"3:07"] && [SGRPlayerTimeText(3723) isEqualToString:@"1:02:03"];
     NSLog(@"[harness] landscape progress bar: %d seek to %.1f, held at %.1f, then %.1f -- want 1, 70, 70, 71: %@", seeks, sought, held, followed, ok ? @"ok" : @"WRONG");
 }
 

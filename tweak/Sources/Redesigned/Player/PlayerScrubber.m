@@ -13,7 +13,7 @@ static const CFTimeInterval kCatchUp = 1.5;
 static const double kStep = 15;   // seconds a VoiceOver swipe moves by
 
 NSString *SGRPlayerTimeText(double seconds) {
-    NSInteger whole = isfinite(seconds) ? MAX(0, (NSInteger)seconds) : 0;
+    NSInteger whole = (NSInteger)seconds;
     NSInteger h = whole / 3600, m = whole / 60 % 60, s = whole % 60;
     return h ? [NSString stringWithFormat:@"%ld:%02ld:%02ld", (long)h, (long)m, (long)s]
              : [NSString stringWithFormat:@"%ld:%02ld", (long)m, (long)s];
@@ -25,7 +25,6 @@ NSString *SGRPlayerTimeText(double seconds) {
     double _seconds, _duration;
     double _grabbedAt;        // the position as the finger landed
     CGFloat _grabX;
-    NSInteger _tenth;         // the tenth of the song the last tap was played for
     BOOL _held;
     double _seekedTo;
     CFTimeInterval _seekedAt;
@@ -74,17 +73,14 @@ NSString *SGRPlayerTimeText(double seconds) {
     CGFloat line = ceil(_played.font.lineHeight);
     _played.frame = CGRectMake(0, kTimesTop, width / 2, line);
     _left.frame = CGRectMake(width / 2, kTimesTop, width / 2, line);
-    [self placeFill];
+    [self showSeconds];
 }
 
-- (void)placeFill {
+- (void)showSeconds {
     CGSize size = _track.bounds.size;
     CGFloat scale = self.traitCollection.displayScale ?: 3;
     CGRect frame = CGRectMake(0, 0, _duration > 0 ? round(size.width * _seconds / _duration * scale) / scale : 0, size.height);
     if (!CGRectEqualToRect(_fill.frame, frame)) _fill.frame = frame;
-}
-
-- (void)showTimes {
     NSString *played = SGRPlayerTimeText(_seconds), *left = [@"-" stringByAppendingString:SGRPlayerTimeText(_duration - floor(_seconds))];
     if (![_played.text isEqualToString:played]) _played.text = played;
     if (![_left.text isEqualToString:left]) _left.text = left;
@@ -102,8 +98,7 @@ NSString *SGRPlayerTimeText(double seconds) {
     if (_held) return;
     if (_seekedAt > 0 && CACurrentMediaTime() - _seekedAt < kCatchUp && fabs(position - _seekedTo) > kCaughtUp) return;
     _seconds = isfinite(position) ? MIN(MAX(0, position), duration) : 0;
-    [self placeFill];
-    [self showTimes];
+    [self showSeconds];
 }
 
 #pragma mark - the finger
@@ -117,32 +112,21 @@ NSString *SGRPlayerTimeText(double seconds) {
     }, nil);
 }
 
-static NSInteger tenthOf(double position, double duration) {
-    return (NSInteger)floor(MIN(position / duration, 0.9999) * 10);
-}
-
 - (BOOL)beginTrackingWithTouch:(UITouch *)touch withEvent:(UIEvent *)event {
     if (_duration <= 0) return NO;
     _grabX = [touch locationInView:self].x;
     _grabbedAt = _seconds;
-    _tenth = tenthOf(_seconds, _duration);
-    SGPlayFeedback(SGFeedbackGrab);
+    SGScrubBegan(_seconds / _duration);
     [self setHeld:YES];
     return YES;
 }
 
 - (BOOL)continueTrackingWithTouch:(UITouch *)touch withEvent:(UIEvent *)event {
     if (!_held) return NO;
-    double was = _seconds;
     CGFloat width = MAX(1, self.bounds.size.width);
     _seconds = MIN(MAX(0, _grabbedAt + ([touch locationInView:self].x - _grabX) / width * _duration), _duration);
-    BOOL edge = _seconds <= 0 || _seconds >= _duration;
-    NSInteger tenth = tenthOf(_seconds, _duration);
-    if (edge && was != _seconds) SGPlayFeedback(SGFeedbackEdge);
-    else if (!edge && tenth != _tenth) SGPlayFeedback(SGFeedbackDetent);
-    _tenth = tenth;
-    [self placeFill];
-    [self showTimes];
+    SGScrubMoved(_seconds / _duration);
+    [self showSeconds];
     return YES;
 }
 
@@ -157,14 +141,12 @@ static NSInteger tenthOf(double position, double duration) {
     if (!_held) return;
     _seconds = _grabbedAt;
     [self setHeld:NO];
-    [self showTimes];
 }
 
 - (void)seekTo:(double)seconds {
     _seconds = _seekedTo = MIN(MAX(0, seconds), _duration);
     _seekedAt = CACurrentMediaTime();
-    [self placeFill];
-    [self showTimes];
+    [self showSeconds];
     if (self.seeked) self.seeked(_seconds);
 }
 

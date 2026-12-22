@@ -95,6 +95,7 @@ static UIImage *melted(UIImage *image, CGSize size, CGFloat scale) {
     [center addObserver:self selector:@selector(playOrHold) name:UIApplicationDidBecomeActiveNotification object:nil];
     [center addObserver:self selector:@selector(resigning) name:UIApplicationWillResignActiveNotification object:nil];
     SGAddPlayerStateObserver(self);
+    [self refresh:NO];
     return self;
 }
 
@@ -154,7 +155,7 @@ static UIImage *melted(UIImage *image, CGSize size, CGFloat scale) {
             SGRLandscapeCover *cover = weakSelf;
             if (!image || !cover || turn != cover->_turn) return;
             UIImageView *still = cover->_still;
-            if (!animated && !still.image) still.image = image;
+            if (!animated) still.image = image;
             // On the field's clock, so the picture and the colors behind it change as one.
             else [UIView transitionWithView:still duration:SGRCrossfade options:UIViewAnimationOptionTransitionCrossDissolve
                                  animations:^{ still.image = image; } completion:nil];
@@ -175,12 +176,10 @@ static UIImage *melted(UIImage *image, CGSize size, CGFloat scale) {
 - (void)showClip:(NSURL *)file animated:(BOOL)animated {
     if (file == _file || [file isEqual:_file]) return;
     UIView *last = _clip;
-    AVQueuePlayer *lastPlayer = _player;
     [self dropClip];
     _clip = nil;
     if (last) {
         SGRAnimate(SGRMotionFade, ^{ last.alpha = 0; }, ^(BOOL finished) {
-            [lastPlayer pause];
             [last removeFromSuperview];
         });
     }

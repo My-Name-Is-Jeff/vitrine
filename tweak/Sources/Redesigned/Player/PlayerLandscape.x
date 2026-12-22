@@ -31,6 +31,7 @@
 #import "Shared/Player/PlayerEvents.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Sing/Sing.h"
+#import "Redesigned/ContextMenu/ContextMenu.h"
 #import "Player.h"
 #import "PlayerLandscape.h"
 
@@ -68,6 +69,10 @@ static UIControl *spotifyControl(NSString *identifier, const void *key) {
     UIView *view = SGRFindByIdentifier(SGRPlayerSpotifyView(), identifier, key);
     return [view isKindOfClass:UIControl.class] ? (UIControl *)view : nil;
 }
+
+static UIControl *addControl(void) { return spotifyControl(@"Components.UI.AddToButton", &kAddKey); }
+static UIControl *shuffleControl(void) { return spotifyControl(@"Components.UI.ShuffleButton", &kShuffleKey); }
+static UIControl *repeatControl(void) { return spotifyControl(@"Nowplaying-RepeatButton", &kRepeatKey); }
 
 static id<SPTPlayer> player(void) {
     id player = SGKaraokePlayer();
@@ -153,7 +158,7 @@ static id<SPTPlayer> player(void) {
     [view addSubview:_field];
     _cover = [SGRLandscapeCover new];
     [view addSubview:_cover];
-    [self showArtwork:NO];
+    [self artworkChanged];
 
     _stage = [UIView new];
     _stage.alpha = 0;
@@ -167,7 +172,7 @@ static id<SPTPlayer> player(void) {
     [view addSubview:_title];
     [view addSubview:_artist];
     _add = [self button:@"plus.circle" size:kAddSize label:@"Add to playlist" in:view tap:^(SGRLandscapeLyricsController *screen) {
-        SGRActivate(spotifyControl(@"Components.UI.AddToButton", &kAddKey));
+        SGRActivate(addControl());
         [screen readAddLater];
     }];
     _more = [self button:@"ellipsis" size:kMoreSize label:@"More" in:view tap:^(SGRLandscapeLyricsController *screen) {
@@ -175,13 +180,13 @@ static id<SPTPlayer> player(void) {
     }];
 
     _scrubber = [SGRPlayerScrubber new];
-    _scrubber.seeked = ^(double seconds) { [player() seekTo:seconds]; };
+    _scrubber.seeked = ^(double seconds) { SGKaraokeSeek(lround(seconds * 1000)); };
     [_controls addSubview:_scrubber];
     _shuffle = [self button:@"shuffle" size:kModeSize label:@"Shuffle" in:_controls tap:^(SGRLandscapeLyricsController *screen) {
-        SGRActivate(spotifyControl(@"Components.UI.ShuffleButton", &kShuffleKey));
+        SGRActivate(shuffleControl());
     }];
     _repeat = [self button:@"repeat" size:kModeSize label:@"Repeat" in:_controls tap:^(SGRLandscapeLyricsController *screen) {
-        SGRActivate(spotifyControl(@"Nowplaying-RepeatButton", &kRepeatKey));
+        SGRActivate(repeatControl());
     }];
     _previous = [self button:@"backward.fill" size:kSkipSize label:@"Previous track" in:_controls tap:^(SGRLandscapeLyricsController *screen) { [screen skip:-1]; }];
     _play = [self button:@"pause.fill" size:kPlaySize label:@"Pause" in:_controls tap:^(SGRLandscapeLyricsController *screen) { [screen togglePlay]; }];
@@ -212,13 +217,14 @@ static id<SPTPlayer> player(void) {
     _wake = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(wake)];
     _wake.delegate = self;
     _wake.cancelsTouchesInView = NO;
+    _wake.delaysTouchesEnded = NO;
     _wake.enabled = NO;
     [view addGestureRecognizer:_wake];
 
     SGAddPlayerStateObserver(self);
     [self playerStateDidChange:SGPlayerState()];
     [self showRoute];
-    [self showLyrics:NO];
+    [self showLyrics];
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     [center addObserver:self selector:@selector(artworkChanged) name:SGRNowPlayingArtworkDidChangeNotification object:nil];
     [center addObserver:self selector:@selector(holdField) name:SGRPlayerMotionDidChangeNotification object:nil];
@@ -232,6 +238,10 @@ static id<SPTPlayer> player(void) {
     [NSNotificationCenter.defaultCenter removeObserver:self];
     [_rest invalidate];
     [_progress invalidate];
+}
+
+- (BOOL)upright {
+    return !isPad() && self.view.bounds.size.height > self.view.bounds.size.width;
 }
 
 - (CGFloat)columnRight {
@@ -251,7 +261,7 @@ static id<SPTPlayer> player(void) {
 
     // A phone always ends up on its side: the picture is laid out for that from the first pass, upright still, so it is
     // drawn by the time the screen has turned, and not drawn anew as the screen turns back.
-    BOOL upright = !isPad() && height > width;
+    BOOL upright = [self upright];
     CGFloat tall = upright ? width : height, picture = MIN(tall, round((upright ? height : width) * kColumnLeft * kCoverShare));
     _cover.pictureWidth = picture;
     _cover.frame = CGRectMake(0, 0, ceil(picture * SGRLandscapeCoverReach), tall);
@@ -284,6 +294,8 @@ static id<SPTPlayer> player(void) {
 }
 
 - (void)placeStage {
+    // The lines are measured anew for each width, and the upright one is only passed through on a turn.
+    if ([self upright]) return;
     CGFloat width = self.view.bounds.size.width, height = self.view.bounds.size.height, rows = MIN(height, kTallest);
     CGFloat left = round(width * kColumnLeft), column = [self columnRight] - left;
     // The lines have a margin of their own inside their view, so their text starts at the column's edge. On their own
@@ -323,15 +335,10 @@ static id<SPTPlayer> player(void) {
 
 #pragma mark - what is shown
 
-- (void)showArtwork:(BOOL)animated {
+- (void)artworkChanged {
     NSString *identity = nil;
     UIImage *art = SGRNowPlayingArtwork(NULL, &identity);
-    if (art) [_field setArtwork:art identity:identity animated:animated];
-    if (!animated) [_cover refresh:NO];
-}
-
-- (void)artworkChanged {
-    [self showArtwork:YES];
+    if (art) [_field setArtwork:art identity:identity animated:YES];
     [self showModes];
 }
 
@@ -350,9 +357,10 @@ static id<SPTPlayer> player(void) {
     _title.text = state.track.trackTitle;
     if (![uri isEqualToString:_uri]) {
         _uri = uri;
-        // Every artist, as Spotify's own line has them; an episode has none by that name, and shows its show.
+        // Every artist, as Spotify's own line has them. An episode has none, and its show is its album.
         NSArray<NSString *> *artists = [SGArtistsOfTrack(state.track) valueForKey:SGArtistName];
-        _artist.text = artists.count ? [artists componentsJoinedByString:@", "] : state.track.artistName;
+        _artist.text = artists.count ? [artists componentsJoinedByString:@", "] : state.track.artistName.length ? state.track.artistName : state.track.metadata[@"album_title"];
+        [self readAddLater];
     }
     [_play.glyph setSymbol:state.isPaused ? @"play.fill" : @"pause.fill" animated:YES];
     _play.accessibilityLabel = _play.largeContentTitle = state.isPaused ? @"Play" : @"Pause";
@@ -365,17 +373,18 @@ static id<SPTPlayer> player(void) {
     _scrubber.userInteractionEnabled = ![uri hasPrefix:@"spotify:ad:"];
     [self holdField];
     [self showModes];
-    [self readAddLater];
+    [self readAdd];
     // A pause brings the buttons back and keeps them; playing again, from here or anywhere, starts the clock.
     if (state.isPaused) [self wake];
     else if (!_rest && !_alone) [self restartRest];
     [self runProgress];
 }
 
-// Every report: a seek, and repeat, which the change above says nothing of.
+// Every report: a seek, repeat, and playback moved to another device, which the change above says nothing of.
 - (void)playerStateDidReport:(SPTPlayerState *)state {
     [self showProgress];
     [self showModes];
+    [self showRoute];
 }
 
 - (void)showJump:(SGRGlyphButton *)button symbol:(NSString *)symbol label:(NSString *)label {
@@ -387,11 +396,12 @@ static id<SPTPlayer> player(void) {
 
 // Shuffle and repeat are there where Spotify's own are, and under the switches that hide those.
 - (void)showModes {
+    if (_lines) return;
     SPTPlayerOptions *options = SGPlayerState().options;
     [self showMode:_shuffle on:options.shufflingContext symbol:@"shuffle"
-              from:SGHidden(SGRKeyPlayerHideShuffle) ? nil : spotifyControl(@"Components.UI.ShuffleButton", &kShuffleKey)];
+              from:SGHidden(SGRKeyPlayerHideShuffle) ? nil : shuffleControl()];
     [self showMode:_repeat on:options.repeatingContext || options.repeatingTrack symbol:options.repeatingTrack ? @"repeat.1" : @"repeat"
-              from:SGHidden(SGRKeyPlayerHideRepeat) ? nil : spotifyControl(@"Nowplaying-RepeatButton", &kRepeatKey)];
+              from:SGHidden(SGRKeyPlayerHideRepeat) ? nil : repeatControl()];
 }
 
 - (void)showMode:(SGRGlyphButton *)button on:(BOOL)on symbol:(NSString *)symbol from:(UIControl *)control {
@@ -410,7 +420,7 @@ static id<SPTPlayer> player(void) {
 // The add button shows what Spotify's shows. Its view changes a while after the track does or a tap, and says nothing
 // of it, so it is read again then.
 - (void)readAdd {
-    UIControl *add = spotifyControl(@"Components.UI.AddToButton", &kAddKey);
+    UIControl *add = addControl();
     if (_add.hidden != !add) {
         _add.hidden = !add;
         [self.view setNeedsLayout];
@@ -477,8 +487,7 @@ static id<SPTPlayer> player(void) {
 
 - (void)skip:(NSInteger)way {
     SGPlayFeedback(SGFeedbackSkip);
-    SPTPlayerState *state = SGPlayerState();
-    if (_episode) [player() seekTo:MIN(MAX(0, (state.isPaused ? state.positionAsOfTimestamp : state.position) + way * kJump), state.duration)];
+    if (_episode) SGKaraokeSeek(MIN(SGKaraokePositionMs() + way * kJump * 1000, SGPlayerState().duration * 1000));
     else if (way < 0) [player() skipToPreviousTrackWithOptions:nil];
     else [player() skipToNextTrackWithOptions:nil];
 }
@@ -498,7 +507,7 @@ static id<SPTPlayer> player(void) {
 
 // The lyrics or the controls on the column, as the portrait player has them open or not: one crossfade, the title and
 // its buttons moving to their row in it.
-- (void)showLyrics:(BOOL)animated {
+- (void)showLyrics {
     SGRPlayerLyricsButtonFollow(_lyricsButton);
     BOOL lines = SGRPlayerLyricsOpen();
     if (lines == _lines) return;
@@ -514,6 +523,7 @@ static id<SPTPlayer> player(void) {
         [UIView performWithoutAnimation:^{ [self placeStage]; }];
     }
     [self runProgress];
+    [self showModes];
     void (^change)(void) = ^{
         stage.alpha = lines ? 1 : 0;
         self->_controls.alpha = lines ? 0 : 1;
@@ -524,7 +534,7 @@ static id<SPTPlayer> player(void) {
     void (^done)(BOOL) = ^(BOOL finished) {
         if (!self->_lines) [stage removeFromSuperview];
     };
-    if (animated && view.window) SGRAnimateLayout(view, change, done);
+    if (view.window) SGRAnimateLayout(view, change, done);
     else {
         change();
         done(YES);
@@ -676,8 +686,15 @@ static SGRLandscapeLyricsController *shownScreen(void) {
     return (SGRLandscapeLyricsController *)sg_window.rootViewController;
 }
 
+static void followPlayer(void);
+
 void SGRPlayerLandscapeLyricsChanged(void) {
-    [shownScreen() showLyrics:YES];
+    [shownScreen() showLyrics];
+    followPlayer();
+}
+
+void SGRPlayerLandscapeVideoChanged(void) {
+    followPlayer();
 }
 
 void SGRPlayerLandscapeBackgroundChanged(void) {
@@ -721,36 +738,51 @@ void SGRPlayerShowLandscape(BOOL show) {
                     break;
                 }
             }
+            // The phone may have been laid on its side again meanwhile, when this window still counted as over the player.
+            followPlayer();
         });
         SGLog(@"redesign player: turned back");
     }
 }
 
-// The player open and still, with nothing over it. A music video stays in Spotify's player, and an iPad's Spotify turns
-// by itself, so there the screen is only the lyrics'.
-static BOOL mayTurn(void) {
-    return !sg_shut && SGEnabled(SGRKeyLyricsLandscape) && SGPlayerIsOpen() && !SGRPlayerIsTransitioning() && !SGRPlayerCoveredBySheet()
-        && (SGRPlayerLyricsOpen() || (!isPad() && !SGRPlayerVideoShowing()));
+// What the player shows has a place on the screen: a music video stays in Spotify's player, and an iPad's Spotify turns by
+// itself, so there the screen is only the lyrics'.
+static BOOL belongs(void) {
+    return SGRPlayerLyricsOpen() || (!isPad() && !SGRPlayerVideoShowing());
+}
+
+// The screen goes with what it has no place for, and comes on a phone already on its side once the player is open and
+// still with nothing over it.
+static void followPlayer(void) {
+    if (sg_window) {
+        if (!belongs()) SGRPlayerShowLandscape(NO);
+    } else if (UIDeviceOrientationIsLandscape(UIDevice.currentDevice.orientation) && !sg_shut && SGEnabled(SGRKeyLyricsLandscape) && belongs()
+               && SGPlayerIsOpen() && !SGRPlayerIsTransitioning() && !SGRPlayerCoveredBySheet()) {
+        SGRPlayerShowLandscape(YES);
+    }
 }
 
 static void orientationChanged(void) {
-    UIDeviceOrientation orientation = UIDevice.currentDevice.orientation;
-    if (UIDeviceOrientationIsLandscape(orientation)) {
-        if (mayTurn()) SGRPlayerShowLandscape(YES);
-    } else if (orientation == UIDeviceOrientationPortrait) {
+    if (UIDevice.currentDevice.orientation == UIDeviceOrientationPortrait) {
         sg_shut = NO;
         SGRPlayerShowLandscape(NO);
-    }
+    } else followPlayer();
 }
 
 // Something of Spotify's came up in a window under the screen: a device picker, the queue, an alert.
 %hook UIViewController
 - (void)presentViewController:(UIViewController *)presented animated:(BOOL)animated completion:(void (^)(void))completion {
     %orig;
-    if (!sg_window) return;
+    if (!sg_window || SGRSystemMenuHolds(presented)) return;
     // Where it came up, not where it was asked for: the ⋯ menu takes Spotify's sheet into an unseen window of its own.
     UIWindow *window = presented.presentingViewController.viewIfLoaded.window;
     if (window && window != sg_window && window.windowLevel == UIWindowLevelNormal) SGRPlayerShowLandscape(NO);
+}
+
+// And went, by a swipe as well: a phone still on its side has the player back on its side.
+- (void)viewDidDisappear:(BOOL)animated {
+    %orig;
+    if (!sg_window && self.isBeingDismissed && SGPlayerIsOpen()) dispatch_async(dispatch_get_main_queue(), ^{ followPlayer(); });
 }
 %end
 
@@ -766,7 +798,7 @@ static void orientationChanged(void) {
         }];
         // The phone may have turned while the player was on its way up.
         [center addObserverForName:SGPlayerTransitionEndedNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
-            dispatch_async(dispatch_get_main_queue(), ^{ orientationChanged(); });
+            dispatch_async(dispatch_get_main_queue(), ^{ followPlayer(); });
         }];
     });
 }

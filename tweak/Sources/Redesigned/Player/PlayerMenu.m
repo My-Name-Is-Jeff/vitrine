@@ -22,7 +22,6 @@
 #import "Settings/SGPageStyle.h"
 #import "Player.h"
 
-
 static UIImage *symbol(NSString *name) {
     return [UIImage systemImageNamed:name];
 }
@@ -482,31 +481,31 @@ static NSString *sheetKind(void) {
     return parts.count > 2 ? parts[1] : @"";
 }
 
-// Whether the ⋯ laid out last is the AI DJ's, whose sheet has rows of its own (feedback, language, voice), so it is
-// kept apart from a song's.
+// Whether the ⋯ laid out last is the AI DJ's, whose sheet the landscape player's ⋯ opens then.
 static BOOL sg_djMenu;
 
-static void watch(UIView *button, UIAction *(^extra)(void)) {
+static void watch(UIView *button, UIAction *(^extra)(void), SGRMenuKind kind) {
     __weak UIView *more = button;
     SGRSystemMenuWatch(button, ^NSArray<UIMenuElement *> *{
         NSArray<UIMenuElement *> *items = playerItems(more);
         return extra ? [@[extra()] arrayByAddingObjectsFromArray:items] : items;
-    }, ^NSString *{ return sg_djMenu ? @"dj" : sheetKind(); });
+    }, kind);
 }
 
 void SGRPlayerMenuWatch(UIView *button) {
     sg_djMenu = NO;
-    watch(button, nil);
+    watch(button, nil, ^NSString *{ return sheetKind(); });
 }
 
+// The AI DJ's sheet has rows of its own (feedback, language, voice), so it is kept apart from a song's.
 void SGRDJPlayerMenuWatch(UIView *button) {
     sg_djMenu = YES;
-    watch(button, nil);
+    watch(button, nil, ^NSString *{ return @"dj"; });
 }
 
 void SGRPlayerLandscapeMenuWatch(UIView *button, void (^turnBack)(void)) {
     watch(button, ^UIAction *{
         return [UIAction actionWithTitle:SGL(@"Exit Full Screen") image:symbol(@"arrow.down.right.and.arrow.up.left") identifier:nil
                                  handler:^(__unused UIAction *action) { turnBack(); }];
-    });
+    }, ^NSString *{ return sg_djMenu ? @"dj" : sheetKind(); });
 }

@@ -162,7 +162,7 @@ static NSString *playingEpisode(void) {
     return [uri hasPrefix:prefix] && uri.length > prefix.length ? [uri substringFromIndex:prefix.length] : nil;
 }
 
-void SGRPlayerLyricsTapped(void) {
+static void lyricsTapped(void) {
     NSString *episode = playingEpisode();
     if (episode && !SGRPlayerLyricsOpen())
         SGOpenSpotifyURI([NSURL URLWithString:[@"spotify:readalong:" stringByAppendingString:episode]]);
@@ -202,7 +202,7 @@ void SGRPlayerLyricsButtonFollow(SGRGlyphButton *glyph) {
 SGRGlyphButton *SGRPlayerMakeLyricsButton(void) {
     SGRGlyphButton *glyph = [SGRGlyphButton buttonWithSymbol:kLyricsSymbol pointSize:kLyricsGlyphSize title:@"Lyrics"];
     glyph.glyph.tintColor = SGRSecondary();
-    glyph.onTap = ^{ SGRPlayerLyricsTapped(); };
+    glyph.onTap = ^{ lyricsTapped(); };
     SGRPlayerLyricsMenuWatch(glyph);
     return glyph;
 }
@@ -655,12 +655,21 @@ void SGRPlayerCoverConnect(UIView *arranged, UIView *glyph) {
     objc_setAssociatedObject(arranged, &kConnectHitKey, [NSValue valueWithCGRect:square], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
-// Connect's glyph, ready to be moved: Connect laid out first, since the glyph is unsized until it is (the first time the
-// player opens), and its device name hidden. The name is a MarqueeLabel on the phone's speaker and a plain Encore label
-// on AirPods; Connect holds nothing else that draws text. With no glyph yet the caller leaves Connect where Spotify put
-// it, and `host` looks again on the next turn of the run loop.
 static __weak UIView *sg_connect;
 
+// The device's name on Connect: a MarqueeLabel on the phone's speaker and a plain Encore label on AirPods.
+static NSString *connectName(UIView *connect) {
+    UIView *label = SGFirstView(connect, ^BOOL(UIView *view) {
+        return ([view isKindOfClass:UILabel.class] || SGClassNamed(view.class, @"MarqueeLabel"))
+            && [view respondsToSelector:@selector(text)] && ((UILabel *)view).text.length > 0;
+    });
+    NSString *name = ((UILabel *)label).text ?: connect.accessibilityLabel;
+    return name.length ? name : nil;
+}
+
+// Connect's glyph, ready to be moved: Connect laid out first, since the glyph is unsized until it is (the first time the
+// player opens), and its device name hidden; Connect holds nothing else that draws text. With no glyph yet the caller
+// leaves Connect where Spotify put it, and `host` looks again on the next turn of the run loop.
 UIView *SGRPlayerConnectGlyphIn(UIView *host, UIView *connect) {
     if (connect) sg_connect = connect;
     [connect layoutIfNeeded];
@@ -671,18 +680,17 @@ UIView *SGRPlayerConnectGlyphIn(UIView *host, UIView *connect) {
         __weak UIView *weakHost = host;
         dispatch_async(dispatch_get_main_queue(), ^{ [weakHost setNeedsLayout]; });
     }
-    __block NSString *connectName = nil;
     SGForEachView(connect, ^(UIView *view) {
-        if ([view isKindOfClass:UILabel.class] || SGClassNamed(view.class, @"MarqueeLabel")) {
-            if (!connectName && [view respondsToSelector:@selector(text)]) {
-                NSString *labelText = ((UILabel *)view).text;
-                if (labelText.length > 0) connectName = labelText;
-            }
-            SGRPlayerVanish(view);
-        }
+        if ([view isKindOfClass:UILabel.class] || SGClassNamed(view.class, @"MarqueeLabel")) SGRPlayerVanish(view);
     });
-    if (!connectName && connect.accessibilityLabel.length > 0) connectName = connect.accessibilityLabel;
-    if (glyph) standInForConnect((UIImageView *)glyph, connectName);
+    NSString *name = connectName(connect);
+    if (glyph) standInForConnect((UIImageView *)glyph, name);
+    // Another device of the same kind has the same glyph, and only its name says so.
+    static NSString *lastName;
+    if (name != lastName && ![name isEqualToString:lastName]) {
+        lastName = [name copy];
+        [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerRouteDidChangeNotification object:nil];
+    }
     return glyph;
 }
 
@@ -701,10 +709,7 @@ NSString *SGRPlayerRouteName(void) {
         return sg_routeIsLocalAccessory ? AVAudioSession.sharedInstance.currentRoute.outputs.firstObject.portName : nil;
     }
     // Spotify's button spells the device out, its label vanished by the portrait footer but kept up to date.
-    UILabel *name = (UILabel *)SGFirstView(sg_connect, ^BOOL(UIView *view) {
-        return [view isKindOfClass:UILabel.class] && ((UILabel *)view).text.length > 0;
-    });
-    return name.text;
+    return connectName(sg_connect);
 }
 
 // The view around the button has the tap that opens the picker (9.2.10); the button itself answers nothing.
