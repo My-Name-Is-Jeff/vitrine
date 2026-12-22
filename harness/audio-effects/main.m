@@ -974,6 +974,17 @@ static void checkAmbient(void) {
     SGDSPEngineSetAmbient(engine, true, SGDSPAmbientWhite, 50);
     run(engine, b, kPattern1024);
     double less = loudness(settled(b)) - loudness(settled(a));
+    // What Music Haptics hears: a tone with the noise on it comes back as the tone, a block late.
+    static float tone[1024], lanes[2][1024], alone[1024];
+    double off = 0;
+    bool given = true;
+    for (int n = 0; n < 40; n++) {
+        for (int i = 0; i < 1024; i++) tone[i] = lanes[0][i] = lanes[1][i] = 0.3f * sinf(2 * (float)M_PI * i / 64);
+        SGDSPEngineProcess(engine, lanes[0], lanes[1], 1024);
+        given = SGDSPEngineMusic(engine, alone, 1024) && given;
+        for (int i = 0; i < 1024 && n > 1; i++) off = fmax(off, fabs(alone[i] - tone[i]));
+    }
+    CHECK(given && off < 1e-6, "a tone under noise is heard alone to within %.1g", off);
     SGDSPEngineSetSourceGain(engine, 0);
     Audio faded = makeAudio((size_t)kRate);
     run(engine, faded, kPattern1024);
@@ -986,6 +997,7 @@ static void checkAmbient(void) {
     SGDSPEngineSetAmbient(engine, false, SGDSPAmbientBrown, 50);
     run(engine, c, kPattern1024);
     silent = finiteAndBounded(settled(c), 0, &peak);
+    CHECK(!SGDSPEngineMusic(engine, alone, 1024), "with the effect off there is nothing to take out");
     CHECK(fabs(less + 12) < 0.5 && silent, "50%% is %.1f dB under 100%%; switched off, the peak is %g", -less, peak);
     freeAudio(a);
     freeAudio(b);

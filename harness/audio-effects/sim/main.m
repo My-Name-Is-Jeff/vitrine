@@ -58,6 +58,8 @@ typedef struct { float left, right; UInt32 frames; bool silent; } ProbeCall;
 // One ring per output: [0] the chain the script starts with, [1] the second chain run beside it.
 static ProbeCall sg_calls[2][kProbeCalls];
 static atomic_uint sg_callCount[2];
+// What Music Haptics is given (SGAudioMusicAlone) for the first output: -1 nothing, 0 silence, 1 a sound.
+static atomic_int sg_musicAlone;
 
 static OSStatus probe(void *refCon, AudioUnitRenderActionFlags *flags, const AudioTimeStamp *timestamp, UInt32 bus,
                       UInt32 frames, AudioBufferList *data) {
@@ -75,6 +77,13 @@ static OSStatus probe(void *refCon, AudioUnitRenderActionFlags *flags, const Aud
     unsigned n = atomic_load(&sg_callCount[which]);
     sg_calls[which][n % kProbeCalls] = (ProbeCall){(float)(left / frames), (float)(right / frames), frames, (*flags & kAudioUnitRenderAction_OutputIsSilence) != 0};
     atomic_store(&sg_callCount[which], n + 1);
+    if (which == 0) {
+        static float alone[4096];
+        BOOL given = SGAudioMusicAlone(timestamp->mHostTime, alone, frames);
+        float most = 0;
+        for (UInt32 i = 0; given && i < frames; i++) most = fmaxf(most, fabsf(alone[i]));
+        atomic_store(&sg_musicAlone, !given ? -1 : most > 0 ? 1 : 0);
+    }
     // Last in line and measured, so the Mac plays nothing.
     for (UInt32 i = 0; i < data->mNumberBuffers; i++) memset(data->mBuffers[i].mData, 0, data->mBuffers[i].mDataByteSize);
     return noErr;
@@ -345,6 +354,12 @@ static void check(OSStatus status, const char *what) {
                 unsigned frames, silent;
                 level(3, &left, &right, &frames, &silent);
                 NSLog(@"[harness]        the tail's last renders: left %.1f dB, right %.1f dB, %u of them flagged silent", left, right, silent);
+            }
+            if (label) {
+                int want = [label hasPrefix:@"white noise"] || [label hasPrefix:@"the sleep timer"] || [label hasPrefix:@"and at 0"] ? 0 : -1;
+                int got = atomic_load(&sg_musicAlone);
+                if (got != want) sg_failures++;
+                NSLog(@"[harness] %@        the music alone: %d (want %d)", got == want ? @"  ok  " : @"FAILED", got, want);
             }
             if ([label hasPrefix:@"a convolver file"]) {
                 NSString *error = SGDSPError(SGKeyDSPConvolver);

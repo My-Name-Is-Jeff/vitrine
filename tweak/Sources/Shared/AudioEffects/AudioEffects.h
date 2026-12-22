@@ -156,3 +156,8 @@ typedef void (*SGAudioOutputReader)(const float *samples, uint32_t count, double
 // One reader at a time; NULL takes it off. Any thread. A reader taken off can still be in a call that began
 // before, so what it touches has to outlive it.
 void SGAudioSetOutputReader(SGAudioOutputReader reader);
+
+// The music output's buffer of up to 4096 frames, mono, as it was before an ambient sound was added to it, for a
+// listener that follows the music (Music Haptics). `hostTime` is the render's. Answers NO, and writes nothing, when
+// the buffer has no ambient sound in it. That output's render thread only, after the effects' notify.
+BOOL SGAudioMusicAlone(uint64_t hostTime, float *mono, uint32_t frames);

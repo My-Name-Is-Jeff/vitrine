@@ -204,6 +204,16 @@ static void readOut(SGAudioOutputReader reader, AudioUnitRenderActionFlags flags
 // while the old one is still inside: the new one's buffer then passes as it is, untouched and unread.
 static atomic_flag sg_inNotify = ATOMIC_FLAG_INIT;
 
+static uint64_t sg_processedAt;   // the host time of the last buffer the engine had
+
+BOOL SGAudioMusicAlone(uint64_t hostTime, float *mono, uint32_t frames) {
+    if (!atomic_load_explicit(&sg_running, memory_order_acquire)) return NO;
+    if (atomic_flag_test_and_set_explicit(&sg_inNotify, memory_order_acquire)) return NO;
+    BOOL alone = hostTime == sg_processedAt && SGDSPEngineMusic(atomic_load_explicit(&sg_engine, memory_order_acquire), mono, frames);
+    atomic_flag_clear_explicit(&sg_inNotify, memory_order_release);
+    return alone;
+}
+
 // `refCon` is the unit; only the music's output is processed and read.
 static OSStatus rendered(void *refCon, AudioUnitRenderActionFlags *flags, const AudioTimeStamp *timestamp, UInt32 bus,
                          UInt32 frames, AudioBufferList *data) {
@@ -217,6 +227,7 @@ static OSStatus rendered(void *refCon, AudioUnitRenderActionFlags *flags, const 
         if (engine && SGDSPEngineSampleRate(engine) == loadDouble(&sg_rateBits)) {
             SGDSPEngineSetSourceGain(engine, SGPlayerGainNow());
             processBuffer(engine, flags, frames, data);
+            sg_processedAt = timestamp->mHostTime;
         }
     }
     SGAudioOutputReader reader = atomic_load_explicit(&sg_reader, memory_order_acquire);

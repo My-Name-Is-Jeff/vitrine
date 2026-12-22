@@ -429,7 +429,8 @@ Shared:
                   keeps the gain given last (SGDSPFilters.m). The effects are the SGDSP*.m files, on Accelerate,
                   Apple's Reverb2 unit, libbs2b and EEL2 (vendor/audio). Ambient sound (SGDSPAmbient.m) adds rain,
                   waves, wind or a colored noise to the music, made from random numbers as it plays, so there are no
-                  sound files. It runs last, so the other effects do not change it. Settings apply as they change, on a queue of
+                  sound files. It runs last, so no other effect changes it. Music Haptics
+                  hears the music without it (SGAudioMusicAlone). Settings apply as they change, on a queue of
                   its own; the file effects read their files from Documents/Vitrine/Audio effects
                   (AudioEffectsFiles.m). Presets and Headphones (AudioEffectsPresets.h lists their files): seven
                   built-in presets over a reset that keep the Graphic EQ, the user's own as a copy of every dsp key, the
