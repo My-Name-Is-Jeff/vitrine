@@ -32,7 +32,6 @@
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
-#import "Shared/Flags/Flags.h"
 #import "Shared/Navigation/Links.h"
 #import "Shared/Pixie/PixieDownloads.h"
 #import "Shared/Player/PlayerState.h"
@@ -389,12 +388,12 @@ static void applyHeader(UIView *header, BOOL full) {
     objc_setAssociatedObject(header, &kSizeKey, [NSValue valueWithCGSize:size], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 
     UIView *bar = keepBar(header);
-    // Spotify's "AI Persona": a tag in a plain view of its own, which has the tap. Looked for here and not through the
-    // whole header, since few artists have one and this runs on every step of a scroll.
+    // Spotify's "AI Persona", in a plain view that has the tap; there only for such an artist, with Spotify's flag on
+    // (Shared/Flags/AIBadges.m). Looked for here, not through the whole header: this runs on every step of a scroll.
     UIView *badge = nil;
     for (UIView *sub in header.subviews) {
         if (sub != bar) blank(sub);
-        if (SGAIBadgesOn() && [sub.subviews.firstObject.accessibilityIdentifier isEqualToString:@"ImageHeaderView.AiPersonaBadge"]) badge = sub;
+        if (!badge && [sub.subviews.firstObject.accessibilityIdentifier isEqualToString:@"ImageHeaderView.AiPersonaBadge"]) badge = sub;
     }
 
     SGRHeaderInfo *info = objc_getAssociatedObject(container, &kInfoKey);
@@ -446,7 +445,7 @@ static void applyHeader(UIView *header, BOOL full) {
     NSString *name = firstText(title) ?: firstText(bar);
     // The badge on the line under the name; a tap opens Spotify's explanation of it.
     full |= [info showTitle:name creator:firstText(badge) length:firstText(listeners) about:nil];
-    [info takeCreatorTap:badge.gestureRecognizers.firstObject];
+    [info showCreatorLink:badge];
     // Play's glyph and word are drawn in the field's color, which lands whenever the photo's has been read.
     UIColor *fieldColor = SGRArtistFieldColor(container);
     full |= ![fieldColor isEqual:info.handedPlayColor];

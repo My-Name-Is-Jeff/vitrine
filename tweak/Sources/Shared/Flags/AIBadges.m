@@ -5,19 +5,12 @@
 #import "Settings/SGModPage.h"
 #import "Flags.h"
 
-static BOOL sg_on;
-
-BOOL SGAIBadgesOn(void) {
-    return sg_on;
-}
-
 SGModRow *SGAIBadgesRow(void) {
     return SGOptionRow(@"AI badges", @"Spotify's own labels on AI artists and in song credits", SGKeyAIBadges);
 }
 
 __attribute__((constructor)) static void forceAIBadges(void) {
-    sg_on = SGFlag(SGKeyAIBadges, NO);
-    if (!sg_on) return;
+    if (!SGFlag(SGKeyAIBadges, NO)) return;
     NSSet<NSString *> *flags = [NSSet setWithObjects:
         @"ios-creator-impl.is_ai_persona_badge_enabled",
         @"ios-creator-impl.is_likely_ai_persona_badge_enabled",

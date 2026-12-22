@@ -342,14 +342,6 @@ static char kInfoGlassKey, kInfoDimKey;
     [_creator addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(sgr_creatorTapped)]];
 }
 
-- (void)takeCreatorTap:(UIGestureRecognizer *)tap {
-    if (!tap || tap.view == _creator) return;
-    for (UIGestureRecognizer *old in _creator.gestureRecognizers) [_creator removeGestureRecognizer:old];
-    [_creator addGestureRecognizer:tap];
-    _creator.userInteractionEnabled = YES;
-    _creator.accessibilityTraits = UIAccessibilityTraitButton;
-}
-
 - (void)sgr_creatorTapped {
     SGRActivate(_creatorLink);
 }
