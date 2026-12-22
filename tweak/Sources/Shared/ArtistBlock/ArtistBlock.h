@@ -19,4 +19,11 @@ NSArray<NSDictionary *> *SGArtistsOfTrack(id track);
 // ArtistSkip.x: the artists of the track playing now, empty before the player has reported one.
 NSArray<NSDictionary *> *SGPlayingArtists(void);
 
+// The skips in a row, so a repeating list of nothing but blocked tracks does not skip for ever. Told of every
+// track that comes up and whether it is blocked: YES when it is to be skipped. Past the limit the blocked
+// track plays, and the next one is skipped again.
+typedef struct { NSInteger skips; CFTimeInterval last; } SGSkipRun;
+extern const NSInteger SGSkipsInARow;
+BOOL SGSkipRunTakes(SGSkipRun *run, BOOL blocked, CFTimeInterval now);
+
 UIViewController *SGArtistBlockSettingsPage(void);

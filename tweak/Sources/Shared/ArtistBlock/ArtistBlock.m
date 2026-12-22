@@ -6,6 +6,19 @@ NSString *const SGArtistName = @"name";
 
 static const NSInteger kMaxCredits = 32;
 
+// More than an album side by one artist in a playlist, few enough that an endless list stops in seconds.
+const NSInteger SGSkipsInARow = 10;
+// A track heard for longer than this was not skipped: the next skip starts a new run.
+static const CFTimeInterval kSkipGap = 10;
+
+BOOL SGSkipRunTakes(SGSkipRun *run, BOOL blocked, CFTimeInterval now) {
+    if (!blocked || now - run->last > kSkipGap) run->skips = 0;
+    if (!blocked || run->skips >= SGSkipsInARow) return NO;
+    run->skips++;
+    run->last = now;
+    return YES;
+}
+
 NSArray<NSDictionary *> *SGBlockedArtists(void) {
     NSArray *list = [NSUserDefaults.standardUserDefaults arrayForKey:SGKeyArtistBlockList];
     return list ?: @[];

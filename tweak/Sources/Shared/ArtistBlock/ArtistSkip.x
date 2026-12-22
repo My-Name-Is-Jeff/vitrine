@@ -3,8 +3,10 @@
 // which the now playing bar asks for its state from launch on; the full screen player's playback
 // controller only exists while that player does, so it is the skip's first choice, not the source. A
 // track change is heard from the lock screen's now playing info, which Spotify sets on every track.
-// A track is looked at once, so an update within it does not skip twice.
+// A track is looked at once, so an update within it does not skip twice, and the skips in a row are
+// limited (SGSkipRunTakes), so a repeating list with nothing else in it comes to rest on a track.
 #import <MediaPlayer/MediaPlayer.h>
+#import <QuartzCore/QuartzCore.h>
 #import "Core/SGCore.h"
 #import "ArtistBlock.h"
 #import "Headers/SPTPlayer.h"
@@ -77,7 +79,9 @@ static void trackMayHaveChanged(void) {
     sg_seenTrack = key;
 
     NSDictionary *artist = blockedArtistOf(track);
-    if (artist) skip(track, artist);
+    static SGSkipRun run;
+    if (SGSkipRunTakes(&run, artist != nil, CACurrentMediaTime())) skip(track, artist);
+    else if (artist) SGLog(@"artist block: %ld skips in a row, so %@ by %@ plays", (long)SGSkipsInARow, track.trackTitle, artist[SGArtistName]);
 }
 
 %hook SPTEsperantoPlayer
