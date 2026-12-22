@@ -820,6 +820,16 @@ Redesigned:
                   Spotify is in front, the player is not opening or closing and Low Power Mode is off, and stops once
                   a paused song's hills have settled. The spectrum is checked on the Mac against harness/visualiser/,
                   the view in the simulator against harness/player/ (`visualiser`)
+    Theme/        player styles (PlayerSkin.h lists its files), picked on the Player page and read at launch: Print, Record,
+                  Handheld and Deep water. Each is one opaque view in the player's list, over Spotify's own controls, which
+                  stay laid out under it and are fired from the style's buttons. It shows for songs and local files on an
+                  upright iPhone; podcasts, ads, the AI DJ, a music video, landscape, iPad and the open lyrics keep the
+                  Standard player. Each style's colors, type and measures are at the top of its own file (SkinPrint.m and so on),
+                  in points of a 440 wide screen. Every drawing is made in code, once, off the main thread
+                  (SkinTextures.m). What moves is Core Animation at 15 to 30 frames a second, and stops when the song is paused,
+                  the player hidden, opening or closing, the phone hot, or with Low Power Mode or Reduce Motion. While a style shows, the
+                  field, the clip and the visualizer under it stop, and the cover does not fly between the bar and the player. With
+                  Standard no hook of PlayerSkin.x is installed
     Lyrics/       the full screen lyrics page on glass with Apple Music style lyrics over it, always on (SGRKaraokeView,
                   which the player shows in itself too, Player/PlayerLyrics.x, where with Hide the controls set to
                   Everything, everything else -- the header row, the thumbnail, the title row and the controls --

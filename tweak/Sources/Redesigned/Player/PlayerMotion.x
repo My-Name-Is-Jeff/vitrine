@@ -43,6 +43,7 @@
 #import "Shared/Player/SGLastTrack.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Player.h"
+#import "Redesigned/Theme/PlayerSkin.h"
 
 // Where the clip starts dissolving into its foot, as a share of its height.
 static const CGFloat kFootFrom = 0.9;
@@ -418,7 +419,7 @@ static UIBlurEffect *blurEffect(void) {
 - (void)updateMotion {
     BOOL front = UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
     BOOL may = self.window && front && !SGRPlayerIsTransitioning() && !SGRReduceMotion() && !NSProcessInfo.processInfo.lowPowerModeEnabled
-        && !SGPlayerState().isPaused && !SGRCoveredByWindow(self);
+        && !SGPlayerState().isPaused && !SGRCoveredByWindow(self) && !SGRPlayerSkinShowing();
     if (may) [_player play];
     else [_player pause];
     // A paused player still draws the clip's first frame, so the count runs whenever it is on screen in front.
@@ -623,6 +624,10 @@ static BOOL videoShowing(void) {
     return sg_videos.allObjects.count > 0;
 }
 
+BOOL SGRPlayerVideoShowing(void) {
+    return videoShowing();
+}
+
 // Reduce Motion asks for no looping clip, and Low Power Mode for no video decoding behind the player.
 static BOOL motionAllowed(void) {
     return !SGRReduceMotion() && !NSProcessInfo.processInfo.lowPowerModeEnabled;
@@ -690,6 +695,7 @@ static void videoSurface(id unit, BOOL attached) {
         if (videoShowing() == was) return;
         SGLog(@"redesign player: Spotify's video %@", was ? @"gone, the clip looked up again" : @"showing, the clip away");
         [sg_follower restart];
+        SGRPlayerSkinUpdate();
     });
 }
 

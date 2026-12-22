@@ -1710,5 +1710,12 @@ const char *const SGLanguage_zh_Hans[] = {
     "%d changes need a restart", "%d 项更改需要重新启动",
     "Restart", "重新启动",
     "Your changes apply when Spotify starts again. Spotify closes now; open it again to see them.", "更改会在 Spotify 再次启动时生效。Spotify 现在会关闭；请重新打开以查看。",
+    "Player style", "播放器样式",
+    "Standard", "标准",
+    "Print", "印刷",
+    "Handheld", "掌上机",
+    "Deep water", "深水",
+    "Track position", "播放位置",
+    "For songs on an upright iPhone. The lyrics page and everything else keep the Standard player", "用于竖屏 iPhone 上的歌曲。歌词页和其他内容仍使用标准播放器",
     0,
 };

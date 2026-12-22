@@ -1710,5 +1710,12 @@ const char *const SGLanguage_nl[] = {
     "%d changes need a restart", "%d wijzigingen vereisen een herstart",
     "Restart", "Herstarten",
     "Your changes apply when Spotify starts again. Spotify closes now; open it again to see them.", "Je wijzigingen gelden als Spotify opnieuw start. Spotify sluit nu; open het opnieuw om ze te zien.",
+    "Player style", "Spelerstijl",
+    "Standard", "Standaard",
+    "Print", "Druk",
+    "Handheld", "Draagbaar",
+    "Deep water", "Diep water",
+    "Track position", "Positie in nummer",
+    "For songs on an upright iPhone. The lyrics page and everything else keep the Standard player", "Voor nummers op een rechtop gehouden iPhone. De songtekstpagina en al het andere houden de standaardspeler",
     0,
 };

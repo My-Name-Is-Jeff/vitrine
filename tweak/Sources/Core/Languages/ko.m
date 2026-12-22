@@ -1710,5 +1710,12 @@ const char *const SGLanguage_ko[] = {
     "%d changes need a restart", "변경 사항 %d개를 적용하려면 재시작이 필요해요",
     "Restart", "재시작",
     "Your changes apply when Spotify starts again. Spotify closes now; open it again to see them.", "변경 사항은 Spotify를 다시 시작하면 적용돼요. 지금 Spotify가 종료돼요. 다시 열어 확인하세요.",
+    "Player style", "플레이어 스타일",
+    "Standard", "표준",
+    "Print", "인쇄",
+    "Handheld", "휴대기기",
+    "Deep water", "깊은 물",
+    "Track position", "재생 위치",
+    "For songs on an upright iPhone. The lyrics page and everything else keep the Standard player", "세로로 든 iPhone에서 노래를 재생할 때 쓰입니다. 가사 페이지와 나머지는 표준 플레이어를 유지합니다",
     0,
 };

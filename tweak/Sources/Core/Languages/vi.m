@@ -1710,5 +1710,12 @@ const char *const SGLanguage_vi[] = {
     "%d changes need a restart", "%d thay đổi cần khởi động lại",
     "Restart", "Khởi động lại",
     "Your changes apply when Spotify starts again. Spotify closes now; open it again to see them.", "Các thay đổi có hiệu lực khi Spotify khởi động lại. Spotify sẽ đóng ngay bây giờ; hãy mở lại để xem.",
+    "Player style", "Kiểu trình phát",
+    "Standard", "Tiêu chuẩn",
+    "Print", "Bản in",
+    "Handheld", "Cầm tay",
+    "Deep water", "Nước sâu",
+    "Track position", "Vị trí phát",
+    "For songs on an upright iPhone. The lyrics page and everything else keep the Standard player", "Dành cho bài hát trên iPhone cầm dọc. Trang lời bài hát và mọi thứ khác giữ trình phát tiêu chuẩn",
     0,
 };

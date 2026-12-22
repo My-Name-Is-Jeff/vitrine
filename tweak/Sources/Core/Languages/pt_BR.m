@@ -1710,5 +1710,12 @@ const char *const SGLanguage_pt_BR[] = {
     "%d changes need a restart", "%d mudanças precisam reiniciar",
     "Restart", "Reiniciar",
     "Your changes apply when Spotify starts again. Spotify closes now; open it again to see them.", "As mudanças valem quando o Spotify iniciar de novo. O Spotify fecha agora; abra-o de novo para ver.",
+    "Player style", "Estilo do player",
+    "Standard", "Padrão",
+    "Print", "Impressão",
+    "Handheld", "Portátil",
+    "Deep water", "Águas profundas",
+    "Track position", "Posição da faixa",
+    "For songs on an upright iPhone. The lyrics page and everything else keep the Standard player", "Para músicas em um iPhone na vertical. A página de letras e todo o resto mantêm o player padrão",
     0,
 };

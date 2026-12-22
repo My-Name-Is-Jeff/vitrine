@@ -1710,5 +1710,12 @@ const char *const SGLanguage_ja[] = {
     "%d changes need a restart", "%d件の変更に再起動が必要です",
     "Restart", "再起動",
     "Your changes apply when Spotify starts again. Spotify closes now; open it again to see them.", "Spotifyを再起動すると変更が反映されます。今Spotifyを閉じますので、もう一度開いて確認してください。",
+    "Player style", "プレーヤーのスタイル",
+    "Standard", "標準",
+    "Print", "印刷",
+    "Handheld", "携帯機",
+    "Deep water", "深海",
+    "Track position", "再生位置",
+    "For songs on an upright iPhone. The lyrics page and everything else keep the Standard player", "縦向きのiPhoneで曲を再生するときに使われます。歌詞ページとその他はすべて標準のプレーヤーのままです",
     0,
 };
