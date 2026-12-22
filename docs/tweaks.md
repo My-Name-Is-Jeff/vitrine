@@ -820,25 +820,28 @@ Redesigned:
                   Spotify is in front, the player is not opening or closing and Low Power Mode is off, and stops once
                   a paused song's hills have settled. The spectrum is checked on the Mac against harness/visualiser/,
                   the view in the simulator against harness/player/ (`visualiser`).
-                  The player turns sideways with the phone onto a screen of its own (PlayerLandscape.x), a window over Spotify's
-                  that alone answers landscape, so Spotify's own windows stay upright: the cover or its clip over the leading side
-                  from edge to edge, melting into the field (PlayerLandscapeCover.m: the picture's mirror image goes on past its
-                  edge under a growing blur, drawn once for each picture off the main thread, so nothing is blurred as frames
-                  are), and beside it the title, the progress bar (PlayerScrubber.m), the controls and the volume, or the lyrics in
-                  their place. It opens as the phone turns with the player open, or as the player opens on a phone already on its
-                  side; not under a sheet, nor over Spotify's music video unless the lyrics are open, and on an iPad, where
-                  Spotify turns by itself, only for the lyrics. Whether the lyrics are open is the portrait player's state, and
-                  add, shuffle, repeat, Connect, the queue and the ⋯ fire Spotify's buttons there. A sheet of Spotify's or its
-                  music video turns the screen back, and it returns once that has gone if the phone is still on its side; a
-                  sheet the ⋯ menu only reads (Sleep timer's) stays hidden and turns nothing (SGRSystemMenuHolds), and one the
-                  menu shows in its own window (Show Spotify Code) comes up over the screen, still sideways
-                  (SGRSystemMenuShowsSheet). Exit Full Screen in the ⋯ menu turns it back until the phone has stood upright
-                  again.
-                  Once it covers the portrait player, that one's field, clip, visualizer and lines hold still
-                  (SGRSetCoveringWindow); its own progress timer runs only while the bar shows and the song plays, and its clip not
-                  under Reduce Motion, in Low Power Mode or while paused. The Lyrics page's Landscape player switch
-                  (`spotifyglass.redesign.lyrics.landscape`, on by default) was Landscape lyrics and kept its key, so whoever had that off
-                  has no player that turns. The layout is michaelmelita1's (PR 199). Checked against harness/player/ (`landscape`)
+                  The player turns sideways with the phone onto a screen of its own (PlayerLandscape.x). That screen
+                  is a separate window above Spotify's, and only it allows landscape, so Spotify's own windows stay
+                  upright. The cover or its clip is on the leading side from edge to edge and melts into the field
+                  (PlayerLandscapeCover.m: the picture's mirror image goes on past its edge under a growing blur,
+                  which is drawn once for each picture off the main thread, so no frame has blur work). Beside it are
+                  the title, the progress bar (PlayerScrubber.m), the controls and the volume, or the lyrics in their
+                  place. It opens as the phone turns with the player open, or as the player opens on a phone already
+                  on its side; not under a sheet, nor over Spotify's music video unless the lyrics are open, and on an
+                  iPad, where Spotify turns by itself, only for the lyrics. Whether the lyrics are open is the
+                  portrait player's state, and add, shuffle, repeat, Connect, the queue and the ⋯ fire Spotify's
+                  buttons there. A sheet of Spotify's turns the screen back, and so does its music video while the
+                  lyrics are closed; the screen returns once that has gone if the phone is still on its side. For
+                  Sleep timer the ⋯ menu opens Spotify's sheet out of sight to read its rows, and that one turns
+                  nothing (SGRSystemMenuHolds). A sheet the menu shows in its own window (Show Spotify Code) comes up
+                  over the screen, still sideways (SGRSystemMenuShowsSheet). Exit Full Screen in the ⋯ menu turns it
+                  back until the phone has stood upright again. Once it covers the portrait player, that one's field,
+                  clip, visualizer and lines hold still (SGRSetCoveringWindow). The landscape screen's progress timer
+                  runs only while its bar shows and the song plays. Its clip does not play while the song is paused,
+                  under Reduce Motion or in Low Power Mode. The Lyrics page's Landscape player switch
+                  (`spotifyglass.redesign.lyrics.landscape`, on by default) was Landscape lyrics and kept its key, so
+                  whoever had that off has no player that turns. The layout is michaelmelita1's (PR 199). Checked
+                  against harness/player/ (`landscape`)
     Lyrics/       the full screen lyrics page on glass with Apple Music style lyrics over it, always on (SGRKaraokeView,
                   which the player shows in itself too, Player/PlayerLyrics.x, where with Hide the controls set to
                   Everything, everything else -- the header row, the thumbnail, the title row and the controls --
