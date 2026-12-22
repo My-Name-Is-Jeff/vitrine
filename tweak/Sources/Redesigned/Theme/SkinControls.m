@@ -121,6 +121,7 @@ static const CGFloat kReach = 24, kFarthestMove = 0.3;
     CGFloat _grab;
     NSInteger _tenth;
     NSMutableArray<UIGestureRecognizer *> *_held;
+    BOOL _holding;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -138,7 +139,24 @@ static const CGFloat kReach = 24, kFarthestMove = 0.3;
     self.isAccessibilityElement = YES;
     self.accessibilityLabel = SGL(@"Track position");
     self.accessibilityTraits = UIAccessibilityTraitAdjustable | UIAccessibilityTraitUpdatesFrequently;
+    // The player's list keeps a touch from a control for a moment, long enough for a quick pull down a ring to close the
+    // player instead: a recognizer gets the touch at once.
+    UILongPressGestureRecognizer *hold = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(holding:)];
+    hold.minimumPressDuration = 0;
+    [self addGestureRecognizer:hold];
     return self;
+}
+
+- (BOOL)isTracking { return _holding; }
+
+- (void)holding:(UILongPressGestureRecognizer *)hold {
+    CGPoint at = [hold locationInView:self];
+    switch (hold.state) {
+        case UIGestureRecognizerStateBegan: [self takeAt:at]; break;
+        case UIGestureRecognizerStateChanged: [self moveTo:at]; break;
+        case UIGestureRecognizerStateEnded: if (_holding) [self seek]; break;
+        default: if (_holding) [self putBack]; break;
+    }
 }
 
 - (void)layoutSubviews {
@@ -210,15 +228,15 @@ static const CGFloat kReach = 24, kFarthestMove = 0.3;
     return distance <= MAX(kReach, _lineWidth / 2 + 8);
 }
 
-- (BOOL)beginTrackingWithTouch:(UITouch *)touch withEvent:(UIEvent *)event {
-    CGPoint at = [touch locationInView:self];
+- (void)takeAt:(CGPoint)at {
+    _holding = YES;
     CGFloat share = [self shareNear:at around:0 window:1 distance:NULL];
     // Taken by the knob, it stays where it is under the finger; taken elsewhere, it comes to the finger.
     BOOL byKnob = hypot(at.x - _knob.position.x, at.y - _knob.position.y) < kReach;
     _grab = byKnob ? _share - share : 0;
     _heldShare = share + _grab;
     _tenth = (NSInteger)(_heldShare * 10);
-    // The pull that closes the player is the list's own pan, and a scroll view lets a control track beside it.
+    // The pull that closes the player may run beside this.
     _held = [NSMutableArray array];
     for (UIView *view = self.superview; view; view = view.superview) {
         for (UIGestureRecognizer *recognizer in view.gestureRecognizers) {
@@ -230,7 +248,6 @@ static const CGFloat kReach = 24, kFarthestMove = 0.3;
     SGPlayFeedback(SGFeedbackGrab);
     [self move];
     SGRAnimate(SGRMotionPress, ^{ self->_knob.transform = CATransform3DMakeScale(1.25, 1.25, 1); }, nil);
-    return YES;
 }
 
 - (void)move {
@@ -238,32 +255,33 @@ static const CGFloat kReach = 24, kFarthestMove = 0.3;
     if (_scrubbed) _scrubbed(_heldShare);
 }
 
-- (BOOL)continueTrackingWithTouch:(UITouch *)touch withEvent:(UIEvent *)event {
+- (void)moveTo:(CGPoint)at {
+    if (!_holding) return;
     CGFloat was = _heldShare;
-    _heldShare = MIN(1, MAX(0, [self shareNear:[touch locationInView:self] around:was - _grab window:kFarthestMove distance:NULL] + _grab));
-    if (_heldShare == was) return YES;
+    _heldShare = MIN(1, MAX(0, [self shareNear:at around:was - _grab window:kFarthestMove distance:NULL] + _grab));
+    if (_heldShare == was) return;
     NSInteger tenth = (NSInteger)(_heldShare * 10);
     if (_heldShare <= 0 || _heldShare >= 1) SGPlayFeedback(SGFeedbackEdge);
     else if (tenth != _tenth) SGPlayFeedback(SGFeedbackDetent);
     _tenth = tenth;
     [self move];
-    return YES;
 }
 
 - (void)letGo {
+    _holding = NO;
     for (UIGestureRecognizer *recognizer in _held) recognizer.enabled = YES;
     _held = nil;
     SGRAnimate(SGRMotionPress, ^{ self->_knob.transform = CATransform3DIdentity; }, nil);
 }
 
-- (void)endTrackingWithTouch:(UITouch *)touch withEvent:(UIEvent *)event {
+- (void)seek {
     [self letGo];
     _share = _heldShare;
     SGPlayFeedback(SGFeedbackRelease);
     if (_sought) _sought(_share);
 }
 
-- (void)cancelTrackingWithEvent:(UIEvent *)event {
+- (void)putBack {
     [self letGo];
     [self show:_share];
     if (_scrubbed) _scrubbed(_share);
@@ -271,7 +289,7 @@ static const CGFloat kReach = 24, kFarthestMove = 0.3;
 
 - (void)didMoveToWindow {
     [super didMoveToWindow];
-    if (!self.window && _held) [self letGo];   // a lock or a call can take it away mid-scrub with neither of the two above
+    if (!self.window && _held) [self letGo];   // a lock or a call can take it away mid-scrub with none of the above
 }
 
 - (NSString *)accessibilityValue { return _spoken ? _spoken() : nil; }

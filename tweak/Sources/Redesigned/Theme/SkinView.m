@@ -226,6 +226,10 @@ static UILabel *label(UIView *host) {
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)recognizer shouldReceiveTouch:(UITouch *)touch {
     return ![touch.view isKindOfClass:UIControl.class];
 }
+// Or the player's own pans, which take any touch that moves, would leave a swipe nothing.
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)recognizer shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)other {
+    return YES;
+}
 
 // VoiceOver's two-finger scrub.
 - (BOOL)accessibilityPerformEscape {
