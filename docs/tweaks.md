@@ -1121,48 +1121,59 @@ Documents/Lossless folder (Files app › Spotify › Lossless) plays in place of
 A DJ made on the phone, without a voice. It exists because Spotify's server answers 404 for the AI DJ's playlist on a
 Free account (2026-12-21). It picks songs from the account's mixes and plays them in Spotify's DJ screen. The listener
 starts it from a row in Your Library. While it is on, it takes the place of Spotify's DJ on any account. It is off until
-switched on in Mod Settings, Player › DJ (`spotifyglass.vitrineDJ`, read at launch). The code is in
-`Shared/VitrineDJ/`, and `harness/vitrine-dj/` checks the picking and the messages on the Mac.
+switched on in Mod Settings, Player › DJ (`spotifyglass.vitrineDJ`, read at launch). The code is in `Shared/VitrineDJ/`,
+and `harness/vitrine-dj/` checks the picking and the messages on the Mac.
 
 It plays sets of five songs. Each set comes from one source: a playlist, a song's radio, the most played songs, or a
-search when the listener asked for something (see Requests).
+search when the listener asked for something (see Requests). "Made For You" below is Spotify's page of playlists made
+for the account, and Listening stats is the mod's own count of what was played.
 
 - **Sources:** each has a kind.
   - Now: daylist.
-  - Familiar: On Repeat, Repeat Rewind and the most played songs in Listening stats.
+  - Familiar: On Repeat, Repeat Rewind, Your Top Songs of each year that Spotify still lists, Your All-Time Top Songs,
+    and the most played songs in Listening stats.
   - New: Discover Weekly, Release Radar, and the radio of one song from each familiar set.
   - Mix: the Daily Mixes and Made For You's mood and genre mixes.
-  - Popular: Today's Top Hits and Mega Hit Mix.
-- **Loading:** playlists, radios and searches load from `context-resolve/v1/<uri>`. Made For You's playlists are found
-  through `playlist/v2/section/<id>`, with the section ids written down in `findSources`. The ids were read on one
-  account only. On an account where they differ, Vitrine DJ still has the sources that need no section: daylist and the
-  popular playlists, whose addresses are written down too, and the most played songs with their radios.
-  A source that fails to load is passed over for that set, and dropped until the next launch when the server says it
-  does not exist or it has too few songs.
+  - Popular: Today's Top Hits, Mega Hit Mix, and Top Tracks and Top Artists of 2026.
+- **Loading:** playlists, radios and searches load from `context-resolve/v1/<uri>`. The playlists of Made For You and of
+  the "2026 Most Streamed" section of Search's "2026 in Music" page are found through `playlist/v2/section/<id>`, with
+  the section ids written down in `findSources` (`VitrineDJ.x`). The ids were read on one account only. On an account
+  where they differ, Vitrine DJ still has the sources that need no section: daylist and the popular playlists, whose
+  addresses are written down too, and the most played songs with their radios. Your Top Songs has another id for each
+  listener and year, and no page lists it, so the mod asks Spotify's search (`searchview/v3/autocomplete`) for the name.
+  It takes only playlists whose id starts with `37i9dQZEVX`, which Spotify gives to playlists made for one listener,
+  because a search also finds copies that other people share. The test account had 2025 and 2026 and no Your All-Time
+  Top Songs, so the last one is untested. A source that fails to load is passed over for that set, and dropped until the
+  next launch when the server says it does not exist or it has too few songs.
 - **Picking:** the kinds take turns: now, familiar, new, mix, familiar, new, mix, popular. The source changes every set,
-  and the last 300 songs are not repeated. A song skipped before it counts as a play in Listening stats makes its source
-  less likely, a finished one more likely. Both are kept in `spotifyglass.vitrineDJ.memory`, which Mod Settings' backups
-  leave out.
-- **Playing:** the player plays a context, which is a list of songs with an address. Each start makes a context of the
-  mod's own, `spotify:internal:vitrine-dj:<id>`, with the first set in it. The id is new each time, because Spotify
-  restarts the current song when it is given the address already playing. Later sets are written into the queue, once
-  fewer than three songs are left. Spotify marks those songs as queued, so the player's heading reads "Queue" over them.
-  It would also play them after the first song of whatever the listener starts next, so the mod takes them out of the
-  queue when another context starts. It knows them by their uid, the id a song has in the queue, which starts with the
-  address of their context.
-- **The DJ screen:** Spotify shows it when `-[SPTPlayerState isEndless]` answers yes. Its DJ button opens a sheet in which
-  the listener asks for songs or lets the DJ pick, and works only when `AIDJPredicatesImpl` says that the DJ is playing
-  and `CompositeJumpable` that it can move on to another set. The mod makes all three answer yes while Vitrine DJ plays.
-  Checked on 9.1.90 and 9.2.10.
-- **Requests:** the sheet and the library row both ask Spotify's core to play the DJ's playlist (`PlaylistPlayService`
-  `Play`, sent through `SPTEsperantoCosmosTransport`). The mod answers that message itself and starts a set. A request in
-  words is a Spotify search for those words, so it matches titles and artists better than moods. The sets
-  after it come from the same search until its songs run out, and then the kinds take turns again.
+  and the last 300 songs are not repeated. A song that is skipped too early to count as a play in Listening stats makes
+  its source less likely, and a finished one makes it more likely. Both are kept in `spotifyglass.vitrineDJ.memory`,
+  which Mod Settings' backups leave out.
+- **Playing:** the player plays a context, which is a list of songs with an address. Each time the DJ is started, the
+  mod makes a context of its own, `spotify:internal:vitrine-dj:<id>`, with the first set in it. The id is new each
+  time, because Spotify restarts the current song when it is given the address already playing. Later sets are written
+  into the queue, once fewer than three songs are left. Spotify marks those songs as queued. It would play them after
+  the first song of whatever the listener starts next, so the mod takes them out of the queue when another context
+  starts. It knows them by their uid, the id a song has in the queue, which starts with the address of their context.
+- **The DJ screen:** Spotify shows it when `-[SPTPlayerState isEndless]` answers yes. Its DJ button opens a sheet in
+  which the listener asks for songs or lets the DJ pick, and works only when `AIDJPredicatesImpl` says that the DJ is
+  playing and `CompositeJumpable` that it can move on to another set. The mod makes all three answer yes while Vitrine
+  DJ plays. Checked on 9.1.90 and 9.2.10.
+- **The labels:** the player's heading reads "DJ", as over Spotify's DJ. Spotify leaves it empty over an address of the
+  mod's, and writes "Queue" over queued songs, so the mod hides Spotify's heading and puts its own in the same place.
+  The sheet greets with "Your DJ here. What can I play for you?". Spotify's greeting names the voice, "DJ X" in English,
+  and Vitrine DJ has none. Both are in `DJLabels.x`.
+- **Requests:** the sheet and the library row both ask Spotify's core, the C++ part under the app, to play the DJ's
+  playlist (`PlaylistPlayService` `Play`, sent through `SPTEsperantoCosmosTransport`). The mod answers that message
+  itself and starts a set. A request in words is a Spotify search for those words, so it matches titles and artists
+  better than moods. The sets after it come from the same search until its songs run out, and then the kinds take turns
+  again.
 - **Your Library:** the mod adds a row named Vitrine DJ, with the address of Spotify's DJ, to the items Spotify loads
   (`YourLibraryService` `StreamAll`). If the library already holds Spotify's DJ, that row is renamed. Nothing is written
   to the account.
 - **The region dialog:** Spotify shows "DJ is not available in your country" each time the DJ is started, because its
-  server refuses the DJ's playlist, although Vitrine DJ plays without it. The mod closes the dialog.
+  server refuses the DJ's playlist, although Vitrine DJ plays without it. The mod's answer to the play message does not
+  stop the dialog, so the mod closes it.
 
 ## DJ queue
 

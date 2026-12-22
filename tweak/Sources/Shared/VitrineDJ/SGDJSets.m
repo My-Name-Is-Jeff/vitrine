@@ -77,3 +77,11 @@ NSArray<NSString *> *SGDJPlaylistsIn(id json) {
     addURIs(listIn(contents, @"items"), @"spotify:playlist:", uris);
     return uris;
 }
+
+NSArray<NSString *> *SGDJOwnPlaylistsIn(NSData *answer) {
+    NSString *text = [[NSString alloc] initWithData:answer ?: NSData.data encoding:NSISOLatin1StringEncoding];
+    NSRegularExpression *own = [NSRegularExpression regularExpressionWithPattern:@"spotify:playlist:37i9dQZEVX[A-Za-z0-9]{12}" options:0 error:nil];
+    NSMutableOrderedSet *uris = [NSMutableOrderedSet orderedSet];
+    for (NSTextCheckingResult *match in [own matchesInString:text options:0 range:NSMakeRange(0, text.length)]) [uris addObject:[text substringWithRange:match.range]];
+    return uris.array;
+}

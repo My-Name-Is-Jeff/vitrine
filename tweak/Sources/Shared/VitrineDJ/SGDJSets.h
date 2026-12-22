@@ -7,7 +7,7 @@ typedef NS_ENUM(NSInteger, SGDJKind) {
     SGDJKindFamiliar,   // On Repeat, Repeat Rewind, Your Top Songs, the most played songs of Listening stats
     SGDJKindNew,        // Discover Weekly, Release Radar, radio of familiar songs
     SGDJKindMix,        // Daily Mixes, mood and genre mixes
-    SGDJKindPopular,    // Today's Top Hits, Mega Hit Mix
+    SGDJKindPopular,    // Today's Top Hits, Mega Hit Mix, Top Tracks of 2026
 };
 
 enum { SGDJSetSize = 5, SGDJSetMinimum = 3 };
@@ -34,3 +34,6 @@ double SGDJTasteAfter(double taste, BOOL skipped);
 NSArray<NSString *> *SGDJTracksIn(id json);
 // The playlists of a Made For You section.
 NSArray<NSString *> *SGDJPlaylistsIn(id json);
+// The playlists of a search answer that Spotify made for this listener alone, in its order. Their ids start with
+// 37i9dQZEVX (Your Top Songs 2025 and 2026, read 2026-12-22); other listeners' copies and Spotify's public ones do not.
+NSArray<NSString *> *SGDJOwnPlaylistsIn(NSData *answer);

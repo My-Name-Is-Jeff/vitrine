@@ -97,6 +97,11 @@ int main(void) {
         CHECK([SGDJPlaylistsIn(@{@"contents": @{@"items": @[@{@"uri": @"spotify:playlist:a"}, @{@"uri": @"spotify:section:b"}]}}) isEqual:@[@"spotify:playlist:a"]], "playlists read from a section");
         CHECK(!SGDJTracksIn(nil).count && !SGDJTracksIn(@[]).count && !SGDJPlaylistsIn(@{@"contents": @"x"}).count, "another shape reads as nothing");
 
+        NSData *found = [@"\n{\x01spotify:playlist:37i9dQZEVXcXHWVVT0lfDqYour Top Songs 2025\x12spotify:playlist:37i9dQZF1DX8XZ6AUo9R4R\x12"
+                          @"spotify:playlist:6u7xQ7KDcURddoWKcYCHPx\x12spotify:playlist:37i9dQZEVXgvuLLK4005a0\x12spotify:playlist:37i9dQZEVXcXHWVVT0lfDq" dataUsingEncoding:NSUTF8StringEncoding];
+        CHECK([SGDJOwnPlaylistsIn(found) isEqual:(@[@"spotify:playlist:37i9dQZEVXcXHWVVT0lfDq", @"spotify:playlist:37i9dQZEVXgvuLLK4005a0"])] &&
+              !SGDJOwnPlaylistsIn(nil).count, "only the listener's own playlists are taken from a search");
+
         NSString *prompt;
         CHECK(SGDJPlayRequest(playRequest(SGDJPlaylistURI, nil), &prompt) && !prompt, "a play of the DJ is known");
         CHECK(SGDJPlayRequest(playRequest(SGDJPlaylistURI, @"Late morning pop"), &prompt) && [prompt isEqualToString:@"Late morning pop"], "with what it was asked for");

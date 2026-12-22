@@ -1715,5 +1715,6 @@ const char *const SGLanguage_ko[] = {
     "Vitrine DJ plays sets of five songs in Spotify's DJ screen, without a voice. Sets take turns between songs you know, new ones, your mixes and the charts, and favor the mixes you skip less. It has a row in Your Library, and the DJ button in the player starts another set or takes a request.", "Vitrine DJ는 Spotify의 DJ 화면에서 다섯 곡으로 된 세트를 음성 없이 재생합니다. 아는 곡, 새로운 곡, 내 믹스, 차트가 번갈아 나오며, 덜 건너뛰는 믹스를 우선합니다. 내 라이브러리에 항목이 있고, 플레이어의 DJ 버튼으로 다른 세트를 시작하거나 신청할 수 있습니다.",
     "Restart Spotify to turn on Vitrine DJ.", "Vitrine DJ를 켜려면 Spotify를 다시 시작하세요.",
     "Vitrine DJ found no songs. Try again.", "Vitrine DJ가 곡을 찾지 못했습니다. 다시 시도하세요.",
+    "Your DJ here. What can I play for you?", "당신의 DJ예요. 무엇을 틀어 드릴까요?",
     0,
 };

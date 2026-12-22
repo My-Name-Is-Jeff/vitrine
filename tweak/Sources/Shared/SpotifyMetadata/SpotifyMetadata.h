@@ -8,6 +8,9 @@ void SGSpotifyMetadata(NSData *body, void (^done)(NSData *data, NSInteger status
 // What Spotify's server answers to `path` as JSON, nil when it could not be read, and the status, 0 for no answer.
 // `done` runs on the main queue.
 void SGSpotifyJSON(NSString *path, void (^done)(id json, NSInteger status));
+// What Spotify's search answers to `words`, playlists only, as a protobuf message, nil when it could not be asked, and
+// the status, 0 for no answer. `done` runs on the main queue.
+void SGSpotifyPlaylistSearch(NSString *words, void (^done)(NSData *answer, NSInteger status));
 // The album's track URIs in its order. `done` runs on the main queue, with nil and a sentence for the user when the whole
 // album could not be read.
 void SGSpotifyAlbumTracks(NSString *albumURI, void (^done)(NSArray<NSString *> *uris, NSString *error));

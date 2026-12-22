@@ -1715,5 +1715,6 @@ const char *const SGLanguage_pt_BR[] = {
     "Vitrine DJ plays sets of five songs in Spotify's DJ screen, without a voice. Sets take turns between songs you know, new ones, your mixes and the charts, and favor the mixes you skip less. It has a row in Your Library, and the DJ button in the player starts another set or takes a request.", "O Vitrine DJ toca sets de cinco músicas na tela do DJ do Spotify, sem voz. Os sets alternam entre músicas que você conhece, novas, seus mixes e as paradas, e dão preferência aos mixes que você pula menos. Ele tem uma linha na Sua Biblioteca, e o botão do DJ no player inicia outro set ou aceita um pedido.",
     "Restart Spotify to turn on Vitrine DJ.", "Reinicie o Spotify para ativar o Vitrine DJ.",
     "Vitrine DJ found no songs. Try again.", "O Vitrine DJ não encontrou músicas. Tente de novo.",
+    "Your DJ here. What can I play for you?", "Aqui é o seu DJ. O que você quer ouvir?",
     0,
 };

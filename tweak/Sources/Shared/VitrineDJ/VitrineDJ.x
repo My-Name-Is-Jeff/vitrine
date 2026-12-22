@@ -59,7 +59,7 @@ enum { kRecent = 300, kMostPlayed = 50, kGiveUpAfter = 3 };
 
 static SGVitrineDJ *sDJ;                              // set where the hooks are installed
 static NSMutableArray<SGDJSource *> *sSources;        // nil until the first set
-static NSMutableDictionary<NSString *, NSNumber *> *sSections;   // Made For You's sections still to be read, and their kinds
+static NSMutableDictionary<NSString *, NSNumber *> *sLists;   // sections and searches still to be read for playlists, and their kinds
 static SGDJSource *sRequest;                          // what the user asked for, first until it runs out
 static NSUInteger sSet, sStart;                       // sets picked since launch, and starts asked for
 static NSString *sLast;                               // the source of the last set
@@ -100,7 +100,7 @@ static void addSource(NSString *uri, SGDJKind kind) {
     if (![[sSources valueForKey:@"uri"] containsObject:uri]) [sSources addObject:[SGDJSource source:uri kind:kind]];
 }
 
-// Before each set: a section that did not load is asked again.
+// Before each set: a list that did not load is asked again.
 static void findSources(void (^done)(void)) {
     if (!sSources) {
         sSources = [NSMutableArray array];
@@ -112,26 +112,36 @@ static void findSources(void (^done)(void)) {
             addSource(@"vitrine:most-played", SGDJKindFamiliar);
             sSources.lastObject.tracks = played;
         }
-        // Spotify's page lists them at /playlist/v2/genre/0JQ5DAt0tbjZptfcdMSKl3, without names.
-        sSections = [@{
+        // Made For You's sections are listed at /playlist/v2/genre/0JQ5DAt0tbjZptfcdMSKl3, without names, and "2026 in
+        // Music"'s at /playlist/v2/genre/0JQ5DAqbMKFC7do0jUgBzi.
+        sLists = [@{
             @"0JQ5DACFo5h0jxzOyHOsIe": @(SGDJKindFamiliar),   // On Repeat, Repeat Rewind, daylist, Spotify's DJ
             @"0JQ5DACFo5h0jxzOyHOsIf": @(SGDJKindNew),        // Discover Weekly, Release Radar
             @"0JQ5DACFo5h0jxzOyHOsIo": @(SGDJKindMix),        // Daily Mixes
             @"0JQ5DACFo5h0jxzOyHOsIc": @(SGDJKindMix),        // moods
             @"0JQ5DACFo5h0jxzOyHOsI9": @(SGDJKindMix),        // genres
+            @"0JQ5IMCbQBLmgKhjXC6vSz": @(SGDJKindPopular),    // 2026 Most Streamed: Top Tracks and Top Artists of 2026
+            // No page lists these, and their ids differ for each listener.
+            [kSearch stringByAppendingString:@"Your Top Songs"]: @(SGDJKindFamiliar),   // one for each year
+            [kSearch stringByAppendingString:@"Your All-Time Top Songs"]: @(SGDJKindFamiliar),
         } mutableCopy];
     }
     dispatch_group_t group = dispatch_group_create();
-    [[sSections copy] enumerateKeysAndObjectsUsingBlock:^(NSString *section, NSNumber *kind, BOOL *stop) {
+    [[sLists copy] enumerateKeysAndObjectsUsingBlock:^(NSString *list, NSNumber *kind, BOOL *stop) {
         dispatch_group_enter(group);
-        SGSpotifyJSON([@"playlist/v2/section/" stringByAppendingString:section], ^(id json, NSInteger status) {
-            if (json || status == 404) [sSections removeObjectForKey:section];
-            for (NSString *uri in SGDJPlaylistsIn(json)) if (![uri isEqualToString:SGDJPlaylistURI]) addSource(uri, kind.integerValue);
+        void (^read)(NSArray<NSString *> *, BOOL) = ^(NSArray<NSString *> *playlists, BOOL answered) {
+            if (answered) [sLists removeObjectForKey:list];
+            for (NSString *uri in playlists) if (![uri isEqualToString:SGDJPlaylistURI]) addSource(uri, kind.integerValue);
             dispatch_group_leave(group);
-        });
+        };
+        if ([list hasPrefix:kSearch]) {
+            SGSpotifyPlaylistSearch([list substringFromIndex:kSearch.length], ^(NSData *answer, NSInteger status) { read(SGDJOwnPlaylistsIn(answer), answer != nil); });
+        } else {
+            SGSpotifyJSON([@"playlist/v2/section/" stringByAppendingString:list], ^(id json, NSInteger status) { read(SGDJPlaylistsIn(json), json || status == 404); });
+        }
     }];
     dispatch_group_notify(group, dispatch_get_main_queue(), ^{
-        SGLog(@"vitrine dj: %lu sources, %lu sections did not load", (unsigned long)sSources.count, (unsigned long)sSections.count);
+        SGLog(@"vitrine dj: %lu sources, %lu lists did not load", (unsigned long)sSources.count, (unsigned long)sLists.count);
         done();
     });
 }
@@ -284,7 +294,7 @@ static void addSet(void) {
         newSet(^(NSArray<NSString *> *songs) {
             if (!songs) { sAdding = NO; return; }
             NSArray<SPTPlayerTrack *> *tracks = tracksFor(songs, context);
-            for (SPTPlayerTrack *track in tracks) track.provider = @"context";   // the core still marks them queued, so the player's heading reads "Queue"
+            for (SPTPlayerTrack *track in tracks) track.provider = @"context";
             queueNow(^(SPTPlayerQueueImplementation *queue, NSString *now) {   // again: it moved on while the songs loaded
                 sAdding = NO;
                 if (![now isEqualToString:context]) return;

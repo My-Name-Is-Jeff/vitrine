@@ -1715,5 +1715,6 @@ const char *const SGLanguage_vi[] = {
     "Vitrine DJ plays sets of five songs in Spotify's DJ screen, without a voice. Sets take turns between songs you know, new ones, your mixes and the charts, and favor the mixes you skip less. It has a row in Your Library, and the DJ button in the player starts another set or takes a request.", "Vitrine DJ phát các set gồm năm bài hát trên màn hình DJ của Spotify, không có giọng nói. Các set luân phiên giữa bài bạn đã biết, bài mới, các bản mix của bạn và bảng xếp hạng, đồng thời ưu tiên những bản mix bạn ít bỏ qua. Nó có một hàng trong Thư viện, và nút DJ trong trình phát bắt đầu set khác hoặc nhận yêu cầu.",
     "Restart Spotify to turn on Vitrine DJ.", "Khởi động lại Spotify để bật Vitrine DJ.",
     "Vitrine DJ found no songs. Try again.", "Vitrine DJ không tìm thấy bài hát nào. Hãy thử lại.",
+    "Your DJ here. What can I play for you?", "DJ của bạn đây. Bạn muốn nghe gì?",
     0,
 };

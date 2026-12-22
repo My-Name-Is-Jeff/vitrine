@@ -1715,5 +1715,6 @@ const char *const SGLanguage_zh_Hans[] = {
     "Vitrine DJ plays sets of five songs in Spotify's DJ screen, without a voice. Sets take turns between songs you know, new ones, your mixes and the charts, and favor the mixes you skip less. It has a row in Your Library, and the DJ button in the player starts another set or takes a request.", "Vitrine DJ 在 Spotify 的 DJ 界面中播放每组五首的歌曲，没有语音。各组歌曲在你熟悉的歌、新歌、你的合辑和排行榜之间轮换，并优先选择你较少跳过的合辑。它在音乐库中有一行，播放器中的 DJ 按钮可以开始下一组或接受点歌。",
     "Restart Spotify to turn on Vitrine DJ.", "重新启动 Spotify 以开启 Vitrine DJ。",
     "Vitrine DJ found no songs. Try again.", "Vitrine DJ 没有找到歌曲。请重试。",
+    "Your DJ here. What can I play for you?", "我是你的 DJ。想听点什么？",
     0,
 };
