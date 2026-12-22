@@ -492,7 +492,9 @@ Shared:
                   Spotify's three settings; turning it off puts them back, and so does Reset all settings. A switch
                   flipped before Spotify has read its settings takes effect once it has. While the switch
                   is on, one log line per track change (the probe) gives the current and next track's automix.* and md_*
-                  metadata and the settings
+                  metadata and the settings, and how much of the last song was left: about the blend length when the
+                  songs overlapped (7 s on 9.1.78), 0 when they did not (9.1.90 in the simulator, 2026-12-22; see
+                  Vitrine DJ)
     SpotifyMetadata/ what the mod asks Spotify's own servers about its catalog, with the headers of Spotify's own
                   requests (SpotifyMetadata.h): an album's track URIs from context-resolve, which AlbumQueue/ uses too, and
                   messages about tracks from extended-metadata (SGExtendedMetadata.m builds the request and reads the
@@ -1138,8 +1140,8 @@ starts it from a row in Your Library. While its switch is on, it takes the place
 switched on in Mod Settings › DJ (`spotifyglass.vitrineDJ`, read at launch). The code is in `Shared/VitrineDJ/`,
 and `harness/vitrine-dj/` checks the picking and the messages on the Mac.
 
-It plays sets of five songs. Each set comes from one source: a playlist, a song's radio, the most played songs, or a
-search when the listener asked for something (see Requests). "Made For You" below is Spotify's page of playlists made
+It plays sets of five songs. Each set comes from one source: a playlist, a song's radio, the most played songs, or the
+songs found for what the listener asked for (see Requests). "Made For You" below is Spotify's page of playlists made
 for the account, and Listening stats is the mod's own count of what was played.
 
 - **Sources:** each has a kind.
@@ -1149,12 +1151,12 @@ for the account, and Listening stats is the mod's own count of what was played.
   - New: Discover Weekly, Release Radar, and the radio of one song from each familiar set.
   - Mix: the Daily Mixes and Made For You's mood and genre mixes.
   - Popular: Today's Top Hits, Mega Hit Mix, and Top Tracks and Top Artists of 2026.
-- **Loading:** playlists, radios and searches load from `context-resolve/v1/<uri>`. The playlists of Made For You and of
+- **Loading:** playlists, radios, artists and albums load from `context-resolve/v1/<uri>`. The playlists of Made For You and of
   the "2026 Most Streamed" section of Search's "2026 in Music" page are found through `playlist/v2/section/<id>`, with
   the section ids written down in `findSources` (`VitrineDJ.x`). The ids were read on one account only. On an account
   where they differ, Vitrine DJ still has the sources that need no section: daylist and the popular playlists, whose
   addresses are written down too, and the most played songs with their radios. Your Top Songs has another id for each
-  listener and year, and no page lists it, so the mod asks Spotify's search (`searchview/v3/autocomplete`) for the name.
+  listener and year, and no page lists it, so the mod asks Spotify's search (`searchview/v3/search`) for the name.
   It takes only playlists whose id starts with `37i9dQZEVX`, which Spotify gives to playlists made for one listener,
   because a search also finds copies that other people share. The test account had 2025 and 2026 and no Your All-Time
   Top Songs, so the last one is untested. A source that fails to load is passed over for that set, and dropped until the
@@ -1181,13 +1183,46 @@ for the account, and Listening stats is the mod's own count of what was played.
   playlist (`PlaylistPlayService` `Play`, sent through `SPTEsperantoCosmosTransport`). The mod answers that message
   itself and starts a set. The Song requests row on the DJ page says who picks the songs for a request in words
   (`spotifyglass.vitrineDJ.requests`, read at each request); the translator picked on the Lyrics page is a choice of its
-  own. Later sets use the songs left of the ones found, and then the kinds take turns again.
-  - Spotify's search, the default: a search for those words, so it matches titles and artists better than moods.
+  own. Later sets use the songs left of the ones found, and then the kinds take turns again. A banner says what was
+  understood ("Playing songs like Radiohead"), or that nothing was found; then the current song goes on. The words of
+  a request are never logged.
+  - Spotify's search, the default. `SGDJRead` (`SGDJRequest.m`) takes the talk around the words away and reads what kind
+    of request it is. `SGDJChoose` then picks from two answers of the search: one for the words, and one for the same
+    words with "mix" after them, which finds the playlists Spotify makes for this listener ("Work Mix").
+    - An artist plays its top songs, and "like" an artist its radio. A song plays first, and then its artist's radio.
+      An album plays in its order.
+    - A mood, genre, activity, decade or language plays up to three playlists whose name, or what Spotify says they are
+      about, holds the words. At most one is a mix made for the listener: with three of those, "death metal" played
+      the listener's usual pop.
+    - Words that were read as talk or as a wish can be a title ("Let's Dance", "No Scrubs", "Like a Prayer"), so the mod
+      first looks for a song or album of exactly that name.
+    - "Something new", "songs I love" and "what's popular" play the DJ's own kinds New, Familiar and Popular.
+    - "More upbeat" is looked for with the words of the request before it, and alone when nothing fits both. "More like
+      this" plays the radio of the current song.
+    - "No Drake" leaves the artist out until the next request in words. The songs of a source do not name their artists,
+      so the mod asks Spotify's `extended-metadata` for those of each set. Only artists can be left out.
+    - When no playlist fits all the words ("I got promoted today"), Apple's on-device model turns them into words that
+      Spotify has playlists for (`SGDJPhrase.swift`; iOS 26, on iPhones with Apple Intelligence). Nothing leaves the
+      phone for that.
+    - The reading of words such as "play" and "without" is in English. Other languages work as far as Spotify's search
+      understands them: "música triste" does.
   - An AI, on the listener's own key from the API keys page: Gemini, an OpenAI-compatible server or Anthropic. It gets
-    the words of the request and nothing about the listener, and names 15 songs. Spotify's search then finds each one by
-    title and artist, and the mod takes the first result. That was the right song for 10 of 10 real songs on 2026-12-22. A song
-    the AI made up becomes another song with a similar name. The current song keeps playing until the songs are found. When the AI
-    does not answer, a banner says why and nothing changes: the search does not step in. The words are never logged.
+    the words of the request and nothing about the listener, and names 15 songs. Spotify's search then finds each one,
+    and the mod takes the first result whose title and artist are both in the AI's line, so a song the AI made up is
+    left out. "No Drake", "more like this" and "something new" on their own are answered without the AI. The current
+    song keeps playing until the songs are found. When the AI does not answer, a banner says why and nothing changes:
+    the search does not step in.
+  - Measured on 2026-12-22 with 101 requests on one account: another model counted, without knowing which list was
+    which, how many of five songs fit the request. Before, when the DJ played what the search lists for the words, 2.6
+    did; now 4.0 do. Requests with at most one fitting song went from 25 to 3. `harness/vitrine-dj/` keeps 107
+    requests with recorded answers.
+- **AutoMix:** songs of a set do not blend. On 2026-12-22, in the simulator with Spotify 9.1.90 (a Free account with
+  Spoof Premium), nothing else blended either: with AutoMix on, a DJ set and Today's Top Hits played each song to its
+  end, and so did plain crossfade at 7 s. Writing `automix.mode` = `auto` on the set's context and tracks changed
+  nothing, and neither did forcing the core's `enable_auto_transitions_everywhere`, `enable_heuristic_transitions`,
+  `enable_pro_transitions_everywhere` and `enable_timeline_rendering`. Spotify's servers send no `automix.*` or `md_*`
+  data with the songs. Not tried on a phone, on 9.2.10 or with Premium. Spotify's own AutoMix control for its DJ asks
+  for a playlist's address, and a set has none.
 - **Your Library:** the mod adds a row named Vitrine DJ, with the address of Spotify's DJ, to the items Spotify loads
   (`YourLibraryService` `StreamAll`). If the library already holds Spotify's DJ, that row is renamed. Nothing is written
   to the account.

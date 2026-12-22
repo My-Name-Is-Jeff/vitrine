@@ -37,16 +37,16 @@ void SGSpotifyJSON(NSString *path, void (^done)(id json, NSInteger status)) {
     });
 }
 
-void SGSpotifyPlaylistSearch(NSString *words, void (^done)(NSData *answer, NSInteger status)) {
+void SGSpotifySearch(NSString *types, NSString *words, void (^done)(NSData *answer)) {
     NSString *query = [words stringByAddingPercentEncodingWithAllowedCharacters:NSCharacterSet.alphanumericCharacterSet];
-    NSString *address = [@"https://spclient.wg.spotify.com/searchview/v3/autocomplete?entity_types=playlist&limit=22&locale=en&query=" stringByAppendingString:query];
+    NSString *address = [NSString stringWithFormat:@"https://spclient.wg.spotify.com/searchview/v3/search?entity_types=%@&limit=20&locale=en&query=%@", types, query];
     // Without these two the server answers 400.
     NSDictionary *stamps = @{@"x-search-request-id": NSUUID.UUID.UUIDString.lowercaseString,
                              @"x-search-timestamp": [NSString stringWithFormat:@"%lld", (long long)(NSDate.date.timeIntervalSince1970 * 1000)]};
     ask(address, @"application/x-protobuf", stamps, nil, ^(NSData *data, NSInteger status, NSError *error) {
         NSData *answer = status == 200 && data.length ? data : nil;
-        if (!answer) SGLog(@"spotify metadata: a playlist search, status %ld, %@ %ld", (long)status, error.domain, (long)error.code);
-        dispatch_async(dispatch_get_main_queue(), ^{ done(answer, status); });
+        if (!answer) SGLog(@"spotify metadata: a search, status %ld, %@ %ld", (long)status, error.domain, (long)error.code);
+        dispatch_async(dispatch_get_main_queue(), ^{ done(answer); });
     });
 }
 

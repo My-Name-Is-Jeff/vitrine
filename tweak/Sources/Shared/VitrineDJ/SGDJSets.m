@@ -37,10 +37,20 @@ SGDJSource *SGDJNextSource(NSArray<SGDJSource *> *sources, NSUInteger set, NSStr
 }
 
 NSArray<NSString *> *SGDJPickSongs(SGDJSource *source, NSSet<NSString *> *recent, double (^random)(void)) {
+    if (source.ordered) {
+        NSArray *tracks = source.tracks;
+        NSUInteger count = MIN(tracks.count, (NSUInteger)SGDJSetSize);
+        source.tracks = [tracks subarrayWithRange:NSMakeRange(count, tracks.count - count)];
+        return [tracks subarrayWithRange:NSMakeRange(0, count)];
+    }
     NSMutableOrderedSet<NSString *> *left = [NSMutableOrderedSet orderedSetWithArray:source.tracks ?: @[]];
     [left minusSet:recent];
-    if (left.count < SGDJSetMinimum) return @[];
     NSMutableArray *songs = [NSMutableArray array];
+    if (source.first) {
+        [songs addObject:source.first];
+        [left removeObject:source.first];
+        source.first = nil;
+    } else if (left.count < SGDJSetMinimum) return songs;
     while (songs.count < SGDJSetSize && left.count) {
         NSUInteger i = MIN((NSUInteger)(random() * left.count), left.count - 1);
         [songs addObject:left[i]];

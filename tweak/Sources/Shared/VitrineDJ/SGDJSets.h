@@ -17,6 +17,8 @@ enum { SGDJSetSize = 5, SGDJSetMinimum = 3 };
 @property (nonatomic, copy) NSString *uri;   // what Spotify lists the songs of: a playlist, a station or a search
 @property (nonatomic) SGDJKind kind;
 @property (nonatomic, copy) NSArray<NSString *> *tracks;   // nil until loaded
+@property (nonatomic, copy) NSString *first;   // starts the source's first set, played lately or not
+@property (nonatomic) BOOL ordered;   // an album, played from its start in its order
 @property (nonatomic) BOOL spent;   // too few songs left that were not played lately
 @property (nonatomic) BOOL missed;   // did not load for the set being picked
 @end
@@ -26,7 +28,8 @@ enum { SGDJSetSize = 5, SGDJSetMinimum = 3 };
 // URI, each point doubling the chance. `random` answers 0 up to 1. Nil when every source is spent or missed.
 SGDJSource *SGDJNextSource(NSArray<SGDJSource *> *sources, NSUInteger set, NSString *last,
                            NSDictionary<NSString *, NSNumber *> *taste, double (^random)(void));
-// Up to SGDJSetSize of the source's songs, none of them in `recent`; empty when fewer than SGDJSetMinimum are left.
+// Up to SGDJSetSize of the source's songs, none of them in `recent`; empty when fewer than SGDJSetMinimum are left. Takes what
+// `first` and `ordered` ask for off the source.
 NSArray<NSString *> *SGDJPickSongs(SGDJSource *source, NSSet<NSString *> *recent, double (^random)(void));
 // The source's taste after one of its songs was left: a skip costs more than a finish earns, within -3 to 3.
 double SGDJTasteAfter(double taste, BOOL skipped);
