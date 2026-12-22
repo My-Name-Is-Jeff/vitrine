@@ -374,22 +374,27 @@ static NSString *storedSecret(const SGAIProvider *p, NSString *account) {
     return value;
 }
 
-// errSecSuccess once `value` is kept, or gone when it is nil.
+// errSecSuccess once `value` is kept, or gone when it is nil. A stored value is changed in place: deleted first, a
+// value that iOS then turns down would leave a key with no server, which is OpenAI's.
 static OSStatus storeSecret(const SGAIProvider *p, NSString *account, NSString *value) {
-    OSStatus deleted = SecItemDelete((__bridge CFDictionaryRef)keyQuery(p, account));
+    NSDictionary *query = keyQuery(p, account);
     NSString *cacheKey = secretCacheKey(p, account);
-    os_unfair_lock_lock(&sg_secretLock);
-    if (!sg_secretCache) sg_secretCache = [NSMutableDictionary dictionary];
     if (!value.length) {
+        OSStatus deleted = SecItemDelete((__bridge CFDictionaryRef)query);
+        os_unfair_lock_lock(&sg_secretLock);
+        if (!sg_secretCache) sg_secretCache = [NSMutableDictionary dictionary];
         sg_secretCache[cacheKey] = NSNull.null;
         os_unfair_lock_unlock(&sg_secretLock);
         return deleted == errSecItemNotFound ? errSecSuccess : deleted;
     }
-    os_unfair_lock_unlock(&sg_secretLock);
-    NSMutableDictionary *item = [keyQuery(p, account) mutableCopy];
-    item[(__bridge id)kSecValueData] = [value dataUsingEncoding:NSUTF8StringEncoding];
-    item[(__bridge id)kSecAttrAccessible] = (__bridge id)kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly;
-    OSStatus status = SecItemAdd((__bridge CFDictionaryRef)item, NULL);
+    NSDictionary *kept = @{(__bridge id)kSecValueData: [value dataUsingEncoding:NSUTF8StringEncoding],
+                           (__bridge id)kSecAttrAccessible: (__bridge id)kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly};
+    OSStatus status = SecItemUpdate((__bridge CFDictionaryRef)query, (__bridge CFDictionaryRef)kept);
+    if (status == errSecItemNotFound) {
+        NSMutableDictionary *item = [query mutableCopy];
+        [item addEntriesFromDictionary:kept];
+        status = SecItemAdd((__bridge CFDictionaryRef)item, NULL);
+    }
     if (status != errSecSuccess) {
         SGLog(@"ai: the %@ %@ could not be kept (%d)", p->tag, account, (int)status);
         os_unfair_lock_lock(&sg_secretLock);
@@ -397,6 +402,7 @@ static OSStatus storeSecret(const SGAIProvider *p, NSString *account, NSString *
         os_unfair_lock_unlock(&sg_secretLock);
     } else {
         os_unfair_lock_lock(&sg_secretLock);
+        if (!sg_secretCache) sg_secretCache = [NSMutableDictionary dictionary];
         sg_secretCache[cacheKey] = [value copy];
         os_unfair_lock_unlock(&sg_secretLock);
     }
