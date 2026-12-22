@@ -32,7 +32,8 @@ static const CGFloat kTileRadius = 12;
 @end
 
 static void takeTouches(UIView *pane) {
-    if (!pane || pane.userInteractionEnabled || !SGFlag(SGRKeyGlassTouch, NO)) return;
+    // With Reduce Transparency on the pane is a plain view, which shows nothing for a touch: Spotify's tile keeps it.
+    if (![pane isKindOfClass:UIVisualEffectView.class] || pane.userInteractionEnabled || !SGFlag(SGRKeyGlassTouch, NO)) return;
     static SGRSettingsTileTap *target;
     if (!target) target = [SGRSettingsTileTap new];
     pane.userInteractionEnabled = YES;
