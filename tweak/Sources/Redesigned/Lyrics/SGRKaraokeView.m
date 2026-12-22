@@ -321,7 +321,7 @@ static BOOL hasWords(SGKaraokeLine *line) {
     [self addSubview:_sing];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(singButtonChanged) name:SGSingButtonDidChangeNotification object:nil];
     [self addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(tapped:)]];
-    self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;   // a line's menu takes the view's appearance
+    self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     [self addInteraction:[[UIContextMenuInteraction alloc] initWithDelegate:self]];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(playerTransitionChanged:) name:SGPlayerTransitionNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(playerTransitionChanged:) name:SGPlayerTransitionEndedNotification object:nil];
@@ -510,6 +510,15 @@ static BOOL hasWords(SGKaraokeLine *line) {
     _menuLine = view;
     return [UIContextMenuConfiguration configurationWithIdentifier:nil previewProvider:nil
                                                     actionProvider:^UIMenu *(NSArray<UIMenuElement *> *suggested) { return [UIMenu menuWithChildren:actions]; }];
+}
+
+// UIKit's own hook, which UIButton answers for its menus: without it the menu takes the system's appearance and not
+// this view's, light on a phone in light mode.
+- (id)_contextMenuInteraction:(UIContextMenuInteraction *)interaction styleForMenuWithConfiguration:(UIContextMenuConfiguration *)configuration {
+    id style = [objc_getClass("_UIContextMenuStyle") valueForKey:@"defaultStyle"];
+    SEL follow = NSSelectorFromString(@"set_parentTraitEnvironmentForUserInterfaceStyle:");
+    if ([style respondsToSelector:follow]) ((void (*)(id, SEL, id))objc_msgSend)(style, follow, self);
+    return style;
 }
 
 // The line alone lifts, with nothing behind its words.

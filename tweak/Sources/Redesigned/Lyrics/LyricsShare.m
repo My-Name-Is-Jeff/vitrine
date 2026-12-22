@@ -2,6 +2,7 @@
 #import "Core/SGGlass.h"
 #import "Core/SGLanguage.h"
 #import "Settings/SGPageStyle.h"
+#import "Redesigned/Kit/SGRAccent.h"
 #import "Redesigned/Kit/SGRBridges.h"
 #import "Redesigned/Kit/SGRGlass.h"
 #import "Redesigned/Kit/SGRPalette.h"
@@ -101,8 +102,14 @@ UIImage *SGRLyricsCard(NSArray<NSString *> *lines, NSString *title, NSString *ar
     }
     self.title = SGL(@"Choose up to 5 lines");
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemCancel target:self action:@selector(close)];
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:SGL(@"Share") style:UIBarButtonItemStyleDone target:self action:@selector(share)];
-    self.navigationItem.rightBarButtonItem.enabled = _chosen.count > 0;
+    UIBarButtonItem *share = [[UIBarButtonItem alloc] initWithTitle:SGL(@"Share") style:UIBarButtonItemStyleDone target:self action:@selector(share)];
+    // Spotify's bars tint everything white: from iOS 26 on that fills this button, under a title just as white.
+    share.tintColor = SGRAccent();
+    UIColor *ink = SGBelowiOS26() ? SGRAccent() : SGRInkOnAccent(SGRAccent());
+    for (NSNumber *state in @[@(UIControlStateNormal), @(UIControlStateHighlighted)])
+        [share setTitleTextAttributes:@{NSForegroundColorAttributeName: ink, NSFontAttributeName: SGTitleFont()} forState:state.unsignedIntegerValue];
+    share.enabled = _chosen.count > 0;
+    self.navigationItem.rightBarButtonItem = share;
     return self;
 }
 
