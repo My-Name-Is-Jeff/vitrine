@@ -15,6 +15,7 @@
 #import "MeaningSheet.h"
 #import "SGRSingButton.h"
 #import "Shared/Sing/Sing.h"
+#import "Shared/LyricsPiP/LyricsPiP.h"
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
 #import "Settings/SGPage.h"
@@ -921,8 +922,8 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
     for (SGKaraokeLineView *view in _shown.allValues) [view.layer removeAnimationForKey:@"blur"];
 }
 
-// The button shows only for a song with a pronunciation or a translation to show, and its menu only
-// what the song has: a switch for each, reading what tapping it will do.
+// The button shows only for a song with a pronunciation or a translation to show or lyrics Picture in Picture can
+// follow, and its menu only what the song has: a switch for each text, reading what tapping it will do.
 - (void)offerExtras {
     NSString *language = SGLyricsTranslationTarget();
     // A translator is offered only for a song in another language than the one it would translate into,
@@ -932,7 +933,9 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
     BOOL intelligence = wanted && SGFlag(SGKeyLyricsAppleIntelligence, YES) && [SGOnDeviceTranslation appleIntelligenceAvailable:language];
     BOOL ai = wanted && SGAITranslatorReady();
     BOOL translatable = ai || onDevice || intelligence;
-    BOOL offered = _lines && !_sample && (_hasSpoken || _hasTranslation || translatable);
+    BOOL texts = _hasSpoken || _hasTranslation || translatable;
+    UIMenuElement *pip = _lines && !_sample ? SGLyricsPiPMenuElement(self) : nil;
+    BOOL offered = _lines && !_sample && (texts || pip);
     if (!offered) {
         _extrasBox.hidden = YES;
         [self setNeedsLayout];
@@ -944,7 +947,6 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
         _extrasBox = [[UIView alloc] initWithFrame:CGRectMake(0, 0, kExtrasSide, kExtrasSide)];
         _extrasBox.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
         UIButtonConfiguration *config = [UIButtonConfiguration plainButtonConfiguration];
-        config.image = [UIImage systemImageNamed:@"translate"];
         config.preferredSymbolConfigurationForImage = [UIImageSymbolConfiguration configurationWithPointSize:kExtrasGlyph weight:UIImageSymbolWeightSemibold];
         config.baseForegroundColor = UIColor.whiteColor;
         _extras = [UIButton buttonWithConfiguration:config primaryAction:nil];
@@ -952,15 +954,16 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
         _extras.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         _extras.showsMenuAsPrimaryAction = YES;
         _extras.preferredMenuElementOrder = UIContextMenuConfigurationElementOrderFixed;
-        _extras.accessibilityLabel = @"Pronunciation and translation";
         [_extrasBox addSubview:_extras];
         [self addSubview:_extrasBox];
         self.extrasHidden = _extrasHidden;
     }
+    _extras.accessibilityLabel = texts ? @"Pronunciation and translation" : @"More";
     // While a translation is worked out the glyph turns into a spinner, and the menu has nothing to ask a second time.
     BOOL translating = _translating && _translating == _lines;
     UIButtonConfiguration *config = _extras.configuration;
-    if (config.showsActivityIndicator != translating) {
+    config.image = [UIImage systemImageNamed:texts ? @"translate" : @"ellipsis"];
+    if (config.showsActivityIndicator != translating || ![config.image isEqual:_extras.configuration.image]) {
         config.showsActivityIndicator = translating;
         _extras.configuration = config;
         _extras.accessibilityValue = translating ? @"Translating" : nil;
@@ -1027,6 +1030,7 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
             SGLyricsTranslateWithAI(track, lines, to, done);
         });
     }
+    if (pip) [items addObject:pip];
     _extras.menu = [UIMenu menuWithChildren:items];
     _extrasBox.hidden = NO;
     [self setNeedsLayout];

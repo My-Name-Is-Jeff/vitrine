@@ -324,3 +324,5 @@ UIImage *SGRPlayerPhoto(void) { return nil; }
 void SGRPlayerPickPhoto(void (^done)(void)) {}
 // PlayerMenu.m: no system menu over the header in the harness.
 void SGRDJPlayerMenuWatch(UIView *button) {}
+// Shared/LyricsPiP: the lyrics offer no Picture in Picture here.
+UIMenuElement *SGLyricsPiPMenuElement(UIView *lyrics) { return nil; }

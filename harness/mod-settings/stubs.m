@@ -95,3 +95,5 @@ void SGHapticRelaySendLockArt(void) {}
 // The root page without its pull-to-search (ModSearchPage.m).
 @implementation SGModSearchPage
 @end
+// Shared/LyricsPiP: the row without its page.
+SGModRow *SGLyricsPiPSettingsRow(void) { return SGPageRow(@"Lyrics in Picture in Picture", ^UIViewController *{ return blank(@"SGLyricsPiPPage"); }); }

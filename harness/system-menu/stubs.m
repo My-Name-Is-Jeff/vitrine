@@ -24,3 +24,5 @@ BOOL SGPixieCanDownloadTrack(NSString *uri) { return NO; }
 void SGPixieDownloadTrack(NSString *uri, NSString *title) {}
 void SGPixieReadTrackState(NSString *uri, NSTimeInterval timeout, void (^done)(SGPixieTrackState state)) {}
 UIViewController *SGPlayerSpeedPitchPanelController(void) { return nil; }
+// Shared/LyricsPiP: the lyrics offer no Picture in Picture here.
+UIAction *SGLyricsPiPAction(void) { return nil; }

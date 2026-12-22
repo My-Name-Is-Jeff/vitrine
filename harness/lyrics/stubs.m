@@ -204,3 +204,5 @@ void SGRWatchSheetPaint(UIView *root) {}
 void SGRHoldClear(UIView *view) {}
 BOOL SGRSetTemporaryAlphaGuard(UIView *view, BOOL (^guard)(void)) { return NO; }
 BOOL SGRWatchLayout(UIView *view, void (^laidOut)(UIView *view)) { return NO; }
+// Shared/LyricsPiP: the lyrics offer no Picture in Picture here.
+UIMenuElement *SGLyricsPiPMenuElement(UIView *lyrics) { return nil; }

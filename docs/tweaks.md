@@ -295,6 +295,23 @@ Shared:
                   the lyrics' clips. Rendered on the Mac against harness/lyrics-clip/ (`motion`, over a
                   bright busy, a dark and any given videos). What reaches the
                   system's now playing through this hook and Player/NowPlayingExtras.x is checked by harness/now-playing/
+    LyricsPiP/    the song's lyrics in the system's Picture in Picture window, over other apps, under either look
+                  (LyricsPiP.h). Started and closed from the redesign's lyrics' corner menu and from the player's ⋯
+                  (PlayerMenu.m, and a row in SpeedPitchMenu.x's block where the sheet itself shows), offered only for a
+                  song with timed lyrics and no video. Start by itself (spotifyglass.lyricsPiP.auto, off) starts it when
+                  Spotify is left with the lyrics open; back on the lyrics, one that came that way closes.
+                  LyricsPiP.m is an AVPictureInPictureController over a sample buffer display layer, which needs only
+                  the audio background mode Spotify has; the video call kind of window takes no touches. The layer sits
+                  in Spotify's window behind everything. SGLyricsPiPFrame.m draws on the CPU, as no GPU work is allowed
+                  in the background, and only when the picture changes: at a line, a break, a word, or 15 times a second
+                  while a word fills (whole words in Low Power Mode and on a hot phone). The strict timer stands still
+                  while the song is paused, has no timed lyrics, or the window is stowed away or the phone locked. Play
+                  and pause go to Spotify's player, a skip goes about as far as its button says, to the start of the
+                  line there. It touches neither the audio session nor the now playing info. A music video has the
+                  window first: it closes this one while Spotify is in front (SGPlayerVideoShowing, VideoPiP.x). An ad,
+                  an episode, a song without lyrics and one without timing each say so. What a line shows with it is the
+                  lyrics' own setting; the Lyrics page's Lyrics in Picture in Picture page has the shape, background and
+                  text size. Drawn and checked on the Mac against harness/lyrics-pip/
     AnimatedArtwork/ moving artwork (AnimatedArtwork.h): the track's Canvas, else Apple Music's animated album cover
                   (SGMotionCatalog.m). Apple Music's catalog is searched by the album's name without its edition, the
                   "(Deluxe)" or "(3am Edition)" after it, so the search finds every edition of the album, and each may
@@ -417,7 +434,8 @@ Shared:
                   (VideoSwitch.x, spotifyglass.hide.videoSwitch), by its identifier in FloatingElementsUnit.
                   Picture in Picture (VideoPiP.x, spotifyglass.pictureInPicture, on until switched off) is Spotify's own:
                   the switch only answers whether the player's video surface allows it, which Spotify leaves to a server
-                  flag on the iPhone and refuses for music videos on the iPad. It applies from the next video.
+                  flag on the iPhone and refuses for music videos on the iPad. It applies from the next video. The lyrics' own
+                  window is LyricsPiP/.
                   Full screen cover hidden (spotifyglass.hide.fullScreenCover) stops a tap on the cover from opening
                   Spotify's full screen cover, under either look: each look's handleTap hook on CoverArtTiltView
                   (PlayerGestures.x) returns before Spotify's, as it does while Gestures is on. Spotify's own flag
