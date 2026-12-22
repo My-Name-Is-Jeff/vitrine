@@ -47,7 +47,7 @@ static const CGFloat kBadgeGap = 4;
 static const CGFloat kNumberGap = 12;
 
 static char kRowKey, kSubtitleKey, kLineKey, kTitleKey, kBadgeKey, kArtistKey, kChangeKey, kRowSizeKey;
-static char kNumberKey, kTextKey, kTitleViewKey, kBreaksKey, kHeadingKey;
+static char kNumberKey, kTextKey, kTitleViewKey, kBreaksKey, kHeadingKey, kImportRowKey;
 
 static void clearSurface(UIView *view) {
     UIColor *color = view.backgroundColor;
@@ -382,11 +382,22 @@ static CGFloat applyNumber(UICollectionViewCell *cell, UIView *row, UIView *page
 
 #pragma mark - the rows
 
+// The size the row had at its pass, for rowResized.
+static void noteSize(UIView *row) {
+    NSValue *sized = objc_getAssociatedObject(row, &kRowSizeKey);
+    if (sized && CGSizeEqualToSize(sized.CGSizeValue, row.bounds.size)) return;
+    objc_setAssociatedObject(row, &kRowSizeKey, [NSValue valueWithCGSize:row.bounds.size], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
 static void applyRow(UIView *cell, UIView *page) {
     clearSurface(cell);
     UIView *row = SGRFindByIdentifier(cell, @"Components.UI.RetrievalRow*", &kRowKey);
     if (!row) {
-        if (SGRAlbumIsLocalFiles(page)) SGRAlbumGlassImport((UICollectionViewCell *)cell);
+        if (SGRAlbumIsLocalFiles(page) && SGRAlbumGlassImport((UICollectionViewCell *)cell)) {
+            // Its cell has one pass, with the row still 0x0: the row's own brings the next.
+            UIView *import = SGRFindByIdentifier(cell, @"Encore.ListRow", &kImportRowKey);
+            if (import) noteSize(import);
+        }
         noteBreak((UICollectionViewCell *)cell, NO);
         return;
     }
@@ -414,10 +425,7 @@ static void applyRow(UIView *cell, UIView *page) {
     }
     applyHairline(row, inset);
     if (hidesCredits()) applyCredit(cell, row, page, inset);
-    NSValue *sized = objc_getAssociatedObject(row, &kRowSizeKey);
-    if (!sized || !CGSizeEqualToSize(sized.CGSizeValue, row.bounds.size)) {
-        objc_setAssociatedObject(row, &kRowSizeKey, [NSValue valueWithCGSize:row.bounds.size], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
+    noteSize(row);
 }
 
 static void layOutCellOf(UIView *view) {

@@ -867,6 +867,9 @@ Redesigned:
                   that clears it and "Make this a playlist" are glass. Picking or clearing, the picked genre slides to
                   its place on one spring with the button riding after it, and a cleared one fades from green to glass.
                   Right to left, the genres' widths, places and motion stay Spotify's.
+                  Glass add buttons (the same page, from iOS 26, `spotifyglass.redesign.playlist.glassAddButtons`, off until
+                  switched on, read at launch) puts the square of a playlist's Add songs row (PlaylistAddSongs.x) and of
+                  Local Files' Import row (Album/AlbumLocalRows.m) on Liquid Glass, with a cover's corners.
                   Local Files is treated the same way, with a cover drawn here (its Library tile, a folder on navy).
                   Spotify 9.2.10 gives some accounts a Local Files on the album page's template instead (imports, a find row and
                   no cover): Album/AlbumHeader.x gives that one the same drawn cover (Kit/SGRDrawnCover.h),

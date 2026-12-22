@@ -16,6 +16,7 @@
 // transform does not change, so a second pass finds the same.
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Redesigned/Playlist/Playlist.h"
 #import "Album.h"
 
 // Between the cover and the text.
@@ -23,7 +24,7 @@ static const CGFloat kTextGap = 12;
 // What the dots of ⋯ stop short of the page margin by.
 static const CGFloat kMoreShift = 7;
 
-static char kArtKey, kMoreKey, kLeadKey;
+static char kArtKey, kMoreKey, kLeadKey, kImportKey, kImportGlassKey;
 
 static void move(UIView *view, CGFloat x, CGFloat y) {
     CGAffineTransform to = CGAffineTransformMakeTranslation(x, y);
@@ -120,4 +121,26 @@ BOOL SGRAlbumLocalLineChanged(UIView *artists) {
     [artists.superview layoutIfNeeded];
     BOOL rtl = artists.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     return fabs(was.doubleValue - leadOf(artists, rtl)) > 0.1;
+}
+
+// The Import row over the files is an Encore.ListRow with no identifier of its own but its word, which is Spotify's
+// language's: its square is told by what it is, a plain view of 48pt with Encore's icon in it, painted #2A2A2A.
+BOOL SGRAlbumGlassImport(UICollectionViewCell *cell) {
+    static BOOL on;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ on = !SGBelowiOS26() && SGHidden(SGRKeyGlassAddButtons); });
+    if (!on) return NO;
+    [cell.contentView layoutIfNeeded];
+    UIView *box = SGFindRemembered(cell, &kImportKey, ^BOOL(UIView *v) {
+        return [v isMemberOfClass:UIView.class] && fabs(v.bounds.size.width - 48) < 2 && fabs(v.bounds.size.height - 48) < 2
+            && v.backgroundColor && SGClassNamed(v.subviews.firstObject.class, @"IconView");
+    });
+    if (!box) return YES;
+    if (box.layer.backgroundColor) box.layer.backgroundColor = NULL;
+    if (box.layer.cornerRadius != SGRRadiusThumb) {
+        box.layer.cornerRadius = SGRRadiusThumb;
+        box.layer.cornerCurve = kCACornerCurveContinuous;
+    }
+    SGRGlassRoundedInside(box, &kImportGlassKey, box.bounds.size, SGRRadiusThumb);
+    return YES;
 }
