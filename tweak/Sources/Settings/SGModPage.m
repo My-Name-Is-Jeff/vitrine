@@ -923,11 +923,11 @@ static void markRestartRows(NSArray<SGModSection *> *sections, BOOL page) {
     UITableViewCell *cell = [table cellForRowAtIndexPath:path];
     if (!cell) return;
     // Do not invoke didSelectRow or change a setting. A transient overlay points out the actual row.
-    UIView *mark = [[UIView alloc] initWithFrame:cell.contentView.bounds];
+    UIView *mark = [[UIView alloc] initWithFrame:cell.bounds];
     mark.backgroundColor = [SGGreen() colorWithAlphaComponent:0.14];
     mark.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     mark.userInteractionEnabled = NO;
-    [cell.contentView addSubview:mark];
+    [cell addSubview:mark];   // over the value and the chevron too
     [UIView animateWithDuration:0.30 delay:0.55 options:UIViewAnimationOptionAllowUserInteraction animations:^{
         mark.alpha = 0;
     } completion:^(BOOL finished) { [mark removeFromSuperview]; }];
