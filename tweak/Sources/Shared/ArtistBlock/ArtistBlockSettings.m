@@ -35,6 +35,12 @@ static NSString *songsNote(void) {
     return self;
 }
 
+// A song's menu blocks and unblocks too, over this page or with the player open.
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    [self reload];
+}
+
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
     SGInsetForBars(self.tableView);
