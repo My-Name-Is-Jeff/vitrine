@@ -102,6 +102,10 @@ void SGSingEngineSetPaused(SGSingEngine *engine, bool paused);
 // at half speed, every frame played. Sing.x reads nothing ahead of a seek or a skip Spotify has not carried out yet
 // (0), and on the queue's last track nothing past a second before its end, where Spotify's output may stop.
 void SGSingEngineSetLeadCap(SGSingEngine *engine, double seconds);
+// A stretch with nothing sung in it, in seconds ahead of what plays now (`from` may be behind it): windows all inside it
+// go by without the model, their vocals silence. One at a time, the last one set; none with `to` not after `from`, and
+// a flush ends it. Not for a level or a place given to anything but the vocals, which the model alone can tell.
+void SGSingEngineSetBreak(SGSingEngine *engine, double from, double to);
 // Drops the sound held ahead, at the next render; the lead reads as dropped from now.
 void SGSingEngineFlush(SGSingEngine *engine);
 // The rate of Spotify's sound, 44100 until told otherwise, or 48000: every second the engine reports or is told is in frames of it,
@@ -125,6 +129,7 @@ typedef struct {
     double averageMS;          // a window's separation, a running average
     double voiceAngle;         // radians, as last set
     unsigned long long windows, failures, dryFrames;   // dry: frames played unseparated while separating
+    unsigned long long rested;   // windows in a break, passed without the model
     double dropped;            // seconds of held sound never played (flushes), since the engine was made
     unsigned long long aheadStops;   // renders whose reading ahead stopped where Spotify's mixer had no sound yet
     unsigned long long written, played;   // frames pulled from Spotify's mixer and played, since the engine was made

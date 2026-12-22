@@ -112,7 +112,8 @@ struct SGSingEngine {
     atomic_bool alive;
     dispatch_semaphore_t wake;    // slept on while off, held or without a model; the setters and Destroy signal it
     atomic_bool sleeping;         // asleep on `wake` until `written` moves: the one render that moves it signals
-    os_unfair_lock lock;          // the separator, the error and `asked`
+    os_unfair_lock lock;          // the separator, the error, `asked` and `rest`
+    struct { uint64_t from, to; unsigned generation; } rest;   // SGSingEngineSetBreak's, for the rings of that generation
     void *separator;              // retained
     NSString *error;
     float *window[2], *stems[kSGSingMostStems][2];  // at the song's rate, kMostWindow each: the vocals, the drums, the bass
@@ -121,7 +122,7 @@ struct SGSingEngine {
     AVAudioConverter *toModel, *fromModel;
     AVAudioPCMBuffer *song, *model, *modelStem, *songStems[kSGSingMostStems];
 
-    _Atomic uint64_t windows, failures, dryFrames, averageMicroseconds;
+    _Atomic uint64_t windows, rested, failures, dryFrames, averageMicroseconds;
 
     // The worker's loudness of the vocals and the instruments per block, the block's number written last; and the next
     // block it measures.
@@ -505,6 +506,14 @@ static BOOL separate(SGSingEngine *engine, SGSingSeparator *separator, bool conv
     return YES;
 }
 
+// Whether the `span` frames at `start` are all in a break: no vocals to take out, so the model does not run.
+static bool inBreak(SGSingEngine *engine, unsigned generation, uint64_t start, uint64_t span) {
+    os_unfair_lock_lock(&engine->lock);
+    bool in = engine->rest.generation == generation && start >= engine->rest.from && start + span <= engine->rest.to;
+    os_unfair_lock_unlock(&engine->lock);
+    return in;
+}
+
 // A stem of the window at `start`, `span` frames, into its ring, crossfaded with the last window's up to `previousEnd`;
 // silence for a NULL `stem`. The rings past `ready` are the worker's: the render thread reads only below it.
 static void writeRing(float *ring, const float *stem, uint64_t start, uint64_t span, uint64_t previousEnd) {
@@ -568,9 +577,12 @@ static void *work(void *argument) {
         }
         CFAbsoluteTime began = CFAbsoluteTimeGetCurrent();
         NSError *error;
-        BOOL separated;
+        BOOL separated = YES;
         int stems = separator.stems;
-        @autoreleasepool {
+        bool rests = inBreak(engine, generation, start, span);
+        if (rests) {
+            for (int c = 0; c < 2 * stems; c++) memset(engine->stems[c / 2][c % 2], 0, span * sizeof(float));
+        } else @autoreleasepool {
             separated = separate(engine, separator, rate != kSGSingRate, &error);
         }
         double took = CFAbsoluteTimeGetCurrent() - began;
@@ -588,11 +600,16 @@ static void *work(void *argument) {
                 if (!isfinite(stem[i])) stem[i] = 0;
             }
         }
-        uint64_t windows = atomic_fetch_add(&engine->windows, 1);
-        uint64_t average = atomic_load(&engine->averageMicroseconds);
-        average = windows ? (uint64_t)(average * 0.8 + took * 1e6 * 0.2) : (uint64_t)(took * 1e6);
-        atomic_store(&engine->averageMicroseconds, average);
-        updateTarget(engine, average / 1e6, rate);
+        if (rests) {
+            atomic_fetch_add(&engine->rested, 1);
+        } else {
+            uint64_t average = atomic_load(&engine->averageMicroseconds);
+            average = atomic_load(&engine->windows) ? (uint64_t)(average * 0.8 + took * 1e6 * 0.2) : (uint64_t)(took * 1e6);
+            // The time before the count: the render reads the time once a window is counted.
+            atomic_store(&engine->averageMicroseconds, average);
+            atomic_fetch_add(&engine->windows, 1);
+            updateTarget(engine, average / 1e6, rate);
+        }
         if (atomic_load(&engine->generation) != generation) continue;   // flushed meanwhile: the window is gone
         writeRing(engine->vocalsLeft, engine->stems[0][0], start, span, previousEnd);
         writeRing(engine->vocalsRight, engine->stems[0][1], start, span, previousEnd);
@@ -767,6 +784,18 @@ void SGSingEngineSetLeadCap(SGSingEngine *engine, double seconds) {
     atomic_store(&engine->leadCap, seconds < (double)kRing / rate ? (unsigned)fmax(0, seconds * rate) : UINT_MAX);
 }
 
+void SGSingEngineSetBreak(SGSingEngine *engine, double from, double to) {
+    double rate = atomic_load(&engine->rate);
+    os_unfair_lock_lock(&engine->lock);
+    // The generation before the place in it: a flush between the two leaves the break the old rings', which are gone.
+    engine->rest.generation = atomic_load(&engine->generation);
+    uint64_t played = atomic_load(&engine->played);
+    bool any = to > from && to > 0 && !atomic_load(&engine->flushAsked);
+    engine->rest.from = any ? played + (uint64_t)(fmax(0, from) * rate) : 0;
+    engine->rest.to = any ? played + (uint64_t)(to * rate) : 0;
+    os_unfair_lock_unlock(&engine->lock);
+}
+
 bool SGSingEngineTakesRate(double rate) {
     return rate == kSGSingRate || rate == kSGSingEngineRate48;
 }
@@ -845,6 +874,7 @@ SGSingEngineStats SGSingEngineReadStats(SGSingEngine *engine) {
         .averageMS = atomic_load(&engine->averageMicroseconds) / 1000.0,
         .voiceAngle = loadFloat(&engine->voiceAngleBits),
         .windows = atomic_load(&engine->windows),
+        .rested = atomic_load(&engine->rested),
         .failures = atomic_load(&engine->failures),
         .dryFrames = atomic_load(&engine->dryFrames),
         .dropped = atomic_load(&engine->dropped) / rate,

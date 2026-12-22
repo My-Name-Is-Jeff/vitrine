@@ -551,7 +551,14 @@ Shared:
                   front: its reads of its two lines (SGSingReadLevels; the card's traces, not the lyrics, which are no
                   viewer) keep Karaoke separating the playing song, so the lines move and the slider is heard at once
                   ("sing: separates again"), and a second after the page is popped, covered or in the background it
-                  rests again. From the
+                  rests again. The song's timed lyrics steer it too (SingParts.m; Sing.x's updatePart), all off until chosen
+                  and only below As sung: Your part (spotifyglass.sing.part) takes the vocals out for one side of a
+                  duet alone, the side being the lines' align, a line everyone sings (Apple's v1000) always the user's;
+                  Keep backing vocals brings them back where no lead is sung over them; Rest in long breaks tells the
+                  engine of a stretch of 8 s or more with nothing sung (SGSingEngineSetBreak), whose windows pass without
+                  the model, clear of the lines around it and of 12 s at each end of the song, where a crossfade plays
+                  another one, and never with Spatial voice on or an instrument below 1. A song with no timed lyrics
+                  plays as with none of the three. From the
                   thermal state Serious up Karaoke is held and lets the model go,
                   unless Ignore heat warnings is on, and runs again at Fair. Spatial
                   voice holds the separated vocals in front as the head turns: HeadGestures' motion gives the yaw off a
@@ -562,7 +569,7 @@ Shared:
                   scaled); off, all three leave the song exactly as it was. The Spatial voice page's preview (SGSpatialPreview.m) turns a disc of dots under the listener by
                   the same front (SGSpatialVoiceAngle, SGSingEngine.h), on Core Animation alone and only while the page
                   shows. The mic is on the redesign's lyrics (Redesigned/Lyrics/SGRSingButton.m). Tested on the Mac
-                  against harness/sing/ (the lead, its cap, a slow decoder, a track boundary, spatial voice and its front without the model: `build/sing spatial`; the
+                  against harness/sing/ (the lead, its cap, a slow decoder, a track boundary, spatial voice and its front without the model: `build/sing spatial`, or `check.sh` for the same checks side by side; who sings when: `parts/run.sh`; the
                   model as both copies with `ane`, as the CPU's alone with `cpu`), the download against its download/
                   (`update` for the old model kept until it, `dev` for the dev folder), the pages in the simulator against harness/spatial-page/
     Haptics/      Vibrations (Haptics.h lists its files): a tap of UIKit's feedback generators for the player's and the now
@@ -1397,7 +1404,8 @@ follows the head through AirPods, or sways gently without them and holds still u
 saying which, then the switch; its row is on the main page too, under Karaoke's), a Voice model section (Best quality
 and Light, a checkmark against the chosen one, each with its size; then the chosen model's download, Paused and Checking
 among its states, and its removal; and Remove the other model, with its size, while the one not chosen, or the old
-model with the full one, is on the iPhone), Toggle from lyrics (the redesign's mic, on until switched off, issue #12),
+model with the full one, is on the iPhone), With the lyrics (Your part: All vocals, First singer or Second singer;
+Keep backing vocals; Rest in long breaks), Toggle from lyrics (the redesign's mic, on until switched off, issue #12),
 Ignore heat warnings, and under Advanced Runs on (Automatic: the Neural Engine
 beside the CPU; CPU only) and Prepare after updates, all applying straight away. Lock screen, on the main
 page under either look, opens the lock screen widget's page, titled Lock screen: Widget (the line in place of the artist, Artist in the title, which makes the title "Song · Artist" while a line is in the artist's row,

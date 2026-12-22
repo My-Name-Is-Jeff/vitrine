@@ -35,6 +35,7 @@
 //   without a jump, and ahead again after a gap in the motion.
 // - the start, without the model: how long after a seek the vocals go, and that they stay gone, for a model at the Neural
 //   Engine's pace, the CPU's and one that barely keeps up, and for a decoder at 1.5 times the song.
+// - a break, without the model: the windows inside it pass without the model, the song whole, and none around it does.
 // - the instruments, without the model: a stand-in that splits four tones, so the drums', the bass's and the rest's levels
 //   each move their own tone, at 44.1 and 48 kHz, and none of them anything with a model that gives the vocals alone.
 // - the Neural Engine copy loading, without the model: copies that take a set time a window; the CPU's falling behind
@@ -885,6 +886,41 @@ static void checkStarts(void) {
     }
 }
 
+// A break from 6 to 16 s of a tone the model calls all vocals: the windows inside it run no model and leave the song in,
+// the ones around it take it out, and a flush ends the break.
+static void checkBreak(void) {
+    Audio tone = makeAudio(40 * kSGSingRate);
+    for (size_t i = 0; i < tone.frames; i++) tone.left[i] = tone.right[i] = (float)(0.5 * sin(2 * M_PI * 440 * i / kSGSingRate));
+    SGSingEngine *engine = SGSingEngineCreate();
+    SGPacedSeparator *separator = [[SGPacedSeparator alloc] initWithModel:nil];
+    separator.slow = 0.28;
+    SGSingEngineSetSeparator(engine, separator);
+    SGSingEngineSetLevel(engine, 0);
+    SGSingEngineSetOn(engine, true);
+    Source source = {tone, 0};
+    __block unsigned long long windows = 0, rested = 0;
+    __block bool flushed = false, out = false;
+    __block unsigned long long restedAtFlush = 0;
+    Audio played = play(engine, tone, &source, 1024, 30, ^(double at) {
+        SGSingEngineStats stats = SGSingEngineReadStats(engine);
+        if (at < 20 && at > 2) SGSingEngineSetBreak(engine, 6 - at, 16 - at);   // told again and again, as Sing.x does
+        if (at < 20) windows = stats.windows, rested = stats.rested;
+        if (at > 5 && at < 20) out |= !stats.mixing;
+        if (at >= 20 && !flushed) {
+            flushed = true;
+            SGSingEngineSetBreak(engine, 0, 10);
+            SGSingEngineFlush(engine);
+            restedAtFlush = SGSingEngineReadStats(engine).rested;
+        }
+    });
+    double in = energy(played.left, 8 * kSGSingRate, 14 * kSGSingRate), before = energy(played.left, 4 * kSGSingRate, 5.9 * kSGSingRate);
+    double after = energy(played.left, 16.1 * kSGSingRate, 19 * kSGSingRate), whole = energy(tone.left, 8 * kSGSingRate, 14 * kSGSingRate);
+    CHECK(rested >= 5 && !out, "a break of 10 s: %llu windows passed without the model beside %llu with it, and the vocals never fell short", rested, windows);
+    CHECK(before < 1e-6 && after < 1e-6 && fabs(in / whole - 1) < 1e-3, "the song plays whole inside it and the vocals are gone up to it and from its end");
+    CHECK(SGSingEngineReadStats(engine).rested == restedAtFlush, "a flush ends the break");
+    SGSingEngineDestroy(engine);
+}
+
 static void checkFallingBehind(void) {
     size_t frames = 40 * kSGSingRate;
     Audio tone = makeAudio(frames);
@@ -1369,7 +1405,7 @@ static void checkBothInstruments(void) {
 
 static const struct { const char *name; void (*run)(void); } sg_modelless[] = {
     {"hold", checkHold}, {"cap", checkCap}, {"rate", checkRate}, {"starved", checkStarved}, {"boundary", checkBoundary},
-    {"placing", checkSpatial}, {"front", checkFront}, {"instruments", checkBothInstruments}, {"start", checkStarts},
+    {"placing", checkSpatial}, {"front", checkFront}, {"instruments", checkBothInstruments}, {"start", checkStarts}, {"break", checkBreak},
     {"behind", checkFallingBehind}, {"loading", checkFasterCopyLoading}, {"faults", checkNeuralFaults},
 };
 enum { kModelless = sizeof sg_modelless / sizeof *sg_modelless };

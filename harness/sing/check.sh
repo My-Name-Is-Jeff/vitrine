@@ -4,7 +4,7 @@
 cd "$(dirname "$0")"
 logs=$(mktemp -d)
 trap 'rm -rf "$logs"' EXIT
-for name in hold cap rate starved boundary placing front instruments start behind loading faults; do
+for name in hold cap rate starved boundary placing front instruments start break behind loading faults; do
     (build/sing "$name" > "$logs/$name" 2>&1 || touch "$logs/failed") &
 done
 wait
