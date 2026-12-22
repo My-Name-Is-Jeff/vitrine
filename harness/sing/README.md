@@ -4,6 +4,9 @@ Three parts: the separator and the engine on the Mac, Sing end to end in the sim
 
 ## The separator and the engine on the Mac (`main.m`)
 
+Karaoke, called Sing in the code, turns a song's vocals down as it plays. A Core ML model finds them in windows of two
+seconds, a new window every 1.5 s, a few seconds ahead of what is heard.
+
 Sing's loader, separator and engine (`tweak/Sources/Shared/Sing/SGSingLoader.m`, `SGSingSeparator.m`,
 `SGSingEngine.m`) as the tweak compiles them, their log lines printed through `shim/Core/SGLog.h`, on the Mac, over the voice model as the app downloads it (the `separator-ane.mlmodelc` folder of
 five files from https://huggingface.co/My-Name-Is-Jeff/vitrine-sing, the 6-bit Neural Engine export, MIT), which is both
@@ -82,7 +85,7 @@ second apart over 30 seconds.
     ./build.sh thread && build/sing-thread <separator-ane.mlmodelc> <voice> <out dir> ane     (ThreadSanitizer)
     ./build.sh && build/sing spatial                                        (the lead, its cap, 48 kHz, spatial voice and falling behind)
 
-    ./build.sh && build/sing instruments                                    (the instruments' levels alone, 50 s; part of the others too)
+    ./build.sh && build/sing instruments                                    (the instruments' levels alone; runs in 50 s)
     ./build.sh && build/sing stems <separator-stems.mlmodelc> <song> <out dir> [ane|cpu]   (a song split into vocals.wav, drums.wav and bass.wav)
 
 `uv run harness/sing/export_stems.py <out dir>` downloads the checkpoint and writes the `separator-stems.mlmodelc` that
@@ -224,7 +227,8 @@ engine fell behind and its score failed: as on the iPhone (2-3.5 s a window), th
 
 The Karaoke page's Voice model offers three models. Best quality (`separator-ane.mlmodelc`, 210 MB, the default) and Light
 (`separator-light.mlmodelc`, 31 MB) find the vocals alone. Instruments (`separator-stems.mlmodelc`, 22 MB) also finds the drums and the bass, so the page can show a
-level for each of them and for the rest of the song. It is SCNet's base model (starrytong/SCNet, MIT) with the MUSDB18-HQ
+level for each of them and for the rest, which is what the song is without the three. The app downloads it from
+huggingface.co/My-Name-Is-Jeff/vitrine-sing, as it does the others. It is SCNet's base model (starrytong/SCNet, MIT) with the MUSDB18-HQ
 checkpoint of ZFTurbo/Music-Source-Separation-Training v1.0.6, exported in float16 by `export_stems.py`, which says how it
 differs from the published network and why.
 
@@ -239,7 +243,8 @@ window takes about 62 ms:
 
 Best quality's vocals score 11.62 on the same tracks, 2.5 dB more, so it is the one for turning the vocals alone down.
 The table comes from a Python copy of the app's processing; `build/sing stems` scores within 0.01 dB of it on the track
-checked. Not measured on an iPhone, where a window must take under 1.5 s.
+checked. Not measured on an iPhone, where a window must be done before the
+next one starts, in 1.5 s.
 
 ## Sing end to end in the simulator (`sim/main.m`)
 
