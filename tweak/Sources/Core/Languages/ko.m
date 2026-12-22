@@ -401,8 +401,6 @@ const char *const SGLanguage_ko[] = {
     "Download over cellular?", "셀룰러로 다운로드할까요?",
     "Download the update?", "업데이트를 다운로드할까요?",
     "Download the voice model?", "음성 모델을 다운로드할까요?",
-    "Download, %@", "다운로드, %@",
-    "Downloaded · %@", "다운로드됨 · %@",
     "Drag a tab to move it. Tap a tab to rename it or change its icon. The check mark shows or hides it.", "탭을 드래그하면 옮길 수 있어요. 탭을 탭하면 이름이나 아이콘을 바꿀 수 있어요. 체크 표시로 보이거나 숨겨요.",
     "Drag a tab to move it. Tap one you added to rename it or change its icon, or one of Spotify's to hide it.", "탭을 드래그하면 옮길 수 있어요. 직접 추가한 탭을 탭하면 이름이나 아이콘을 바꾸고, Spotify 기본 탭을 탭하면 숨길 수 있어요.",
     "Drag to reorder, tap to show or hide.", "드래그하여 순서 변경, 탭하여 표시 또는 숨김.",

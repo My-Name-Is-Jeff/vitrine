@@ -401,8 +401,6 @@ const char *const SGLanguage_zh_Hans[] = {
     "Download over cellular?", "使用蜂窝网络下载？",
     "Download the update?", "下载更新？",
     "Download the voice model?", "下载人声模型？",
-    "Download, %@", "下载，%@",
-    "Downloaded · %@", "已下载 · %@",
     "Drag a tab to move it. Tap a tab to rename it or change its icon. The check mark shows or hides it.", "拖移标签页即可调整位置。轻点标签页可重命名或更换图标。勾选标记用于显示或隐藏它。",
     "Drag a tab to move it. Tap one you added to rename it or change its icon, or one of Spotify's to hide it.", "拖移标签页即可调整位置。轻点你添加的标签页可重命名或更换图标，轻点 Spotify 自带的标签页可将其隐藏。",
     "Drag to reorder, tap to show or hide.", "拖动以重新排序，轻点以显示或隐藏。",

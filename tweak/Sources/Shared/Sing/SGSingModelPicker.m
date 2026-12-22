@@ -11,12 +11,6 @@ static BOOL untestedChip(void) {
     return uname(&name) == 0 && sscanf(name.machine, "iPhone%d,", &major) == 1 && major < 13;
 }
 
-static void tell(NSString *title, NSString *message) {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:SGL(@"OK") style:UIAlertActionStyleCancel handler:nil]];
-    [SGTopController() presentViewController:alert animated:YES completion:nil];
-}
-
 static void ask(NSString *title, NSString *message, NSString *action, BOOL destructive, void (^then)(void)) {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
@@ -44,51 +38,15 @@ static NSString *modelValue(void) {
             if (SGSingModelChecking()) return @"Checking…";
             if (SGSingModelWaitingForNetwork()) return SGSingModelOverCellular() ? @"Waiting for the network" : @"Waiting for Wi-Fi";
             return [NSString stringWithFormat:@"%.0f%%", SGSingModelProgress() * 100];
-        case SGSingModelReady: return [NSString stringWithFormat:SGL(@"Downloaded · %@"), SGSingModelSizeText()];
+        case SGSingModelReady: break;   // the button says it
         case SGSingModelMissing:
             if (SGSingModelError()) return update ? @"Update failed, try again" : @"Failed, try again";
             if (SGSingModelPausedBytes()) {
                 return [NSString stringWithFormat:SGL(update ? @"Update paused · %@ of %@" : @"Paused · %@ of %@"), bytes(SGSingModelPausedBytes()), SGSingModelSizeText()];
             }
-            return [NSString stringWithFormat:SGL(update ? @"Update available · %@" : @"Download, %@"), SGSingModelSizeText()];
+            return [NSString stringWithFormat:SGL(@"Update available · %@"), SGSingModelSizeText()];
     }
     return @"";
-}
-
-// The card's button: the download, the update, their pause or their leave to use cellular.
-static void modelTapped(void) {
-    if (!SGSingOSSupported()) {
-        tell(SGL(@"Voice model"), SGSingMissing());
-        return;
-    }
-    switch (cardState()) {
-        case SGSingModelMissing: {
-            BOOL update = SGSingModelUpdateAvailable();
-            NSString *message = [NSString stringWithFormat:SGL(@"%@%@%@ from Hugging Face. It waits for Wi-Fi unless you let it use cellular. It stays on this iPhone, and no audio leaves it."),
-                                 SGSingModelError() ? [NSString stringWithFormat:SGL(@"The last try failed: %@\n\n"), SGSingModelError()] : @"",
-                                 update ? SGL(@"The new voice model runs on the Neural Engine, faster and cooler, and Karaoke keeps the one it has until it is in. ") : @"",
-                                 SGSingModelSizeText()];
-            if (untestedChip()) {
-                message = [message stringByAppendingString:SGL(SGSingChosenModel() != SGSingModelFull
-                    ? @"\n\nKaraoke is tested on the iPhone 15 Pro. On iPhones older than the iPhone 12 it may not keep up, even with a small model."
-                    : @"\n\nKaraoke is tested on the iPhone 15 Pro. On iPhones older than the iPhone 12 it may not keep up; the light model has a better chance.")];
-            }
-            NSString *title = SGL(SGSingModelPausedBytes() ? (update ? @"Carry on with the update?" : @"Carry on with the download?")
-                                                           : (update ? @"Download the update?" : @"Download the voice model?"));
-            ask(title, message, SGL(@"Download"), NO, ^{ SGSingDownloadModel(); });
-            break;
-        }
-        case SGSingModelDownloading:
-            if (SGSingModelWaitingForNetwork() && !SGSingModelOverCellular()) {
-                ask(SGL(@"Download over cellular?"), [NSString stringWithFormat:SGL(@"The download waits for Wi-Fi. Over cellular or a Low Data Mode network it uses up to %@ of your plan."),
-                                                 SGSingModelSizeText()], SGL(@"Use cellular"), NO, ^{ SGSingDownloadModelOverCellular(); });
-                break;
-            }
-            ask(SGL(@"Pause the download?"), SGL(@"What has come in is kept, so the next download carries on from it."), SGL(@"Pause"), NO, ^{ SGSingCancelModelDownload(); });
-            break;
-        case SGSingModelReady:
-            break;
-    }
 }
 
 static UIColor *hairline(void) { return [UIColor colorWithWhite:1 alpha:0.12]; }
@@ -163,7 +121,7 @@ static UIView *separator(void) {
 
     _status = label(SGGrey());
     _button = [UIButton buttonWithType:UIButtonTypeSystem];
-    [_button addTarget:self action:@selector(tapped) forControlEvents:UIControlEventTouchUpInside];
+    [_button addTarget:self action:@selector(modelTapped) forControlEvents:UIControlEventTouchUpInside];
     [_button.heightAnchor constraintGreaterThanOrEqualToConstant:44].active = YES;
     [_button setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     [_button setContentCompressionResistancePriority:UILayoutPriorityRequired - 1 forAxis:UILayoutConstraintAxisHorizontal];
@@ -323,8 +281,40 @@ static UIView *separator(void) {
 
 #pragma mark - what it does
 
-- (void)tapped {
-    modelTapped();
+// The card's button: the download, the update, their pause or their leave to use cellular.
+- (void)modelTapped {
+    if (!SGSingOSSupported()) {
+        SGShowNotice(nil, SGL(@"Voice model"), SGSingMissing());
+        return;
+    }
+    switch (cardState()) {
+        case SGSingModelMissing: {
+            BOOL update = SGSingModelUpdateAvailable();
+            NSString *message = [NSString stringWithFormat:SGL(@"%@%@%@ from Hugging Face. It waits for Wi-Fi unless you let it use cellular. It stays on this iPhone, and no audio leaves it."),
+                                 SGSingModelError() ? [NSString stringWithFormat:SGL(@"The last try failed: %@\n\n"), SGSingModelError()] : @"",
+                                 update ? SGL(@"The new voice model runs on the Neural Engine, faster and cooler, and Karaoke keeps the one it has until it is in. ") : @"",
+                                 SGSingModelSizeText()];
+            if (untestedChip()) {
+                message = [message stringByAppendingString:SGL(SGSingChosenModel() != SGSingModelFull
+                    ? @"\n\nKaraoke is tested on the iPhone 15 Pro. On iPhones older than the iPhone 12 it may not keep up, even with a small model."
+                    : @"\n\nKaraoke is tested on the iPhone 15 Pro. On iPhones older than the iPhone 12 it may not keep up; the light model has a better chance.")];
+            }
+            NSString *title = SGL(SGSingModelPausedBytes() ? (update ? @"Carry on with the update?" : @"Carry on with the download?")
+                                                           : (update ? @"Download the update?" : @"Download the voice model?"));
+            ask(title, message, SGL(@"Download"), NO, ^{ SGSingDownloadModel(); });
+            break;
+        }
+        case SGSingModelDownloading:
+            if (SGSingModelWaitingForNetwork() && !SGSingModelOverCellular()) {
+                ask(SGL(@"Download over cellular?"), [NSString stringWithFormat:SGL(@"The download waits for Wi-Fi. Over cellular or a Low Data Mode network it uses up to %@ of your plan."),
+                                                 SGSingModelSizeText()], SGL(@"Use cellular"), NO, ^{ SGSingDownloadModelOverCellular(); });
+                break;
+            }
+            ask(SGL(@"Pause the download?"), SGL(@"What has come in is kept, so the next download carries on from it."), SGL(@"Pause"), NO, ^{ SGSingCancelModelDownload(); });
+            break;
+        case SGSingModelReady:
+            break;
+    }
 }
 
 - (void)chose {

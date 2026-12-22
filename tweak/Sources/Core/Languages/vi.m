@@ -401,8 +401,6 @@ const char *const SGLanguage_vi[] = {
     "Download over cellular?", "Tải qua dữ liệu di động?",
     "Download the update?", "Tải bản cập nhật?",
     "Download the voice model?", "Tải mô hình giọng?",
-    "Download, %@", "Tải xuống, %@",
-    "Downloaded · %@", "Đã tải xuống · %@",
     "Drag a tab to move it. Tap a tab to rename it or change its icon. The check mark shows or hides it.", "Kéo một tab để di chuyển. Chạm vào một tab để đổi tên hoặc biểu tượng. Dấu kiểm sẽ hiện hoặc ẩn tab.",
     "Drag a tab to move it. Tap one you added to rename it or change its icon, or one of Spotify's to hide it.", "Kéo một tab để di chuyển. Chạm vào tab bạn đã thêm để đổi tên hoặc biểu tượng, hoặc chạm vào tab của Spotify để ẩn.",
     "Drag to reorder, tap to show or hide.", "Kéo để sắp xếp lại, chạm để hiện hoặc ẩn.",

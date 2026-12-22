@@ -401,8 +401,6 @@ const char *const SGLanguage_de[] = {
     "Download over cellular?", "Über Mobilfunk laden?",
     "Download the update?", "Das Update laden?",
     "Download the voice model?", "Das Stimmenmodell laden?",
-    "Download, %@", "Laden, %@",
-    "Downloaded · %@", "Geladen · %@",
     "Drag a tab to move it. Tap a tab to rename it or change its icon. The check mark shows or hides it.", "Ziehe einen Tab, um ihn zu verschieben. Tippe auf einen Tab, um ihn umzubenennen oder sein Symbol zu ändern. Das Häkchen blendet ihn ein oder aus.",
     "Drag a tab to move it. Tap one you added to rename it or change its icon, or one of Spotify's to hide it.", "Ziehe einen Tab, um ihn zu verschieben. Tippe auf einen selbst hinzugefügten, um ihn umzubenennen oder sein Symbol zu ändern, oder auf einen von Spotify, um ihn auszublenden.",
     "Drag to reorder, tap to show or hide.", "Zum Sortieren ziehen, zum Ein- oder Ausblenden tippen.",

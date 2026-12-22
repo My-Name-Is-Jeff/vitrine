@@ -402,8 +402,6 @@ const char *const SGLanguage_ru[] = {
     "Download over cellular?", "Скачать по сотовой сети?",
     "Download the update?", "Скачать обновление?",
     "Download the voice model?", "Скачать голосовую модель?",
-    "Download, %@", "Скачать, %@",
-    "Downloaded · %@", "Скачано · %@",
     "Drag a tab to move it. Tap a tab to rename it or change its icon. The check mark shows or hides it.", "Перетащите вкладку, чтобы изменить её положение. Нажмите на вкладку, чтобы переименовать её или сменить иконку. Галочка отвечает за её отображение.",
     "Drag a tab to move it. Tap one you added to rename it or change its icon, or one of Spotify's to hide it.", "Перетащите вкладку, чтобы изменить порядок. Нажмите на добавленную вкладку, чтобы переименовать её или сменить иконку, или на стандартную вкладку Spotify, чтобы скрыть её.",
     "Drag to reorder, tap to show or hide.", "Перетащите для изменения порядка, нажмите для показа или скрытия.",

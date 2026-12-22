@@ -401,8 +401,6 @@ const char *const SGLanguage_nl[] = {
     "Download over cellular?", "Downloaden via mobiele data?",
     "Download the update?", "De update downloaden?",
     "Download the voice model?", "Het stemmodel downloaden?",
-    "Download, %@", "Download, %@",
-    "Downloaded · %@", "Gedownload · %@",
     "Drag a tab to move it. Tap a tab to rename it or change its icon. The check mark shows or hides it.", "Sleep een tab om hem te verplaatsen. Tik op een tab om hem een andere naam of een ander pictogram te geven. Het vinkje toont of verbergt hem.",
     "Drag a tab to move it. Tap one you added to rename it or change its icon, or one of Spotify's to hide it.", "Sleep een tab om hem te verplaatsen. Tik op een tab die je hebt toegevoegd om hem een andere naam of een ander pictogram te geven, of op een tab van Spotify om hem te verbergen.",
     "Drag to reorder, tap to show or hide.", "Sleep om te herordenen, tik om te tonen of te verbergen.",

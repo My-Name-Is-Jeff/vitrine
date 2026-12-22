@@ -74,31 +74,13 @@ UIViewController *SGSpatialVoiceSettingsPage(void) {
 
 // The Sing page: the card (SGSingCard.m), sized to Dynamic Type, over its rows.
 @interface SGSingPage : SGModPage
-// The row the voice model's picker (SGSingModelPicker.m) is drawn in place of, first in its section.
-@property (nonatomic, strong) SGModRow *model;
 @end
 
-@implementation SGSingPage {
-    SGSingModelPicker *_picker;
-}
+@implementation SGSingPage
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    __weak typeof(self) page = self;
-    _picker = [[SGSingModelPicker alloc] initWithChange:^{
-        // Sing's switch goes off with a removed model, and the instruments' sliders follow the chosen one.
-        [page.tableView reloadData];
-        [page refreshVisibility];
-    }];
     [self leadWithPreview:SGSingCardView() below:nil];
-}
-
-- (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)path {
-    if (path.row == 0 && self.settingsSections[(NSUInteger)path.section].rows.firstObject == self.model) {
-        [_picker refresh];
-        return _picker;
-    }
-    return [super tableView:table cellForRowAtIndexPath:path];
 }
 
 @end
@@ -121,8 +103,19 @@ UIViewController *SGSingSettingsPage(void) {
     SGModRow *memory = SGOptionRow(@"Ignore memory warnings", @"Keeps Karaoke going when iOS is low on memory, which may then close Spotify",
                                    SGKeySingIgnoreMemory);
     heat.changed = ^(BOOL on) { SGSetSingIgnoresHeat(on); };
-    // Drawn by SGSingPage as the picker; the aliases are what settings search finds on it.
+    // The aliases are what settings search finds on the picker.
     SGModRow *model = SGStatRow(@"Voice model", nil);
+    __block __weak SGSingPage *page = nil;
+    __block SGSingModelPicker *picker = nil;
+    model.cell = ^UITableViewCell *(UITableView *table) {
+        if (!picker) picker = [[SGSingModelPicker alloc] initWithChange:^{
+            // Sing's switch goes off with a removed model, and the instruments' sliders follow the chosen one.
+            [page.tableView reloadData];
+            [page refreshVisibility];
+        }];
+        [picker refresh];
+        return picker;
+    };
     model.searchAliases = @[@"Best quality", @"Light", @"Instruments", @"Remove voice model", @"Remove the other models"];
     SGModRow *(^instrument)(NSString *, NSString *) = ^SGModRow *(NSString *title, NSString *key) {
         SGModRow *row = SGSliderRow(title, nil, 0, 100, 5, ^double { return SGSingInstrument(key) * 100; },
@@ -173,6 +166,6 @@ UIViewController *SGSingSettingsPage(void) {
                        @"runs only on this iPhone: no audio leaves it. It listens a few seconds ahead of what plays, so the vocals change a "
                        @"few seconds after a song starts or after a seek."),
     ] footer:nil];
-    made.model = model;
+    page = made;
     return made;
 }

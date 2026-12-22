@@ -401,8 +401,6 @@ const char *const SGLanguage_ja[] = {
     "Download over cellular?", "モバイル通信でダウンロードしますか？",
     "Download the update?", "アップデートをダウンロードしますか？",
     "Download the voice model?", "音声モデルをダウンロードしますか？",
-    "Download, %@", "ダウンロード、%@",
-    "Downloaded · %@", "ダウンロード済み · %@",
     "Drag a tab to move it. Tap a tab to rename it or change its icon. The check mark shows or hides it.", "タブをドラッグして移動します。タブをタップすると名前やアイコンを変更できます。チェックマークで表示・非表示を切り替えます。",
     "Drag a tab to move it. Tap one you added to rename it or change its icon, or one of Spotify's to hide it.", "タブをドラッグして移動します。追加したタブをタップすると名前やアイコンを変更でき、Spotifyのタブをタップすると非表示にできます。",
     "Drag to reorder, tap to show or hide.", "ドラッグで並べ替え、タップで表示・非表示。",

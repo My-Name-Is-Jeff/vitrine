@@ -401,8 +401,6 @@ const char *const SGLanguage_it[] = {
     "Download over cellular?", "Scaricare tramite rete cellulare?",
     "Download the update?", "Scaricare l'aggiornamento?",
     "Download the voice model?", "Scaricare il modello vocale?",
-    "Download, %@", "Scarica, %@",
-    "Downloaded · %@", "Scaricato · %@",
     "Drag a tab to move it. Tap a tab to rename it or change its icon. The check mark shows or hides it.", "Trascina una scheda per spostarla. Tocca una scheda per rinominarla o cambiarne l'icona. Il segno di spunta la mostra o la nasconde.",
     "Drag a tab to move it. Tap one you added to rename it or change its icon, or one of Spotify's to hide it.", "Trascina una scheda per spostarla. Tocca una che hai aggiunto per rinominarla o cambiarne l'icona, oppure una di Spotify per nasconderla.",
     "Drag to reorder, tap to show or hide.", "Trascina per riordinare, tocca per mostrare o nascondere.",
