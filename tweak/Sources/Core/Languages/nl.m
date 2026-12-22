@@ -1721,5 +1721,7 @@ const char *const SGLanguage_nl[] = {
     "Glossy day", "Glanzend dag",
     "Glossy night", "Glanzend nacht",
     "Home, Library, the tab bar and the now playing bar. Every other screen stays as it is", "Home, Bibliotheek, de tabbalk en de balk Huidig nummer. Elk ander scherm blijft zoals het is",
+    "Pixel night", "Pixels nacht",
+    "Bubbles", "Bubbels",
     0,
 };

@@ -1721,5 +1721,7 @@ const char *const SGLanguage_ko[] = {
     "Glossy day", "광택 낮",
     "Glossy night", "광택 밤",
     "Home, Library, the tab bar and the now playing bar. Every other screen stays as it is", "홈, 내 라이브러리, 탭 바, 지금 재생 중 바에 쓰입니다. 다른 화면은 그대로입니다",
+    "Pixel night", "픽셀 밤",
+    "Bubbles", "거품",
     0,
 };

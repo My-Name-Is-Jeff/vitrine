@@ -398,3 +398,240 @@ UIImage *SGRTextureGlossDisc(CGFloat side) {
         [edge stroke];
     });
 }
+
+#pragma mark - pixels
+
+// The 4x4 ordered pattern that mixes two colors of a small palette.
+static float bayer(size_t x, size_t y) {
+    static const uint8_t order[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
+    return (order[(y & 3) * 4 + (x & 3)] + 0.5f) / 16;
+}
+
+UIImage *SGRTextureCity(CGSize size, CGFloat shore, CGFloat cell) {
+    size_t w = (size_t)ceil(size.width / cell), h = (size_t)ceil(size.height / cell), ground = (size_t)(shore / cell);
+    uint8_t *out = malloc(w * h * 4);
+    const Tone stops[] = {tone(0x0B0D1C), tone(0x1C1226), tone(0x3B1526), tone(0x661C29), tone(0x8A2C2C)}, *sky = stops;
+    const Tone far = tone(0x3A1522), near = tone(0x120E1B), night = tone(0x0A0C17), lamp = tone(0xF2B63A), dim = tone(0x9A5A2E);
+    // Each building's height above the shore, by column.
+    size_t *tall = malloc(w * sizeof(size_t)), *behind = malloc(w * sizeof(size_t));
+    for (size_t x = 0, i = 0; x < w; i++) {
+        size_t wide = 5 + (size_t)(9 * hashed((int)i, 7)), high = (size_t)(ground * (0.07f + 0.33f * hashed((int)i, 8) * hashed((int)i, 9)));
+        for (size_t end = MIN(w, x + wide); x < end; x++) tall[x] = high;
+    }
+    for (size_t x = 0, i = 0; x < w; i++) {
+        size_t wide = 4 + (size_t)(8 * hashed((int)i, 17)), high = (size_t)(ground * (0.16f + 0.34f * hashed((int)i, 18)));
+        BOOL mast = hashed((int)i, 19) > 0.7f;
+        for (size_t start = x, end = MIN(w, x + wide); x < end; x++) behind[x] = high + (mast && x == start + wide / 2 ? 5 : 0);
+    }
+    Tone (^city)(size_t, size_t) = ^Tone(size_t x, size_t up) {
+        if (up < tall[x]) {
+            BOOL window = up > 1 && up + 1 < tall[x] && x % 2 == 1 && up % 3 == 1;
+            float lit = hashed((int)x, (int)up + 300);
+            return window && lit > 0.62f ? (lit > 0.84f ? lamp : dim) : near;
+        }
+        if (up < behind[x]) return x % 3 == 1 && up % 4 == 2 && hashed((int)x, (int)up + 600) > 0.8f ? dim : far;
+        float down = 1 - clamped(up / (float)ground);
+        float step = clamped(down * 1.05f) * 4;
+        int low = MIN(3, (int)step);
+        Tone c = sky[step - low > bayer(x, up) ? low + 1 : low];
+        if (down < 0.62f && hashed((int)x, (int)up + 40) > 0.985f) c = tone(hashed((int)x, (int)up) > 0.5f ? 0xE9D8D0 : 0x8E6F78);
+        return c;
+    };
+    for (size_t y = 0; y < h; y++) for (size_t x = 0; x < w; x++) {
+        Tone c;
+        if (y < ground) {
+            c = city(x, ground - 1 - y);
+        } else {
+            // The city again in the water, broken by ripples, going out within a third of its height.
+            size_t under = y - ground;
+            float left = 1 - under / (ground * 0.62f);
+            size_t shifted = (x + (hashed((int)(under / 2), 77) > 0.5f ? 1 : 0)) % w;
+            c = left > 0 && left * 0.75f > bayer(x, y) ? mix(night, city(shifted, MIN(ground - 1, under * 2)), 0.62f) : night;
+            if (left <= 0 && hashed((int)x, (int)y + 900) > 0.9955f) c = tone(0x232742);
+        }
+        uint8_t *to = out + (y * w + x) * 4;
+        to[0] = (uint8_t)(255 * clamped(c.r));
+        to[1] = (uint8_t)(255 * clamped(c.g));
+        to[2] = (uint8_t)(255 * clamped(c.b));
+        to[3] = 255;
+    }
+    free(tall);
+    free(behind);
+    UIImage *image = imageOf(out, w, h, 1 / cell);
+    free(out);
+    return image;
+}
+
+UIImage *SGRTexturePixelPlate(CGSize size) {
+    return drawn(size, 3, NO, ^(CGContextRef context) {
+        const CGFloat p = 2;
+        void (^box)(CGFloat, UIColor *) = ^(CGFloat inset, UIColor *color) {
+            [color setFill];
+            CGRect frame = CGRectInset((CGRect){CGPointZero, size}, inset, inset);
+            UIRectFill(CGRectInset(frame, p, 0));
+            UIRectFill(CGRectInset(frame, 0, p));
+        };
+        box(0, colored(0x05060D));
+        box(p / 2, colored(0xF3E9C9));
+        box(p * 1.5, colored(0x161B2E));
+    });
+}
+
+UIImage *SGRTexturePixelFill(CGSize size) {
+    return drawn(size, 3, YES, ^(CGContextRef context) {
+        [colored(0xFFC83D) setFill];
+        UIRectFill((CGRect){CGPointZero, size});
+        [colored(0xD99A1C) setFill];
+        UIRectFill(CGRectMake(0, size.height - 2, size.width, 2));
+    });
+}
+
+UIImage *SGRTexturePixelGlyph(UIImage *glyph, NSInteger cells, UIColor *ink) {
+    // Three samples a pixel each way: one is inked when a good part of it is.
+    size_t side = (size_t)cells * 3;
+    CGFloat fit = side / MAX(glyph.size.width, glyph.size.height);
+    CGSize drawnSize = CGSizeMake(glyph.size.width * fit, glyph.size.height * fit);
+    UIImage *big = drawn(CGSizeMake(side, side), 1, NO, ^(CGContextRef context) {
+        [[glyph imageWithTintColor:UIColor.whiteColor renderingMode:UIImageRenderingModeAlwaysOriginal]
+            drawInRect:CGRectMake((side - drawnSize.width) / 2, (side - drawnSize.height) / 2, drawnSize.width, drawnSize.height)];
+    });
+    uint8_t *samples = bytesOf(big, side);
+    BOOL *on = calloc((size_t)(cells * cells), sizeof(BOOL));
+    for (NSInteger y = 0; y < cells; y++) for (NSInteger x = 0; x < cells; x++) {
+        int sum = 0;
+        for (int at = 0; at < 9; at++) sum += samples[((size_t)y * 3 + (size_t)at / 3) * side + (size_t)x * 3 + (size_t)at % 3];
+        on[y * cells + x] = sum > 255 * 9 * 0.42;
+    }
+    UIImage *image = drawn(CGSizeMake(cells, cells), 3, NO, ^(CGContextRef context) {
+        [ink setFill];
+        for (NSInteger at = 0; at < cells * cells; at++) if (on[at]) UIRectFill(CGRectMake(at % cells, at / cells, 1, 1));
+    });
+    free(samples);
+    free(on);
+    return image;
+}
+
+#pragma mark - bubbles
+
+static float light(Tone c) { return 0.2126f * powf(c.r, 2.2f) + 0.7152f * powf(c.g, 2.2f) + 0.0722f * powf(c.b, 2.2f); }
+
+UIImage *SGRTextureSubmerged(UIImage *cover, CGSize size) {
+    enum { kSide = 96 };
+    uint8_t *seen = NULL;
+    Tone tint = tone(0x6E2B45);
+    if (cover) {
+        UIImage *small = drawn(CGSizeMake(kSide, kSide), 1, YES, ^(CGContextRef context) { [cover drawInRect:CGRectMake(0, 0, kSide, kSide)]; });
+        seen = calloc(kSide * kSide, 4);
+        CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+        CGContextRef context = CGBitmapContextCreate(seen, kSide, kSide, 8, kSide * 4, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+        CGContextDrawImage(context, CGRectMake(0, 0, kSide, kSide), small.CGImage);
+        CGContextRelease(context);
+        CGColorSpaceRelease(space);
+        // Its color: the average, each pixel counted by how far it is from gray.
+        float r = 0, g = 0, b = 0, all = 0;
+        for (int i = 0; i < kSide * kSide; i++) {
+            float pr = seen[i * 4] / 255.f, pg = seen[i * 4 + 1] / 255.f, pb = seen[i * 4 + 2] / 255.f;
+            float weight = 0.03f + (fmaxf(pr, fmaxf(pg, pb)) - fminf(pr, fminf(pg, pb)));
+            r += pr * weight; g += pg * weight; b += pb * weight; all += weight;
+        }
+        tint = (Tone){r / all, g / all, b / all};
+    }
+    // At one lightness whatever the song: white text stands at about 9:1 on it.
+    for (int i = 0; i < 12 && light(tint) > 0.055f; i++) tint = mix(tint, tone(0), 0.14f);
+    for (int i = 0; i < 12 && light(tint) < 0.03f; i++) tint = mix(tint, tone(0xFFFFFF), 0.06f);
+
+    const Tone deep = tone(0x070A10);
+    size_t w = (size_t)(size.width / 2), h = (size_t)(size.height / 2);
+    uint8_t *out = malloc(w * h * 4);
+    for (size_t y = 0; y < h; y++) {
+        float v = y / (float)h;
+        for (size_t x = 0; x < w; x++) {
+            float u = x / (float)w;
+            // Long folds down the page, finer ones across.
+            float fold = clouded(u * 5.0f + 3, v * 2.2f), wave = noise(u * 3.0f + 40, v * 16.0f);
+            float bend = (fold - 0.5f) * 0.34f + (wave - 0.5f) * 0.07f;
+            Tone c = tint;
+            float lit = 0;
+            if (seen) {
+                // The cover twice down the page, pulled long, the lower one turned over as a reflection is.
+                float cu = clamped(u * 0.92f + 0.04f + bend), cv = v * 1.55f + (fold - 0.5f) * 0.22f + 0.06f;
+                cv = cv - 2 * floorf(cv / 2);
+                if (cv > 1) cv = 2 - cv;
+                float sx = cu * (kSide - 1), sy = clamped(cv) * (kSide - 1);
+                int ix = MIN((int)sx, kSide - 2), iy = MIN((int)sy, kSide - 2);
+                float fx = sx - ix, fy = sy - iy, sum[3];
+                for (int at = 0; at < 3; at++) {
+                    const uint8_t *from = seen + (iy * kSide + ix) * 4 + at;
+                    sum[at] = ((from[0] * (1 - fx) + from[4] * fx) * (1 - fy) + (from[kSide * 4] * (1 - fx) + from[kSide * 4 + 4] * fx) * fy) / 255;
+                }
+                Tone there = {sum[0], sum[1], sum[2]};
+                lit = 0.3f * there.r + 0.59f * there.g + 0.11f * there.b - 0.4f;
+                c = mix(c, (Tone){there.r * 0.5f, there.g * 0.5f, there.b * 0.5f}, 0.24f);
+            }
+            // The folds catch some light along one side.
+            float edge = noise(u * 7.0f + fold * 5, v * 3.0f) - 0.5f;
+            c = add(c, 0.055f * lit + 0.10f * edge * edge * edge * 4 + 0.05f * (fold - 0.5f));
+            c = mix(c, deep, 0.94f * ramp(0.52f, 0.97f, v) + 0.10f * ramp(0.10f, 0.0f, v));
+            uint8_t *to = out + (y * w + x) * 4;
+            to[0] = (uint8_t)(255 * clamped(c.r));
+            to[1] = (uint8_t)(255 * clamped(c.g));
+            to[2] = (uint8_t)(255 * clamped(c.b));
+            to[3] = 255;
+        }
+    }
+    free(seen);
+    UIImage *image = imageOf(out, w, h, 0.5);
+    free(out);
+    return image;
+}
+
+static void glow(CGContextRef context, CGPoint middle, CGFloat from, CGFloat to, NSArray<UIColor *> *colors, const CGFloat *at) {
+    NSMutableArray *list = [NSMutableArray array];
+    for (UIColor *color in colors) [list addObject:(id)color.CGColor];
+    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+    CGGradientRef gradient = CGGradientCreateWithColors(space, (__bridge CFArrayRef)list, at);
+    CGContextDrawRadialGradient(context, gradient, middle, from, middle, to, 0);
+    CGGradientRelease(gradient);
+    CGColorSpaceRelease(space);
+}
+
+UIImage *SGRTextureBubble(CGSize size) {
+    return drawn(size, size.width > 80 ? 2 : 3, NO, ^(CGContextRef context) {
+        CGFloat side = MIN(size.width, size.height), r = side / 2;
+        CGRect box = CGRectMake((size.width - side) / 2, (size.height - side) / 2, side, side);
+        CGPoint middle = CGPointMake(CGRectGetMidX(box), CGRectGetMidY(box));
+        [[UIBezierPath bezierPathWithOvalInRect:box] addClip];
+        UIColor *(^dark)(CGFloat) = ^(CGFloat alpha) { return [UIColor colorWithWhite:0 alpha:alpha]; };
+        const CGFloat limb[] = {0, 0.62, 0.88, 1};
+        glow(context, middle, 0, r, @[dark(0), dark(0), dark(0.30), dark(0.62)], limb);
+        // Light from below, along the limb.
+        glow(context, CGPointMake(middle.x, middle.y + r * 0.86), 0, r * 0.62, @[white(0.34), white(0)], NULL);
+        // The window at the top.
+        CGContextSaveGState(context);
+        CGContextTranslateCTM(context, middle.x, box.origin.y + r * 0.36);
+        CGContextScaleCTM(context, 1, 0.42);
+        glow(context, CGPointZero, 0, r * 0.68, @[white(0.62), white(0.30), white(0)], (const CGFloat[]){0, 0.5, 1});
+        CGContextRestoreGState(context);
+        UIBezierPath *rim = [UIBezierPath bezierPathWithOvalInRect:CGRectInset(box, 0.5, 0.5)];
+        rim.lineWidth = 1;
+        [white(0.38) setStroke];
+        [rim stroke];
+    });
+}
+
+UIImage *SGRTextureInkPlate(CGSize size, CGFloat radius) {
+    return drawn(size, 3, NO, ^(CGContextRef context) {
+        CGRect box = (CGRect){CGPointZero, size};
+        fade(context, rounded(box, radius), @[colored(0x1B282E), colored(0x0F181D), colored(0x0A1115)], (const CGFloat[]){0, 0.5, 1});
+        UIBezierPath *rim = rounded(CGRectInset(box, 0.5, 0.5), radius - 0.5);
+        rim.lineWidth = 1;
+        [white(0.20) setStroke];
+        [rim stroke];
+    });
+}
+
+UIImage *SGRTextureInkChosen(CGSize size) {
+    return drawn(size, 3, NO, ^(CGContextRef context) {
+        fade(context, rounded((CGRect){CGPointZero, size}, MIN(size.width, size.height) / 2), @[colored(0x56646B), colored(0x3B484E)], NULL);
+    });
+}

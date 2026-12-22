@@ -1721,5 +1721,7 @@ const char *const SGLanguage_ja[] = {
     "Glossy day", "光沢(昼)",
     "Glossy night", "光沢(夜)",
     "Home, Library, the tab bar and the now playing bar. Every other screen stays as it is", "ホーム、ライブラリ、タブバー、再生中バーに使われます。ほかの画面は変わりません",
+    "Pixel night", "ピクセル(夜)",
+    "Bubbles", "泡",
     0,
 };

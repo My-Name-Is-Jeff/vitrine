@@ -835,7 +835,10 @@ Redesigned:
                   in AppLook.m, which holds its colors, type and shapes. It draws under or over Spotify's own views, which keep
                   their touches and VoiceOver. The backdrop is one picture, drawn once per page size off the main thread, and it
                   stands still: scrolling moves it only on Home, and only until its water fills the page. A light look puts dark
-                  text on Library and on Home's title and tiles (the UILabel hooks of LookPages.x). With Standard no hook of
+                  text on Library and on Home's title and tiles (the UILabel hooks of LookPages.x). Pixel night has Core
+                  Animation keep a small picture of each cover and show its pixels (SGRLookCoarsen), and sets the pages in
+                  the system's monospaced type. Bubbles cuts the covers round and draws its backdrop from the playing cover, once
+                  for each cover, off the main thread. With Standard no hook of
                   LookPages.x is installed
     Lyrics/       the full screen lyrics page on glass with Apple Music style lyrics over it, always on (SGRKaraokeView,
                   which the player shows in itself too, Player/PlayerLyrics.x, where with Hide the controls set to

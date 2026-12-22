@@ -6,8 +6,10 @@
 
 @interface SGRLook ()
 @property (nonatomic) SGRLookKind kind;
-@property (nonatomic) UIColor *ink, *dimInk, *shelfDim, *ground, *barInk, *barDim, *chosenGlyph, *chosenInk;
-@property (nonatomic) BOOL light;
+@property (nonatomic) UIColor *ink, *dimInk, *shelfDim, *ground, *barInk, *barDim, *chosenGlyph, *chosenInk, *divider, *progress;
+@property (nonatomic) BOOL light, square, pixels, round, nameless;
+@property (nonatomic, copy) UIImage *(^coverBackdrop)(UIImage *cover, CGSize page);
+@property (nonatomic, copy) UIFont *(^type)(UIFont *font);
 @property (nonatomic, copy) UIColor *(^tile)(UIColor *color);
 @property (nonatomic, copy) UIImage *(^backdrop)(CGSize page, BOOL home);
 @property (nonatomic, copy) CGFloat (^travel)(CGSize page);
@@ -21,6 +23,11 @@
 @end
 
 static UIColor *rgb(NSInteger value) { return SGColorRGB(value); }
+
+static UIFontWeight weightOf(UIFont *font) {
+    NSDictionary *traits = [font.fontDescriptor objectForKey:UIFontDescriptorTraitsAttribute];
+    return [traits[UIFontWeightTrait] doubleValue];
+}
 
 static SGRLook *glossy(BOOL night) {
     SGRLook *look = [SGRLook new];
@@ -53,10 +60,58 @@ static SGRLook *glossy(BOOL night) {
     return look;
 }
 
+static SGRLook *pixel(void) {
+    SGRLook *look = [SGRLook new];
+    look.kind = SGRLookPixel;
+    look.dimInk = look.shelfDim = rgb(0xCDCBD6);
+    look.ground = rgb(0x0A0C17);
+    look.pixels = look.square = YES;
+    CGFloat (^travel)(CGSize) = ^CGFloat(CGSize page) { return round(page.height * 0.42); };
+    look.travel = travel;
+    look.backdrop = ^UIImage *(CGSize page, BOOL home) {
+        return SGRTextureCity(CGSizeMake(page.width, page.height + (home ? travel(page) : 0)), page.height * 0.27, MAX(1, page.width / 146));
+    };
+    look.plate = ^UIImage *(CGSize size, CGFloat radius) { return SGRTexturePixelPlate(size); };
+    look.chosen = ^UIImage *(CGSize size) { return SGRTexturePixelFill(size); };
+    look.barInk = UIColor.whiteColor;
+    look.barDim = rgb(0xB9BCCB);
+    look.chosenGlyph = look.chosenInk = rgb(0x11141F);
+    look.divider = rgb(0xF3E9C9);
+    look.progress = rgb(0xFFC83D);
+    look.type = ^UIFont *(UIFont *font) {
+        // Its letters are wider: a little smaller, a line stays about as long.
+        UIFontDescriptor *mono = [[UIFont systemFontOfSize:font.pointSize weight:weightOf(font)].fontDescriptor fontDescriptorWithDesign:UIFontDescriptorSystemDesignMonospaced];
+        return mono ? [UIFont fontWithDescriptor:mono size:round(font.pointSize * 0.9 * 2) / 2] : font;
+    };
+    return look;
+}
+
+static SGRLook *bubbles(void) {
+    SGRLook *look = [SGRLook new];
+    look.kind = SGRLookBubbles;
+    look.dimInk = look.shelfDim = rgb(0xE2D9DE);
+    look.ground = rgb(0x1A0E14);
+    look.backdrop = ^UIImage *(CGSize page, BOOL home) { return SGRTextureSubmerged(nil, page); };
+    look.coverBackdrop = ^UIImage *(UIImage *cover, CGSize page) { return SGRTextureSubmerged(cover, page); };
+    look.round = look.nameless = YES;
+    look.overCover = ^UIImage *(CGSize size, CGFloat radius) { return SGRTextureBubble(size); };
+    look.plate = ^UIImage *(CGSize size, CGFloat radius) { return SGRTextureInkPlate(size, radius); };
+    look.chosen = ^UIImage *(CGSize size) { return SGRTextureInkChosen(size); };
+    look.barInk = look.chosenGlyph = look.chosenInk = UIColor.whiteColor;
+    look.barDim = rgb(0xC2CBD0);
+    look.type = ^UIFont *(UIFont *font) {
+        UIFontDescriptor *round = [[UIFont systemFontOfSize:font.pointSize weight:weightOf(font)].fontDescriptor fontDescriptorWithDesign:UIFontDescriptorSystemDesignRounded];
+        return round ? [UIFont fontWithDescriptor:round size:font.pointSize] : font;
+    };
+    return look;
+}
+
 SGRLook *SGRLookOfKind(SGRLookKind kind) {
     switch (kind) {
         case SGRLookGlossyDay: return glossy(NO);
         case SGRLookGlossyNight: return glossy(YES);
+        case SGRLookPixel: return pixel();
+        case SGRLookBubbles: return bubbles();
         default: return nil;
     }
 }

@@ -2,8 +2,10 @@
 // bar paint over it kept clear, a finish over the covers, and dark text where the look is light.
 #import "Core/SGCore.h"
 #import "Core/SGUIMode.h"
+#import "Settings/SGModPage.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGRPass.h"
+#import "Redesigned/Home/Home.h"
 #import "AppLook.h"
 #import "LookKit.h"
 #import "SkinView.h"
@@ -26,6 +28,7 @@ static void dressCard(UIView *button);
     self.clipsToBounds = YES;
     self.backgroundColor = SGRLookNow().ground;
     _picture = [UIImageView new];
+    if (SGRLookNow().pixels) _picture.layer.magnificationFilter = kCAFilterNearest;
     [self addSubview:_picture];
     return self;
 }
@@ -44,6 +47,34 @@ static void dressCard(UIView *button);
 static NSHashTable<UIView *> *sg_pages;
 static char kBackdropKey, kPictureKey, kFollowKey;
 
+// The playing cover's own backdrop: drawn when the page first shows with a song and once for each other cover. A page off
+// screen catches up when it is laid out on its way back.
+static void followCover(UIView *page, SGRLookBackdrop *backdrop, CGSize size) {
+    static BOOL following;
+    if (!following) {
+        following = YES;
+        [NSNotificationCenter.defaultCenter addObserverForName:SGRNowPlayingArtworkDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                for (UIView *shown in sg_pages.allObjects) if (shown.window) [shown setNeedsLayout];
+            });
+        }];
+    }
+    NSString *identity = nil;
+    UIImage *cover = SGRNowPlayingArtwork(NULL, &identity);
+    NSString *key = [NSString stringWithFormat:@"look cover %@ %.0f %.0f", cover ? identity : @"", size.width, size.height];
+    if ([objc_getAssociatedObject(backdrop, &kPictureKey) isEqual:key]) return;
+    BOOL first = !backdrop.picture.image;
+    UIImage *(^draw)(UIImage *, CGSize) = SGRLookNow().coverBackdrop;
+    SGRSkinDraw(backdrop, &kPictureKey, key, ^UIImage *{ return draw(cover, size); }, ^(UIImage *image) {
+        if (first || !backdrop.window || UIAccessibilityIsReduceMotionEnabled()) {
+            backdrop.picture.image = image;
+            return;
+        }
+        [UIView transitionWithView:backdrop.picture duration:0.6 options:UIViewAnimationOptionTransitionCrossDissolve | UIViewAnimationOptionAllowUserInteraction
+                        animations:^{ backdrop.picture.image = image; } completion:nil];
+    });
+}
+
 static SGRLookBackdrop *backdropIn(UIView *page, NSUInteger index, BOOL home) {
     CGSize size = page.bounds.size;
     if (size.width < 100 || size.height < 100) return nil;
@@ -54,6 +85,7 @@ static SGRLookBackdrop *backdropIn(UIView *page, NSUInteger index, BOOL home) {
         [sg_pages addObject:page];
     }
     if (backdrop.superview != page || [page.subviews indexOfObjectIdenticalTo:backdrop] != index) [page insertSubview:backdrop atIndex:index];
+    if (SGRLookNow().coverBackdrop) followCover(page, backdrop, size);
     if (CGSizeEqualToSize(backdrop.bounds.size, size)) return backdrop;
     // What the page held before it was one of ours.
     SGForEachView(page, ^(UIView *view) {
@@ -64,6 +96,7 @@ static SGRLookBackdrop *backdropIn(UIView *page, NSUInteger index, BOOL home) {
     SGRLook *look = SGRLookNow();
     backdrop.travel = home && look.travel ? look.travel(size) : 0;
     backdrop.picture.frame = CGRectMake(0, 0, size.width, size.height + backdrop.travel);
+    if (look.coverBackdrop) return backdrop;
     SGRSkinDraw(backdrop, &kPictureKey, [NSString stringWithFormat:@"look %ld %d %.0f %.0f", (long)look.kind, home, size.width, size.height],
                 ^UIImage *{ return look.backdrop(size, home); },
                 ^(UIImage *image) {
@@ -102,17 +135,35 @@ static SGRTextPlace placeOf(UILabel *label) {
     return SGClassEndsWith(page.class, @"YourLibraryView") ? SGRTextInk : SGRTextShelf;
 }
 
+// The accent, which names the playing row, dark enough to read on a light page.
+static UIColor *darkAccent(void) {
+    static UIColor *dark;
+    if (dark) return dark;
+    CGFloat r = 0, g = 0, b = 0;
+    [SGColorRGB(SGRAccentRGB()) getRed:&r green:&g blue:&b alpha:NULL];
+    while (0.2126 * pow(r, 2.2) + 0.7152 * pow(g, 2.2) + 0.0722 * pow(b, 2.2) > 0.035) r *= 0.95, g *= 0.95, b *= 0.95;
+    return dark = [UIColor colorWithRed:r green:g blue:b alpha:1];
+}
+
 // White and Spotify's grays in the look's own; nil for any other color.
 static UIColor *inked(UIColor *color, SGRTextPlace place) {
     CGFloat r = 0, g = 0, b = 0, a = 0;
-    if (!color || ![color getRed:&r green:&g blue:&b alpha:&a] || MAX(r, MAX(g, b)) - MIN(r, MIN(g, b)) > 0.03 || r < 0.4) return nil;
+    if (!color || ![color getRed:&r green:&g blue:&b alpha:&a]) return nil;
     SGRLook *look = SGRLookNow();
+    if (MAX(r, MAX(g, b)) - MIN(r, MIN(g, b)) > 0.03) return look.light && place == SGRTextInk && MAX(r, MAX(g, b)) > 0.6 ? darkAccent() : nil;
+    if (r < 0.4) return nil;
     if (r * a > 0.88) return place == SGRTextInk ? look.ink : nil;
     return place == SGRTextInk ? look.dimInk : look.shelfDim;
 }
 
 static NSAttributedString *inkedText(NSAttributedString *text, SGRTextPlace place) {
     __block NSMutableAttributedString *changed = nil;
+    if (SGRLookNow().type) [text enumerateAttribute:NSFontAttributeName inRange:NSMakeRange(0, text.length) options:0 usingBlock:^(UIFont *font, NSRange range, BOOL *stop) {
+        UIFont *styled = SGRLookFont(font);
+        if (styled == font) return;
+        if (!changed) changed = [text mutableCopy];
+        [changed addAttribute:NSFontAttributeName value:styled range:range];
+    }];
     [text enumerateAttribute:NSForegroundColorAttributeName inRange:NSMakeRange(0, text.length) options:0 usingBlock:^(UIColor *color, NSRange range, BOOL *stop) {
         UIColor *ink = inked(color, place);
         if (!ink) return;
@@ -127,6 +178,8 @@ static void inkLabel(UILabel *label) {
     if (place == SGRTextElsewhere) return;
     UIColor *ink = inked(label.textColor, place);
     NSAttributedString *text = inkedText(label.attributedText, place);
+    UIFont *font = SGRLookFont(label.font);
+    if (font != label.font) label.font = font;
     if (ink) label.textColor = ink;
     if (text) label.attributedText = text;
 }
@@ -143,7 +196,7 @@ static void lightenChip(UIView *glass) {
         plate = [UIImageView new];
         objc_setAssociatedObject(glass, &kPlateKey, plate, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    UIView *content = [glass isKindOfClass:UIVisualEffectView.class] ? ((UIVisualEffectView *)glass).contentView : glass;
+    UIView *content = SGRLookRoom(glass);
     if (plate.superview != content) [content addSubview:plate];
     plate.frame = content.bounds;
     plate.image = SGRLookPlate(glass.bounds.size, glass.bounds.size.height / 2);
@@ -157,7 +210,7 @@ static void lightenHeader(UIView *header) {
     if (!look.light || !header) return;
     SGForEachView(header, ^(UIView *view) {
         if ([view isKindOfClass:UIVisualEffectView.class] && fabs(view.bounds.size.height - 44) < 1 && view.bounds.size.width > 44) {
-            UIView *content = ((UIVisualEffectView *)view).contentView;
+            UIView *content = SGRLookRoom(view);
             UIImageView *plate = objc_getAssociatedObject(view, &kPlateKey);
             if (!plate) {
                 plate = [UIImageView new];
@@ -179,8 +232,9 @@ static void lightenHeader(UIView *header) {
 
 #pragma mark - covers
 
-// Lies over a cover and follows its size, which Spotify gives it after the pass that finds it.
-@interface SGRLookOver : UIImageView
+// Lies over a cover and follows its size, which Spotify gives it after the pass that finds it. Not an image view: Home's
+// tiles and Top picks take the last of those in a cover for its picture.
+@interface SGRLookOver : UIView
 @property (nonatomic) CGFloat radius;   // below 0: its holder's
 @end
 
@@ -188,26 +242,39 @@ static void lightenHeader(UIView *header) {
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGSize size = self.bounds.size;
-    CGFloat radius = _radius < 0 ? self.superview.layer.cornerRadius : _radius;
+    UIView *holder = self.superview;
+    if (SGRLookNow().round && size.width > 1) {
+        CGFloat half = MIN(size.width, size.height) / 2;
+        if (holder.layer.cornerRadius != half) holder.layer.cornerRadius = half;
+        holder.layer.cornerCurve = kCACornerCurveCircular;
+        holder.layer.masksToBounds = YES;
+    }
+    CGFloat radius = _radius < 0 ? holder.layer.cornerRadius : _radius;
     UIImage *image = size.width < 30 ? nil : SGRLookOverCover(size, MIN(radius, size.width / 2));
-    if (self.image != image) self.image = image;
+    if (self.layer.contents != (__bridge id)image.CGImage) self.layer.contents = (__bridge id)image.CGImage;
+    if (!SGRLookNow().pixels || size.width < 20) return;
+    // About as many squares across a large cover as across a small one, and none under a point and a half.
+    SGRLookCoarsen(holder, MAX(1.5, round(size.width / 44 * 2) / 2));
+    for (UIView *sub in holder.subviews) if ([sub isKindOfClass:UIImageView.class]) sub.layer.minificationFilter = kCAFilterTrilinear;
 }
 @end
 
 static char kOverKey;
 
 static void finishCover(UIView *holder, CGFloat radius) {
-    if (!SGRLookNow().overCover) return;
+    if (!holder || (!SGRLookNow().overCover && !SGRLookNow().pixels)) return;
     SGRLookOver *over = objc_getAssociatedObject(holder, &kOverKey);
     if (!over) {
         over = [[SGRLookOver alloc] initWithFrame:holder.bounds];
+        over.userInteractionEnabled = NO;
         over.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         over.radius = radius;
         objc_setAssociatedObject(holder, &kOverKey, over, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    if (holder.subviews.lastObject != over) [holder addSubview:over];
+    UIView *room = SGRLookRoom(holder);
+    if (room.subviews.lastObject != over) [room addSubview:over];
     // Its own gray stands in black corners under the picture's round ones.
-    if (radius > 0 && holder.layer.cornerRadius != radius) holder.layer.cornerRadius = radius;
+    if (radius > 0 && !SGRLookNow().round && holder.layer.cornerRadius != radius) holder.layer.cornerRadius = radius;
     if (!CGRectEqualToRect(over.frame, holder.bounds)) over.frame = holder.bounds;
     [over setNeedsLayout];
 }
@@ -233,12 +300,31 @@ static void dressHome(UIView *page) {
 static void dressCard(UIView *button) {
     if (!pageAround(button)) return;
     if (SGIsBaseSurface(button.layer.backgroundColor)) button.backgroundColor = nil;
+    if ((SGRLookNow().pixels || SGRLookNow().round) && [button.accessibilityIdentifier isEqualToString:@"Shortcut.Card.Home"]) {
+        UIView *cover = SGRFindByIdentifier(button, @"Encore.ImageView", &kCardCoverKey);
+        // Its box shows dark corners around a round one, and Spotify paints it after this pass but before the picture.
+        if (SGRLookNow().round && cover) {
+            void (^clear)(UIImageView *) = ^(UIImageView *view) {
+                UIView *box = view.superview.superview;
+                if (box.backgroundColor) box.backgroundColor = nil;
+            };
+            for (UIView *sub in cover.subviews) if ([sub isKindOfClass:UIImageView.class]) {
+                clear((UIImageView *)sub);
+                SGRObserveImage((UIImageView *)sub, &kFollowKey, clear);
+            }
+        }
+        finishCover(cover, 0);
+        return;
+    }
     if (![button.accessibilityIdentifier isEqualToString:@"Components.UI.HomeCard"]) return;
     UIView *holder = SGRFindByIdentifier(button, @"Encore.ImageView", &kCardCoverKey);
     if (!holder) return;
     // Top picks (HomeTopPicks.x) rounds the card itself and draws a cover of its own over this one.
     if (button.layer.cornerRadius > 0) {
         [(UIView *)objc_getAssociatedObject(holder, &kOverKey) removeFromSuperview];
+        if (SGRLookNow().pixels) SGForEachView(button, ^(UIView *view) {
+            if ([view isKindOfClass:UIImageView.class] && view.bounds.size.width > 200 && view.bounds.size.height > 200) SGRLookCoarsen(view, 5);
+        });
         return;
     }
     finishCover(holder, SGRRadiusCover);
@@ -304,7 +390,14 @@ static void dressLibraryCell(UIView *cell) {
 %hook _TtCO22Reprise_LiquidGlassKit11LiquidGlass13ChipGlassView
 - (void)layoutSubviews {
     %orig;
-    if (SGRLookNow().light && pageAround((UIView *)self)) lightenChip((UIView *)self);
+    if (!pageAround((UIView *)self)) return;
+    if (SGRLookNow().light) lightenChip((UIView *)self);
+    // The chip keeps the width its name had in Spotify's type.
+    if (SGRLookNow().type) SGForEachView(((UIView *)self).superview, ^(UIView *view) {
+        if (![view isKindOfClass:UILabel.class]) return;
+        ((UILabel *)view).adjustsFontSizeToFitWidth = YES;
+        ((UILabel *)view).minimumScaleFactor = 0.7;
+    });
 }
 %end
 
@@ -336,6 +429,9 @@ static void dressLibraryCell(UIView *cell) {
     SGRTextPlace place = text ? placeOf(self) : SGRTextElsewhere;
     %orig(place ? inkedText(text, place) ?: text : text);
 }
+- (void)setFont:(UIFont *)font {
+    %orig(SGRLookNow().type && placeOf(self) ? SGRLookFont(font) : font);
+}
 - (void)didMoveToWindow {
     %orig;
     if (self.window) inkLabel(self);
@@ -363,5 +459,6 @@ static void dressLibraryCell(UIView *cell) {
 %ctor {
     if (!SGRedesignedUI() || !SGRLookNow()) return;
     sg_pages = [NSHashTable weakObjectsHashTable];
+    if (SGRLookNow().square) SGRHomeTileRadius = 0;
     %init(Look);
 }

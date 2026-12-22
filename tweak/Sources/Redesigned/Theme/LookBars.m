@@ -12,6 +12,7 @@
 @property (nonatomic, strong) UIImageView *plate, *chosen;
 @property (nonatomic, strong) NSMutableArray<UIImageView *> *glyphs;
 @property (nonatomic, strong) NSMutableArray<UILabel *> *names;
+@property (nonatomic, strong) NSMutableArray<UIView *> *lines;
 @property (nonatomic) NSInteger index;
 @end
 
@@ -26,6 +27,7 @@
     _chosen = [UIImageView new];
     _glyphs = [NSMutableArray array];
     _names = [NSMutableArray array];
+    _lines = [NSMutableArray array];
     _index = NSNotFound;
     [self addSubview:_plate];
     [self addSubview:_chosen];
@@ -36,6 +38,8 @@
     while (_glyphs.count > count) {
         [_glyphs.lastObject removeFromSuperview];
         [_names.lastObject removeFromSuperview];
+        [_lines.lastObject removeFromSuperview];
+        [_lines removeLastObject];
         [_glyphs removeLastObject];
         [_names removeLastObject];
     }
@@ -48,6 +52,10 @@
         name.minimumScaleFactor = 0.8;
         [_glyphs addObject:glyph];
         [_names addObject:name];
+        UIView *line = [UIView new];
+        line.backgroundColor = SGRLookNow().divider;
+        [_lines addObject:line];
+        [self addSubview:line];
         [self addSubview:glyph];
         [self addSubview:name];
     }
@@ -78,7 +86,8 @@ void SGRLookDressTabBar(UITabBar *bar, UIView *platter, UITabBarItem *chosen) {
         tabs = [SGRLookTabs new];
         objc_setAssociatedObject(bar, &kTabsKey, tabs, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    if (platter.subviews.lastObject != tabs) [platter addSubview:tabs];
+    UIView *room = SGRLookRoom(platter);
+    if (room.subviews.lastObject != tabs) [room addSubview:tabs];
     CGSize size = platter.bounds.size;
     tabs.frame = platter.bounds;
     tabs.plate.frame = tabs.bounds;
@@ -91,7 +100,7 @@ void SGRLookDressTabBar(UITabBar *bar, UIView *platter, UITabBarItem *chosen) {
     NSUInteger index = chosen ? [items indexOfObject:chosen] : NSNotFound;
     if (index >= count) index = NSNotFound;
     // A circle of the minimized bar holds one glyph and no name.
-    BOOL circle = size.width < size.height * 1.3;
+    BOOL circle = size.width < size.height * 1.3, bare = circle || look.nameless;
     UIFont *font = SGRLookFont([UIFont systemFontOfSize:10 weight:UIFontWeightSemibold]);
     for (NSUInteger i = 0; i < count; i++) {
         CGRect frame = [theirs[i].superview convertRect:theirs[i].frame toView:platter];
@@ -100,7 +109,7 @@ void SGRLookDressTabBar(UITabBar *bar, UIView *platter, UITabBarItem *chosen) {
         UILabel *name = tabs.names[i];
         UIImage *image = items[i].selectedImage ?: items[i].image;
         glyph.image = SGRLookGlyph(image, lit);
-        BOOL named = !circle && items[i].title.length;
+        BOOL named = !bare && items[i].title.length;
         CGFloat side = 28, top = named ? 7 : (size.height - side) / 2;
         glyph.bounds = CGRectMake(0, 0, side, side);
         glyph.center = CGPointMake(circle ? size.width / 2 : CGRectGetMidX(frame), top + side / 2);
@@ -109,9 +118,35 @@ void SGRLookDressTabBar(UITabBar *bar, UIView *platter, UITabBarItem *chosen) {
         name.text = items[i].title;
         name.textColor = lit ? look.chosenInk : look.barInk;
         name.frame = CGRectMake(CGRectGetMinX(frame) + 2, top + side + 1, frame.size.width - 4, ceil(font.lineHeight));
+        tabs.lines[i].hidden = YES;
+        if (look.square) {
+            // Segments from one end to the other, each around UIKit's own tab.
+            CGFloat left = i == 0 ? 3 : (CGRectGetMinX(frame) + CGRectGetMaxX([theirs[i - 1].superview convertRect:theirs[i - 1].frame toView:platter])) / 2;
+            CGFloat right = i == count - 1 ? size.width - 3 : (CGRectGetMaxX(frame) + CGRectGetMinX([theirs[i + 1].superview convertRect:theirs[i + 1].frame toView:platter])) / 2;
+            frame = CGRectMake(round(left), 3, round(right) - round(left), size.height - 6);
+            tabs.lines[i].hidden = i == 0;
+            tabs.lines[i].frame = CGRectMake(frame.origin.x - 1, 1, 2, size.height - 2);
+            side = 16;
+            CGFloat wide = ceil([name sizeThatFits:CGSizeMake(CGFLOAT_MAX, 30)].width), gap = 5;
+            glyph.bounds = CGRectMake(0, 0, side, side);
+            glyph.center = CGPointMake(CGRectGetMidX(frame), size.height / 2);
+            if (named && side + gap + wide <= frame.size.width - 6) {
+                CGFloat x = round(CGRectGetMidX(frame) - (side + gap + wide) / 2);
+                glyph.center = CGPointMake(x + side / 2, size.height / 2);
+                name.frame = CGRectMake(x + side + gap, 0, wide, size.height);
+            } else if (named) {
+                glyph.center = CGPointMake(CGRectGetMidX(frame), size.height / 2 - 8);
+                name.frame = CGRectMake(frame.origin.x + 2, size.height / 2 + 4, frame.size.width - 4, ceil(font.lineHeight));
+            }
+        }
         if (!lit) continue;
         CGRect plate = circle ? CGRectInset(tabs.bounds, 5, 5) : CGRectMake(CGRectGetMinX(frame), 4, frame.size.width, size.height - 8);
-        if (!circle) {
+        if (look.square) {
+            plate = frame;
+        } else if (bare) {
+            CGFloat round = size.height - 14;
+            plate = CGRectMake(glyph.center.x - round / 2, 7, round, round);
+        } else if (!circle) {
             // The outer tabs' reaches the plate's end as far as its own rim leaves room.
             CGFloat left = i == 0 ? 4 : CGRectGetMinX(plate), right = i == count - 1 ? size.width - 4 : CGRectGetMaxX(plate);
             plate.origin.x = left;
@@ -149,7 +184,11 @@ void SGRLookDressCard(UIVisualEffectView *glass, UIView *bar, CGFloat radius) {
         SGRLookInkGlyph(SGRFindByIdentifier(bar, @"Components.UI.AddToButton", &kPlusKey), look.barInk);
     }
 
+    static char kProgressKey;
+    if (look.progress) SGRLookInkGlyph(SGRFindByIdentifier(bar, @"now-playing-bar-duration", &kProgressKey), look.progress);
+
     UIView *play = SGRFindByIdentifier(bar, @"SPTNowPlayingPlayButton", &kPlayKey);
+    if (look.pixels && play) SGRLookCoarsen(play, 1.5);
     if (!look.playDisc || !play) return;
     UIImageView *disc = objc_getAssociatedObject(play, &kDiscKey);
     if (!disc) {
@@ -158,6 +197,7 @@ void SGRLookDressCard(UIVisualEffectView *glass, UIView *bar, CGFloat radius) {
         disc.bounds = CGRectMake(0, 0, side, side);
         objc_setAssociatedObject(play, &kDiscKey, disc, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    if (play.subviews.firstObject != disc) [play insertSubview:disc atIndex:0];
+    UIView *room = SGRLookRoom(play);
+    if (room.subviews.firstObject != disc) [room insertSubview:disc atIndex:0];
     disc.center = CGPointMake(CGRectGetMidX(play.bounds), CGRectGetMidY(play.bounds));
 }

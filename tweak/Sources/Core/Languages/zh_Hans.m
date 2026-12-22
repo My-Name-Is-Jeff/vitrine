@@ -1721,5 +1721,7 @@ const char *const SGLanguage_zh_Hans[] = {
     "Glossy day", "光泽·白天",
     "Glossy night", "光泽·夜晚",
     "Home, Library, the tab bar and the now playing bar. Every other screen stays as it is", "主页、音乐库、标签栏和正在播放栏。其他页面保持不变",
+    "Pixel night", "像素·夜晚",
+    "Bubbles", "气泡",
     0,
 };

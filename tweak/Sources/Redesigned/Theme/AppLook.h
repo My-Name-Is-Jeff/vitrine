@@ -36,6 +36,11 @@ typedef NS_ENUM(NSInteger, SGRLookKind) {
 @property (nonatomic, readonly) UIColor *ground;
 @property (nonatomic, readonly) UIImage *(^backdrop)(CGSize page, BOOL home);
 @property (nonatomic, readonly) CGFloat (^travel)(CGSize page);
+// In place of `backdrop` when set: drawn from the playing cover, and again for the next one's. `cover` is nil with nothing
+// playing.
+@property (nonatomic, readonly) UIImage *(^coverBackdrop)(UIImage *cover, CGSize page);
+// Covers are cut round.
+@property (nonatomic, readonly) BOOL round;
 // Laid over a cover, or nil.
 @property (nonatomic, readonly) UIImage *(^overCover)(CGSize size, CGFloat radius);
 // The bars: their plate, the chosen tab's, and what is written on them.
@@ -45,6 +50,17 @@ typedef NS_ENUM(NSInteger, SGRLookKind) {
 @property (nonatomic, readonly) UIColor *chosenGlyph, *chosenInk;
 // The look has light plates: Spotify's white glyphs on them are drawn in `ink` or `barInk`.
 @property (nonatomic, readonly) BOOL light;
+// Covers, tabs' glyphs and the play button in coarse pixels. The backdrop then is a small picture shown the same way.
+@property (nonatomic, readonly) BOOL pixels;
+// Square tiles and bars, and the tab bar in segments with each name beside its glyph and `divider` between.
+@property (nonatomic, readonly) BOOL square;
+@property (nonatomic, readonly) UIColor *divider;
+// The type of the pages and the bars; nil keeps theirs.
+@property (nonatomic, readonly) UIFont *(^type)(UIFont *font);
+// The tab bar shows its glyphs alone.
+@property (nonatomic, readonly) BOOL nameless;
+// The now playing bar's progress; nil keeps it white.
+@property (nonatomic, readonly) UIColor *progress;
 // A disc behind the now playing bar's play button, or nil.
 @property (nonatomic, readonly) UIImage *(^playDisc)(CGFloat side);
 @end
@@ -61,3 +77,5 @@ SGModRow *SGRLookRow(void);   // the Appearance page's (Kit/SGRAppearanceSetting
 void SGRLookDressTabBar(UITabBar *bar, UIView *platter, UITabBarItem *chosen);
 // NowPlayingBar/NowPlayingBar.x: `glass` is the card's pane.
 void SGRLookDressCard(UIVisualEffectView *glass, UIView *bar, CGFloat radius);
+// `font` in the look's design, or itself; one already in it stays.
+UIFont *SGRLookFont(UIFont *font);

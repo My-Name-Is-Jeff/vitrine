@@ -1721,5 +1721,7 @@ const char *const SGLanguage_es[] = {
     "Glossy day", "Brillante día",
     "Glossy night", "Brillante noche",
     "Home, Library, the tab bar and the now playing bar. Every other screen stays as it is", "Inicio, Biblioteca, la barra de pestañas y la barra de reproducción. Las demás pantallas no cambian",
+    "Pixel night", "Píxeles noche",
+    "Bubbles", "Burbujas",
     0,
 };

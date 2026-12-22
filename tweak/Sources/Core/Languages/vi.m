@@ -1721,5 +1721,7 @@ const char *const SGLanguage_vi[] = {
     "Glossy day", "Bóng ban ngày",
     "Glossy night", "Bóng ban đêm",
     "Home, Library, the tab bar and the now playing bar. Every other screen stays as it is", "Trang chủ, Thư viện, thanh tab và thanh đang phát. Các màn hình khác giữ nguyên",
+    "Pixel night", "Pixel ban đêm",
+    "Bubbles", "Bong bóng",
     0,
 };

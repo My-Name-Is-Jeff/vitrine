@@ -1722,5 +1722,7 @@ const char *const SGLanguage_ru[] = {
     "Glossy day", "Глянец: день",
     "Glossy night", "Глянец: ночь",
     "Home, Library, the tab bar and the now playing bar. Every other screen stays as it is", "Главная, Медиатека, панель вкладок и мини-плеер. Остальные экраны не меняются",
+    "Pixel night", "Пиксели: ночь",
+    "Bubbles", "Пузыри",
     0,
 };

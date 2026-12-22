@@ -1,6 +1,7 @@
 #import <objc/runtime.h>
 #import "AppLook.h"
 #import "LookKit.h"
+#import "LookTextures.h"
 
 static UIImage *kept(NSString *key, UIImage *(^draw)(void)) {
     static NSCache<NSString *, UIImage *> *cache;
@@ -43,13 +44,43 @@ UIImage *SGRLookGlyph(UIImage *image, BOOL chosen) {
     UIImage *made = objc_getAssociatedObject(image, key);
     if (!made) {
         SGRLook *look = SGRLookNow();
-        made = [image imageWithTintColor:chosen ? look.chosenGlyph : look.barInk renderingMode:UIImageRenderingModeAlwaysOriginal];
+        UIColor *ink = chosen ? look.chosenGlyph : look.barInk;
+        made = look.pixels ? SGRTexturePixelGlyph(image, 16, ink) : [image imageWithTintColor:ink renderingMode:UIImageRenderingModeAlwaysOriginal];
         objc_setAssociatedObject(image, key, made, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     return made;
 }
 
-UIFont *SGRLookFont(UIFont *font) { return font; }
+UIView *SGRLookRoom(UIView *view) {
+    return [view isKindOfClass:UIVisualEffectView.class] ? ((UIVisualEffectView *)view).contentView : view;
+}
+
+void SGRLookCoarsen(UIView *view, CGFloat cell) {
+    CALayer *layer = view.layer;
+    if (!layer || (layer.shouldRasterize && layer.rasterizationScale == 1 / cell)) return;
+    layer.rasterizationScale = 1 / cell;
+    layer.minificationFilter = kCAFilterTrilinear;
+    layer.magnificationFilter = kCAFilterNearest;
+    layer.shouldRasterize = YES;
+}
+
+UIFont *SGRLookFont(UIFont *font) {
+    UIFont *(^type)(UIFont *) = SGRLookNow().type;
+    if (!type || !font) return font;
+    static NSMutableDictionary<UIFont *, UIFont *> *made;
+    static NSMutableSet<UIFont *> *ours;
+    if (!made) {
+        made = [NSMutableDictionary dictionary];
+        ours = [NSMutableSet set];
+    }
+    if ([ours containsObject:font]) return font;
+    UIFont *styled = made[font];
+    if (!styled) {
+        made[font] = styled = type(font);
+        [ours addObject:styled];
+    }
+    return styled;
+}
 
 @interface CAFilter : NSObject
 + (instancetype)filterWithType:(NSString *)type;
