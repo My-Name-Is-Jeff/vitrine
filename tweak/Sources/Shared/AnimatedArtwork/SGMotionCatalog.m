@@ -3,6 +3,7 @@
 // kept until it is about to expire. Answers are kept for the launch, and an album's for a week on disk.
 #import "Core/SGCore.h"
 #import "AnimatedArtwork.h"
+#import "SGAlbumAbout.h"
 
 static NSString *const kTokenKey = @"spotifyglass.motion.token";
 static NSString *const kBrowse = @"https://music.apple.com/us/browse";
@@ -365,6 +366,42 @@ static void lookUp(NSString *key, void (^done)(id value), void (^look)(void (^an
     });
 }
 
+#pragma mark - albums
+
+// The albums the catalog finds under the artist and the name, kept for the launch: an album's page asks for its cover
+// and for what is said about it. nil when the catalog could not be asked.
+static void findAlbums(NSString *artist, NSString *album, void (^done)(NSArray *found)) {
+    NSString *term = [NSString stringWithFormat:@"%@ %@", artist, SGMotionSearchName(album)];
+    lookUp([@"found\n" stringByAppendingString:term], done, ^(void (^answer)(id, BOOL)) {
+        search(@"albums", term, @"editorialVideo", YES, ^(NSArray *found, BOOL answered) {
+            answer(answered ? found ?: @[] : nil, answered);
+        });
+    });
+}
+
+void SGMotionAlbumAbout(NSString *artist, NSString *album, void (^done)(SGAlbumAbout *about)) {
+    NSString *artistKey = SGMotionNameKey(artist), *albumKey = SGMotionNameKey(album), *exact = plain(album);
+    if (!artistKey.length || !albumKey.length) {
+        done(nil);
+        return;
+    }
+    findAlbums(artist, album, ^(NSArray *found) {
+        // The album of the same name, then another edition; one with a note before one with a genre alone.
+        SGAlbumAbout *best = nil;
+        for (int pass = 0; pass < 2 && !best.teaser; pass++) {
+            for (id result in found) {
+                id attributes = dig(result, @"attributes"), name = dig(attributes, @"name");
+                if (![name isKindOfClass:NSString.class] || !sameArtist(artistKey, SGMotionNameKey(dig(attributes, @"artistName")))) continue;
+                if (pass == 0 ? ![plain(name) isEqualToString:exact] : ![SGMotionNameKey(name) isEqualToString:albumKey]) continue;
+                SGAlbumAbout *about = [SGAlbumAbout aboutIn:attributes];
+                if (about && (!best || about.teaser)) best = about;
+                if (best.teaser) break;
+            }
+        }
+        done(best);
+    });
+}
+
 #pragma mark - album covers
 
 static NSString *videoOf(NSDictionary *editorialVideo, SGMotionShape shape) {
@@ -422,9 +459,8 @@ void SGMotionAlbumCover(NSString *artist, NSString *album, SGMotionShape shape, 
     NSString *key = [NSString stringWithFormat:@"album\n%ld\n%@\n%@", (long)shape, artistKey, albumKey];
     // The remote file is what is kept: the store may drop its local copy later in the launch.
     lookUp(key, ^(NSURL *remote) { SGMotionFile(remote, done); }, ^(void (^answer)(id, BOOL)) {
-        NSString *term = [NSString stringWithFormat:@"%@ %@", artist, SGMotionSearchName(album)];
-        search(@"albums", term, @"editorialVideo", YES, ^(NSArray *found, BOOL answered) {
-            if (!answered) {
+        findAlbums(artist, album, ^(NSArray *found) {
+            if (!found) {
                 answer(nil, NO);
                 return;
             }
