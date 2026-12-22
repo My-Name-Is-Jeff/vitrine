@@ -8,4 +8,6 @@
 @property (nonatomic, readonly, copy) NSString *note;     // the whole of it; nil when the teaser is all there is
 // From an album's `attributes` in the catalog; nil when they hold neither.
 + (instancetype)aboutIn:(id)attributes;
+// The same without the note; nil without a genre.
+- (instancetype)genreAlone;
 @end

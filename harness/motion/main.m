@@ -199,6 +199,7 @@ int main(void) {
         check([about.genre isEqualToString:@"Pop"], @"the first genre");
         check([about.teaser isEqualToString:@"Enjoy Short n' Sweet."], @"the short note, without its marks");
         check([about.note isEqualToString:@"One &lt; two.\nThree."], @"the whole note, each escape read once");
+        check([about.genreAlone.genre isEqualToString:@"Pop"] && !about.genreAlone.teaser && !about.genreAlone.note, @"another edition gives its genre alone");
         NSString *longNote = [@"" stringByPaddingToLength:400 withString:@"some words " startingAtIndex:0];
         about = [SGAlbumAbout aboutIn:@{@"editorialNotes": @{@"standard": longNote}}];
         check(about.teaser.length <= 121 && [about.teaser hasSuffix:@"words…"] || [about.teaser hasSuffix:@"some…"], @"a long note alone is cut at a word");

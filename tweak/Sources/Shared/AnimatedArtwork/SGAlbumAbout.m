@@ -40,4 +40,11 @@ static NSString *cut(NSString *note) {
     return about->_teaser || about->_genre ? about : nil;
 }
 
+- (instancetype)genreAlone {
+    if (!_genre) return nil;
+    SGAlbumAbout *about = [SGAlbumAbout new];
+    about->_genre = _genre;
+    return about;
+}
+
 @end

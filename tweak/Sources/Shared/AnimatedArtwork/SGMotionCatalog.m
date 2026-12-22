@@ -401,10 +401,14 @@ void SGMotionAlbumAbout(NSString *artist, NSString *album, void (^done)(SGAlbumA
     NSString *key = [NSString stringWithFormat:@"about\n%@\n%@", SGMotionNameKey(artist), plain(album)];
     lookUp(key, done, ^(void (^answer)(id, BOOL)) {
         findAlbums(artist, album, ^(NSArray *found) {
-            // The album's own name, not the edition chosen for its cover. One with a note before one with a genre alone.
+            // By the album's own name, not the edition chosen for its cover. Another edition's genre is the album's too, but
+            // its note tells of what that edition adds, so a note comes from the same name or from one with no edition.
             SGAlbumAbout *best = nil;
             for (NSDictionary *attributes in editionsIn(found, artist, album, album)) {
+                NSString *name = attributes[@"name"];
+                BOOL edition = [name rangeOfString:@"[(\\[]" options:NSRegularExpressionSearch].location != NSNotFound;
                 SGAlbumAbout *about = [SGAlbumAbout aboutIn:attributes];
+                if (edition && ![plain(name) isEqualToString:plain(album)]) about = about.genreAlone;
                 if (about && (!best || about.teaser)) best = about;
                 if (best.teaser) break;
             }
