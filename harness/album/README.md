@@ -31,6 +31,23 @@ Since 2026-09-18 the header is the Kit's `SGRHeaderInfo` over Spotify's blanked 
 longer tests anything the redesign moves; it still shows Spotify's column staying blank. The metadata row's
 cells arrive after the header's pass, which is what `AlbumHeader.x`'s re-read answers.
 
+The CD cover, a setting that draws a square cover with a disc sliding out from behind it, is off by default. To see it
+on the mock album:
+
+    xcrun simctl launch booted com.vojta.albumharness slide -spotifyglass.redesign.album.disc YES -spotifyglass.redesign.album.motion NO -spotifyglass.redesign.album.notes NO
+
+The last two arguments keep Apple Music's animated cover and genre from being downloaded, as the mock carries a real
+album's id; the animated cover would hide the disc. The log says at 0.4 s and at 3 s whether the disc is sliding and
+whether its highlight follows the phone's tilt, which the Simulator has none of.
+
+These words on the launch line set up screenshots, with the CD cover or without:
+
+- `slide`: at 5 s the disc is held a tenth of a second into its slide. Left out, it ends beside the cover.
+- `scroll`, `pull`: at 4.5 s the page is part way up, or pulled down.
+- `long`: a title on two lines.
+- `own`: a picture the user chose in place of the album's cover.
+- `reduce`: Reduce Motion on, for this app alone. The disc is out at once.
+
 `late` on the launch line (`xcrun simctl launch booted com.vojta.albumharness late`) opens the album the way a
 first open has it, with no add in the row, and adds it at 2.5 s as an arranged subview of the row, which lays out
 nothing above the row. At 3 s the log says what the row shows on Play's right: "Add" once `AlbumHeader.x` watches

@@ -29,10 +29,45 @@ BOOL SGMotionAppleMusicOn(void) { return YES; }
 void SGAlbumQueueMarkSource(UIView *view) {}
 #import "Redesigned/Album/Album.h"
 #import "Settings/SGPageStyle.h"
-NSString *SGRAlbumIDOf(UIView *page) { return nil; }
-BOOL SGRAlbumHasCover(NSString *albumID) { return NO; }
-void SGRAlbumLoadCover(NSString *albumID, void (^done)(UIImage *, NSURL *)) { if (done) done(nil, nil); }
+#import "Settings/SGPage.h"
+// An id, as a real album page has one. `own` on the launch line: the album has a picture of the user's own.
+static BOOL argument(NSString *name) { return [NSProcessInfo.processInfo.arguments containsObject:name]; }
+NSString *SGRAlbumIDOf(UIView *page) { return @"harness"; }
+BOOL SGRAlbumHasCover(NSString *albumID) { return argument(@"own"); }
+void SGRAlbumLoadCover(NSString *albumID, void (^done)(UIImage *, NSURL *)) {
+    UIImage *own = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(300, 300)] imageWithActions:^(UIGraphicsImageRendererContext *c) {
+        [UIColor.systemOrangeColor setFill];
+        UIRectFill(CGRectMake(0, 0, 300, 300));
+        [UIColor.systemIndigoColor setFill];
+        [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(50, 30, 200, 200)] fill];
+    }];
+    done(own, nil);
+}
+// build.sh renames UIKit's Reduce Motion to this, so `reduce` on the launch line turns it on for the harness alone.
+BOOL SGRHarnessReduceMotion(void) { return argument(@"reduce"); }
 void SGRAlbumPickCover(NSString *albumID, void (^done)(UIImage *)) { }
 void SGRAlbumPickClip(NSString *albumID, void (^done)(UIImage *, NSURL *)) { }
 void SGRAlbumRemoveCover(NSString *albumID) { }
 UIViewController *SGTopController(void) { return nil; }
+
+// The rest of the redesign the header and the rows call into, which this page does not need.
+NSString *SGL(NSString *english) { return english; }
+@implementation SGPage
+@end
+BOOL SGPlayerIsOpen(void) { return NO; }
+void SGSpotifyShowCover(NSString *showURI, void (^done)(UIImage *)) { }
+NSNotificationName const SGRCoveringWindowDidChangeNotification = @"SGRCoveringWindowDidChange";
+BOOL SGRCoveredByWindow(UIView *view) { return NO; }
+void SGRSetSheetPaintRoot(UIView *root) { }
+BOOL SGRHasLogo(NSString *itemID) { return NO; }
+void SGRLoadLogo(NSString *itemID, void (^done)(UIImage *)) { }
+UIMenu *SGRLogoMenu(NSString *itemID, void (^changed)(void)) { return nil; }
+UIImage *SGRLocalFilesCover(void) { return nil; }
+void SGRAlbumAskCounts(UIView *page, NSString *albumID) { }
+NSString *SGRAlbumCountOf(UIView *page, UIView *row, BOOL *coming) { return nil; }
+UIView *SGRAlbumLayCount(UIView *row, UILabel *artists, NSString *text, CGFloat end) { return nil; }
+BOOL SGRAlbumGlassImport(UICollectionViewCell *cell) { return NO; }
+CGFloat SGRAlbumPlaceLocalRow(UIView *row, UIView *title, UIView *artists) { return 0; }
+BOOL SGRAlbumLocalLineChanged(UIView *artists) { return NO; }
+void SGRShowDressPage(UIView *page) { }
+BOOL SGRShowDressRow(UICollectionViewCell *cell, UIView *row) { return NO; }
