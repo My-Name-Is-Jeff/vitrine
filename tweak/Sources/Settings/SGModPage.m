@@ -1,13 +1,17 @@
 #import <CoreText/SFNTLayoutTypes.h>
 #import "SGModPage.h"
 #import "SGPageStyle.h"
+#import "SGPictureCell.h"
 #import "SGGlowSwitch.h"
 #import "SGRestartBar.h"
 #import "Core/SGCore.h"
 
 NSString *const SGRestartNote = @"Changes apply after you restart Spotify.";
 
-@implementation SGModRow
+@implementation SGModRow {
+    NSMutableDictionary<NSString *, UIImage *> *_drawn;
+}
+- (NSMutableDictionary<NSString *, UIImage *> *)drawn { return _drawn ?: (_drawn = [NSMutableDictionary dictionary]); }
 @end
 
 @implementation SGModSection
@@ -765,6 +769,9 @@ static UIImage *colorDotImage(UIColor *fill, CGFloat side) {
 }
 @end
 
+// A row's thumbnail, in the proportions of a phone's page and small enough for a row of one line.
+static const CGSize kThumbnail = {34, 46};
+
 #pragma mark - rows waiting on a switch
 
 // What a disabled control fades to, about the strength of the system's tertiary label.
@@ -1262,8 +1269,8 @@ BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections) {
 - (void)readValues {
     for (UITableViewCell *cell in self.tableView.visibleCells) {
         if (![self.tableView indexPathForCell:cell]) continue;   // a row fading out
-        if ([cell isKindOfClass:SGModSegmentCell.class]) {
-            [(SGModSegmentCell *)cell readSegment];
+        if ([cell isKindOfClass:SGModSegmentCell.class] || [cell isKindOfClass:SGPictureCell.class]) {
+            [(id)cell readSegment];
             continue;
         }
         SGModRow *row = [self rowAt:[self.tableView indexPathForCell:cell]];
@@ -1318,6 +1325,7 @@ BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections) {
 - (CGFloat)tableView:(UITableView *)table heightForRowAtIndexPath:(NSIndexPath *)path {
     SGModRow *row = [self rowAt:path];
     if (row.number) return [SGModSliderCell heightFor:row width:table.bounds.size.width - table.layoutMargins.left - table.layoutMargins.right];
+    if (row.picture) return [SGPictureCell heightFor:row width:table.bounds.size.width - table.layoutMargins.left - table.layoutMargins.right];
     if (row.segments.count) return [SGModSegmentCell heightFor:row width:table.bounds.size.width - table.layoutMargins.left - table.layoutMargins.right];
     return UITableViewAutomaticDimension;
 }
@@ -1356,6 +1364,16 @@ BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections) {
         showWaiting(cell, [self isWaiting:row], [self switchFor:row].title);
         return cell;
     }
+    if (row.picture) {
+        SGPictureCell *cell = [table dequeueReusableCellWithIdentifier:@"picture"] ?: [[SGPictureCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"picture"];
+        cell.backgroundColor = SGCardBackground();
+        BOOL waiting = [self isWaiting:row];
+        [cell showRow:row waiting:waiting];
+        showWaiting(cell, waiting, [self switchFor:row].title);
+        __weak typeof(self) weakSelf = self;
+        cell.picked = ^{ [weakSelf refreshVisibility]; };
+        return cell;
+    }
     if (row.segments.count) {
         SGModSegmentCell *cell = [table dequeueReusableCellWithIdentifier:@"segment"] ?: [[SGModSegmentCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"segment"];
         cell.backgroundColor = SGCardBackground();
@@ -1377,8 +1395,16 @@ BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections) {
     BOOL tile = row.symbol && !row.color && (self.tiles || row.forceTile);
     if (tile) content.image = row.tint ? SGTileImageTinted(row.symbol, row.tint) : SGTileImage(row.symbol);
     else if (!row.color) content.image = nil;
+    CGFloat inset = tile ? SGTileRowInset : row.symbol && row.color ? 48 : 16;
+    if (row.thumbnail) {
+        UIImage *thumbnail = row.drawn[@"thumbnail"];
+        if (!thumbnail) row.drawn[@"thumbnail"] = thumbnail = row.thumbnail(kThumbnail);
+        content.image = thumbnail;
+        content.imageToTextPadding = 13;
+        inset = 16 + kThumbnail.width + 13;
+    }
     cell.contentConfiguration = content;
-    cell.separatorInset = UIEdgeInsetsMake(0, tile ? SGTileRowInset : row.symbol && row.color ? 48 : 16, 0, 0);
+    cell.separatorInset = UIEdgeInsetsMake(0, inset, 0, 0);
 
     if (row.key) {
         BOOL locked = flagRowLocked(row);
