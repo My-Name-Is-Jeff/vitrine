@@ -79,7 +79,8 @@ UIViewController *SGStageSettingsPage(BOOL linksToKaraoke) {
     NSMutableArray<SGModSection *> *sections = [NSMutableArray arrayWithObjects:
         SGNotedSection(nil, @[on, status, back],
                        @"Stage plays each part of a song from where you place it. A part left in its own place plays exactly as recorded. "
-                       @"Stage works with or without Karaoke, and best with headphones."),
+                       @"Stage works with or without Karaoke, and best with headphones. "
+                       @"Stage uses more battery and can warm the iPhone."),
         SGNotedSection(@"Venue", @[venue,
             numberRow(@"Room", SGKeyStageRoom, 0, 100, 5, ^NSString *(double value) { return percent(value); }),
             numberRow(@"Instruments width", SGKeyStageWidth, 0, 200, 5, ^NSString *(double value) { return percent(value); }),
