@@ -429,7 +429,10 @@ Shared:
                   having played already when it repeats. Over the last seconds (the Live Activity page's Fade out: Off,
                   10 s, 30 s, 1 minute or 2 minutes, 30 s unless picked; at the end of a track, over the whole track
                   when it is shorter) it fades the sound 60 dB through a gain of the mod's own, applied by SpeedPitch.x's notify on the music's RemoteIO unit (never the system
-                  volume), and puts the gain back a second after the pause. Spotify's own timer, from the player's
+                  volume), and puts the gain back a second after the pause. Both timers check on a strict GCD timer, since
+                  the main run loop's are throttled with the screen off, and wait in one go for a time far off. The
+                  player's state, track or context lost for a moment is no end: the timer waits for it to come back.
+                  Spotify's own timer, from the player's
                   ⋯ menu, fades by the same choice and gain (SpotifySleepTimer.m): the core reports it in the player's
                   state (SPTPlayerState's sleepTimer: type 1 at a timestamp, 2 at the end of the track), checked four
                   times a second while Spotify plays; Spotify pauses, the gain is held down from its end until that
