@@ -1507,7 +1507,8 @@ Auto / Off / On control per flag (a text field for the number and text ones), an
 (the row reads out where the build stands and opens the changelog of everything newer than it, read
 from the releases Release Please cuts, with Check now, the release to get, all the releases and Tell
 me when one is out, the sheet a newer release brings up a few seconds after Spotify opens), the
-build and Spotify's version, the site and the repo, What's New and the welcome tour again, Clear Keychain and Reset all
+build and Spotify's version (the build's with its commit, plus a time when it had uncommitted changes, from
+`scripts/build-stamp.sh`; empty without a git checkout), the site and the repo, What's New and the welcome tour again, Clear Keychain and Reset all
 settings. A flag switch on a page forces that one flag and off leaves Spotify's own value, so the All
 flags page is where a flag goes back to Auto. Spotify ships its newer design behind several flags at
 once, and the redesign is built on it (the glass navigation bar, the new player slider, the sheet style
