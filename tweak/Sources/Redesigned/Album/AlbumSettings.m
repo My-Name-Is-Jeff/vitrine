@@ -1,6 +1,7 @@
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
+#import "Redesigned/Kit/SGRHeaderInfo.h"
 #import "Redesigned/Kit/SGRMiniatures.h"
 #import "Album.h"
 
@@ -10,10 +11,15 @@ static SGModRow *drawn(SGModRow *row, SGRMiniature kind) {
 }
 
 UIViewController *SGRAlbumSettingsPage(void) {
+    SGModRow *disc = SGAppliesAtOnce(SGOptionRow(@"CD cover", @"A square cover with a disc of it that slides out from behind; "
+                                                 @"an animated cover still fills the top", SGRKeyAlbumDisc));
+    // Off, an album has the cover picked on the Appearance page.
+    disc.looks = ^UIImage *(BOOL on, CGSize size) {
+        return SGRMiniatureImage(on ? SGRMiniatureDiscCover : SGEnabled(SGRKeyFullBleedCovers) ? SGRMiniatureFullCover : SGRMiniatureSquareCover, size);
+    };
     return [[SGModPage alloc] initWithTitle:@"Albums" intro:SGRestartNote sections:@[
         SGSection(nil, @[
-            SGAppliesAtOnce(SGOptionRow(@"CD cover", @"A square cover with a disc of it that slides out from behind; "
-                                        @"an animated cover still fills the top", SGRKeyAlbumDisc)),
+            disc,
         ]),
         SGNotedSection(@"Apple Music", @[
             SGSwitchRow(@"Animated covers", @"At the top of an album that has one, about 5 MB each", SGRKeyAlbumMotion),

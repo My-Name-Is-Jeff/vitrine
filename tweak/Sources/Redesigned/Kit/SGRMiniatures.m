@@ -1,4 +1,6 @@
 #import "SGRMiniatures.h"
+#import "Settings/SGModPage.h"
+#import "Settings/SGPageStyle.h"
 
 static UIColor *white(CGFloat alpha) { return [UIColor colorWithWhite:1 alpha:alpha]; }
 
@@ -52,6 +54,113 @@ static void head(CGSize page) {
     bar(part(page, 10, 88, 60, 3), 0.22);
 }
 
+static void symbol(NSString *name, CGPoint center, CGFloat points, UIColor *color) {
+    UIImage *image = [[UIImage systemImageNamed:name withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:points weight:UIImageSymbolWeightBold]]
+        imageWithTintColor:color renderingMode:UIImageRenderingModeAlwaysOriginal];
+    [image drawAtPoint:CGPointMake(center.x - image.size.width / 2, center.y - image.size.height / 2)];
+}
+
+static void words(NSString *text, UIFont *font, UIColor *color, CGPoint center) {
+    NSDictionary *look = @{NSFontAttributeName: font, NSForegroundColorAttributeName: color};
+    CGSize size = [text sizeWithAttributes:look];
+    [text drawAtPoint:CGPointMake(center.x - size.width / 2, center.y - size.height / 2) withAttributes:look];
+}
+
+static void artist(CGSize page, BOOL logo) {
+    CGFloat width = page.width, foot = page.height * 0.62;
+    gradient([UIColor colorWithRed:0.20 green:0.16 blue:0.48 alpha:1], [UIColor colorWithRed:0.93 green:0.47 blue:0.36 alpha:1], 0, foot);
+    [[UIColor colorWithRed:0.14 green:0.10 blue:0.30 alpha:1] setFill];
+    [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(width * 0.36, page.height * 0.09, width * 0.28, width * 0.32)] fill];
+    [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(width * 0.2, page.height * 0.35, width * 0.6, page.height * 0.5)] fill];
+    gradient([UIColor colorWithWhite:0 alpha:0], UIColor.blackColor, page.height * 0.36, foot);
+    // The same name twice, so only its lettering differs.
+    UIFont *font = logo ? [UIFont fontWithName:@"SnellRoundhand-Black" size:width * 0.29] : [UIFont systemFontOfSize:width * 0.2 weight:UIFontWeightBold];
+    words(@"Nova", font, UIColor.whiteColor, CGPointMake(width / 2, page.height * 0.58));
+    bar(part(page, 33, 73, 34, 8), 0.92);
+    bar(part(page, 10, 88, 60, 3), 0.22);
+}
+
+static void artists(CGSize page, BOOL badge) {
+    for (int i = 0; i < 4; i++) {
+        CGFloat y = 9 + i * 22, side = page.width * 0.2;
+        BOOL marked = i == 1;
+        CGRect face = part(page, 10, y, 20, 0);
+        face.size.height = side;
+        if (marked) art(face, side / 2);
+        else {
+            [white(0.2) setFill];
+            [[UIBezierPath bezierPathWithOvalInRect:face] fill];
+        }
+        CGFloat middle = CGRectGetMidY(face) / page.height * 100;
+        bar(part(page, 38, middle - 2.5, marked ? 26 : i == 2 ? 46 : 36, 5), marked ? 0.95 : 0.35);
+        if (!marked || !badge) continue;
+        CGRect tag = part(page, 69, middle - 6.5, 22, 13);
+        [white(0.95) setFill];
+        [[UIBezierPath bezierPathWithRoundedRect:tag cornerRadius:tag.size.height * 0.3] fill];
+        words(@"AI", [UIFont systemFontOfSize:tag.size.height * 0.68 weight:UIFontWeightHeavy], UIColor.blackColor, CGPointMake(CGRectGetMidX(tag), CGRectGetMidY(tag)));
+    }
+}
+
+static void ticks(CGSize page, BOOL circled) {
+    for (int i = 0; i < 4; i++) {
+        CGFloat y = 12 + i * 22;
+        bar(part(page, 10, y, i % 2 ? 38 : 50, 5), 0.7);
+        bar(part(page, 10, y + 8, i % 2 ? 28 : 24, 3.5), 0.25);
+        if (i == 1) continue;   // one song that is not saved
+        CGPoint center = CGPointMake(page.width * 0.81, page.height * (y + 5.5) / 100);
+        CGFloat side = page.width * 0.2;
+        if (circled) {
+            [SGAccentMark() setFill];
+            [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(center.x - side / 2, center.y - side / 2, side, side)] fill];
+        }
+        symbol(@"checkmark", center, side * (circled ? 0.52 : 0.8), circled ? UIColor.blackColor : SGAccentMark());
+    }
+}
+
+static void library(CGSize page, BOOL colored) {
+    if (colored) gradient([UIColor colorWithRed:0.80 green:0.38 blue:0.32 alpha:1], UIColor.blackColor, 0, page.height * 0.7);
+    bar(part(page, 10, 9, 46, 7), 0.95);
+    for (int i = 0; i < 3; i++) bar(part(page, 10 + i * 27, 22, 23, 6.5), 0.25);
+    for (int i = 0; i < 3; i++) {
+        CGFloat y = 35 + i * 14.5;
+        [white(0.3) setFill];
+        CGRect cover = part(page, 10, y, 14, 14 * page.width / page.height);
+        [[UIBezierPath bezierPathWithRoundedRect:cover cornerRadius:cover.size.width * 0.15] fill];
+        bar(part(page, 30, y + 3.5, i % 2 ? 34 : 48, 4), 0.55);
+    }
+    // The playing song, whose cover the color is from.
+    bar(part(page, 6, 80, 88, 14), 0.22);
+    art(part(page, 12, 82.6, 12, 12 * page.width / page.height), page.width * 0.02);
+    bar(part(page, 30, 85, 36, 4), 0.9);
+}
+
+static void playerBar(CGSize page, SGRMiniature kind) {
+    BOOL next = kind == SGRMiniatureBarNext, compact = kind == SGRMiniatureBarCompact;
+    for (int i = 0; i < 3; i++) bar(part(page, 10, 9 + i * 11, i % 2 ? 46 : 66, 4), 0.2);
+    CGFloat high = compact ? 17 : 25, middle = 74 - high / 2;
+    CGRect pill = part(page, 5, middle - high / 2, 90, high);
+    bar(pill, 0.24);
+    CGFloat side = pill.size.height * 0.62, inset = (pill.size.height - side) / 2;
+    CGRect cover = CGRectMake(pill.origin.x + inset * 1.5, pill.origin.y + inset, side, side);
+    art(cover, side * 0.2);
+    CGFloat text = CGRectGetMaxX(cover) / page.width * 100 + 6;
+    bar(part(page, text, middle - 5, (next ? 58 : 72) - text, 4), 0.95);
+    bar(part(page, text, middle + 1.5, (next ? 52 : 62) - text, 3.5), 0.45);
+    symbol(@"play.fill", CGPointMake(page.width * (next ? 0.68 : 0.82), page.height * middle / 100), page.width * 0.11, UIColor.whiteColor);
+    if (next) symbol(@"forward.fill", CGPointMake(page.width * 0.835, page.height * middle / 100), page.width * 0.1, UIColor.whiteColor);
+    if (kind == SGRMiniatureBarProgress) {
+        CGFloat y = middle + high / 2 - 3.2;
+        bar(part(page, 16, y, 68, 1.8), 0.35);
+        bar(part(page, 16, y, 38, 1.8), 1);
+    }
+    bar(part(page, 5, 79, 90, 14), 0.14);
+    [white(0.5) setFill];
+    CGFloat dot = page.width * 0.075;
+    for (int i = 0; i < 4; i++) {
+        [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(page.width * (0.18 + i * 0.213) - dot / 2, page.height * 0.86 - dot / 2, dot, dot)] fill];
+    }
+}
+
 static void draw(SGRMiniature kind, CGSize page) {
     switch (kind) {
         case SGRMiniatureSquareCover:
@@ -95,6 +204,42 @@ static void draw(SGRMiniature kind, CGSize page) {
             // The note: a paragraph, brighter than the tracks above it.
             for (int i = 0; i < 4; i++) bar(part(page, 12, 70 + i * 6, i == 3 ? 46 : 76, 3), 0.95);
             break;
+        case SGRMiniatureDiscCover: {
+            CGFloat side = 47 * page.width / page.height;
+            CGRect disc = part(page, 48, 12, 47, side);
+            art(disc, disc.size.width / 2);
+            // Darker than the cover, with the clear ring round a disc's hole and an edge of light.
+            [[UIColor colorWithWhite:0 alpha:0.35] setFill];
+            [[UIBezierPath bezierPathWithOvalInRect:disc] fill];
+            [white(0.75) setFill];
+            [[UIBezierPath bezierPathWithOvalInRect:CGRectInset(disc, disc.size.width * 0.36, disc.size.width * 0.36)] fill];
+            [UIColor.blackColor setFill];
+            [[UIBezierPath bezierPathWithOvalInRect:CGRectInset(disc, disc.size.width * 0.43, disc.size.width * 0.43)] fill];
+            [white(0.6) setStroke];
+            [[UIBezierPath bezierPathWithOvalInRect:CGRectInset(disc, 0.5, 0.5)] stroke];
+            // The cover's shadow parts it from the disc, which has the same picture.
+            CGContextRef context = UIGraphicsGetCurrentContext();
+            CGContextSaveGState(context);
+            CGContextSetShadowWithColor(context, CGSizeMake(1, 0), page.width * 0.05, UIColor.blackColor.CGColor);
+            CGContextBeginTransparencyLayer(context, NULL);
+            art(part(page, 7, 12, 47, side), page.width * 0.04);
+            CGContextEndTransparencyLayer(context);
+            CGContextRestoreGState(context);
+            head(page);
+            break;
+        }
+        case SGRMiniatureArtistName:
+        case SGRMiniatureArtistLogo: artist(page, kind == SGRMiniatureArtistLogo); break;
+        case SGRMiniatureArtists:
+        case SGRMiniatureAIBadge: artists(page, kind == SGRMiniatureAIBadge); break;
+        case SGRMiniatureCircledTick:
+        case SGRMiniaturePlainTick: ticks(page, kind == SGRMiniatureCircledTick); break;
+        case SGRMiniatureLibrary:
+        case SGRMiniatureLibraryColor: library(page, kind == SGRMiniatureLibraryColor); break;
+        case SGRMiniatureBar:
+        case SGRMiniatureBarNext:
+        case SGRMiniatureBarProgress:
+        case SGRMiniatureBarCompact: playerBar(page, kind); break;
     }
 }
 
@@ -112,4 +257,9 @@ UIImage *SGRMiniatureImage(SGRMiniature kind, CGSize size) {
         [edge stroke];
     }];
     return [image imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
+}
+
+SGModRow *SGRWithLooks(SGModRow *row, SGRMiniature off, SGRMiniature on) {
+    row.looks = ^UIImage *(BOOL isOn, CGSize size) { return SGRMiniatureImage(isOn ? on : off, size); };
+    return row;
 }

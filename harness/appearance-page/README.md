@@ -23,6 +23,14 @@ each picture drawn, which should be once each.
     xcrun simctl launch --console-pty <udid> com.vojta.appearancepageharness redesign card=1.2:0
     xcrun simctl launch --console-pty <udid> com.vojta.appearancepageharness pictures narrow toggle=0.1 card=0.2:4
 
+`looks` opens a page of every pair of drawings an ⓘ shows, four cards to a row. `info=<section>.<row>` taps a row's ⓘ,
+and `pick=0` or `pick=1` then taps Off or On in its popover, which closes and flips the row's switch.
+
+    xcrun simctl launch --console-pty <udid> com.vojta.appearancepageharness albums redesign info=0.0 pick=1
+
+2026-12-22, iPhone 17 on iOS 27.0: the popover is 252 x 190 pt; Off and On each move the CD cover switch, and the next
+launch reads the choice back.
+
 2026-10-05, iPhone 17 Pro on iOS 27.0 (before Apple Music (Classic) was added and Custom moved to index 3): an old Apple Music red reads Apple Music, an old #123456 reads Custom, nothing
 stored reads Spotify (native) or Custom #37F200 (redesign); Custom → Spotify → Custom brings #123456 back; the sheet's
 close keeps the color, its checkmark stores it as Custom; a text file named .ttf is refused with nothing stored;

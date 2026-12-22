@@ -160,7 +160,7 @@ static CGFloat namesHeight(SGModRow *row, CGSize picture) {
         card.enabled = !waiting;
         card.name.font = SGTitleFont();
         card.name.text = SGL(choice);
-        card.accessibilityLabel = [NSString stringWithFormat:@"%@, %@", SGL(row.title), SGL(choice)];
+        card.accessibilityLabel = row.title ? [NSString stringWithFormat:@"%@, %@", SGL(row.title), SGL(choice)] : SGL(choice);
         card.accessibilityTraits = UIAccessibilityTraitButton | (waiting ? UIAccessibilityTraitNotEnabled : 0);
         [card addTarget:self action:@selector(tapped:) forControlEvents:UIControlEventTouchUpInside];
         [self->_strip addSubview:card];
