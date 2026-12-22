@@ -1,6 +1,7 @@
 // What the Logos files hold for the page: the accent colors as Accent.x and SGRAccent.x read them, and the
 // font choice as Fonts.x reads it.
 #import "Core/SGCore.h"
+#import "Settings/SGModPage.h"
 #import "Native/Appearance/Appearance.h"
 #import "Redesigned/Kit/SGRAccent.h"
 #import "Shared/Fonts/Fonts.h"
@@ -10,7 +11,8 @@ static NSInteger valid(NSInteger rgb) {
 }
 
 NSInteger SGAccentRGB(void) { NSInteger rgb = valid(SGInt(SGKeyAccent, -1)); return rgb < 0 ? SGSpotifyGreen : rgb; }
-UIColor *SGRAccentColor(void) { return valid(SGInt(SGRKeyAccent, SGRDefaultAccent)) < 0 ? nil : UIColor.redColor; }
+UIColor *SGRAccentColor(void) { NSInteger rgb = valid(SGInt(SGRKeyAccent, SGRDefaultAccent)); return rgb < 0 ? nil : SGColorRGB(rgb); }
+NSInteger SGRGlassStyle(void) { return 0; }   // SGRGlassLook.x
 NSInteger SGRAccentRGB(void) { NSInteger rgb = valid(SGInt(SGRKeyAccent, SGRDefaultAccent)); return rgb < 0 ? SGSpotifyGreen : rgb; }
 
 SGAppFont SGAppFontChosen(void) {

@@ -8,7 +8,7 @@
 //
 // Setup: keep (the stored settings stay; otherwise every spotifyglass.accent / .redesign.accent / .font key is
 // cleared first), redesign (the redesign's rows), accent=<hex|-1>, raccent=<hex|-1>, font=<n>.
-// Actions: open=<section>.<row> (the row's menu opened as a tap does), menu=<section>.<row>:<n> (its nth item
+// Actions: swatch=<n> (the redesign's nth accent circle tapped), open=<section>.<row> (the row's menu opened as a tap does), menu=<section>.<row>:<n> (its nth item
 // picked), select=<section>.<row> (a tap on the row), color=<hex> (the open picker moved there), confirm (its
 // checkmark), close (the sheet dismissed without it), import=<path,path> (those files handed to the font import as
 // Files would), dismiss (whatever is presented goes), dump (the stored keys and every row with what it reads).
@@ -18,6 +18,7 @@
 #import "Settings/SGModPage.h"
 #import "Native/Appearance/Appearance.h"
 #import "Redesigned/Kit/SGRAccent.h"
+#import "Redesigned/Kit/SGRAccentSwatches.h"
 #import "Shared/Fonts/Fonts.h"
 
 static void findViews(UIView *root, Class kind, NSMutableArray *found) {
@@ -40,7 +41,7 @@ static NSInteger hex(NSString *text) {
 - (UIViewController *)appearancePage {
     SGModRow *look = SGOptionRow(@"Redesigned UI", nil, SGKeyRedesign);
     look.glows = YES;
-    return [[SGModPage alloc] initWithTitle:@"Appearance" intro:SGRestartNote sections:@[
+    return [[SGRAccentPage alloc] initWithTitle:@"Appearance" intro:SGRestartNote sections:@[
         SGSection(nil, @[SGWithSymbol(look, @"sparkles")]),
         SGSection(nil, SGFlag(SGKeyRedesign, NO) ? SGRAppearanceRows() : SGNativeAppearanceRows()),
         SGSection(nil, SGAppFontRows()),
@@ -97,9 +98,13 @@ static NSInteger hex(NSString *text) {
 }
 
 - (UIButton *)buttonAt:(NSString *)text {
+    return [self buttonAt:text index:0];
+}
+
+- (UIButton *)buttonAt:(NSString *)text index:(NSInteger)index {
     NSMutableArray<UIButton *> *buttons = [NSMutableArray array];
     findViews([self.table cellForRowAtIndexPath:[self pathFrom:text]], UIButton.class, buttons);
-    return buttons.firstObject;
+    return index < (NSInteger)buttons.count ? buttons[(NSUInteger)index] : nil;
 }
 
 - (UIColorPickerViewController *)picker {
@@ -120,6 +125,8 @@ static NSInteger hex(NSString *text) {
         UIAction *item = (UIAction *)button.menu.children[(NSUInteger)at[1].integerValue];
         NSLog(@"[harness] menu offers %@, picking %@", [[button.menu.children valueForKey:@"title"] componentsJoinedByString:@" / "], item.title);
         [item performWithSender:button target:nil];
+    } else if ([verb isEqualToString:@"swatch"]) {
+        [[self buttonAt:@"1.0" index:value.integerValue] sendActionsForControlEvents:UIControlEventTouchUpInside];
     } else if ([verb isEqualToString:@"select"]) {
         [table.delegate tableView:table didSelectRowAtIndexPath:[self pathFrom:value]];
     } else if ([verb isEqualToString:@"color"]) {
@@ -161,7 +168,15 @@ static NSInteger hex(NSString *text) {
                 UIButton *button = [self buttonAt:[NSString stringWithFormat:@"%ld.%ld", (long)section, (long)row]];
                 NSString *reads = button ? [NSString stringWithFormat:@"menu \"%@\" (VoiceOver: %@, %@)", button.configuration.attributedTitle.string, button.accessibilityLabel, button.accessibilityValue]
                                          : labels.firstObject.text;
-                [rows addObject:[NSString stringWithFormat:@"%@ [%@]", [(UIListContentConfiguration *)cell.contentConfiguration text], reads ?: @""]];
+                NSString *title = [(UIListContentConfiguration *)cell.contentConfiguration text];
+                if ([cell isKindOfClass:NSClassFromString(@"SGRAccentCell")]) {
+                    findViews(cell.contentView, UIButton.class, (NSMutableArray *)(labels = [NSMutableArray array]));
+                    title = @"circles";
+                    for (UIButton *circle in (NSArray<UIButton *> *)labels) {
+                        if (circle.selected) reads = [NSString stringWithFormat:@"%lu circles, selected %@ %@, %.1f x %.1f pt", (unsigned long)labels.count, circle.accessibilityLabel, circle.accessibilityValue ?: @"", circle.bounds.size.width, circle.bounds.size.height];
+                    }
+                }
+                [rows addObject:[NSString stringWithFormat:@"%@ [%@]", title, reads ?: @""]];
             }
             NSLog(@"[harness] section %ld: %@", (long)section, [rows componentsJoinedByString:@", "]);
         }
