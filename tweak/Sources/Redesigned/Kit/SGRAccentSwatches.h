@@ -3,8 +3,3 @@
 #import "Settings/SGModPage.h"
 
 SGModRow *SGRAccentRow(void);
-
-// SGModPage has no row that takes a view of its own, so this page draws SGRAccentRow's cell and leaves every other
-// row to SGModPage. That row sits above any row its section may hide.
-@interface SGRAccentPage : SGModPage
-@end

@@ -5,6 +5,7 @@
 #import "SGRAccentSwatches.h"
 #import "SGRGlassLook.h"
 #import "SGRHeaderInfo.h"
+#import "SGRMiniatures.h"
 
 // A switch where the device has the private APIs legacy glass leans on (SGLegacyGlassAvailable()); where
 // it has not, a row that says so, and panes stay a plain blur.
@@ -31,14 +32,25 @@ static SGModRow *legacyGlassRow(void) {
     return SGWithSymbol(row, @"cube.transparent");
 }
 
+// Full bleed covers (SGRHeaderInfo.h) as the two looks it chooses between: index 0 is off, the square cover.
+static SGModRow *coverRow(void) {
+    SGModRow *row = SGPictureRow(@"Cover", @[@"Square", @"Full width"], ^NSInteger { return SGEnabled(SGRKeyFullBleedCovers); },
+                                 ^(NSInteger index) { SGSetEnabled(SGRKeyFullBleedCovers, index == 1); },
+                                 ^UIImage *(NSInteger index, CGSize size) {
+        return SGRMiniatureImage(index == 1 ? SGRMiniatureFullCover : SGRMiniatureSquareCover, size);
+    });
+    row.subtitle = @"An animated cover still fills the top";
+    row.searchTerms = @[@"Full bleed covers"];   // the setting's name while it was a switch
+    return row;
+}
+
 // The redesign's rows of the Appearance page (App/Pages.m): the accent's color circles (SGRAccentSwatches.m) first.
 // AMOLED has no row: the redesign is always black.
 NSArray<SGModRow *> *SGRAppearanceRows(void) {
     NSMutableArray<SGModRow *> *rows = [@[
         SGRAccentRow(),
         SGWithSymbol(SGOptionRow(@"Plain checkmark", @"A saved song's tick without its circle, in the accent", SGRKeyPlainCheck), @"checkmark"),
-        SGWithSymbol(SGSwitchRow(@"Full bleed covers", @"Album and playlist covers across the top. Off, a square cover; "
-                                 @"an animated cover still fills the top", SGRKeyFullBleedCovers), @"photo"),
+        coverRow(),
     ] mutableCopy];
     // From iOS 26 the system draws the glass itself, so the switch gets no row.
     if (SGBelowiOS26()) [rows addObject:legacyGlassRow()];

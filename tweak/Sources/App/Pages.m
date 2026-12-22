@@ -132,7 +132,7 @@ UIViewController *SGAppearancePage(void) {
     SGModSection *glass = SGRedesignedUIStored() ? SGRGlassSection() : nil;
     if (glass) [sections addObject:glass];
     [sections addObject:SGSection(nil, everywhere)];
-    return [[SGRAccentPage alloc] initWithTitle:@"Appearance" intro:SGRestartNote sections:sections footer:nil];
+    return [[SGModPage alloc] initWithTitle:@"Appearance" intro:SGRestartNote sections:sections footer:nil];
 }
 
 UIViewController *SGNavbarPage(void) {

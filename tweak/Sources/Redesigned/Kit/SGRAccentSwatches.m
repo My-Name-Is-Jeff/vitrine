@@ -81,18 +81,6 @@ static UIImage *circle(UIColor *fill, BOOL chosen) {
 
 #pragma mark - the row
 
-@interface SGRAccentRowModel : SGModRow
-@end
-@implementation SGRAccentRowModel
-@end
-
-SGModRow *SGRAccentRow(void) {
-    SGRAccentRowModel *row = [SGRAccentRowModel new];
-    row.title = @"Accent color";
-    row.searchTerms = names();
-    return SGWithSymbol(row, @"paintpalette");
-}
-
 // The title, the chosen color's name across from it (under it at the accessibility sizes), and the circles.
 @interface SGRAccentCell : UITableViewCell
 @property (nonatomic, copy) void (^changed)(void);
@@ -185,12 +173,7 @@ SGModRow *SGRAccentRow(void) {
 
 @end
 
-@implementation SGRAccentPage
-
-- (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)path {
-    if (![self.settingsSections[(NSUInteger)path.section].rows[(NSUInteger)path.row] isKindOfClass:SGRAccentRowModel.class]) {
-        return [super tableView:table cellForRowAtIndexPath:path];
-    }
+static UITableViewCell *accentCell(UITableView *table) {
     SGRAccentCell *cell = [table dequeueReusableCellWithIdentifier:@"accent"]
         ?: [[SGRAccentCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"accent"];
     cell.backgroundColor = SGCardBackground();
@@ -208,4 +191,10 @@ SGModRow *SGRAccentRow(void) {
     return cell;
 }
 
-@end
+SGModRow *SGRAccentRow(void) {
+    SGModRow *row = [SGModRow new];
+    row.title = @"Accent color";
+    row.searchTerms = names();
+    row.cell = ^UITableViewCell *(UITableView *table) { return accentCell(table); };
+    return SGWithSymbol(row, @"paintpalette");
+}
