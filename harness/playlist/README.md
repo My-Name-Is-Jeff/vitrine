@@ -45,15 +45,23 @@ the fade under it and Spotify's own 45pt title. Before any other pass it runs th
 where the block has no width yet and that view is the only child of the layout wide enough to be taken for
 it — which is what used to conceal the picture for good and leave the hero black.
 
-`liked` on the launch line (`xcrun simctl launch booted com.vojta.playlistharness liked`) builds Liked Songs
-instead, from `trees/continuous/1.txt` (2026-09-18): no cover, a 238pt header, the count in a stack of its own,
-the play button 80x48, and `LiquidGlass.gradientContainer`, which it fades in at 3 s as a scroll does. The header
-is given the room `PlaylistLiked.x` adds for the cover, and no request leaves the harness, so the cover is the drawn
-one. Add `-spotifyglass.redesign.liked.colors <0...6>` to pick its colors (and `-spotifyglass.redesign.accent <rgb>`
-for the accent's), or `change` to pick Ocean at 8 s with the page open.
+`liked` on the launch line builds the Liked Songs page in place of a playlist, from `trees/continuous/1.txt`
+(2026-09-18), and runs none of the scripted states above. Spotify's page has no cover there: a 238pt header, the count
+in a stack of its own, the play button 80x48, and `LiquidGlass.gradientContainer`, which the mock fades in at 3 s as a
+scroll does. The redesign adds a cover, so the mock's header is taller by the room `PlaylistLiked.x` asks for. The
+harness blocks every request, so Spotify's picture never downloads and the cover on screen is always one the tweak drew.
 
-`settings` on the launch line shows the redesign's Library page of Mod Settings, `settings list` with the Liked Songs
-colors row opened.
+`-spotifyglass.redesign.liked.colors <n>` picks the cover's colors: 0 Spotify (the default), 1 Sunset, 2 Ocean,
+3 Forest, 4 Berry, 5 Graphite, 6 from the accent color. With 6, `-spotifyglass.redesign.accent <n>` sets the accent, as
+the decimal value of its RRGGBB hex. For a yellow accent, #FFD60A:
+
+    xcrun simctl launch booted com.vojta.playlistharness liked -spotifyglass.redesign.liked.colors 6 -spotifyglass.redesign.accent 16766474
+
+`liked change` opens on Spotify's colors and picks Ocean at 8 s. The cover, the page's color and the ink of the Play
+button must all turn blue without the page being opened again.
+
+`settings` on the launch line shows the redesign's Library page of Mod Settings, with its Liked Songs colors row;
+`settings list` opens that row's seven choices.
 
 `download` on the launch line plays the download button's states instead of the header's (issue #65), from
 `../download-mock.h`: Spotify's button drawn by Lottie with no image view, its state in its accessibility
