@@ -129,14 +129,14 @@ static UIImage *heart(void) {
 // The same image for the same colors, as the header's hero and the field go by that.
 static UIImage *gradientCover(NSInteger choice) {
     if (choice < 0 || choice > kGradientCount) choice = 0;   // a stored value of another version's
-    static NSCache<NSNumber *, UIImage *> *covers;
-    if (!covers) covers = [NSCache new];
-    NSNumber *key = @(choice == kGradientCount ? kGradientCount + SGRAccentRGB() : choice);
-    UIImage *art = [covers objectForKey:key];
-    if (art || !heart()) return art;
-    art = SGRGlyphCover(heart(), ^(CGContextRef context) { drawGradient(context, choice, SGRGlyphCoverSide); });
-    [covers setObject:art forKey:key];
-    return art;
+    // Not an NSCache, which the system empties in the background: an open page would take the redrawn one for a new cover.
+    static UIImage *art;
+    static NSInteger drawn;
+    NSInteger key = choice == kGradientCount ? kGradientCount + SGRAccentRGB() : choice;
+    if (art && drawn == key) return art;
+    if (!heart()) return nil;
+    drawn = key;
+    return art = SGRGlyphCover(heart(), ^(CGContextRef context) { drawGradient(context, choice, SGRGlyphCoverSide); });
 }
 
 UIImage *SGRLikedSongsPicture(NSInteger index, CGFloat side) {
