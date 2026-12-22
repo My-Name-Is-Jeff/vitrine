@@ -21,10 +21,12 @@
 static const double kLockScreenOff = 2;
 // After Spotify reports that it is buffering.
 static const double kRestAfterStall = 60;
+// Buffering this soon after a seek or a new episode is its loading, not a stall.
+static const double kLoads = 5;
 
 static NSTimer *sg_timer;
 static double sg_told, sg_toldLockScreen;   // of SGPlayerSilenceLeftOut
-static CFAbsoluteTime sg_restUntil;
+static CFAbsoluteTime sg_restUntil, sg_loadsSince;
 
 static BOOL isPlayingEpisode(SPTPlayerState *state) {
     return state.isPlaying && !state.isPaused && [SGURIString(state.track.URI) hasPrefix:@"spotify:episode:"];
@@ -73,13 +75,28 @@ void SGTrimSilenceChanged(void) {
     update();
 }
 - (void)playerStateDidReport:(SPTPlayerState *)state {
+    static NSString *episode;
+    NSString *uri = SGURIString(state.track.URI);
+    CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
+    if (![uri isEqualToString:episode]) sg_loadsSince = now;
+    episode = uri;
+    if (now - sg_loadsSince < kLoads) return;
     if (!sg_timer || !isPlayingEpisode(state) || ![state respondsToSelector:@selector(isBuffering)] || !state.isBuffering) return;
-    sg_restUntil = CFAbsoluteTimeGetCurrent() + kRestAfterStall;
+    sg_restUntil = now + kRestAfterStall;
+    SGLog(@"trim silence: rests for %.0f s, Spotify is buffering", kRestAfterStall);
     update();
 }
 @end
 
+%hook SPTEsperantoPlayer
+- (id)seekTo:(double)position relative:(long long)relative options:(id)options creatorTimestampPositionMs:(double)creator {
+    sg_loadsSince = CFAbsoluteTimeGetCurrent();
+    return %orig;
+}
+%end
+
 %ctor {
+    %init;
     dispatch_async(dispatch_get_main_queue(), ^{
         static SGTrimSilenceObserver *observer;   // held weakly
         SGAddPlayerStateObserver(observer = [SGTrimSilenceObserver new]);
