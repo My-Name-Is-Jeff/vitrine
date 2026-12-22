@@ -40,6 +40,8 @@ static Feature featureNow(void) {
     return SGMusicHapticsInBackground() ? FeatureNative : FeatureNone;
 }
 
+NSString *SGVibrationsSummary(void) { return featureNow() == FeatureNone ? @"Off" : @"On"; }
+
 static NSString *captionFor(Feature feature) {
     switch (feature) {
         case FeatureControls: return SGL(@"Tap to feel Controls");

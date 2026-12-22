@@ -86,6 +86,7 @@ static const CGFloat kSide = 16, kGap = 8, kHeight = 48, kWidest = 480, kRise = 
 
 static __weak UIViewController *sg_page, *sg_hiddenOn;
 static __weak UINavigationController *sg_nav;
+static __weak SGRestartBar *sg_bar;   // the one over sg_nav, nil while no setting waits
 
 static SGRestartBar *barOver(UINavigationController *nav) {
     for (UIView *view in nav.viewIfLoaded.subviews) if ([view isKindOfClass:SGRestartBar.class]) return (SGRestartBar *)view;
@@ -98,11 +99,13 @@ static void update(BOOL changed) {
     NSUInteger count = SGRestartCount();
     BOOL shown = count && sg_page && sg_page != sg_hiddenOn;
     SGRestartBar *bar = barOver(nav);
+    sg_bar = bar;
     if (!nav || (!bar && !shown)) return;
     if (!bar) {
         bar = [SGRestartBar new];
         bar.alpha = 0;
         [nav.view addSubview:bar];
+        sg_bar = bar;
     }
     if (shown) bar.count = count;   // one on its way out keeps its text
     UITableView *table = [sg_page.viewIfLoaded isKindOfClass:UITableView.class] ? (UITableView *)sg_page.view : nil;
@@ -154,16 +157,18 @@ static CGFloat widthIn(UIView *host) {
 }
 
 CGFloat SGRestartBarRoom(UITableView *table) {
+    SGRestartBar *bar = sg_bar;
+    if (!bar.shown) return 0;
     UIView *host = sg_nav.viewIfLoaded;
-    SGRestartBar *bar = barOver(sg_nav);
-    if (!bar.shown || !table.window || ![table isDescendantOfView:host]) return 0;
+    if (!table.window || ![table isDescendantOfView:host]) return 0;
     return [bar heightForWidth:widthIn(host)] + 2 * kGap;
 }
 
 void SGPlaceRestartBar(UITableView *table, CGFloat bottom) {
+    SGRestartBar *bar = sg_bar;
+    if (!bar.shown) return;
     UIView *host = sg_nav.viewIfLoaded;
-    SGRestartBar *bar = barOver(sg_nav);
-    if (!bar.shown || !table.window || table != sg_page.viewIfLoaded) return;
+    if (!table.window || table != sg_page.viewIfLoaded) return;
     CGFloat width = widthIn(host), height = [bar heightForWidth:width];
     CGFloat covered = MAX(bottom + table.safeAreaInsets.bottom, host.safeAreaInsets.bottom);
     CGRect bounds = CGRectMake(0, 0, width, height);

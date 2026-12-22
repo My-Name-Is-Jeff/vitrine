@@ -115,11 +115,7 @@ static UIViewController *modSettingsPage(void) {
     SGModRow *player = pageRow(@"Player", @"play.fill", UIColor.systemPinkColor, ^UIViewController *{ return SGPlayerSettingsPage(); });
     player.value = ^NSString *{ return redesigned() ? SGRPlayerBackgroundNames()[(NSUInteger)SGRPlayerBackground()] : @""; };
     SGModRow *lyrics = pageRow(@"Lyrics", @"quote.bubble.fill", UIColor.systemOrangeColor, ^UIViewController *{ return SGLyricsSettingsPage(); });
-    lyrics.value = ^NSString *{
-        if (!redesigned()) return @"";
-        NSInteger preset = SGRLyricsLookPresetIndex(SGRLyricsLookNow());
-        return preset < 0 ? @"Custom" : SGRLyricsLookPresetNames()[(NSUInteger)preset];
-    };
+    lyrics.value = ^NSString *{ return redesigned() ? SGRLyricsLookSummary() : @""; };
     [sections addObject:SGSection(@"Screens", @[
         redesignedHome,
         search,
@@ -146,9 +142,7 @@ static UIViewController *modSettingsPage(void) {
     autoMix.value = ^NSString *{ return SGAutoMixSummary(); };
     // Vibrations hook Spotify's own controls and its audio, so they answer under either look.
     SGModRow *vibrations = pageRow(@"Vibrations", @"waveform", UIColor.systemGreenColor, ^UIViewController *{ return SGVibrationsSettingsPage(); });
-    vibrations.value = ^NSString *{
-        return onOrOff(SGEnabled(SGKeyControlHaptics) || SGMusicHapticsOn() || SGMusicHapticsInBackground());
-    };
+    vibrations.value = ^NSString *{ return SGVibrationsSummary(); };
     [sections addObject:SGSection(@"Sound", @[sing, spatial, audioEffects, autoMix, vibrations])];
 
     SGModRow *lockScreen = pageRow(@"Lock screen", @"lock.iphone", SGColorRGB(0x32ADE6), ^UIViewController *{ return SGLockScreenWidgetPage(); });

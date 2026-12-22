@@ -224,7 +224,7 @@ static UIButtonConfiguration *chipConfiguration(NSString *title, NSString *symbo
     adjust.contentInsets = NSDirectionalEdgeInsetsZero;
     _adjust.configuration = adjust;
     _adjust.accessibilityLabel = SGL(@"Adjust");
-    _adjust.accessibilityValue = SGL(chosen < 0 ? @"Custom" : names[(NSUInteger)chosen]);
+    _adjust.accessibilityValue = SGL(SGRLyricsLookSummary());
     _adjust.accessibilityHint = SGL(@"Opens the sliders");
     _adjust.accessibilityTraits = UIAccessibilityTraitButton | (chosen < 0 ? UIAccessibilityTraitSelected : 0);
     _showChosen = YES;

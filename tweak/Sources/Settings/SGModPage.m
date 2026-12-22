@@ -349,9 +349,7 @@ static NSString *stackedValue(SGModRow *row) {
     return row.subtitle.length ? [NSString stringWithFormat:@"%@\n%@", shownSubtitle(row), value] : value;
 }
 
-// An empty value leaves the chevron alone, where every other row has it.
 static UIView *valueAndChevron(NSString *text) {
-    if (!text.length) return SGChevronView();
     UILabel *label = [UILabel new];
     label.font = SGTitleFont();
     label.textColor = SGGrey();
@@ -1126,6 +1124,7 @@ BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections) {
     _fade = [CAGradientLayer layer];
     _fade.colors = @[(id)SGPageBackground().CGColor, (id)[SGPageBackground() colorWithAlphaComponent:0].CGColor];
     _fade.opacity = 0;
+    _fade.actions = @{@"position": NSNull.null, @"bounds": NSNull.null, @"opacity": NSNull.null};
     [_header.lead.layer addSublayer:_fade];
     [_header.lead addSubview:preview];
     self.tableView.tableHeaderView = _header;
@@ -1150,10 +1149,7 @@ BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections) {
     if (!CGSizeEqualToSize(_header.lead.bounds.size, lead)) {
         _header.lead.frame = CGRectMake(0, _leadY, lead.width, lead.height);
         _cover.frame = CGRectMake(0, -table.bounds.size.height, lead.width, table.bounds.size.height + lead.height);
-        [CATransaction begin];
-        [CATransaction setDisableActions:YES];
         _fade.frame = CGRectMake(0, lead.height, lead.width, kLeadFade);
-        [CATransaction commit];
     }
     if (CGSizeEqualToSize(_header.bounds.size, size)) return;
     _header.frame = (CGRect){CGPointZero, size};
@@ -1178,13 +1174,7 @@ BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections) {
         CGRect frame = _header.lead.frame;
         frame.origin.y = y;
         _header.lead.frame = frame;
-        float opacity = (float)MIN(1, y / kLeadFade);
-        if (_fade.opacity != opacity) {
-            [CATransaction begin];
-            [CATransaction setDisableActions:YES];
-            _fade.opacity = opacity;
-            [CATransaction commit];
-        }
+        _fade.opacity = (float)MIN(1, y / kLeadFade);
     }
     if (y == 0) return;
     // The table adds the rows and their headers wherever it likes among its views; the pinned Back and the scroll
@@ -1280,7 +1270,9 @@ BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections) {
         if (SGAccessibilityTextSize() && row.value && !row.number
             && [cell.contentConfiguration isKindOfClass:UIListContentConfiguration.class]) {
             UIListContentConfiguration *content = (UIListContentConfiguration *)cell.contentConfiguration;
-            content.secondaryText = stackedValue(row);
+            NSString *value = stackedValue(row);
+            if ([value isEqualToString:content.secondaryText]) continue;
+            content.secondaryText = value;
             cell.contentConfiguration = content;
             if (row.isNew && row.isNew()) cell.accessibilityValue = shownValue(row);
             continue;
@@ -1289,8 +1281,7 @@ BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections) {
             // valueAndChevron is sized to its text, so a new text gets a new one.
             NSString *text = shownValue(row) ?: @"";
             UILabel *shown = (UILabel *)cell.accessoryView.subviews.firstObject;
-            BOOL bare = [cell.accessoryView isKindOfClass:UIImageView.class];   // the chevron of an empty value
-            if ((!bare && ![shown isKindOfClass:UILabel.class]) || [bare ? @"" : shown.text isEqualToString:text]) continue;
+            if (![shown isKindOfClass:UILabel.class] || [shown.text ?: @"" isEqualToString:text]) continue;
             // Drawn whole when it wears "New": the capsule may not fit beside the new text.
             if (row.isNew && row.isNew()) [self.tableView reloadRowsAtIndexPaths:@[[self.tableView indexPathForCell:cell]] withRowAnimation:UITableViewRowAnimationNone];
             else cell.accessoryView = valueAndChevron(text);

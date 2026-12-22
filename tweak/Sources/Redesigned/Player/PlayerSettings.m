@@ -246,6 +246,8 @@ static NSArray<NSString *> *backgroundNotes(void) {
 
 @implementation SGRPlayerPage {
     UILabel *_note;
+    CGFloat _noteRoom, _noteRoomWidth;   // the longest note's height, at this width
+    UIFont *_noteRoomFont;
 }
 
 - (void)viewDidLoad {
@@ -282,18 +284,24 @@ static NSArray<NSString *> *backgroundNotes(void) {
     CGFloat controlHeight = MAX(32, ceil([self.backgrounds sizeThatFits:CGSizeMake(cardWidth, CGFLOAT_MAX)].height));
     self.backgrounds.frame = CGRectMake(inset, CGRectGetMaxY(self.showcase.frame) + 12, cardWidth, controlHeight);
 
-    CGFloat noteWidth = cardWidth - 2 * 4, room = 0;
-    UILabel *measure = [UILabel new];
-    measure.font = _note.font;
-    measure.numberOfLines = 0;
-    for (NSString *text in backgroundNotes()) {
-        measure.text = SGL(text);
-        room = MAX(room, ceil([measure sizeThatFits:CGSizeMake(noteWidth, CGFLOAT_MAX)].height));
+    // Asked on every frame the page scrolls, so the notes are measured again only for another width or text size.
+    CGFloat noteWidth = cardWidth - 2 * 4;
+    if (_noteRoomWidth != noteWidth || ![_noteRoomFont isEqual:_note.font]) {
+        _noteRoomWidth = noteWidth;
+        _noteRoomFont = _note.font;
+        _noteRoom = 0;
+        UILabel *measure = [UILabel new];
+        measure.font = _note.font;
+        measure.numberOfLines = 0;
+        for (NSString *text in backgroundNotes()) {
+            measure.text = SGL(text);
+            _noteRoom = MAX(_noteRoom, ceil([measure sizeThatFits:CGSizeMake(noteWidth, CGFLOAT_MAX)].height));
+        }
     }
     CGFloat noteHeight = ceil([_note sizeThatFits:CGSizeMake(noteWidth, CGFLOAT_MAX)].height);
     CGFloat noteTop = CGRectGetMaxY(self.backgrounds.frame) + 8;
     _note.frame = CGRectMake(inset + 4, noteTop, noteWidth, noteHeight);
-    return noteTop + room;
+    return noteTop + _noteRoom;
 }
 
 - (void)viewWillAppear:(BOOL)animated {
@@ -374,9 +382,8 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
         SGNotedSection(@"Mini player", SGRNowPlayingBarRows(),
                        @"Apple Music style moves the now playing bar in between two tabs as you scroll down."), nil];
     [sections addObjectsFromArray:more];
-    // Fluid, Animated and Visualizer share the field (PlayerMotion.x reads the choice on every track, PlayerVisualiser.m
-    // on the field's layout); Still and Colors are a field of another kind, made once a launch (PlayerField.x).
-    NSString *footer = @"Fluid, Animated and Visualizer change with the next song. Still, Colors, Black, Photo, Hide on the player and Spotify's icons apply after you restart Spotify.";
+    // The background applies at once (SGRPlayerMenuSetBackground).
+    NSString *footer = @"Volume, Follow the cover, Hide on the player and Spotify's icons apply after you restart Spotify.";
     SGRPlayerPage *page = [[SGRPlayerPage alloc] initWithTitle:@"Player" intro:nil sections:sections footer:footer];
     weakPage = page;
     return page;

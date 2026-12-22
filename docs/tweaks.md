@@ -1289,21 +1289,24 @@ redesign only), the lock screen's artwork (iOS 26 and later), On or Off for a fe
 The row's `value` block gives the text (the Player row in App/ModSettings.x is an example). The page runs it every
 second, so keep it to reading what is stored.
 
-A page that leads with a live preview (the redesign's Player and Lyrics, Live Activity, Vibrations, Karaoke and Spatial voice)
-hands it to `leadWithPreview:below:` (`Settings/SGModPage.h`). The preview stays under the navigation bar, the rows go under
-it and fade over 24 pt, and what is `below` it in the header scrolls away with them. It is pinned while it takes at most 56%
-of the room between the bars, and scrolls away with the rest otherwise, or while VoiceOver or Switch Control is on. A row the
-page scrolls to (search, a row that came in, the switch a gray row waits on) stops clear of it. A pinned preview keeps running
-while the page shows, so what it costs each second is paid for as long as the page is open.
+Six pages have a live preview over their rows: the redesign's Player and Lyrics, Live Activity, Vibrations, Karaoke and
+Spatial voice. Such a page calls `[self leadWithPreview:preview below:@[control, note]]` (`Settings/SGModPage.h`) in
+`viewDidLoad`. The preview is pinned under the navigation bar, and the rows fade out as they pass under it. The views given
+as `below` sit between the preview and the first row and scroll away with the rows; pass nil for none. The preview is not
+pinned, and scrolls away too, when it is taller than 56% of the room between the bars or while VoiceOver or Switch Control
+is on. When the page scrolls to a row by itself (a search result, or the switch a gray row waits on), the row stops clear of
+the preview. A pinned preview keeps running for as long as the page is open, so keep what it does each second cheap.
 
-A glass bar over the bottom of every settings page (`Settings/SGRestartBar.m`) counts the settings that differ from what
-Spotify was launched with, and its button offers the restart. The count is `SGRestartCount` in `Core/SGPrefs.m`: whoever writes
-a setting that waits for a restart calls `SGRestartWillChange` just before, which keeps the first value seen and how to read
-the present one, so a setting put back stops counting. `SGModPage` calls it for a switch or choice row with `needsRestart`, set
-on every row of a page or section whose note is `SGRestartNote` but those marked `SGAppliesAtOnce`, and by `SGNeedsRestart`
-where the note is worded otherwise. `SGSetFlagOverride` calls it for every flag. A menu row's block and a page of its own (Font,
-App language, the accent color) call it themselves. The bar hides while the main page's search is in its place, and a sheet with
-a stack of its own has none.
+A glass bar at the bottom of the settings pages (`Settings/SGRestartBar.m`) counts the settings that differ from what
+Spotify was launched with. Its Restart button asks, then closes Spotify. The bar is hidden while the main page is being
+searched, and pages presented in a sheet have none. To make a setting count:
+
+- A switch or choice row: give its page or section the note `SGRestartNote`, which counts every row in it. If the note has
+  other words, wrap each row that waits in `SGNeedsRestart(row)`.
+- A row under `SGRestartNote` that applies at once: wrap it in `SGAppliesAtOnce(row)`, and it is not counted.
+- A menu row, or a page that stores its setting itself (Font, App language, the accent color): call `SGRestartWillChange`
+  (`Core/SGPrefs.h`) just before the write. It keeps the value from launch, so a setting put back stops counting.
+- A Spotify flag set through `SGSetFlagOverride`: nothing to do.
 
 After an update the rows named in `App/Pages.m`'s `SGSettingsNewPages` (edited at each
 release, for the version in `SGSettingsNewVersion`: the release the list ships in, which is the version after the one in
@@ -1333,7 +1336,7 @@ its own list of tabs. Lyrics, on the main page of its own: in the redesign a liv
 under it and their sliders in a sheet (Text size, Line spacing, Blur, Glow, Wave), applying at once; then Karaoke, then the ordered list of lyrics sources,
 lyrics for every track, naming the source in the redesign, the lock screen, and glass lyrics in the native look; in
 the redesign also which of the lyrics, their pronunciation and their translation is set largest, Romanized lyrics
-(applied at once), and the translation's language. Karaoke, under either look, on the main page and as the first row under Lyrics' preview, the row reading out On,
+(applied at once), and the translation's language. Karaoke, under either look, on the main page and as the first row of Lyrics, the row reading out On,
 Off or how far the voice model's download has come, kept up to date while the page shows: Karaoke's switch, which turns
 the mic on and off at once, a card at its top (SGSingCard.m: the song, what Karaoke is doing, a tap saying more, the vocals
 and the rest traced live from the engine's loudness, Karaoke running on the playing song while they show even at As sung, still under Reduce Motion, play and pause, and a tall Vocals slider
