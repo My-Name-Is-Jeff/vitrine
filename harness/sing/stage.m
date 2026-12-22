@@ -388,6 +388,9 @@ int main(int argc, char **argv) {
             checkVenues(rate);
             checkCost(rate);
         }
+#if __has_feature(thread_sanitizer)
+        printf("  --   allocations not watched: ThreadSanitizer's malloc calls no logger\n");
+#else
         unsigned counted = sg_allocations;
         // Volatile: the compiler knows malloc reads no variable of ours, and would drop the store around it.
         malloc_logger_t *volatile *logger = (malloc_logger_t *volatile *)&malloc_logger;
@@ -396,6 +399,7 @@ int main(int argc, char **argv) {
         *logger = NULL;
         free(one);
         CHECK(counted == 0 && sg_allocations == 1, "nothing allocated in any of it (%u; one made to see it counted: %u)", counted, sg_allocations);
+#endif
         printf("%s\n", sg_failures ? "FAILED" : "all passed");
         return sg_failures ? 1 : 0;
     }
