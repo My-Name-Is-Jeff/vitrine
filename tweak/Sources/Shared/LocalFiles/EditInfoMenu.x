@@ -484,6 +484,7 @@ static void install(UIViewController *menu) {
         row = [[SGEditInfoRow alloc] initWithFrame:CGRectMake(0, 0, width, kRowHeight)];
         row.uri = uri;
         row.menu = menu;
+        objc_setAssociatedObject(menu, &kRowKey, row, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         if (!headerOurs || !SGMenuFooterPlace(table, row)) {
             SGLog(@"local files: the menu's table has %@ and %@, Edit info left out",
                   header ? NSStringFromClass(header.class) : @"no header", table.tableFooterView ? NSStringFromClass(table.tableFooterView.class) : @"no footer");
@@ -491,7 +492,6 @@ static void install(UIViewController *menu) {
             return;
         }
         decide(menu, YES);
-        objc_setAssociatedObject(menu, &kRowKey, row, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         SGLog(@"local files: Edit info offered for %@", uri);
         return;
     }

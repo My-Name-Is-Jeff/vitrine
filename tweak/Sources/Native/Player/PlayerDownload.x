@@ -141,6 +141,7 @@ static void install(UIViewController *menu) {
         UIView *header = table.tableHeaderView;
         if (freeSlot(header)) return;
         row = [[SGPlayerDownloadRow alloc] initWithFrame:CGRectMake(0, 0, width, kRowHeight)];
+        objc_setAssociatedObject(menu, &kRowKey, row, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         if (!SGClassStartsWith(header.class, @"SG") || !SGMenuFooterPlace(table, row)) {
             SGLog(@"pixie: the menu's table has %@ and %@, Download left out", NSStringFromClass(header.class),
                   table.tableFooterView ? NSStringFromClass(table.tableFooterView.class) : @"no footer");
@@ -153,7 +154,6 @@ static void install(UIViewController *menu) {
         row.menu = menu;
         __weak SGPlayerDownloadRow *weakRow = row;
         SGPixieReadTrackState(uri, 1, ^(SGPixieTrackState state) { [weakRow showState:state]; });
-        objc_setAssociatedObject(menu, &kRowKey, row, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         return;
     }
     SGMenuFooterPlace(table, row);

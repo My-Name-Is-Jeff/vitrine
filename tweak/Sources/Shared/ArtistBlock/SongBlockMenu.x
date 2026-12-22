@@ -136,10 +136,11 @@ void SGSongBlockInstall(UIViewController *menu) {
     NSDictionary *song = songOf(menu, table);
     row = song ? [[SGSongBlockRow alloc] initWithSong:song] : nil;
     row.menu = menu;
+    // Kept first: placing it lays the menu out, which comes back here.
+    objc_setAssociatedObject(menu, &kRowKey, row, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     BOOL offered = row && SGMenuFooterPlace(table, row);
     objc_setAssociatedObject(menu, &kDecidedKey, @(offered), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     SGLog(@"song block: %@", offered ? [@"offered for " stringByAppendingString:song[SGArtistURI]] : song ? @"the menu's footer is taken" : @"not a song's menu");
-    if (offered) objc_setAssociatedObject(menu, &kRowKey, row, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
 %hook _TtC24ContextMenu_InternalImpl25ContextMenuViewController
