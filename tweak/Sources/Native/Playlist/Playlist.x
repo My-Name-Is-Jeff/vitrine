@@ -249,7 +249,15 @@ static BOOL isPillsRow(UIView *view) {
     UIView *content = SGCellContent((UIView *)self);
     if (!SGFindRemembered(content, &kPillsKey, ^BOOL(UIView *v) { return isPillsRow(v); })) return result;
     result.size = CGSizeMake(result.size.width, 0);
-    content.clipsToBounds = YES;
+    // Drawn outside the cell, the row is not cut off with it, and Spotify 9.1.90 leaves it on screen once the closed
+    // cell is hidden (simulator, 2026-12-22). The cell itself is reused for other rows, so it is only clipped.
+    if (content == (UIView *)self) {
+        content.clipsToBounds = YES;
+    } else {
+        if (!content.layer.mask) content.layer.mask = [CALayer layer];
+        content.userInteractionEnabled = NO;
+        content.accessibilityElementsHidden = YES;
+    }
     static dispatch_once_t once;
     dispatch_once(&once, ^{ SGLog(@"playlist pills: asked for a height, answered 0"); });
     return result;
