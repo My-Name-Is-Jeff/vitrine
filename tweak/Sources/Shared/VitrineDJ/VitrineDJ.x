@@ -10,9 +10,11 @@
 #import "Core/SGLanguage.h"
 #import "Headers/SPTPlayer.h"
 #import "Settings/SGModPage.h"
+#import "Settings/SGPageStyle.h"
 #import "Shared/AlbumQueue/AlbumQueue.h"
 #import "Shared/ListeningStats/ListeningStats.h"
 #import "Shared/ListeningStats/SGPlayLog.h"
+#import "Shared/LyricsTranslation/LyricsTranslation.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/SpotifyMetadata/SpotifyMetadata.h"
 #import "SGDJMessages.h"
@@ -22,7 +24,8 @@
 static NSString *const kContext = @"spotify:internal:vitrine-dj:";
 static NSString *const kDaylist = @"spotify:playlist:37i9dQZF1EP6YuccBxUcC1";
 static NSString *const kSearch = @"spotify:search:";
-enum { kRecent = 300, kMostPlayed = 50, kGiveUpAfter = 3 };
+static NSString *const kAIRequest = @"vitrine:request";
+enum { kRecent = 300, kMostPlayed = 50, kGiveUpAfter = 3, kAISongs = 15 };
 
 @interface SPTPlayerTrack (SGVitrineDJ)
 + (instancetype)trackWithURI:(NSURL *)uri andUID:(NSString *)uid;
@@ -150,7 +153,7 @@ static void nextSet(NSUInteger failures, void (^done)(NSArray<NSString *> *songs
 
 // A source as the log names it: without the words of a request.
 static NSString *logged(SGDJSource *source) {
-    return [source.uri hasPrefix:kSearch] ? @"a request" : source.uri;
+    return [source.uri hasPrefix:kSearch] || [source.uri isEqualToString:kAIRequest] ? @"a request" : source.uri;
 }
 
 // A set from `source`, or from the next one when it has too few songs left or did not load.
@@ -227,14 +230,14 @@ static NSArray<SPTPlayerTrack *> *tracksFor(NSArray<NSString *> *songs, NSString
     return tracks;
 }
 
-void SGVitrineDJStart(NSString *request) {
-    if (!sDJ) { notice(@"Restart Spotify to turn on Vitrine DJ."); return; }
-    NSUInteger start = ++sStart;
-    request = [request stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-    // A search answers a request in words with songs, as Spotify's own search does.
-    NSString *words = [[request componentsSeparatedByString:@" "] componentsJoinedByString:@"+"];
-    words = [words stringByAddingPercentEncodingWithAllowedCharacters:[NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+-._~"]];
-    sRequest = words.length ? [SGDJSource source:[kSearch stringByAppendingString:words] kind:SGDJKindNow] : nil;
+// What Spotify's search lists for `words`: its address, as context-resolve takes it.
+static NSString *searchFor(NSString *words) {
+    words = [[words componentsSeparatedByString:@" "] componentsJoinedByString:@"+"];
+    return [kSearch stringByAppendingString:[words stringByAddingPercentEncodingWithAllowedCharacters:[NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+-._~"]]];
+}
+
+// The session of start number `start`, unless another one was asked for since.
+static void play(NSUInteger start) {
     newSet(^(NSArray<NSString *> *songs) {
         if (start != sStart) return;
         id<SGVitrineDJPlayer> player = SGPlayer();
@@ -254,6 +257,60 @@ void SGVitrineDJStart(NSString *request) {
         options.playerOptionsOverride = plain;
         [player playContext:context options:options];
     });
+}
+
+// The AI provider that picks the songs for a request, nil for Spotify's search.
+static NSString *requestAI(void) {
+    NSString *stored = [NSUserDefaults.standardUserDefaults stringForKey:SGKeyVitrineDJRequests];
+    return [SGAIListProviders() containsObject:stored] ? stored : nil;
+}
+
+// The AI names songs, and Spotify's search finds each: its first song for a title and artist (10 of 10 right, 2026-12-22).
+static void askAI(NSString *provider, NSString *request, NSUInteger start) {
+    NSString *prompt = [NSString stringWithFormat:@"You are a radio DJ. A listener asked for: \"%@\". Name %d songs that fit it best, "
+        @"only real ones that are on Spotify. Stay with an artist, album or song the listener names "
+        @"and what goes well with it; else use many artists. Never name a song twice. Write each as its title, a space and its main artist, with nothing else.",
+        request, kAISongs];
+    SGAIAskForList(provider, prompt, kAISongs, @"songs", ^(NSArray<NSString *> *names, NSString *problem) {
+        if (start != sStart) return;
+        // In the banner: a dialog would go away with the DJ's sheet, still closing when an answer is quick.
+        if (!names) { notice(problem); return; }
+        NSMutableDictionary<NSString *, NSString *> *found = [NSMutableDictionary dictionary];
+        dispatch_group_t group = dispatch_group_create();
+        for (NSString *name in names) {
+            dispatch_group_enter(group);
+            SGSpotifyJSON([@"context-resolve/v1/" stringByAppendingString:searchFor(name)], ^(id json, NSInteger status) {
+                found[name] = SGDJTracksIn(json).firstObject;
+                dispatch_group_leave(group);
+            });
+        }
+        dispatch_group_notify(group, dispatch_get_main_queue(), ^{
+            if (start != sStart) return;
+            NSMutableOrderedSet<NSString *> *songs = [NSMutableOrderedSet orderedSet];
+            for (NSString *name in names) if (found[name]) [songs addObject:found[name]];
+            SGLog(@"vitrine dj: found %lu of the %lu songs an AI named", (unsigned long)songs.count, (unsigned long)names.count);
+            if (songs.count < SGDJSetMinimum) { notice(@"Vitrine DJ found no songs. Try again."); return; }
+            sRequest = [SGDJSource source:kAIRequest kind:SGDJKindNow];
+            sRequest.tracks = songs.array;
+            play(start);
+        });
+    });
+}
+
+void SGVitrineDJStart(NSString *request) {
+    if (!sDJ) { notice(@"Restart Spotify to turn on Vitrine DJ."); return; }
+    NSUInteger start = ++sStart;
+    request = [request stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    NSString *provider = request.length ? requestAI() : nil;
+    if (provider) {
+        // An answer takes seconds, and what plays goes on until then.
+        [SGAlbumQueueNotice showIn:nil title:[NSString stringWithFormat:SGL(@"%@ is picking songs"), SGAIProviderName(provider)] detail:nil symbol:@"sparkles"];
+        askAI(provider, request, start);
+        return;
+    }
+    // A search answers a request in words with songs, as Spotify's own search does.
+    sRequest = request.length ? [SGDJSource source:searchFor(request) kind:SGDJKindNow] : nil;
+    play(start);
 }
 
 // The queue and the address of the context that plays. Main queue.
@@ -397,12 +454,24 @@ static void learn(SPTPlayerState *left) {
 
 SGModSection *SGVitrineDJSettingsSection(void) {
     SGModRow *start = SGActionRow(@"Start Vitrine DJ", @"Plays a set now", ^{ SGVitrineDJStart(nil); });
-    start.waitsOn = SGKeyVitrineDJ;
+    NSArray<NSString *> *providers = SGAIListProviders();
+    NSMutableArray<NSString *> *names = [NSMutableArray arrayWithObject:@"Spotify's search"];
+    for (NSString *provider in providers) [names addObject:SGAIProviderName(provider)];
+    SGModRow *requests = SGMenuRow(@"Song requests", names, ^NSString *{ return SGAIProviderName(requestAI()) ?: names[0]; }, ^(NSInteger index) {
+        NSString *provider = index ? providers[(NSUInteger)index - 1] : nil;
+        if (provider) [NSUserDefaults.standardUserDefaults setObject:provider forKey:SGKeyVitrineDJRequests];
+        else [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyVitrineDJRequests];
+        NSString *problem = provider ? SGAIProviderProblem(provider) : nil;
+        if (problem) SGShowNotice(nil, SGAIProviderName(provider), problem);
+    });
+    requests.subtitle = @"Who picks songs for what you ask the DJ";
+    start.waitsOn = requests.waitsOn = SGKeyVitrineDJ;
     return SGNotedSection(SGDJName, @[
-        SGNeedsRestart(SGOptionRow(SGDJName, @"A DJ made on your phone, in place of Spotify's", SGKeyVitrineDJ)), start,
+        SGNeedsRestart(SGOptionRow(SGDJName, @"A DJ made on your phone, in place of Spotify's", SGKeyVitrineDJ)), requests, start,
     ], @"Vitrine DJ plays sets of five songs in Spotify's DJ screen, without a voice. Sets take turns between songs you know, "
        @"new ones, your mixes and the charts, and favor the mixes you skip less. It has a row in Your Library, "
-       @"and the DJ button in the player starts another set or takes a request.");
+       @"and the DJ button in the player starts another set or takes a request. "
+       @"Spotify's search matches titles and artists. An AI understands moods too: it gets the words of your request, on your own key from API keys.");
 }
 
 %ctor {
