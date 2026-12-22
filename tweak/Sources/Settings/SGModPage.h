@@ -69,6 +69,9 @@
 @property (nonatomic) BOOL slowPicture;
 // What `thumbnail` and `picture` have drawn for this row, so each is drawn once.
 @property (nonatomic, readonly) NSMutableDictionary<NSString *, UIImage *> *drawn;
+// The row's own cell, asked for each time the row is drawn, in place of everything else the page would draw. The cell
+// sizes itself with constraints.
+@property (nonatomic, copy) UITableViewCell *(^cell)(UITableView *table);
 // A small rounded square of this color before the row's value.
 @property (nonatomic, copy) UIColor *(^swatch)(void);
 // A segmented row's (SGSegmentRow): its segment names, index getter and setter, and optional color picker action.

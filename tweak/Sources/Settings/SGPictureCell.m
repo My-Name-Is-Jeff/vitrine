@@ -13,11 +13,6 @@ static const CGFloat kTop = 11, kSide = 16, kSubtitleGap = 3, kGap = 10, kCardGa
 static const CGFloat kRing = 5;                          // from a picture's edge to the ring's outer edge
 static const CGFloat kWidest = 96, kScrolledWidth = 72;  // a picture's width: the most, and in a row of five or more
 
-static CGFloat textHeight(NSString *text, UIFont *font, CGFloat width) {
-    return ceil([text boundingRectWithSize:CGSizeMake(MAX(1, width), CGFLOAT_MAX) options:NSStringDrawingUsesLineFragmentOrigin
-                                attributes:@{NSFontAttributeName: font} context:nil].size.height);
-}
-
 static CGSize pictureSize(SGModRow *row, CGFloat width) {
     NSUInteger count = row.segments.count;
     CGFloat side = kScrolledWidth;
@@ -35,17 +30,21 @@ static CGFloat columnWidth(NSString *name, CGSize picture) {
     return width;
 }
 
-static CGFloat headHeight(SGModRow *row, CGFloat width) {
-    CGFloat height = textHeight(SGL(row.title), SGTitleFont(), width - 2 * kSide);
-    NSString *subtitle = row.subtitleTranslated ? row.subtitle : SGL(row.subtitle);
-    if (subtitle.length) height += kSubtitleGap + textHeight(subtitle, SGSubtitleFont(), width - 2 * kSide);
-    return height;
+static NSString *subtitleOf(SGModRow *row) {
+    return row.subtitleTranslated ? row.subtitle : SGL(row.subtitle);
+}
+
+// The title over the subtitle; no height without text.
+static void headFrames(SGModRow *row, CGFloat width, CGRect *title, CGRect *subtitle) {
+    CGFloat across = width - 2 * kSide, height = SGTextHeight(subtitleOf(row), SGSubtitleFont(), across);
+    *title = CGRectMake(kSide, kTop, across, SGTextHeight(SGL(row.title), SGTitleFont(), across));
+    *subtitle = CGRectMake(kSide, CGRectGetMaxY(*title) + (height ? kSubtitleGap : 0), across, height);
 }
 
 static CGFloat namesHeight(SGModRow *row, CGSize picture) {
     CGFloat height = 0;
     for (NSString *choice in row.segments) {
-        height = MAX(height, textHeight(SGL(choice), SGTitleFont(), columnWidth(SGL(choice), picture)));
+        height = MAX(height, SGTextHeight(SGL(choice), SGTitleFont(), columnWidth(SGL(choice), picture)));
     }
     return height;
 }
@@ -97,7 +96,7 @@ static CGFloat namesHeight(SGModRow *row, CGSize picture) {
     _picture.layer.cornerRadius = size.width * 0.12;
     _ring.layer.cornerRadius = _picture.layer.cornerRadius + kRing;
     CGFloat y = CGRectGetMaxY(_ring.frame) + kNameGap;
-    _name.frame = CGRectMake(0, y, card.width, textHeight(_name.text, _name.font, card.width));
+    _name.frame = CGRectMake(0, y, card.width, SGTextHeight(_name.text, _name.font, card.width));
 }
 
 @end
@@ -122,7 +121,9 @@ static CGFloat namesHeight(SGModRow *row, CGSize picture) {
 
 + (CGFloat)heightFor:(SGModRow *)row width:(CGFloat)width {
     CGSize picture = pictureSize(row, width);
-    return kTop + headHeight(row, width) + kGap + picture.height + 2 * kRing + kNameGap + namesHeight(row, picture) + kBottom;
+    CGRect title, subtitle;
+    headFrames(row, width, &title, &subtitle);
+    return CGRectGetMaxY(subtitle) + kGap + picture.height + 2 * kRing + kNameGap + namesHeight(row, picture) + kBottom;
 }
 
 - (instancetype)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString *)identifier {
@@ -148,7 +149,7 @@ static CGFloat namesHeight(SGModRow *row, CGSize picture) {
     _title.font = SGTitleFont();
     _title.text = SGL(row.title);
     _subtitle.font = SGSubtitleFont();
-    _subtitle.text = row.subtitleTranslated ? row.subtitle : SGL(row.subtitle);
+    _subtitle.text = subtitleOf(row);
     // A reused cell drops the last row's cards and their pictures.
     [_cards makeObjectsPerformSelector:@selector(removeFromSuperview)];
     [_cards removeAllObjects];
@@ -180,21 +181,15 @@ static CGFloat namesHeight(SGModRow *row, CGSize picture) {
 - (void)layoutSubviews {
     [super layoutSubviews];
     if (!_row) return;
-    CGFloat width = self.contentView.bounds.size.width, y = kTop;
-    CGFloat height = textHeight(_title.text, _title.font, width - 2 * kSide);
-    _title.frame = CGRectMake(kSide, y, width - 2 * kSide, height);
-    y += height;
-    if (_subtitle.text.length) {
-        height = textHeight(_subtitle.text, _subtitle.font, width - 2 * kSide);
-        _subtitle.frame = CGRectMake(kSide, y + kSubtitleGap, width - 2 * kSide, height);
-        y += kSubtitleGap + height;
-    }
-    _subtitle.hidden = !_subtitle.text.length;
-    y += kGap;
+    CGFloat width = self.contentView.bounds.size.width;
+    CGRect title, subtitle;
+    headFrames(_row, width, &title, &subtitle);
+    _title.frame = title;
+    _subtitle.frame = subtitle;
 
     CGSize picture = pictureSize(_row, width);
     CGFloat cardHeight = picture.height + 2 * kRing + kNameGap + namesHeight(_row, picture);
-    _strip.frame = CGRectMake(0, y, width, cardHeight);
+    _strip.frame = CGRectMake(0, CGRectGetMaxY(subtitle) + kGap, width, cardHeight);
     CGFloat total = (_cards.count - 1) * kCardGap;
     for (SGPictureCard *card in _cards) total += columnWidth(card.name.text, picture);
     // Centered while they fit; from the leading edge, to scroll, where they do not.
