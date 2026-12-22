@@ -62,6 +62,8 @@
 @property (nonatomic, copy) double (^number)(void);
 @property (nonatomic, copy) void (^setNumber)(double value);
 @property (nonatomic, copy) NSString *(^format)(double value);
+// The number that changes nothing, when it is not at an end: a dot under the track marks it, and the thumb catches there.
+@property (nonatomic, copy) NSNumber *neutral;
 // A menu row's (SGMenuRow): the names its pull-down menu offers, the current one being whichever `value` reads.
 @property (nonatomic, copy) NSArray<NSString *> *menu;
 // A drawing at the leading edge of a switch, choice or menu row, in place of its symbol.

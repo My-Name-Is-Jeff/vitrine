@@ -501,9 +501,11 @@ static UIFont *tabular(UIFont *font) {
     SGModSlider *_slider;
     double _shown;
     BOOL _detents;   // few enough steps that the thumb jumps between them as it is dragged
+    UIView *_dot;
+    UISelectionFeedbackGenerator *_tick;
 }
 
-static const CGFloat kSliderTop = 12, kSliderGap = 6, kSliderHeight = 28, kSliderBottom = 10;
+static const CGFloat kSliderTop = 12, kSliderGap = 6, kSliderHeight = 28, kSliderBottom = 10, kNeutralDot = 4;
 
 // The text is as tall as Dynamic Type makes it at the cell's width, less its 16pt sides.
 + (CGFloat)heightFor:(SGModRow *)row width:(CGFloat)width {
@@ -527,12 +529,17 @@ static const CGFloat kSliderTop = 12, kSliderGap = 6, kSliderHeight = 28, kSlide
     _slider.maximumTrackTintColor = [UIColor colorWithWhite:1 alpha:0.16];
     [_slider addTarget:self action:@selector(moved) forControlEvents:UIControlEventValueChanged];
     [_slider addTarget:self action:@selector(released) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel];
-    for (UIView *view in @[_title, _subtitle, _value, _slider]) [self.contentView addSubview:view];
+    [_slider addTarget:self action:@selector(touched) forControlEvents:UIControlEventTouchDown];
+    _dot = [[UIView alloc] initWithFrame:CGRectMake(0, 0, kNeutralDot, kNeutralDot)];
+    _dot.backgroundColor = SGGrey();
+    _dot.layer.cornerRadius = kNeutralDot / 2;
+    for (UIView *view in @[_title, _subtitle, _value, _slider, _dot]) [self.contentView addSubview:view];
     return self;
 }
 
 - (void)showRow:(SGModRow *)row {
     _row = row;
+    _dot.hidden = !row.neutral;
     _slider.enabled = YES;   // a row waiting on a switch turns it off again (showWaiting)
     _slider.userInteractionEnabled = YES;
     NSInteger count = row.step > 0 ? (NSInteger)lround((row.maximum - row.minimum) / row.step) : 0;
@@ -565,13 +572,27 @@ static const CGFloat kSliderTop = 12, kSliderGap = 6, kSliderHeight = 28, kSlide
     CGFloat width = self.contentView.bounds.size.width, side = 16;
     CGFloat y = SGLayOutSliderText(_title, _value, _subtitle, side, kSliderTop, width - 2 * side);
     _slider.frame = CGRectMake(side, y + kSliderGap, width - 2 * side, kSliderHeight);
+    if (!_row.neutral) return;
+    CGRect bounds = _slider.bounds;
+    CGRect thumb = [_slider thumbRectForBounds:bounds trackRect:[_slider trackRectForBounds:bounds] value:_row.neutral.floatValue];
+    _dot.center = CGPointMake(side + CGRectGetMidX(thumb), CGRectGetMaxY(_slider.frame) + kNeutralDot / 2);
+}
+
+- (void)touched {
+    if (!_row.neutral) return;
+    _tick = [UISelectionFeedbackGenerator new];
+    [_tick prepare];
 }
 
 - (void)moved {
-    double value = snapped(_row, _slider.value);
-    if (_detents) _slider.value = (float)value;
+    double value = snapped(_row, _slider.value), neutral = _row.neutral.doubleValue;
+    // Three quarters of a step to either side, so the numbers next to it are still in reach.
+    BOOL caught = _row.neutral && _slider.isTracking && fabs(_slider.value - neutral) < _row.step * 0.75;
+    if (caught) value = neutral;
+    if (_detents || caught) _slider.value = (float)value;
     if (value == _shown) return;
     _shown = value;
+    if (caught) [_tick selectionChanged];
     if (_row.setNumber) _row.setNumber(value);
     [self showValue];
 }
