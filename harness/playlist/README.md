@@ -61,8 +61,8 @@ the decimal value of its RRGGBB hex. For a yellow accent, #FFD60A:
 `liked change` opens on Spotify's colors and picks Ocean at 8 s. The cover, the page's color and the Play button's
 glyph and label must all turn blue while the page stays open.
 
-`settings` on the launch line shows the redesign's Library page of Mod Settings, with its Liked Songs colors row;
-`settings list` opens that row's seven choices.
+`settings` on the launch line shows the redesign's Library page of Mod Settings. Its Liked
+Songs colors row has a card for each of the seven choices, more than fit, so the row scrolls sideways.
 
 `download` on the launch line plays the download button's states instead of the header's (issue #65), from
 `../download-mock.h`: Spotify's button drawn by Lottie with no image view, its state in its accessibility

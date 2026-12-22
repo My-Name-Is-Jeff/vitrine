@@ -558,17 +558,11 @@ static void buildLikedSongs(UIViewController *page, CGFloat W) {
         });
     }
 
-    // `settings` shows the redesign's Library page, with its Liked Songs colors row; `settings list` opens that row.
+    // `settings` shows the redesign's Library page, with the cards of its Liked Songs colors row.
     if ([NSProcessInfo.processInfo.arguments containsObject:@"settings"]) {
         UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:SGRLibrarySettingsPage()];
         self.window.rootViewController = nav;
         [self.window makeKeyAndVisible];
-        if ([NSProcessInfo.processInfo.arguments containsObject:@"list"]) {
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                UITableViewController *table = (UITableViewController *)nav.topViewController;
-                [table.tableView.delegate tableView:table.tableView didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:1 inSection:0]];
-            });
-        }
         return YES;
     }
 

@@ -8,9 +8,15 @@ UIViewController *SGRLibrarySettingsPage(void) {
     chips.visible = ^BOOL { return SGRedesignAvailable(); };
     SGModRow *add = SGOptionRow(@"Glass add buttons", @"Add songs in a playlist and Import in Local Files on Liquid Glass", SGRKeyGlassAddButtons);
     add.visible = ^BOOL { return SGRedesignAvailable(); };
-    SGModRow *liked = SGAppliesAtOnce(SGChoiceRow(@"Liked Songs colors", nil, SGRKeyLikedColors,
-                                                  @[@"Spotify", @"Sunset", @"Ocean", @"Forest", @"Berry", @"Graphite", @"Accent"], 0));
-    liked.chosen = ^(NSInteger index) { SGRLikedSongsColorsChanged(); };
+    SGModRow *liked = SGAppliesAtOnce(SGPictureRow(@"Liked Songs colors",
+        @[@"Spotify", @"Sunset", @"Ocean", @"Forest", @"Berry", @"Graphite", @"Accent"],
+        ^NSInteger { return SGInt(SGRKeyLikedColors, 0); },
+        ^(NSInteger index) {
+            SGSetInt(SGRKeyLikedColors, index);
+            SGRLikedSongsColorsChanged();
+        },
+        // The cover is square and the card is not: drawn square, the card cuts its sides.
+        ^UIImage *(NSInteger index, CGSize size) { return SGRLikedSongsPicture(index, CGSizeMake(size.height, size.height)); }));
     return [[SGModPage alloc] initWithTitle:@"Library" intro:SGRestartNote sections:@[
         SGSection(nil, @[
             SGOptionRow(@"Playing song's color", @"Your Library takes the color of the song in the player", SGRKeyLibraryPlayingColour),
