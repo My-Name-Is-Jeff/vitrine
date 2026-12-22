@@ -1,0 +1,78 @@
+#!/usr/bin/env python3
+"""A SponsorBlock server on 127.0.0.1 for testing submitting and voting. Nothing leaves this Mac.
+
+POSTs are checked the way SponsorBlockServer checks them and answered in its words. A videoID or UUID of
+"refuse-<status>" is answered with that status. GET /_last returns the last POST. With --episode <id>,
+GET /api/skipSegments/<prefix> offers two segments for that episode, for a simulator.
+
+Usage: mock.py [port, 0 for any free one] [--episode <id>]; prints the port it listens on.
+"""
+import hashlib
+import json
+import sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from urllib.parse import parse_qs, urlsplit
+
+REFUSALS = {
+    403: "Submission rejected due to a tip from a moderator: mock reason",
+    409: "Segment has already been submitted before.",
+    429: "Submission already in progress",
+    502: "<html><body>Bad gateway</body></html>",
+}
+EPISODE = sys.argv[sys.argv.index("--episode") + 1] if "--episode" in sys.argv else None
+last = {}
+
+
+class Handler(BaseHTTPRequestHandler):
+    def answer(self, status, body=""):
+        data = body.encode()
+        self.send_response(status)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        if self.path == "/_last":
+            return self.answer(200, json.dumps(last))
+        if EPISODE and self.path.startswith("/api/skipSegments/"):
+            prefix = urlsplit(self.path).path.rsplit("/", 1)[1]
+            if hashlib.sha256(EPISODE.encode()).hexdigest().startswith(prefix):
+                segments = [{"segment": [s, s + 30], "category": c, "actionType": "skip", "UUID": f"mock-{c}"}
+                            for s, c in ((60, "sponsor"), (200, "selfpromo"))]
+                return self.answer(200, json.dumps([{"videoID": EPISODE, "segments": segments}]))
+        self.answer(404, "Not Found")
+
+    def do_POST(self):
+        url = urlsplit(self.path)
+        query = {k: v[0] for k, v in parse_qs(url.query).items()}
+        raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        body = json.loads(raw) if raw else None
+        last.clear()
+        last.update(path=url.path, query=query, body=body, agent=self.headers.get("User-Agent"))
+        print("POST", url.path, file=sys.stderr)  # never the query or body: they carry the private id
+
+        if url.path == "/api/skipSegments":
+            target, user = body.get("videoID", ""), body.get("userID", "")
+            if not target or not isinstance(body.get("segments"), list) or not body["segments"]:
+                return self.answer(400, "Bad Request: missing videoID or segments")
+        elif url.path == "/api/voteOnSponsorTime":
+            target, user = query.get("UUID", ""), query.get("userID", "")
+            if not target or ("type" in query) == ("category" in query):
+                return self.answer(400, "Bad Request: UUID and one of type or category")
+        else:
+            return self.answer(404, "Not Found")
+        if len(user) < 30:
+            return self.answer(400, "No valid userID. userID must be at least 30 characters long")
+        if target.startswith("refuse-"):
+            status = int(target[7:])
+            return self.answer(status, REFUSALS[status])
+        self.answer(200, "[]" if url.path == "/api/skipSegments" else "")
+
+    def log_message(self, *args):
+        pass
+
+
+port = int(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1].isdigit() else 0
+server = HTTPServer(("127.0.0.1", port), Handler)
+print(server.server_port, flush=True)
+server.serve_forever()

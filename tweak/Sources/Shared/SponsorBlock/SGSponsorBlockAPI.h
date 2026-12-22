@@ -9,6 +9,8 @@ BOOL SGSponsorBlockServerURLIsValid(NSString *text);
 
 @interface SGSponsorBlockAPI : NSObject
 
++ (void)forgetCachedSegments;
+
 + (void)fetchSegmentsForEpisode:(NSString *)episodeID
                      categories:(NSArray<NSString *> *)categories
                      completion:(void (^)(NSArray<SGSponsorBlockSegment *> *segments, NSError *error))completion;

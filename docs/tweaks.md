@@ -124,6 +124,13 @@ Shared:
     SponsorBlock/ skipping sponsored segments and filler in podcasts via the community API (sponsor.ajay.app),
                   observed through PlayerState.x and skipped via SPTPlayer/SGKaraokeSeek, with an undo toast
                   (SGSponsorBlockToast.m) and category settings. Ported from EeveeSpotify Reincarnated (GPL-3.0).
+                  Submit and vote (`spotifyglass.sponsorblock.contribute`, off) adds a SponsorBlock sheet to the
+                  player's ⋯ menu for episodes and a vote button to the banner (SGSponsorBlockEditor.m): mark
+                  start and end, check each edge, confirm, send. Drafts (`.drafts`) stay on the phone until sent or
+                  deleted and are drawn outlined on the bar. The private id (`.userID`) is made at the first send
+                  or vote; both are install state, so no export carries them. Nothing is sent or retried on its own.
+                  Requests are SGSponsorBlockContribute.m, checked by harness/sponsorblock/ against a local mock;
+                  never test against a real server.
     AlbumQueue/   With Spoof Premium on, adds Add to Queue to an album page's header menu when Spotify leaves
                   that row out, under either look. The Creative Work page's template.creativeWork.uri is read
                   by named Swift reflection and checked against the header's menu button; a track menu is

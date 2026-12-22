@@ -122,7 +122,10 @@ static NSString *validatedServerURL(NSString *url) {
     NSString *trimmed = [url stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     while ([trimmed hasSuffix:@"/"]) trimmed = [trimmed substringToIndex:trimmed.length - 1];
     NSURL *parsed = [NSURL URLWithString:trimmed];
-    if (!parsed || ![parsed.scheme.lowercaseString isEqualToString:@"https"] || !parsed.host.length) {
+    // Plain http only to this device, for a test server.
+    BOOL local = [@[@"127.0.0.1", @"localhost"] containsObject:parsed.host ?: @""];
+    BOOL secure = [parsed.scheme.lowercaseString isEqualToString:@"https"] || (local && [parsed.scheme.lowercaseString isEqualToString:@"http"]);
+    if (!secure || !parsed.host.length) {
         return nil;
     }
     return trimmed;
@@ -193,6 +196,10 @@ static NSString *nonEmptyString(id value, NSString *fallback) {
         return (NSString *)value;
     }
     return fallback;
+}
+
++ (void)forgetCachedSegments {
+    [segmentCache() removeAllObjects];
 }
 
 + (void)fetchSegmentsForEpisode:(NSString *)episodeID
