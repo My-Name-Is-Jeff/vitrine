@@ -5,7 +5,9 @@
 // Spotify makes a row's switch with userInteractionEnabled off: the row around it (ListRowInteractionListenerView, a
 // UIControl) takes the tap and sets the switch, which so never sees a finger, and its thumb never lifts into glass. Here
 // the switch takes its own touches, and as it turns the row's action runs, the one a tap on the row sends. That action
-// turns Spotify's setting over, and Spotify then sets the switch to the value it already shows.
+// turns Spotify's setting over, but it flips the switch as well (setOn:!isOn), here back to the old value, and Spotify's
+// next render sets the new one with no animation: the thumb jumped across in one frame and was gone for 0.3 s. So the
+// flip is dropped while the action runs, and so is every set to the value the switch already shows.
 // Threading: main thread only.
 #import "Core/SGCore.h"
 #import "Settings/SGGlassSwitch.h"
@@ -38,6 +40,11 @@ static UIControl *rowOf(UISwitch *toggle, BOOL *enabled) {
     return nil;
 }
 
+// The switch whose row's action is running, how often Spotify set it meanwhile and to what last.
+static __unsafe_unretained UISwitch *sTurning;
+static NSUInteger sSets;
+static BOOL sLastSet;
+
 @interface SGRSettingsSwitchTarget : NSObject
 @end
 
@@ -45,8 +52,16 @@ static UIControl *rowOf(UISwitch *toggle, BOOL *enabled) {
 - (void)turned:(UISwitch *)toggle {
     BOOL enabled;
     UIControl *row = rowOf(toggle, &enabled);
-    if (row && enabled) [row sendActionsForControlEvents:UIControlEventTouchUpInside];
-    else [toggle setOn:!toggle.isOn animated:YES];
+    if (!row || !enabled) {
+        [toggle setOn:!toggle.isOn animated:YES];
+        return;
+    }
+    sTurning = toggle;
+    sSets = 0;
+    [row sendActionsForControlEvents:UIControlEventTouchUpInside];
+    sTurning = nil;
+    // The first set is the flip. One after it is the setting's own value, which wins when the setting did not take.
+    if (sSets > 1 && sLastSet != toggle.isOn) [toggle setOn:sLastSet animated:YES];
 }
 @end
 
@@ -76,6 +91,17 @@ static void takeTouches(UISwitch *toggle) {
 - (void)layoutSubviews {
     %orig;
     takeTouches((UISwitch *)self);
+}
+
+- (void)setOn:(BOOL)on animated:(BOOL)animated {
+    UISwitch *toggle = (UISwitch *)self;
+    if (toggle == sTurning) {
+        sSets++;
+        sLastSet = on;
+        return;
+    }
+    if (on == toggle.isOn && toggle.window && isRowSwitch(toggle)) return;
+    %orig;
 }
 %end
 
