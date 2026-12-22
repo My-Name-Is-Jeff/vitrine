@@ -1638,5 +1638,9 @@ const char *const SGLanguage_vi[] = {
     "The file has no LRC tags or timestamps.", "Tệp không có thẻ LRC hay mốc thời gian.",
     "Glass shortcut tiles", "Ô lối tắt bằng kính",
     "The tiles are clear Liquid Glass, without their cover's color", "Các ô là Liquid Glass trong suốt, không có màu của ảnh bìa",
+    "1 change needs a restart", "1 thay đổi cần khởi động lại",
+    "%d changes need a restart", "%d thay đổi cần khởi động lại",
+    "Restart", "Khởi động lại",
+    "Your changes apply when Spotify starts again. Spotify closes now; open it again to see them.", "Các thay đổi có hiệu lực khi Spotify khởi động lại. Spotify sẽ đóng ngay bây giờ; hãy mở lại để xem.",
     0,
 };

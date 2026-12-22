@@ -245,7 +245,6 @@ static NSArray<NSString *> *backgroundNotes(void) {
 @end
 
 @implementation SGRPlayerPage {
-    UIView *_header;
     UILabel *_note;
 }
 
@@ -259,16 +258,13 @@ static NSArray<NSString *> *backgroundNotes(void) {
     self.backgrounds.accessibilityLabel = SGL(@"Background");
     self.backgrounds.apportionsSegmentWidthsByContent = YES;
     [self.backgrounds addTarget:self action:@selector(backgroundPicked) forControlEvents:UIControlEventValueChanged];
-    _header = [UIView new];
-    [_header addSubview:self.showcase];
-    [_header addSubview:self.backgrounds];
     _note = [UILabel new];
     _note.font = SGSubtitleFont();
     _note.textColor = SGGrey();
     _note.numberOfLines = 0;
-    [_header addSubview:_note];
     [self showNote];
-    self.tableView.tableHeaderView = _header;
+    // The card alone stays over the rows: the control is one flick up, and the sliders the card follows need the room.
+    [self leadWithPreview:self.showcase below:@[self.backgrounds, _note]];
 }
 
 - (void)showNote {
@@ -276,14 +272,10 @@ static NSArray<NSString *> *backgroundNotes(void) {
     [self.view setNeedsLayout];
 }
 
-// The header keeps the height it is given, so it is sized here and given back to the table only when that
-// changes (a table header set on every pass lays the table out again forever). The note's room is that of
-// the longest note at this width, so picking a background never moves the rows.
-- (void)viewWillLayoutSubviews {
-    [super viewWillLayoutSubviews];
-    UITableView *table = self.tableView;
+// The note's room is that of the longest note at this width, so picking a background never moves the rows.
+- (CGFloat)layOutHeaderForWidth:(CGFloat)width {
     _note.font = SGSubtitleFont();
-    CGFloat width = table.bounds.size.width, inset = table.layoutMargins.left;
+    CGFloat inset = self.tableView.layoutMargins.left;
     CGFloat cardWidth = width - 2 * inset;
     CGFloat cardHeight = round(MIN(kCardMaxHeight, MAX(kCardMinHeight, cardWidth * kCardAspect)));
     self.showcase.frame = CGRectMake(inset, 16, cardWidth, cardHeight);
@@ -301,10 +293,7 @@ static NSArray<NSString *> *backgroundNotes(void) {
     CGFloat noteHeight = ceil([_note sizeThatFits:CGSizeMake(noteWidth, CGFLOAT_MAX)].height);
     CGFloat noteTop = CGRectGetMaxY(self.backgrounds.frame) + 8;
     _note.frame = CGRectMake(inset + 4, noteTop, noteWidth, noteHeight);
-    CGSize size = CGSizeMake(width, noteTop + room);
-    if (CGSizeEqualToSize(_header.bounds.size, size)) return;
-    _header.frame = (CGRect){CGPointZero, size};
-    table.tableHeaderView = _header;
+    return noteTop + room;
 }
 
 - (void)viewWillAppear:(BOOL)animated {
@@ -374,10 +363,10 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
         SGNotedSection(nil, fluid, @"Brightness above 100% can make white text harder to read. A paused song holds the "
                                    @"background still. Animated and Visualizer use these where they show Fluid."),
         SGSection(nil, @[SGWithTile(remember, @"speedometer", UIColor.systemOrangeColor)]),
-        SGNotedSection(@"Controls", @[SGSwitchRow(@"Volume", nil, SGRKeyPlayerVolume),
-                                      SGOptionRow(@"Follow the cover", nil, SGRKeyPlayerFollowsCover),
+        SGNotedSection(@"Controls", @[SGNeedsRestart(SGSwitchRow(@"Volume", nil, SGRKeyPlayerVolume)),
+                                      SGNeedsRestart(SGOptionRow(@"Follow the cover", nil, SGRKeyPlayerFollowsCover)),
                                       litDevice,
-                                      SGOptionRow(@"Spotify's icons", @"Lyrics, device, queue and the AI DJ's button", SGRKeyPlayerSpotifyIcons)],
+                                      SGNeedsRestart(SGOptionRow(@"Spotify's icons", @"Lyrics, device, queue and the AI DJ's button", SGRKeyPlayerSpotifyIcons))],
                        @"Volume puts a slider under the controls for this iPhone, or the speaker's while Spotify plays on another device. "
                        @"Follow the cover paints the like, shuffle, repeat, device and queue buttons, and the mini player's device and like, in the color of the song playing. "
                        @"Color the device button lights it in the accent instead of keeping it with the rest of the row, as Spotify does. "

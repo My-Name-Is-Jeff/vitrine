@@ -1638,5 +1638,9 @@ const char *const SGLanguage_pt_BR[] = {
     "The file has no LRC tags or timestamps.", "O arquivo não tem tags LRC nem marcações de tempo.",
     "Glass shortcut tiles", "Atalhos de vidro",
     "The tiles are clear Liquid Glass, without their cover's color", "Os atalhos são de Liquid Glass transparente, sem a cor da capa",
+    "1 change needs a restart", "1 mudança precisa reiniciar",
+    "%d changes need a restart", "%d mudanças precisam reiniciar",
+    "Restart", "Reiniciar",
+    "Your changes apply when Spotify starts again. Spotify closes now; open it again to see them.", "As mudanças valem quando o Spotify iniciar de novo. O Spotify fecha agora; abra-o de novo para ver.",
     0,
 };

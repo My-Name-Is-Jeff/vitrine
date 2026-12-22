@@ -1638,5 +1638,9 @@ const char *const SGLanguage_ko[] = {
     "The file has no LRC tags or timestamps.", "파일에 LRC 태그나 타임스탬프가 없어요.",
     "Glass shortcut tiles", "유리 바로가기 타일",
     "The tiles are clear Liquid Glass, without their cover's color", "타일이 커버 색상 없는 투명한 Liquid Glass가 됩니다",
+    "1 change needs a restart", "변경 사항 1개를 적용하려면 재시작이 필요해요",
+    "%d changes need a restart", "변경 사항 %d개를 적용하려면 재시작이 필요해요",
+    "Restart", "재시작",
+    "Your changes apply when Spotify starts again. Spotify closes now; open it again to see them.", "변경 사항은 Spotify를 다시 시작하면 적용돼요. 지금 Spotify가 종료돼요. 다시 열어 확인하세요.",
     0,
 };

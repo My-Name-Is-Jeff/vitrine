@@ -1,6 +1,7 @@
 #import "ModSearchPage.h"
 #import "Core/SGCore.h"
 #import "Settings/SGPageStyle.h"
+#import "Settings/SGRestartBar.h"
 #import "Redesigned/Kit/SGRGlass.h"
 #import "Redesigned/Kit/SGRSearchDock.h"
 #import "Redesigned/Navbar/Navbar.h"
@@ -753,6 +754,7 @@ static NSArray<NSString *> *historyIdentity(SGModSearchEntry *entry) {
 }
 
 - (void)updateSettingsInsets {
+    SGHideRestartBar(self, _filtering);   // the search field and the keyboard take its place
     if (!_filtering) { [super updateSettingsInsets]; return; }
     UITableView *table = self.tableView;
     UIEdgeInsets inset = table.contentInset;

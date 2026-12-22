@@ -438,5 +438,5 @@ SGModRow *SGRSearchCodesRow(void) {
         [sg_row setNeedsLayout];
         [sg_row.superview setNeedsLayout];
     };
-    return codes;
+    return SGAppliesAtOnce(codes);
 }

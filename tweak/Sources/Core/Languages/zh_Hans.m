@@ -1638,5 +1638,9 @@ const char *const SGLanguage_zh_Hans[] = {
     "The file has no LRC tags or timestamps.", "文件中没有 LRC 标签或时间戳。",
     "Glass shortcut tiles", "玻璃快捷方式卡片",
     "The tiles are clear Liquid Glass, without their cover's color", "卡片为透明的 Liquid Glass，不带封面颜色",
+    "1 change needs a restart", "1 项更改需要重新启动",
+    "%d changes need a restart", "%d 项更改需要重新启动",
+    "Restart", "重新启动",
+    "Your changes apply when Spotify starts again. Spotify closes now; open it again to see them.", "更改会在 Spotify 再次启动时生效。Spotify 现在会关闭；请重新打开以查看。",
     0,
 };

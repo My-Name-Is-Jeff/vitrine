@@ -1638,5 +1638,9 @@ const char *const SGLanguage_nl[] = {
     "The file has no LRC tags or timestamps.", "Het bestand heeft geen LRC-tags of tijdstempels.",
     "Glass shortcut tiles", "Glazen snelkoppelingstegels",
     "The tiles are clear Liquid Glass, without their cover's color", "De tegels zijn helder Liquid Glass, zonder de kleur van hun hoes",
+    "1 change needs a restart", "1 wijziging vereist een herstart",
+    "%d changes need a restart", "%d wijzigingen vereisen een herstart",
+    "Restart", "Herstarten",
+    "Your changes apply when Spotify starts again. Spotify closes now; open it again to see them.", "Je wijzigingen gelden als Spotify opnieuw start. Spotify sluit nu; open het opnieuw om ze te zien.",
     0,
 };

@@ -2,6 +2,7 @@
 #import "SGModPage.h"
 #import "SGPageStyle.h"
 #import "SGGlowSwitch.h"
+#import "SGRestartBar.h"
 #import "Core/SGCore.h"
 
 NSString *const SGRestartNote = @"Changes apply after you restart Spotify.";
@@ -95,6 +96,7 @@ SGModRow *SGIndexedPageRow(NSString *title, UIViewController *(^page)(void)) {
 @interface SGChoicePage : SGPage
 - (instancetype)initWithTitle:(NSString *)title key:(NSString *)key choices:(NSArray<NSString *> *)choices notes:(NSArray<NSString *> *)notes
                        footer:(NSString *)footer fallback:(NSInteger)fallback chosen:(void (^)(NSInteger index))chosen;
+@property (nonatomic) BOOL needsRestart;
 @end
 
 @implementation SGChoicePage {
@@ -158,6 +160,9 @@ SGModRow *SGIndexedPageRow(NSString *title, UIViewController *(^page)(void)) {
 
 - (void)tableView:(UITableView *)table didSelectRowAtIndexPath:(NSIndexPath *)path {
     [table deselectRowAtIndexPath:path animated:NO];
+    NSString *key = _key;
+    NSInteger fallback = _fallback;
+    if (self.needsRestart) SGRestartWillChange(key, ^id { return @(SGInt(key, fallback)); });
     SGSetInt(_key, path.row);
     if (_chosen) _chosen(path.row);
     [table reloadData];
@@ -180,7 +185,9 @@ SGModRow *SGChoiceRow(NSString *title, NSString *subtitle, NSString *key, NSArra
     };
     __weak SGModRow *weakRow = row;
     row.page = ^UIViewController *{
-        return [[SGChoicePage alloc] initWithTitle:title key:key choices:choices notes:weakRow.choiceNotes footer:weakRow.choiceFooter fallback:fallback chosen:weakRow.chosen];
+        SGChoicePage *page = [[SGChoicePage alloc] initWithTitle:title key:key choices:choices notes:weakRow.choiceNotes footer:weakRow.choiceFooter fallback:fallback chosen:weakRow.chosen];
+        page.needsRestart = weakRow.needsRestart;
+        return page;
     };
     return row;
 }
@@ -308,6 +315,16 @@ SGModRow *SGWithSymbol(SGModRow *row, NSString *symbol) {
 SGModRow *SGWithTile(SGModRow *row, NSString *symbol, UIColor *color) {
     row.tint = color;
     return SGWithSymbol(row, symbol);
+}
+
+SGModRow *SGNeedsRestart(SGModRow *row) {
+    row.needsRestart = YES;
+    return row;
+}
+
+SGModRow *SGAppliesAtOnce(SGModRow *row) {
+    row.appliesAtOnce = YES;
+    return row;
 }
 
 // What a page row carrying a value shows on the right: the value, then the chevron, the same
@@ -779,7 +796,33 @@ static void showWaiting(UITableViewCell *cell, BOOL waiting, NSString *switchTit
     }
 }
 
+#pragma mark - a page that leads with a preview
+
+static const CGFloat kLeadFade = 24;
+// The most of the room between the bars a preview may keep: the tallest, Live Activity's, stays on a 6.1-inch iPhone.
+static const CGFloat kLeadMost = 0.56;
+
+// The header of such a page. Its lead, the part that stays, goes past the header's foot as the rows scroll, and takes
+// the touches there: none reach a row that is under it.
+@interface SGLeadHeader : UIView
+@property (nonatomic, strong) UIView *lead;
+@end
+
+@implementation SGLeadHeader
+- (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event {
+    return point.y < MAX(CGRectGetMaxY(self.bounds), CGRectGetMaxY(self.lead.frame));
+}
+@end
+
 #pragma mark - the page
+
+// The rows whose page or section says they wait for a restart.
+static void markRestartRows(NSArray<SGModSection *> *sections, BOOL page) {
+    for (SGModSection *section in sections) {
+        if (!page && ![section.footer isEqualToString:SGRestartNote]) continue;
+        for (SGModRow *row in section.rows) if (!row.appliesAtOnce) row.needsRestart = YES;
+    }
+}
 
 @implementation SGModPage {
     NSArray<SGModSection *> *_sections;
@@ -791,12 +834,18 @@ static void showWaiting(UITableViewCell *cell, BOOL waiting, NSString *switchTit
     BOOL _hasVisiblePredicates;
     SGModRow *_searchFocus;
     NSIndexPath *_nudgeAfterScroll;   // the switch a waiting row's tap is scrolling to
+    SGLeadHeader *_header;
+    UIView *_preview, *_cover;
+    CAGradientLayer *_fade;
+    BOOL _pinned;
+    CGFloat _leadY;   // how far the lead has moved down the header to stay in sight
 }
 
 - (instancetype)initWithTitle:(NSString *)title intro:(NSString *)intro sections:(NSArray<SGModSection *> *)sections footer:(NSString *)footer {
     if (!(self = [super initWithStyle:UITableViewStyleInsetGrouped])) return nil;
     self.title = SGL(title);
     _sections = sections;
+    markRestartRows(sections, [intro isEqualToString:SGRestartNote]);
     _shown = [self rowsToShow];
     _intro = intro ? SGNote(intro) : nil;
     _footer = footer ? SGNote(footer) : nil;
@@ -834,6 +883,11 @@ static void showWaiting(UITableViewCell *cell, BOOL waiting, NSString *switchTit
     UITableView *table = self.tableView;
     [table layoutIfNeeded];
     [table scrollToRowAtIndexPath:path atScrollPosition:UITableViewScrollPositionMiddle animated:NO];
+    if (_pinned) {   // the middle of the room the preview leaves
+        CGRect shown = UIEdgeInsetsInsetRect(table.bounds, self.rowInsets);
+        CGFloat y = table.contentOffset.y + CGRectGetMidY([table rectForRowAtIndexPath:path]) - CGRectGetMidY(shown);
+        table.contentOffset = CGPointMake(table.contentOffset.x, [self offsetWithin:y]);
+    }
     [table layoutIfNeeded];
     UITableViewCell *cell = [table cellForRowAtIndexPath:path];
     if (!cell) return;
@@ -916,18 +970,39 @@ static void showWaiting(UITableViewCell *cell, BOOL waiting, NSString *switchTit
     return YES;
 }
 
-// By as much as brings `rows` into view, but half the room at most either way, and never past the content.
-- (void)scrollToward:(CGRect)rows {
+// What covers the table: the bars, and the preview with its fade while it is pinned.
+- (UIEdgeInsets)rowInsets {
+    UIEdgeInsets inset = self.tableView.adjustedContentInset;
+    if (_pinned) inset.top += _header.lead.bounds.size.height + kLeadFade;
+    return inset;
+}
+
+// The nearest offset to `y` the content reaches.
+- (CGFloat)offsetWithin:(CGFloat)y {
     UITableView *table = self.tableView;
     UIEdgeInsets inset = table.adjustedContentInset;
+    CGFloat most = MAX(-inset.top, table.contentSize.height + inset.bottom - table.bounds.size.height);
+    return MAX(-inset.top, MIN(y, most));
+}
+
+// By as much as brings `rows` into view, but half the room at most either way, and never past the content.
+- (void)scrollToward:(CGRect)rows {
+    UIEdgeInsets inset = self.rowInsets;
+    [self bring:rows within:(self.tableView.bounds.size.height - inset.top - inset.bottom) / 2];
+}
+
+// Answers whether the table scrolls.
+- (BOOL)bring:(CGRect)rows within:(CGFloat)limit {
+    UITableView *table = self.tableView;
+    UIEdgeInsets inset = self.rowInsets;
     CGFloat room = table.bounds.size.height - inset.top - inset.bottom;
     CGFloat top = table.contentOffset.y + inset.top, bottom = top + room, move = 0;
     if (CGRectGetMaxY(rows) > bottom) move = MIN(CGRectGetMaxY(rows) - bottom, CGRectGetMinY(rows) - top);
     else if (CGRectGetMinY(rows) < top) move = CGRectGetMinY(rows) - top;
-    move = MAX(-room / 2, MIN(move, room / 2));
-    CGFloat most = MAX(-inset.top, table.contentSize.height + inset.bottom - table.bounds.size.height);
-    CGFloat y = MAX(-inset.top, MIN(table.contentOffset.y + move, most));
-    if (fabs(y - table.contentOffset.y) >= 1) [table setContentOffset:CGPointMake(table.contentOffset.x, y) animated:YES];
+    CGFloat y = [self offsetWithin:table.contentOffset.y + MAX(-limit, MIN(move, limit))];
+    if (fabs(y - table.contentOffset.y) < 1) return NO;
+    [table setContentOffset:CGPointMake(table.contentOffset.x, y) animated:YES];
+    return YES;
 }
 
 - (void)refreshVisibility {
@@ -984,13 +1059,8 @@ BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections) {
     NSIndexPath *path = [self pathOfRow:[self switchFor:row]];
     if (!path) return;
     UITableView *table = self.tableView;
-    CGRect shown = UIEdgeInsetsInsetRect(table.bounds, table.adjustedContentInset);
-    if (CGRectContainsRect(shown, [table rectForRowAtIndexPath:path])) {
-        [self nudgeAt:path];
-        return;
-    }
-    _nudgeAfterScroll = path;
-    [table scrollToRowAtIndexPath:path atScrollPosition:UITableViewScrollPositionNone animated:YES];
+    if ([self bring:[table rectForRowAtIndexPath:path] within:CGFLOAT_MAX]) _nudgeAfterScroll = path;
+    else [self nudgeAt:path];
 }
 
 - (void)scrollViewDidEndScrollingAnimation:(UIScrollView *)scrollView {
@@ -1043,15 +1113,115 @@ BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections) {
     self.tableView.tableFooterView = _footer;
 }
 
+- (void)leadWithPreview:(UIView *)preview below:(NSArray<UIView *> *)below {
+    _preview = preview;
+    _header = [SGLeadHeader new];
+    for (UIView *view in below) [_header addSubview:view];
+    _header.lead = [UIView new];
+    [_header addSubview:_header.lead];
+    // Behind the preview, and on up over what the bar leaves clear.
+    _cover = [UIView new];
+    _cover.backgroundColor = SGPageBackground();
+    [_header.lead addSubview:_cover];
+    _fade = [CAGradientLayer layer];
+    _fade.colors = @[(id)SGPageBackground().CGColor, (id)[SGPageBackground() colorWithAlphaComponent:0].CGColor];
+    _fade.opacity = 0;
+    [_header.lead.layer addSublayer:_fade];
+    [_header.lead addSubview:preview];
+    self.tableView.tableHeaderView = _header;
+}
+
+- (CGFloat)layOutHeaderForWidth:(CGFloat)width {
+    UIEdgeInsets margins = self.tableView.layoutMargins;
+    _preview.layoutMargins = UIEdgeInsetsMake(0, margins.left, 0, margins.right);
+    CGFloat height = [_preview sizeThatFits:CGSizeMake(width, CGFLOAT_MAX)].height;
+    _preview.frame = CGRectMake(0, 0, width, height);
+    return height;
+}
+
+// The header keeps the height it is given, so it is sized here and handed back to the table only when that changes: a
+// table header set on every pass lays the table out again forever.
+- (void)fitHeader {
+    UITableView *table = self.tableView;
+    CGFloat width = table.bounds.size.width;
+    if (width <= table.layoutMargins.left + table.layoutMargins.right) return;
+    CGSize size = CGSizeMake(width, [self layOutHeaderForWidth:width]);
+    CGSize lead = CGSizeMake(width, CGRectGetMaxY(_preview.frame));
+    if (!CGSizeEqualToSize(_header.lead.bounds.size, lead)) {
+        _header.lead.frame = CGRectMake(0, _leadY, lead.width, lead.height);
+        _cover.frame = CGRectMake(0, -table.bounds.size.height, lead.width, table.bounds.size.height + lead.height);
+        [CATransaction begin];
+        [CATransaction setDisableActions:YES];
+        _fade.frame = CGRectMake(0, lead.height, lead.width, kLeadFade);
+        [CATransaction commit];
+    }
+    if (CGSizeEqualToSize(_header.bounds.size, size)) return;
+    _header.frame = (CGRect){CGPointZero, size};
+    table.tableHeaderView = _header;
+}
+
+- (BOOL)previewStays {
+    if (UIAccessibilityIsVoiceOverRunning() || UIAccessibilityIsSwitchControlRunning()) return NO;
+    // The restart bar's room counts as the rows', so its coming and going never lets the preview go.
+    UITableView *table = self.tableView;
+    CGFloat room = table.bounds.size.height - table.adjustedContentInset.top - table.adjustedContentInset.bottom + SGRestartBarRoom(table);
+    return _header.lead.bounds.size.height <= room * kLeadMost;
+}
+
+// Runs on every layout pass, so on every frame the table scrolls: moves the lead down the header by as much as the
+// header has gone up.
+- (void)placeLead {
+    UITableView *table = self.tableView;
+    CGFloat y = _pinned ? MAX(0, table.contentOffset.y + table.adjustedContentInset.top) : 0;
+    if (y != _leadY) {
+        _leadY = y;
+        CGRect frame = _header.lead.frame;
+        frame.origin.y = y;
+        _header.lead.frame = frame;
+        float opacity = (float)MIN(1, y / kLeadFade);
+        if (_fade.opacity != opacity) {
+            [CATransaction begin];
+            [CATransaction setDisableActions:YES];
+            _fade.opacity = opacity;
+            [CATransaction commit];
+        }
+    }
+    if (y == 0) return;
+    // The table adds the rows and their headers wherever it likes among its views; the pinned Back and the scroll
+    // indicators stay over the header.
+    for (UIView *view in table.subviews.reverseObjectEnumerator) {
+        if (view == _header) return;
+        if (![view isKindOfClass:UITableViewCell.class] && view.class != UIView.class) continue;
+        [table bringSubviewToFront:_header];
+        SGPlacePageBar(self);
+        return;
+    }
+}
+
 - (void)viewWillLayoutSubviews {
     [super viewWillLayoutSubviews];
     if (_intro) SGFitNote(self.tableView, _intro, 24, 0);
     if (_footer) SGFitNote(self.tableView, _footer, 16, 24);
+    if (_header) [self fitHeader];
 }
 
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
     [self updateSettingsInsets];
+    if (!_header) return;
+    _pinned = [self previewStays];
+    UITableView *table = self.tableView;
+    UIEdgeInsets indicator = table.verticalScrollIndicatorInsets;
+    CGFloat top = _pinned ? _header.lead.bounds.size.height : 0;
+    if (indicator.top != top) {
+        indicator.top = top;
+        table.verticalScrollIndicatorInsets = indicator;
+    }
+    // The system's blur under the bar would take the top of the pinned preview with it.
+    if (@available(iOS 26.0, *)) {
+        if (table.topEdgeEffect.hidden != _pinned) table.topEdgeEffect.hidden = _pinned;
+    }
+    [self placeLead];
 }
 
 - (void)updateSettingsInsets { SGInsetForBars(self.tableView); }
@@ -1377,6 +1547,9 @@ static const NSTimeInterval kGlassSwitchSettle = 0.95;
     NSIndexPath *path = [self pathOf:toggle];
     if (!path) return;
     SGModRow *row = [self rowAt:path];
+    NSString *key = row.key;
+    BOOL fallback = row.defaultOn;
+    if (row.needsRestart && !row.flag) SGRestartWillChange(key, ^id { return @(SGFlag(key, fallback)); });
     if (row.flag) SGSetFlagOverride(row.key, on ? @(!row.forceOff) : nil);
     else SGSetEnabled(row.key, on != row.inverted);
     if (row.changed) row.changed(on);

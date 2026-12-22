@@ -27,6 +27,12 @@ NSString *SGLockScreenArtworkSummary(void) {
     return names[(NSUInteger)(artwork >= 0 && artwork < (NSInteger)names.count ? artwork : SGLockArtworkOff)];
 }
 
+// Read as each song and line comes, on a page whose other rows wait for a restart.
+static NSArray<SGModRow *> *atOnce(NSArray<SGModRow *> *rows) {
+    for (SGModRow *row in rows) row.appliesAtOnce = YES;
+    return rows;
+}
+
 NSArray *SGLockScreenMotionRows(void) {
     if (@available(iOS 26.0, *)) {
         SGLockScreenArtwork();   // moves the old switch over before the row reads the new key
@@ -48,7 +54,7 @@ NSArray *SGLockScreenMotionRows(void) {
                                                              @"and back. It takes the place of Spotify's like and dislike buttons",
                                      SGKeyLockScreenStar);
         star.visible = ^BOOL { return SGLockScreenArtwork() != SGLockArtworkOff; };
-        return @[
+        return atOnce(@[
             SGChoiceRow(@"Full-screen artwork", @"The Canvas or Apple Music's animated cover, or the lyrics a line at a time. "
                                                  @"Every song puts the cover over a moving blur of it where a song has neither. "
                                                  @"Moving artwork with lyrics puts the lines over the Canvas or animated cover",
@@ -58,7 +64,7 @@ NSArray *SGLockScreenMotionRows(void) {
             star,
             sources,
             lowData,
-        ];
+        ]);
     }
     // Below iOS 26 with a jailbreak the add-on in SpringBoard draws the cover full screen itself, in place of the row that
     // says the lock screen needs iOS 26. iOS 26 and later never come here: their own lock screen artwork is the rows above.
@@ -74,7 +80,7 @@ NSArray *SGLockScreenMotionRows(void) {
         // The add-on's update, offered here as on the Vibrations page: it draws this screen too.
         SGModRow *update = SGActionRow(@"Update Vitrine Addon", @"A newer add-on comes with this Vitrine", ^{ SGHapticAddonShareSoon(); });
         update.visible = ^BOOL { return SGHapticAddonOutdated(); };
-        return @[cover, lyrics, update];
+        return atOnce(@[cover, lyrics, update]);
     }
     return @[SGLockScreenArtworkNeedsRow()];
 }
