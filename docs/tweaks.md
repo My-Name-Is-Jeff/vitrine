@@ -445,7 +445,9 @@ Shared:
                   buffer passes untouched: one engine never runs on two threads. A flat Graphic EQ curve installs no
                   stage, the compander with every amount at 0 is not run, and a frequency a GraphicEQ text gives twice
                   keeps the gain given last (SGDSPFilters.m). The effects are the SGDSP*.m files, on Accelerate,
-                  Apple's Reverb2 unit, libbs2b and EEL2 (vendor/audio). Ambient sound (SGDSPAmbient.m) adds rain,
+                  Apple's Reverb2 unit, libbs2b and EEL2 (vendor/audio). A Liveprog script runs on the render
+                  thread with a limit on its steps for each block (SGDSPLiveprog.m); one that passes it is
+                  turned off and the page says so, as it does for an @init that never ends. Ambient sound (SGDSPAmbient.m) adds rain,
                   waves, wind or a colored noise to the music, made from random numbers as it plays, so there are no
                   sound files. It runs last, so no other effect changes it. Music Haptics
                   hears the music without it (SGAudioMusicAlone). Settings apply as they change, on a queue of
