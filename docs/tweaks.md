@@ -869,7 +869,8 @@ Redesigned:
                   Right to left, the genres' widths, places and motion stay Spotify's.
                   Local Files is treated the same way, with a cover drawn here (its Library tile, a folder on navy).
                   Spotify 9.2.10 gives some accounts a Local Files on the album page's template instead (imports, a find row and
-                  no cover): Album/AlbumHeader.x gives that one the same drawn cover (Kit/SGRDrawnCover.h).
+                  no cover): Album/AlbumHeader.x gives that one the same drawn cover (Kit/SGRDrawnCover.h),
+                  and Album/AlbumLocalRows.m places its rows as a playlist's, the badges first on the second line.
                   Liked Songs has no cover in Spotify's header: its header is given the height a cover takes
                   (`-headerHeight` of its own header controller class) and Spotify's Liked Songs picture, downloaded once from
                   misc.scdn.co and cached, is drawn as a playlist's cover is.
