@@ -1961,7 +1961,11 @@ NSArray<SGModSection *> *SGAIKeySections(BOOL translators) {
     for (NSUInteger i = 0; i < kProviderCount; i++) {
         const SGAIProvider *p = &kProviders[i];
         if (isMachine(p)) [machines addObject:keyRow(p)];
-        else [sections addObject:SGSection(sections.count ? nil : @"AI", [p->tag isEqualToString:@"gemini"] ? @[keyRow(p), modelRow(p), thinkingRow()] : @[keyRow(p), modelRow(p)])];
+        else {
+            SGModSection *section = SGSection(sections.count ? nil : @"AI", [p->tag isEqualToString:@"gemini"] ? @[keyRow(p), modelRow(p), thinkingRow()] : @[keyRow(p), modelRow(p)]);
+            section.searchTitle = p->name;   // or a search reads "Model" once for each provider
+            [sections addObject:section];
+        }
     }
     if (translators) [sections addObject:SGSection(@"Translation", machines)];
     return sections;
