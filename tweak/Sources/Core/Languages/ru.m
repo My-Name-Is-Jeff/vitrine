@@ -854,7 +854,7 @@ const char *const SGLanguage_ru[] = {
     "Rest in long breaks", "Отдыхать в долгих проигрышах",
     "Less heat and battery, but singing the lyrics leave out is heard there", "Меньше нагрев и расход заряда, но пение, которого нет в тексте, там будет слышно",
     "With the lyrics", "По тексту песни",
-    "These follow the song's lyrics, so they work only for songs whose lyrics are timed and mark the singers or the backing vocals. Two people singing at the same moment cannot be told apart.", "Эти настройки следуют тексту песни, поэтому работают, только если в тексте есть время строк и отмечены голоса или бэк-вокал. Двух людей, поющих одновременно, разделить нельзя.",
+    "These follow the song's lyrics, so they need lyrics with times. The first two also need them to mark the singers or the backing vocals. Two people singing at the same moment cannot be told apart.", "Эти настройки следуют тексту песни, поэтому нужен текст со временем строк. Для первых двух в нём также должны быть отмечены голоса или бэк-вокал. Двух людей, поющих одновременно, разделить нельзя.",
     "Preset", "Пресет",
     "Preset for this output", "Пресет для этого устройства",
     "Presets", "Пресеты",

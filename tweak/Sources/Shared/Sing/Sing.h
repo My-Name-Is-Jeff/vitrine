@@ -106,7 +106,7 @@ BOOL SGSingOn(void);
 void SGSetSingOn(BOOL on);
 float SGSingLevel(void);
 void SGSetSingLevel(float level);
-// An instrument's level by its key, as stored; and stored and heard at once.
+// An instrument's level by its key, 1 unless the Instruments model is chosen; and stored and heard at once.
 float SGSingInstrument(NSString *key);
 void SGSetSingInstrument(NSString *key, float level);
 // The loudness (RMS) of the vocals and of the rest of the song as heard, per tenth of a second, for the `count`

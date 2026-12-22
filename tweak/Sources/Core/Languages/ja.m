@@ -853,7 +853,7 @@ const char *const SGLanguage_ja[] = {
     "Rest in long breaks", "長い間奏で休む",
     "Less heat and battery, but singing the lyrics leave out is heard there", "発熱とバッテリー消費が減りますが、歌詞にない歌声はそこで聞こえます",
     "With the lyrics", "歌詞に合わせて",
-    "These follow the song's lyrics, so they work only for songs whose lyrics are timed and mark the singers or the backing vocals. Two people singing at the same moment cannot be told apart.", "曲の歌詞に合わせて動くため、歌詞に時間情報があり、歌手やバックコーラスが示されている曲でのみ働きます。同時に歌う2人の声は区別できません。",
+    "These follow the song's lyrics, so they need lyrics with times. The first two also need them to mark the singers or the backing vocals. Two people singing at the same moment cannot be told apart.", "曲の歌詞に合わせて動くため、時間情報のある歌詞が必要です。最初の2つには、歌手やバックコーラスの表示も必要です。同時に歌う2人の声は区別できません。",
     "Preset", "プリセット",
     "Preset for this output", "この出力のプリセット",
     "Presets", "プリセット",

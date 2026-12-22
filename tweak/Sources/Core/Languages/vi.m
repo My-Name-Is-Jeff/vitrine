@@ -853,7 +853,7 @@ const char *const SGLanguage_vi[] = {
     "Rest in long breaks", "Nghỉ trong đoạn dạo dài",
     "Less heat and battery, but singing the lyrics leave out is heard there", "Ít nóng và tốn pin hơn, nhưng phần hát không có trong lời sẽ nghe thấy ở đó",
     "With the lyrics", "Theo lời bài hát",
-    "These follow the song's lyrics, so they work only for songs whose lyrics are timed and mark the singers or the backing vocals. Two people singing at the same moment cannot be told apart.", "Các tùy chọn này theo lời bài hát, nên chỉ dùng được khi lời có mốc thời gian và ghi rõ người hát hoặc giọng bè. Không thể tách hai người hát cùng một lúc.",
+    "These follow the song's lyrics, so they need lyrics with times. The first two also need them to mark the singers or the backing vocals. Two people singing at the same moment cannot be told apart.", "Các tùy chọn này theo lời bài hát, nên cần lời có mốc thời gian. Hai tùy chọn đầu còn cần lời ghi rõ người hát hoặc giọng bè. Không thể tách hai người hát cùng một lúc.",
     "Preset", "Cài đặt sẵn",
     "Preset for this output", "Cài đặt sẵn cho đầu ra này",
     "Presets", "Cài đặt sẵn",

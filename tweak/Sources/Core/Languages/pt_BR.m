@@ -853,7 +853,7 @@ const char *const SGLanguage_pt_BR[] = {
     "Rest in long breaks", "Descansar em pausas longas",
     "Less heat and battery, but singing the lyrics leave out is heard there", "Menos calor e bateria, mas o canto que a letra não traz é ouvido ali",
     "With the lyrics", "Com a letra",
-    "These follow the song's lyrics, so they work only for songs whose lyrics are timed and mark the singers or the backing vocals. Two people singing at the same moment cannot be told apart.", "Estas opções seguem a letra da música, então só funcionam quando a letra tem tempos e marca as vozes ou os vocais de apoio. Duas pessoas cantando no mesmo momento não podem ser separadas.",
+    "These follow the song's lyrics, so they need lyrics with times. The first two also need them to mark the singers or the backing vocals. Two people singing at the same moment cannot be told apart.", "Estas opções seguem a letra da música, então precisam de uma letra com tempos. As duas primeiras também precisam que ela marque as vozes ou os vocais de apoio. Duas pessoas cantando no mesmo momento não podem ser separadas.",
     "Preset", "Predefinição",
     "Preset for this output", "Predefinição para esta saída",
     "Presets", "Predefinições",

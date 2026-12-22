@@ -185,34 +185,39 @@ static double now(void) {
 }
 
 // The offline pass the engine makes as it plays: windows a hop apart, their overlaps crossfaded.
-static Audio separateOffline(SGSingSeparator *separator, Audio mix, double *slowest, double *average) {
-    Audio vocals = makeAudio(mix.frames);
+// Each stem of the separator's goes into `stems`; the time is the model's window with every stem read.
+static int separateOffline(SGSingSeparator *separator, Audio mix, Audio *stems, double *slowest, double *average) {
+    for (int s = 0; s < separator.stems; s++) stems[s] = makeAudio(mix.frames);
     Audio window = makeAudio(kSGSingWindowFrames);
     int count = 0;
     double total = 0;
     *slowest = 0;
     size_t previousEnd = 0;
     for (size_t start = 0; start + kSGSingWindowFrames <= mix.frames; start += kSGSingEngineHop) {
-        double began = now();
-        NSError *error;
-        if (![separator separateLeft:mix.left + start right:mix.right + start vocalsLeft:window.left vocalsRight:window.right error:&error]) {
-            printf("the model failed: %s\n", error.localizedDescription.UTF8String);
-            exit(1);
+        double took = 0;
+        for (int s = 0; s < separator.stems; s++) {
+            double began = now();
+            NSError *error;
+            if (s) [separator readStem:s left:window.left right:window.right];
+            else if (![separator separateLeft:mix.left + start right:mix.right + start vocalsLeft:window.left vocalsRight:window.right error:&error]) {
+                printf("the model failed: %s\n", error.localizedDescription.UTF8String);
+                exit(1);
+            }
+            took += now() - began;
+            for (size_t i = 0; i < kSGSingWindowFrames; i++) {
+                size_t p = start + i;
+                float a = p < previousEnd ? (float)(p - start) / (float)(previousEnd - start) : 1;
+                stems[s].left[p] = stems[s].left[p] * (1 - a) + window.left[i] * a;
+                stems[s].right[p] = stems[s].right[p] * (1 - a) + window.right[i] * a;
+            }
         }
-        double took = now() - began;
         total += took;
         *slowest = fmax(*slowest, took);
         count++;
-        for (size_t i = 0; i < kSGSingWindowFrames; i++) {
-            size_t p = start + i;
-            float a = p < previousEnd ? (float)(p - start) / (float)(previousEnd - start) : 1;
-            vocals.left[p] = vocals.left[p] * (1 - a) + window.left[i] * a;
-            vocals.right[p] = vocals.right[p] * (1 - a) + window.right[i] * a;
-        }
         previousEnd = start + kSGSingWindowFrames;
     }
     *average = total / count;
-    return vocals;
+    return count;
 }
 
 // The main run loop turned until `done` holds or `seconds` pass; the loader hands back on the main queue.
@@ -1296,7 +1301,7 @@ static double toneIn(const float *samples, size_t count, double hz, double rate,
 // The drums, the bass and the rest at levels of their own: as the song has them it plays exactly the song, each level
 // moves its own tone alone, the vocals' level still works over them, and with a model that gives the vocals alone the
 // drums' and the bass's levels do nothing. `rate` is Spotify's; the harness plays kSGSingRate frames a second of it.
-static void checkInstruments(double rate) {
+static void checkInstrumentsAt(double rate) {
     size_t frames = 26 * kSGSingRate;
     Audio song = makeAudio(frames);
     for (size_t i = 0; i < frames; i++) {
@@ -1357,6 +1362,11 @@ static void checkInstruments(double rate) {
     SGSingEngineDestroy(engine);
 }
 
+static void checkInstruments(void) {
+    checkInstrumentsAt(kSGSingRate);
+    checkInstrumentsAt(kSGSingEngineRate48);
+}
+
 // The Instruments model through the loader and the separator, a song in, its stems written to the out dir: the same
 // windows as the engine makes, the time of each, and what the stems leave of the song.
 static int runStems(NSString *path, NSString *songPath, bool neural) {
@@ -1366,46 +1376,26 @@ static int runStems(NSString *path, NSString *songPath, bool neural) {
     SGSingSeparator *separator = SGSingLoaderSeparator();
     CHECK(separator.stems == kSGSingMostStems && (!neural || SGSingLoaderFastState() == SGSingFastReady), "the Instruments model loads, %d stems", separator.stems);
     if (!separator) return 1;
-    Audio song = readAudio(songPath), window = makeAudio(kSGSingWindowFrames), stems[kSGSingMostStems];
-    for (int s = 0; s < kSGSingMostStems; s++) stems[s] = makeAudio(song.frames);
-    size_t previousEnd = 0;
-    double slowest = 0, total = 0;
-    int count = 0;
-    for (size_t start = 0; start + kSGSingWindowFrames <= song.frames; start += kSGSingEngineHop) {
-        double began = now();
-        NSError *error;
-        for (int s = 0; s < kSGSingMostStems; s++) {
-            if (s) [separator readStem:s left:window.left right:window.right];
-            else if (![separator separateLeft:song.left + start right:song.right + start vocalsLeft:window.left vocalsRight:window.right error:&error]) {
-                CHECK(false, "the model failed: %s", error.localizedDescription.UTF8String);
-                return 1;
-            }
-            for (size_t i = 0; i < kSGSingWindowFrames; i++) {
-                size_t p = start + i;
-                float a = p < previousEnd ? (float)(p - start) / (float)(previousEnd - start) : 1;
-                stems[s].left[p] = stems[s].left[p] * (1 - a) + window.left[i] * a;
-                stems[s].right[p] = stems[s].right[p] * (1 - a) + window.right[i] * a;
-            }
-        }
-        previousEnd = start + kSGSingWindowFrames;
-        double took = now() - began;
-        slowest = fmax(slowest, took), total += took, count++;
-    }
+    Audio stems[kSGSingMostStems];
+    double slowest, average;
+    Audio song = readAudio(songPath);
+    int count = separateOffline(separator, song, stems, &slowest, &average);
     SGSingSeparatorStats stats = [separator stats];
     CHECK(count > 0 && stats.fallbacks == 0 && stats.fast == neural, "%d windows on the %s copy, %.0f ms on average, %.0f ms at most", count,
-          neural ? "Neural Engine" : "CPU", total / count * 1000, slowest * 1000);
+          neural ? "Neural Engine" : "CPU", average * 1000, slowest * 1000);
     for (int s = 0; s < kSGSingMostStems; s++) writeWAV([NSString stringWithFormat:@"%s.wav", kToneNames[s]], stems[s]);
+    // Its channels cancelling out, which leaves no middle to level a window by.
+    for (size_t i = 0; i < song.frames; i++) song.right[i] = -song.left[i];
+    separateOffline(separator, song, stems, &slowest, &average);
+    float loudest[kSGSingMostStems];
+    for (int s = 0; s < kSGSingMostStems; s++) vDSP_rmsqv(stems[s].left, 1, &loudest[s], song.frames);
+    CHECK(isfinite(loudest[0] + loudest[1] + loudest[2]) && loudest[0] > 0, "out of phase, the stems are sound: %.3f, %.3f, %.3f", loudest[0], loudest[1], loudest[2]);
     return sg_failures ? 1 : 0;
-}
-
-static void checkBothInstruments(void) {
-    checkInstruments(kSGSingRate);
-    checkInstruments(kSGSingEngineRate48);
 }
 
 static const struct { const char *name; void (*run)(void); } sg_modelless[] = {
     {"hold", checkHold}, {"cap", checkCap}, {"rate", checkRate}, {"starved", checkStarved}, {"boundary", checkBoundary},
-    {"placing", checkSpatial}, {"front", checkFront}, {"instruments", checkBothInstruments}, {"start", checkStarts}, {"break", checkBreak},
+    {"placing", checkSpatial}, {"front", checkFront}, {"instruments", checkInstruments}, {"start", checkStarts}, {"break", checkBreak},
     {"behind", checkFallingBehind}, {"loading", checkFasterCopyLoading}, {"faults", checkNeuralFaults},
 };
 enum { kModelless = sizeof sg_modelless / sizeof *sg_modelless };
@@ -1462,7 +1452,8 @@ int main(int argc, char **argv) {
             mix.right[i] = padded.right[i] + backing.right[i];
         }
         double slowest, average;
-        Audio vocals = separateOffline(separator, mix, &slowest, &average);
+        Audio vocals;
+        separateOffline(separator, mix, &vocals, &slowest, &average);
         printf("  info  a two second window takes %.0f ms on average, %.0f ms at most (the copies were warmed with silence)\n", average * 1000, slowest * 1000);
         size_t to = frames - kSGSingWindowFrames / 2;
         double found = snr(padded, vocals, kSGSingRate, to), baseline = snr(padded, mix, kSGSingRate, to);

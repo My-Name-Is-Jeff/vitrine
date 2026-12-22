@@ -274,8 +274,8 @@ UIViewController *SGSingSettingsPage(void) {
     SGSingPage *made = [[SGSingPage alloc] initWithTitle:@"Karaoke" intro:nil sections:@[
         SGSection(nil, @[sing, button, heat, memory]),
         SGNotedSection(@"With the lyrics", @[part, backing, breaks],
-                       @"These follow the song's lyrics, so they work only for songs whose lyrics are timed and mark the singers or the backing "
-                       @"vocals. Two people singing at the same moment cannot be told apart."),
+                       @"These follow the song's lyrics, so they need lyrics with times. The first two also need them to mark the singers or the "
+                       @"backing vocals. Two people singing at the same moment cannot be told apart."),
         SGNotedSection(@"Voice model", @[full, light, stems, model, remove, other],
                        @"Each model is downloaded and kept on its own, and Karaoke needs only the chosen one. A switch takes effect "
                        @"without restarting Spotify: the model loads in a few seconds, and the song plays as it is until it is in."),

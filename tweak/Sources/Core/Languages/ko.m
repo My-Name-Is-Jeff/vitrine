@@ -853,7 +853,7 @@ const char *const SGLanguage_ko[] = {
     "Rest in long breaks", "긴 간주에서 쉬기",
     "Less heat and battery, but singing the lyrics leave out is heard there", "발열과 배터리 사용이 줄지만, 가사에 없는 노래는 그때 들려요",
     "With the lyrics", "가사에 맞춰",
-    "These follow the song's lyrics, so they work only for songs whose lyrics are timed and mark the singers or the backing vocals. Two people singing at the same moment cannot be told apart.", "곡의 가사를 따르므로, 가사에 시간 정보가 있고 가수나 코러스가 표시된 곡에서만 작동해요. 같은 순간에 부르는 두 사람은 구분할 수 없어요.",
+    "These follow the song's lyrics, so they need lyrics with times. The first two also need them to mark the singers or the backing vocals. Two people singing at the same moment cannot be told apart.", "곡의 가사를 따르므로 시간 정보가 있는 가사가 필요해요. 처음 두 항목은 가사에 가수나 코러스도 표시되어 있어야 해요. 같은 순간에 부르는 두 사람은 구분할 수 없어요.",
     "Preset", "프리셋",
     "Preset for this output", "이 출력의 프리셋",
     "Presets", "프리셋",

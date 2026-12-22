@@ -853,7 +853,7 @@ const char *const SGLanguage_zh_Hans[] = {
     "Rest in long breaks", "在长间奏中休息",
     "Less heat and battery, but singing the lyrics leave out is heard there", "更省电、发热更少，但歌词中没有的演唱在此处会被听到",
     "With the lyrics", "跟随歌词",
-    "These follow the song's lyrics, so they work only for songs whose lyrics are timed and mark the singers or the backing vocals. Two people singing at the same moment cannot be told apart.", "这些选项跟随歌曲的歌词，因此只适用于歌词带时间并标明歌手或和声的歌曲。同一时刻演唱的两个人无法区分。",
+    "These follow the song's lyrics, so they need lyrics with times. The first two also need them to mark the singers or the backing vocals. Two people singing at the same moment cannot be told apart.", "这些选项跟随歌曲的歌词，因此需要带时间的歌词。前两项还需要歌词标明歌手或和声。同一时刻演唱的两个人无法区分。",
     "Preset", "预设",
     "Preset for this output", "此输出设备的预设",
     "Presets", "预设",

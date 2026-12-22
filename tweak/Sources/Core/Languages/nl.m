@@ -853,7 +853,7 @@ const char *const SGLanguage_nl[] = {
     "Rest in long breaks", "Rusten in lange pauzes",
     "Less heat and battery, but singing the lyrics leave out is heard there", "Minder warmte en batterijverbruik, maar zang die niet in de songtekst staat is daar te horen",
     "With the lyrics", "Met de songtekst",
-    "These follow the song's lyrics, so they work only for songs whose lyrics are timed and mark the singers or the backing vocals. Two people singing at the same moment cannot be told apart.", "Deze opties volgen de songtekst, dus ze werken alleen bij nummers waarvan de tekst tijden heeft en de stemmen of de achtergrondzang aangeeft. Twee mensen die op hetzelfde moment zingen zijn niet te scheiden.",
+    "These follow the song's lyrics, so they need lyrics with times. The first two also need them to mark the singers or the backing vocals. Two people singing at the same moment cannot be told apart.", "Deze opties volgen de songtekst, dus ze hebben een tekst met tijden nodig. Voor de eerste twee moet die ook de stemmen of de achtergrondzang aangeven. Twee mensen die op hetzelfde moment zingen zijn niet te scheiden.",
     "Preset", "Voorinstelling",
     "Preset for this output", "Voorinstelling voor deze uitvoer",
     "Presets", "Voorinstellingen",
