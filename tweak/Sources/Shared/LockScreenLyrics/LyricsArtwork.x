@@ -358,8 +358,8 @@ static NSTimeInterval update(void) {
             }
         }
         // A t for translations, so switching them re-offers the line showing; an n for no cover yet, so a clip drawn
-        // ahead without it is not handed over once it is in. Lines over moving artwork never draw the cover.
-        NSString *look = [NSString stringWithFormat:@"%@%@%@", SGLyricsClipLook(motion, style), translated ? @"t" : @"", sg_cover || motion ? @"" : @"n"];
+        // ahead without it is not handed over once it is in. Lines over moving artwork and Chat never draw the cover.
+        NSString *look = [NSString stringWithFormat:@"%@%@%@", SGLyricsClipLook(motion, style), translated ? @"t" : @"", sg_cover || motion || style == SGLyricsClipChat ? @"" : @"n"];
         NSString *artworkID = [NSString stringWithFormat:@"%@-%ld%@-%@", trackID, (long)index, resting ? @"r" : @"", look];
         if ([artworkID isEqualToString:sg_shownID]) return wait;
         if (![sg_shownID hasPrefix:trackID]) SGLog(@"lock lyrics: lines offered for %@", trackID);

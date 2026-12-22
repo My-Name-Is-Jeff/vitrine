@@ -215,15 +215,12 @@ static NSDictionary *attributesFor(SGLyricsClipStyle style, BOOL lit, CGFloat si
         {kCTParagraphStyleSpecifierAlignment, sizeof(alignment), &alignment},
     };
     CTParagraphStyleRef paragraph = CTParagraphStyleCreate(settings, 2);
-    CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
-    CGFloat white[] = {1, 1, 1, alpha};
-    CGColorRef color = CGColorCreate(space, white);
+    CGColorRef color = CGColorCreateSRGB(1, 1, 1, alpha);
     NSDictionary *attributes = @{(id)kCTFontAttributeName: (__bridge id)font, (id)kCTParagraphStyleAttributeName: (__bridge id)paragraph,
                                  (id)kCTForegroundColorAttributeName: (__bridge id)color};
     CFRelease(font);
     CFRelease(paragraph);
     CGColorRelease(color);
-    CGColorSpaceRelease(space);
     return attributes;
 }
 
