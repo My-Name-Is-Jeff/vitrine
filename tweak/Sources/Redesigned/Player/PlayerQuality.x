@@ -1,0 +1,86 @@
+// The streaming quality Spotify reports for the file playing, between the two times under the progress bar, in their
+// font and color. Set again when the player reports a state and when the unit lays out; no timer.
+//
+// Tree (trees/clean/player/01.txt): DurationElementUnit's view holds the two time labels PlayerControls.x names.
+// The AI DJ's player has its own unit and shows none.
+#import <objc/message.h>
+#import "Core/SGCore.h"
+#import "Redesigned/Kit/SGRKit.h"
+#import "Shared/Lossless/SGLossless.h"
+#import "Shared/Player/PlayerState.h"
+#import "PlayerQuality.h"
+
+static char kTakenKey, kRemainingKey, kLabelKey;
+static __weak UIView *sg_host;
+
+static NSString *qualityName(void) {
+    // shortcut: nothing at all while Lossless files is on, since a file can take over from Spotify's stream with no
+    // state report; ask SGLosslessPlaying here once the engine says when that changes.
+    if (!SGHidden(SGRKeyPlayerQuality) || SGHidden(SGKeyLossless)) return nil;
+    id state = SGPlayerState();
+    if (![state respondsToSelector:NSSelectorFromString(@"playbackQuality")]) return nil;
+    id quality = [state valueForKey:@"playbackQuality"];
+    SEL level = NSSelectorFromString(@"bitrateLevel"), name = NSSelectorFromString(@"bitrateLevelToString:");
+    if (![quality respondsToSelector:level] || ![quality respondsToSelector:name]) return nil;
+    NSUInteger value = ((NSUInteger (*)(id, SEL))objc_msgSend)(quality, level);
+    return SGRQualityName(((id (*)(id, SEL, NSUInteger))objc_msgSend)(quality, name, value));
+}
+
+static void showQuality(void) {
+    UIView *host = sg_host;
+    if (!host) return;
+    UILabel *label = objc_getAssociatedObject(host, &kLabelKey);
+    NSString *name = qualityName();
+    UILabel *taken = (UILabel *)SGRFindByIdentifier(host, @"now-playing-time-take-label-internal", &kTakenKey);
+    UILabel *remaining = (UILabel *)SGRFindByIdentifier(host, @"now-playing-time-remaning-label-internal", &kRemainingKey);
+    if (!name || ![taken isKindOfClass:UILabel.class] || ![remaining isKindOfClass:UILabel.class]) {
+        label.hidden = YES;
+        return;
+    }
+    if (!label) {
+        label = [UILabel new];
+        label.accessibilityLabel = SGL(@"Streaming quality");
+        objc_setAssociatedObject(host, &kLabelKey, label, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [host addSubview:label];
+    }
+    label.font = taken.font;
+    label.textColor = taken.textColor;
+    label.text = SGL(name);
+    label.accessibilityValue = label.text;
+    [label sizeToFit];
+    CGRect left = [taken convertRect:taken.bounds toView:host], right = [remaining convertRect:remaining.bounds toView:host];
+    label.center = CGPointMake(CGRectGetMidX(host.bounds), CGRectGetMidY(left));
+    // Only where it fits with room to spare: nothing moves to make way.
+    CGRect room = CGRectInset(label.frame, -8, 0);
+    label.hidden = CGRectIntersectsRect(room, left) || CGRectIntersectsRect(room, right);
+}
+
+@interface SGRPlayerQualityWatcher : NSObject <SGPlayerStateObserver>
+@end
+
+@implementation SGRPlayerQualityWatcher
+- (void)playerStateDidChange:(SPTPlayerState *)state {
+}
+// Every report, not only changes: the level can move within a song.
+- (void)playerStateDidReport:(SPTPlayerState *)state {
+    showQuality();
+}
+@end
+
+static SGRPlayerQualityWatcher *sg_watcher;
+
+%hook _TtC20NowPlaying_ModesImpl19DurationElementUnit
+- (void)viewDidLayoutSubviews {
+    %orig;
+    sg_host = ((UIViewController *)self).viewIfLoaded;
+    showQuality();
+}
+%end
+
+%ctor {
+    if (!SGRedesignedUI()) return;
+    %init;
+    sg_watcher = [SGRPlayerQualityWatcher new];
+    SGAddPlayerStateObserver(sg_watcher);
+    SGRequireClasses(@[@"_TtC20NowPlaying_ModesImpl19DurationElementUnit"]);
+}
