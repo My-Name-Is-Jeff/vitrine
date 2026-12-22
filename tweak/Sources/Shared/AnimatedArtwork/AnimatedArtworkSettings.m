@@ -2,6 +2,7 @@
 // Mode. iOS 26 and up only.
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
+#import "SGLyricsClipPicture.h"
 #import "Settings/SGPageStyle.h"
 #import "AnimatedArtwork.h"
 #import "Shared/Haptics/SGHapticRelay.h"
@@ -36,11 +37,12 @@ static NSArray<SGModRow *> *atOnce(NSArray<SGModRow *> *rows) {
 NSArray *SGLockScreenMotionRows(void) {
     if (@available(iOS 26.0, *)) {
         SGLockScreenArtwork();   // moves the old switch over before the row reads the new key
-        SGModRow *style = SGChoiceRow(@"Lyrics style", @"How each line is drawn. With moving artwork, for songs that have none",
-                                      SGKeyLockScreenLyricsStyle, @[@"Still", @"Animated", @"Poster", @"Record", @"Chat"], 0);
-        style.choiceNotes = @[@"The words over the blurred cover", @"The blurred cover slowly breathes behind the words",
-                              @"Large words on a color from the cover", @"The cover on a record, above serif words",
-                              @"The lines as message bubbles"];
+        SGModRow *style = SGPictureRow(@"Lyrics style", @[@"Still", @"Animated", @"Poster", @"Record", @"Chat"],
+                                       ^NSInteger { return SGInt(SGKeyLockScreenLyricsStyle, 0); },
+                                       ^(NSInteger index) { SGSetInt(SGKeyLockScreenLyricsStyle, index); },
+                                       ^UIImage *(NSInteger index, CGSize size) { return SGLyricsClipPicture(index, size); });
+        style.slowPicture = YES;   // a blur and laid out text each
+        style.subtitle = @"How each line is drawn. With moving artwork, for songs that have none";
         style.visible = ^BOOL { return SGLockArtworkShowsLyrics(SGLockScreenArtwork()); };
         SGModRow *translation = SGOptionRow(@"Translation under the line", @"A line with a translation shows it dimmed under it, "
                                                                            @"in the next line's place", SGKeyLockScreenLyricsTranslation);

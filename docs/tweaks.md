@@ -251,15 +251,15 @@ Shared:
                   off: a translation the line has in its place, its words timed over the line's and cut in pieces
                   by its own length), and on iOS 26 the lyrics as the lock screen's
                   full-screen artwork (LyricsArtwork.x). Mod Settings > Lock screen > Lyrics style picks one of five
-                  styles (SGKeyLockScreenLyricsStyle, default Still; the row shows while Full-screen artwork shows lyrics).
+                  styles from picture cards (SGKeyLockScreenLyricsStyle, default Still; the row shows while Full-screen artwork shows lyrics).
                   Still: the words over the blurred cover. Animated: Still, with the cover slowly breathing behind the
                   words. Poster: large bold words on a flat color, the hue the cover has most of (gray for a cover without
                   color). Record: the cover as the label of a vinyl record, above serif words on near-black. Chat: the line
                   as a sent message bubble. Under the line goes the next line, or with Translation under the line the
                   line's own translation: dimmed in Still and Animated, dimmed at half the line's size in Poster, in a
                   smaller, dimmed regular serif in Record, and in Chat as dim text in a received bubble. Chat shows three
-                  dots when there is neither a current nor a next line. SGLyricsClipPicture (Shared/AnimatedArtwork) draws
-                  a small picture of a style for a settings row; nothing calls it yet.
+                  dots when there is neither a current nor a next line. Each card is the style's own first
+                  frame over a cover of ours (SGLyricsClipPicture, Shared/AnimatedArtwork).
                   Each line gets a new artwork ID, and its 3:4 H.264 clip (SGLyricsClip.m) is written only when the lock
                   screen asks for it. Over the cover a clip lasts 2 s, or 4 s for Animated (15 fps); the other styles are
                   one frame. Clips go into Caches/Vitrine/LyricsClips, a folder that holds nothing
