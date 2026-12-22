@@ -10,12 +10,14 @@
 // side is every voice whatever is chosen.
 typedef NS_ENUM(NSInteger, SGSingPart) { SGSingPartAll, SGSingPartFirst, SGSingPartSecond };
 
-// When the user's part is sung, a little early and late so its first and last sounds are in it; nil without times.
-NSIndexSet *SGSingMine(NSArray<SGKaraokeLine *> *lines, SGSingPart part, BOOL keepBacking);
-// When only what stays is sung: the other side's lines, and the backing vocals with `keepBacking`. Never in `mine`.
-NSIndexSet *SGSingOthers(NSArray<SGKaraokeLine *> *lines, SGSingPart part, BOOL keepBacking, NSIndexSet *mine);
+// When the user's part is sung (`mine`), and when only what stays is (`others`): the other side's lines, and the backing
+// vocals with `keepBacking`. Each a little early and late, so a line's first and last sounds are in it; the two never
+// overlap, the user's part first. NO and nil for lyrics without times.
+BOOL SGSingWhoSings(NSArray<SGKaraokeLine *> *lines, SGSingPart part, BOOL keepBacking, NSIndexSet **mine, NSIndexSet **others);
 // The ms after `ms` at which `set` next begins or ends; -1 for never.
 NSInteger SGSingNextTurn(NSIndexSet *set, NSInteger ms);
-// The long break `ms` is in, or the next one: a stretch with none of `mine`, well clear of the singing around it and of
-// the song's ends, where a crossfade plays another song. Length 0 for none.
-NSRange SGSingBreak(NSIndexSet *mine, NSInteger ms, NSInteger duration);
+// The rest of the song's time, whatever its length.
+NSIndexSet *SGSingOutside(NSIndexSet *mine);
+// The long stretch of `idle` that `ms` is in, or the next one, where the model can rest: well clear of the singing around
+// it and of the song's ends, where a crossfade plays another song. Length 0 for none.
+NSRange SGSingBreak(NSIndexSet *idle, NSInteger ms, NSInteger duration);

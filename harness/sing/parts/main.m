@@ -16,6 +16,18 @@ static SGKaraokeLine *line(NSInteger start, NSInteger end, NSString *voice) {
 
 static BOOL has(NSIndexSet *set, NSInteger ms) { return [set containsIndex:(NSUInteger)ms]; }
 
+static NSIndexSet *mineOf(NSArray *lines, SGSingPart part, BOOL keepBacking) {
+    NSIndexSet *mine, *others;
+    SGSingWhoSings(lines, part, keepBacking, &mine, &others);
+    return mine;
+}
+
+static NSIndexSet *othersOf(NSArray *lines, SGSingPart part, BOOL keepBacking) {
+    NSIndexSet *mine, *others;
+    SGSingWhoSings(lines, part, keepBacking, &mine, &others);
+    return others;
+}
+
 int main(int argc, char **argv) {
     @autoreleasepool {
         // As the sources have it: the line lasts until its backing vocals end, the lead's last word ends before.
@@ -28,11 +40,11 @@ int main(int argc, char **argv) {
                            line(36000, 38000, @"v1000"), line(60000, 62000, @"v1")];
         SGKaraokeAlignVoices(lines);
 
-        NSIndexSet *all = SGSingMine(lines, SGSingPartAll, NO);
+        NSIndexSet *all = mineOf(lines, SGSingPartAll, NO);
         CHECK(has(all, 16000) && has(all, 18000) && has(all, 25000) && has(all, 31000) && !has(all, 45000), "every voice: each line and the backing");
-        CHECK(!SGSingOthers(lines, SGSingPartAll, NO, all).count, "every voice, nothing kept: nothing stays");
+        CHECK(!othersOf(lines, SGSingPartAll, NO).count, "every voice, nothing kept: nothing stays");
 
-        NSIndexSet *mine = SGSingMine(lines, SGSingPartFirst, NO), *others = SGSingOthers(lines, SGSingPartFirst, NO, mine);
+        NSIndexSet *mine = mineOf(lines, SGSingPartFirst, NO), *others = othersOf(lines, SGSingPartFirst, NO);
         CHECK(has(mine, 16000) && !has(mine, 18000) && has(others, 18000), "the first singer's part goes, the second's stays");
         CHECK(has(others, 32600), "between two of the other's lines the vocals stay in");
         CHECK(has(mine, 37000) && !has(others, 37000), "a line everyone sings is the user's too");
@@ -40,32 +52,33 @@ int main(int argc, char **argv) {
         NSMutableIndexSet *both = [mine mutableCopy];
         [both addIndexes:others];
         CHECK(both.count == mine.count + others.count, "the two never overlap");
-        NSIndexSet *second = SGSingMine(lines, SGSingPartSecond, NO);
+        NSIndexSet *second = mineOf(lines, SGSingPartSecond, NO);
         CHECK(!has(second, 16000) && has(second, 18000) && has(second, 37000), "the second singer's part");
 
-        NSIndexSet *lead = SGSingMine(lines, SGSingPartAll, YES), *backing = SGSingOthers(lines, SGSingPartAll, YES, lead);
+        NSIndexSet *lead = mineOf(lines, SGSingPartAll, YES), *backing = othersOf(lines, SGSingPartAll, YES);
         CHECK(has(lead, 22500) && !has(backing, 22500) && has(backing, 25000) && !has(backing, 18000), "backing vocals stay once the lead is sung out");
 
         NSArray *solo = @[line(15000, 17000, @"v1"), line(40000, 42000, @"v1")];
-        CHECK(has(SGSingMine(solo, SGSingPartSecond, NO), 16000), "a song with one singer is all the user's, whichever part is chosen");
+        CHECK(has(mineOf(solo, SGSingPartSecond, NO), 16000), "a song with one singer is all the user's, whichever part is chosen");
         SGKaraokeLine *plain = line(0, 0, nil);
         plain.timing = SGKaraokeTimingNone;
-        CHECK(!SGSingMine(@[plain], SGSingPartAll, NO) && !SGSingOthers(@[plain], SGSingPartFirst, YES, nil), "lyrics with no times say nothing");
+        CHECK(!mineOf(@[plain], SGSingPartAll, NO) && !othersOf(@[plain], SGSingPartFirst, YES), "lyrics with no times say nothing");
 
         CHECK(SGSingNextTurn(others, 0) == 17250 && SGSingNextTurn(others, 17250) == (NSInteger)19250 - 17250 && SGSingNextTurn(others, 100000) == -1, "the next turn");
 
-        NSRange gap = SGSingBreak(all, 0, 200000);
+        NSIndexSet *idle = SGSingOutside(all);
+        NSRange gap = SGSingBreak(idle, 0, 200000);
         CHECK(gap.location == 12000 && NSMaxRange(gap) == 13850, "the intro is a break, clear of a crossfade and of the first line");
-        gap = SGSingBreak(all, 20000, 200000);
+        gap = SGSingBreak(idle, 20000, 200000);
         CHECK(gap.location == 40250 && NSMaxRange(gap) == 58850, "the next break, clear of the lines around it");
-        CHECK(NSEqualRanges(SGSingBreak(all, 50000, 200000), gap), "the same one from inside it");
-        gap = SGSingBreak(all, 60000, 200000);
+        CHECK(NSEqualRanges(SGSingBreak(idle, 50000, 200000), gap), "the same one from inside it");
+        gap = SGSingBreak(idle, 60000, 200000);
         CHECK(gap.location == 64250 && NSMaxRange(gap) == 188000, "the end is a break, up to where the next song may fade in");
-        CHECK(!SGSingBreak(all, 60000, 70000).length && !SGSingBreak([NSIndexSet indexSet], 0, 200000).length, "no break in a short end, nor in a song with no lines");
+        CHECK(!SGSingBreak(idle, 60000, 70000).length && !SGSingBreak([NSIndexSet indexSet], 0, 200000).length, "no break in a short end, nor with nothing idle");
 
         NSArray *duet = SGTTMLLines([NSString stringWithContentsOfFile:@(argv[1]) encoding:NSUTF8StringEncoding error:nil]);
-        NSIndexSet *one = SGSingMine(duet, SGSingPartFirst, NO), *two = SGSingMine(duet, SGSingPartSecond, NO);
-        CHECK(duet.count && one.count && two.count && ![one isEqualToIndexSet:two] && SGSingOthers(duet, SGSingPartFirst, NO, one).count,
+        NSIndexSet *one = mineOf(duet, SGSingPartFirst, NO), *two = mineOf(duet, SGSingPartSecond, NO);
+        CHECK(duet.count && one.count && two.count && ![one isEqualToIndexSet:two] && othersOf(duet, SGSingPartFirst, NO).count,
               "a duet's TTML gives each singer a part");
         printf("%s\n", failures ? "FAILED" : "all passed");
         return failures != 0;

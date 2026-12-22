@@ -18,10 +18,6 @@ static void add(NSMutableIndexSet *set, NSInteger start, NSInteger end) {
     if (end > start) [set addIndexesInRange:NSMakeRange((NSUInteger)start, (NSUInteger)(end - start))];
 }
 
-static BOOL timed(NSArray<SGKaraokeLine *> *lines) {
-    return lines.count && SGKaraokeLinesTiming(lines) != SGKaraokeTimingNone;
-}
-
 static BOOL isMine(SGKaraokeLine *line, SGSingPart part, BOOL duet) {
     return part == SGSingPartAll || !duet || [line.voice isEqualToString:kEveryone]
            || (line.align == SGKaraokeAlignTrailing) == (part == SGSingPartSecond);
@@ -40,40 +36,35 @@ static NSInteger leadEnd(SGKaraokeLine *line) {
     return line.backing && line.timing == SGKaraokeTimingWords && line.words.count ? line.words.lastObject.end : line.end;
 }
 
-NSIndexSet *SGSingMine(NSArray<SGKaraokeLine *> *lines, SGSingPart part, BOOL keepBacking) {
-    if (!timed(lines)) return nil;
-    NSMutableIndexSet *mine = [NSMutableIndexSet indexSet];
-    BOOL duet = isDuet(lines);
-    for (SGKaraokeLine *line in lines) {
-        if (line.timing == SGKaraokeTimingNone || !isMine(line, part, duet)) continue;
-        add(mine, line.start - kEarly, leadEnd(line) + kLate);
-        if (line.backing && !keepBacking) add(mine, line.backing.start - kEarly, line.backing.end + kLate);
-    }
-    return mine;
+static void addLead(NSMutableIndexSet *set, SGKaraokeLine *line) {
+    add(set, line.start - kEarly, leadEnd(line) + kLate);
 }
 
-NSIndexSet *SGSingOthers(NSArray<SGKaraokeLine *> *lines, SGSingPart part, BOOL keepBacking, NSIndexSet *mine) {
-    if (!timed(lines)) return nil;
-    NSMutableIndexSet *others = [NSMutableIndexSet indexSet];
+BOOL SGSingWhoSings(NSArray<SGKaraokeLine *> *lines, SGSingPart part, BOOL keepBacking, NSIndexSet **mine, NSIndexSet **others) {
+    *mine = *others = nil;
+    if (!lines.count || SGKaraokeLinesTiming(lines) == SGKaraokeTimingNone) return NO;
+    NSMutableIndexSet *goes = [NSMutableIndexSet indexSet], *stays = [NSMutableIndexSet indexSet];
     BOOL duet = isDuet(lines);
     for (SGKaraokeLine *line in lines) {
         if (line.timing == SGKaraokeTimingNone) continue;
-        BOOL theirs = !isMine(line, part, duet);
-        if (theirs) add(others, line.start - kEarly, leadEnd(line) + kLate);
-        if (line.backing && (theirs || keepBacking)) add(others, line.backing.start - kEarly, line.backing.end + kLate);
+        BOOL my = isMine(line, part, duet);
+        addLead(my ? goes : stays, line);
+        if (line.backing) addLead(my && !keepBacking ? goes : stays, line.backing);
     }
-    NSMutableIndexSet *joined = [others mutableCopy];
+    NSMutableIndexSet *joined = [stays mutableCopy];
     __block NSUInteger last = NSNotFound;
-    [others enumerateRangesUsingBlock:^(NSRange range, BOOL *stop) {
+    [stays enumerateRangesUsingBlock:^(NSRange range, BOOL *stop) {
         if (last != NSNotFound && range.location - last <= (NSUInteger)kJoin) [joined addIndexesInRange:NSMakeRange(last, range.location - last)];
         last = NSMaxRange(range);
     }];
-    [joined removeIndexes:mine];
+    [joined removeIndexes:goes];
     NSMutableIndexSet *kept = [NSMutableIndexSet indexSet];
     [joined enumerateRangesUsingBlock:^(NSRange range, BOOL *stop) {
         if (range.length >= (NSUInteger)kShortest) [kept addIndexesInRange:range];
     }];
-    return kept;
+    *mine = goes;
+    *others = kept;
+    return YES;
 }
 
 NSInteger SGSingNextTurn(NSIndexSet *set, NSInteger ms) {
@@ -87,20 +78,20 @@ NSInteger SGSingNextTurn(NSIndexSet *set, NSInteger ms) {
     return next;
 }
 
-NSRange SGSingBreak(NSIndexSet *mine, NSInteger ms, NSInteger duration) {
+NSIndexSet *SGSingOutside(NSIndexSet *mine) {
+    NSMutableIndexSet *outside = [NSMutableIndexSet indexSetWithIndexesInRange:NSMakeRange(0, INT32_MAX)];
+    [outside removeIndexes:mine];
+    return outside;
+}
+
+NSRange SGSingBreak(NSIndexSet *idle, NSInteger ms, NSInteger duration) {
     __block NSRange found = NSMakeRange(0, 0);
-    if (!mine.count) return found;
-    __block NSInteger last = 0;
-    BOOL (^take)(NSInteger, NSInteger, NSInteger, NSInteger) = ^BOOL(NSInteger sungOut, NSInteger next, NSInteger from, NSInteger to) {
-        if (next - sungOut < kBreak || to <= from || to <= ms) return NO;
+    [idle enumerateRangesUsingBlock:^(NSRange range, BOOL *stop) {
+        NSInteger start = (NSInteger)range.location, end = MIN((NSInteger)NSMaxRange(range), duration);
+        NSInteger from = MAX(kCrossfade, start + kBreakAfter), to = MIN(end - kBreakBefore, duration - kCrossfade);
+        if (end - start < kBreak || to <= from || to <= ms) return;
         found = NSMakeRange((NSUInteger)from, (NSUInteger)(to - from));
-        return YES;
-    };
-    [mine enumerateRangesUsingBlock:^(NSRange range, BOOL *stop) {
-        NSInteger start = (NSInteger)range.location;
-        *stop = take(last, start, MAX(kCrossfade, last + kBreakAfter), MIN(start - kBreakBefore, duration - kCrossfade));
-        last = (NSInteger)NSMaxRange(range);
+        *stop = YES;
     }];
-    if (!found.length) take(last, duration, MAX(kCrossfade, last + kBreakAfter), duration - kCrossfade);
     return found;
 }

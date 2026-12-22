@@ -3,9 +3,10 @@
 #   ./build.sh && ./check.sh
 set -e
 cd "$(dirname "$0")"
+names=$(build/sing names)
 logs=$(mktemp -d "${TMPDIR:-/tmp}/sing.XXXXXX")
 trap 'rm -rf "$logs"' EXIT
-for name in hold cap rate starved boundary placing front instruments start break behind loading faults; do
+for name in $names; do
     (build/sing "$name" > "$logs/$name" 2>&1 || touch "$logs/failed") &
 done
 wait

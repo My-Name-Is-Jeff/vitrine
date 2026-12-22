@@ -842,8 +842,6 @@ static void checkBoundary(void) {
     SGSingEngineDestroy(engine);
 }
 
-// A model that keeps up for a while and then falls behind: the vocals fade out once, not at every window, and
-// after 8 s short of them the engine gives up and gives the lead back. And a NaN from the model never plays.
 // The seconds from a seek to the vocals going, for a model that takes `model` seconds a window and a decoder `pace` times
 // as fast as the song (0 for one with all of it decoded), and how often they come back after.
 static double startAfterSeek(double model, double pace, int *back) {
@@ -926,6 +924,8 @@ static void checkBreak(void) {
     SGSingEngineDestroy(engine);
 }
 
+// A model that keeps up for a while and then falls behind: the vocals fade out once, not at every window, and
+// after 8 s short of them the engine gives up and gives the lead back. And a NaN from the model never plays.
 static void checkFallingBehind(void) {
     size_t frames = 40 * kSGSingRate;
     Audio tone = makeAudio(frames);
@@ -1403,13 +1403,16 @@ enum { kModelless = sizeof sg_modelless / sizeof *sg_modelless };
 int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IOLBF, 0);
     @autoreleasepool {
-        // The checks without the model: all of them, or the one named.
+        // The checks without the model: all of them, or the one named. `names` lists them, for check.sh.
+        bool all = argc == 2 && !strcmp(argv[1], "spatial"), names = argc == 2 && !strcmp(argv[1], "names");
+        int ran = 0;
+        sg_outDir = NSTemporaryDirectory();
         for (int i = 0; argc == 2 && i < kModelless; i++) {
-            bool all = !strcmp(argv[1], "spatial");
-            if (!all && strcmp(argv[1], sg_modelless[i].name)) continue;
-            sg_outDir = NSTemporaryDirectory();
-            sg_modelless[i].run();
-            if (all && i + 1 < kModelless) continue;
+            if (names) puts(sg_modelless[i].name);
+            else if (all || !strcmp(argv[1], sg_modelless[i].name)) sg_modelless[i].run(), ran++;
+        }
+        if (names) return 0;
+        if (ran) {
             printf("%s\n", sg_failures ? "FAILED" : "all passed");
             return sg_failures ? 1 : 0;
         }
@@ -1420,7 +1423,7 @@ int main(int argc, char **argv) {
         }
         if (argc < 4 || (argc > 4 && strcmp(argv[4], "ane") && strcmp(argv[4], "cpu"))) {
             printf("usage: sing <separator-ane.mlmodelc> <voice> <out dir> [ane|cpu]   (with the Neural Engine copy beside the CPU's, the default, or the CPU's alone)\n"
-                   "       sing spatial   (the checks without the model) | sing <one of them: hold, cap, rate, ...>\n"
+                   "       sing spatial   (the checks without the model) | sing <one of them>   (sing names lists them)\n"
                    "       sing stems <separator-stems.mlmodelc> <song> <out dir> [ane|cpu]\n");
             return 2;
         }

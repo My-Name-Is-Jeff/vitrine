@@ -74,6 +74,10 @@ the CPU copy and the Neural Engine copy. Each check prints a line:
   level at 100% the song plays unchanged; each level, the vocals' too, moves its own tone alone; with a separator
   that hands back the vocals alone, the drums' and the bass's levels do nothing; the loudness the Karaoke page draws for
   everything but the vocals follows the levels; and nothing is allocated on the render thread;
+- how soon the vocals go after a seek, without a model, for models of 0.28, 0.33, 0.7 and 1.2 s a window and for a
+  decoder at 1.5x: within each one's limit, and not back in after;
+- a break (SGSingEngineSetBreak), without a model: the windows inside it pass without the model, the song whole, none
+  around it does, and a flush ends it;
 - the front spatial voice holds the voice off (SGSpatialVoiceAngle, shared with the Spatial voice page's preview),
   fed at 25 Hz: a head turned 60 degrees left has the voice 60 degrees right, and 20 s on 22 (the front's 1/e);
   yaw wrapping across 180 degrees moves the voice by the 1 degree it turned; a gap of 2 s starts it ahead again.
@@ -85,7 +89,8 @@ second apart over 30 seconds.
     ./build.sh thread && build/sing-thread <separator-ane.mlmodelc> <voice> <out dir> ane     (ThreadSanitizer)
     ./build.sh && build/sing spatial                                        (the lead, its cap, 48 kHz, spatial voice and falling behind)
 
-    ./build.sh && build/sing instruments                                    (the instruments' levels alone; runs in 50 s)
+    ./build.sh && ./check.sh                                                (the same without a model, side by side: 90 s)
+    ./build.sh && build/sing start                                          (one of them: `build/sing names` lists them)
     ./build.sh && build/sing stems <separator-stems.mlmodelc> <song> <out dir> [ane|cpu]   (a song split into vocals.wav, drums.wav and bass.wav)
 
 `uv run harness/sing/export_stems.py <out dir>` downloads the checkpoint and writes the `separator-stems.mlmodelc` that
@@ -245,6 +250,23 @@ Best quality's vocals score 11.62 on the same tracks, 2.5 dB more, so it is the 
 The table comes from a Python copy of the app's processing; `build/sing stems` scores within 0.01 dB of it on the track
 checked. Not measured on an iPhone, where a window must be done before the
 next one starts, in 1.5 s.
+
+2026-12-22, a start after a seek, seconds until the vocals go, before and after startsAt: 3.07 and 2.07 at 0.28 s a
+window, 3.11 and 2.11 at 0.33, 3.48 and 3.00 at 0.7, 9.26 and 9.05 at 1.2, and 5.34 and 4.55 with the decoder at 1.5x;
+three runs of it agree. A break of 10 s: 6 windows passed beside 8 with the model.
+
+## Who sings when (`parts/`)
+
+`SingParts.m` on the Mac, on lines built there and on `harness/lyrics/fixtures/duet.ttml`: the user's part, the other's
+and the backing vocals', the next turn, and the breaks.
+
+    parts/run.sh
+
+2026-12-22, iPhone 18 Pro Max simulator, iOS 27, Spotify 9.1.90 with the stand-in model (`spotifyglass.sing.devStandIn`;
+the sound not listened to), a duet whose second singer has 42.42 to 83.42 s: the vocals come back in at 42.28 s and go
+at 83.32 s. Backing vocals after a lead that ends at 104.00 s: in at 104.26 s, out at 106.97 s. Seeked to 184 s, before a
+break from 191.5 to 202.8 s, the run ends with
+4 windows passed without the model, and so does one in the native look with Spotify's own lyrics alone.
 
 ## Sing end to end in the simulator (`sim/main.m`)
 
