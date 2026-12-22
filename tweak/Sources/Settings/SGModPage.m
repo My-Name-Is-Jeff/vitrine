@@ -1324,9 +1324,10 @@ BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections) {
 // A slider row is laid out by hand; every other row sizes itself.
 - (CGFloat)tableView:(UITableView *)table heightForRowAtIndexPath:(NSIndexPath *)path {
     SGModRow *row = [self rowAt:path];
-    if (row.number) return [SGModSliderCell heightFor:row width:table.bounds.size.width - table.layoutMargins.left - table.layoutMargins.right];
-    if (row.picture) return [SGPictureCell heightFor:row width:table.bounds.size.width - table.layoutMargins.left - table.layoutMargins.right];
-    if (row.segments.count) return [SGModSegmentCell heightFor:row width:table.bounds.size.width - table.layoutMargins.left - table.layoutMargins.right];
+    CGFloat width = table.bounds.size.width - table.layoutMargins.left - table.layoutMargins.right;
+    if (row.number) return [SGModSliderCell heightFor:row width:width];
+    if (row.picture) return [SGPictureCell heightFor:row width:width];
+    if (row.segments.count) return [SGModSegmentCell heightFor:row width:width];
     return UITableViewAutomaticDimension;
 }
 
@@ -1357,6 +1358,7 @@ BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections) {
 
 - (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)path {
     SGModRow *row = [self rowAt:path];
+    if (row.cell) return row.cell(table);
     if (row.number) {
         SGModSliderCell *cell = [table dequeueReusableCellWithIdentifier:@"slider"] ?: [[SGModSliderCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"slider"];
         cell.backgroundColor = SGCardBackground();
