@@ -15,7 +15,7 @@
 
 static const CGFloat kNoteGap = 12;   // over the note, under Spotify's count
 
-static char kAskedKey, kAboutKey, kCellsKey, kNoteKey;
+static char kStateKey, kNoteKey, kGlassKey;
 
 #pragma mark - the sheet
 
@@ -35,6 +35,8 @@ static char kAskedKey, kAboutKey, kCellsKey, kNoteKey;
 
 - (void)viewDidLoad {
     [super viewDidLoad];
+    // From iOS 26 the system draws a sheet's glass itself; below, the sheet gets legacy glass.
+    if (SGBelowiOS26()) SGRGlassPaneIn(self.view, &kGlassKey, SGRSheetCornerRadius());
     UITextView *text = [[UITextView alloc] initWithFrame:self.view.bounds];
     text.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     text.editable = NO;
@@ -67,6 +69,7 @@ static void showNote(NSString *album, NSString *note) {
     UISheetPresentationController *sheet = nav.sheetPresentationController;
     sheet.detents = @[UISheetPresentationControllerDetent.mediumDetent, UISheetPresentationControllerDetent.largeDetent];
     sheet.prefersGrabberVisible = YES;
+    if (SGBelowiOS26()) sheet.preferredCornerRadius = SGRSheetCornerRadius();
     [top presentViewController:nav animated:YES completion:nil];
 }
 
@@ -79,6 +82,7 @@ static void showNote(NSString *album, NSString *note) {
 
 @implementation SGRAlbumNoteView {
     UILabel *_label;
+    CGFloat _width, _height;   // the last height measured, and its width
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -94,6 +98,7 @@ static void showNote(NSString *album, NSString *note) {
     UIFont *font = SGRFont(UIFontTextStyleSubheadline, UIFontWeightRegular, UIContentSizeCategoryAccessibilityLarge);
     if (about == _about && [_label.font isEqual:font]) return;
     _about = about;
+    _width = 0;
     _label.font = font;
     NSMutableAttributedString *text = [[NSMutableAttributedString alloc] initWithString:about.teaser
         attributes:@{NSFontAttributeName: font, NSForegroundColorAttributeName: SGRSecondary()}];
@@ -110,7 +115,11 @@ static void showNote(NSString *album, NSString *note) {
 }
 
 - (CGFloat)heightForWidth:(CGFloat)width {
-    return ceil([_label sizeThatFits:CGSizeMake(width, CGFLOAT_MAX)].height);
+    if (_width != width) {
+        _width = width;
+        _height = ceil([_label sizeThatFits:CGSizeMake(width, CGFLOAT_MAX)].height);
+    }
+    return _height;
 }
 
 - (void)layoutSubviews {
@@ -129,53 +138,62 @@ static void showNote(NSString *album, NSString *note) {
 
 @end
 
-static SGAlbumAbout *aboutOn(UIView *page) {
-    return page ? objc_getAssociatedObject(page, &kAboutKey) : nil;
+#pragma mark - the page
+
+// The album a page asked about, replaced whole when the page shows another. A cell may be measured before the header
+// has asked, so the page's first has no album yet.
+@interface SGRAlbumAsked : NSObject {
+@public
+    NSString *artist, *album;
+    SGAlbumAbout *about;
+    NSHashTable<UICollectionViewCell *> *cells;   // those holding the count of its songs, measured again when the note comes
+}
+@end
+@implementation SGRAlbumAsked
+@end
+
+static SGRAlbumAsked *askedOn(UIView *page) {
+    return page ? objc_getAssociatedObject(page, &kStateKey) : nil;
 }
 
-// The cells that hold the count of the page's songs, one unless the list has it twice in a reuse pool.
-static NSHashTable<UICollectionViewCell *> *cellsOn(UIView *page) {
-    NSHashTable *cells = objc_getAssociatedObject(page, &kCellsKey);
-    if (!cells) {
-        cells = [NSHashTable weakObjectsHashTable];
-        objc_setAssociatedObject(page, &kCellsKey, cells, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
-    return cells;
-}
-
-static NSString *nameOn(UIView *page) {
-    return [[objc_getAssociatedObject(page, &kAskedKey) componentsSeparatedByString:@"\n"] lastObject];
+static SGRAlbumAsked *newAskedOn(UIView *page) {
+    SGRAlbumAsked *asked = [SGRAlbumAsked new], *last = askedOn(page);
+    asked->cells = last ? last->cells : [NSHashTable weakObjectsHashTable];
+    objc_setAssociatedObject(page, &kStateKey, asked, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    return asked;
 }
 
 NSString *SGRAlbumGenre(UIView *page) {
-    return aboutOn(page).genre;
+    SGRAlbumAsked *asked = askedOn(page);
+    return asked ? asked->about.genre : nil;
 }
 
 void SGRAlbumAskAbout(UIView *page, NSString *artist, NSString *album, void (^arrived)(void)) {
+    SGRAlbumAsked *asked = askedOn(page);
+    if (asked && [asked->artist isEqualToString:artist] && [asked->album isEqualToString:album]) return;
     if (!artist.length || !album.length || !SGEnabled(SGRKeyAlbumNotes)) return;
-    NSString *asked = [NSString stringWithFormat:@"%@\n%@", artist, album];
-    if ([objc_getAssociatedObject(page, &kAskedKey) isEqualToString:asked]) return;
-    objc_setAssociatedObject(page, &kAskedKey, asked, OBJC_ASSOCIATION_COPY_NONATOMIC);
-    objc_setAssociatedObject(page, &kAboutKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    asked = newAskedOn(page);
+    asked->artist = [artist copy];
+    asked->album = [album copy];
     __weak UIView *weakPage = page;
+    __weak SGRAlbumAsked *weakAsked = asked;
     SGMotionAlbumAbout(artist, album, ^(SGAlbumAbout *about) {
-        UIView *strongPage = weakPage;
-        if (!strongPage || ![objc_getAssociatedObject(strongPage, &kAskedKey) isEqualToString:asked]) return;
+        SGRAlbumAsked *now = weakAsked;
+        if (!now || askedOn(weakPage) != now) return;
         SGLog(@"redesign album: Apple Music has %@, %@", about.teaser ? @"a note" : @"no note", about.genre ?: @"no genre");
         if (!about) return;
-        objc_setAssociatedObject(strongPage, &kAboutKey, about, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        if (about.teaser) for (UICollectionViewCell *cell in cellsOn(strongPage)) [cell invalidateIntrinsicContentSize];
+        now->about = about;
+        if (about.teaser) for (UICollectionViewCell *cell in now->cells.allObjects) [cell invalidateIntrinsicContentSize];
         arrived();
     });
 }
 
-// The cell is remembered whether the note is there yet or not: it is measured again when the note comes.
 CGFloat SGRAlbumNoteRoom(UICollectionViewCell *cell, CGFloat width) {
     UIView *page = SGRAlbumPageOf(cell);
     if (!page || !SGEnabled(SGRKeyAlbumNotes)) return 0;
-    [cellsOn(page) addObject:cell];
-    SGAlbumAbout *about = aboutOn(page);
-    if (!about.teaser) return 0;
+    SGRAlbumAsked *asked = askedOn(page) ?: newAskedOn(page);
+    [asked->cells addObject:cell];
+    if (!asked->about.teaser) return 0;
     SGRAlbumNoteView *note = objc_getAssociatedObject(cell, &kNoteKey);
     if (!note) {
         note = [SGRAlbumNoteView new];
@@ -183,8 +201,8 @@ CGFloat SGRAlbumNoteRoom(UICollectionViewCell *cell, CGFloat width) {
         objc_setAssociatedObject(cell, &kNoteKey, note, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         [cell addSubview:note];
     }
-    note.album = nameOn(page);
-    note.about = about;
+    note.album = asked->album;
+    note.about = asked->about;
     return kNoteGap + [note heightForWidth:width - 2 * SGRSideMargin];
 }
 

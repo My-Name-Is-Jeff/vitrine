@@ -62,8 +62,8 @@ typedef NS_ENUM(NSInteger, SGMotionShape) {
 void SGMotionAlbumCover(NSString *artist, NSString *album, SGMotionShape shape, CGFloat pixels,
                         void (^done)(NSURL *file));
 
-// The album's genre and Apple Music's note about it (SGAlbumAbout.h), or nil. One search answers this and
-// SGMotionAlbumCover. `done` runs on the main queue.
+// The album's genre and Apple Music's note about it (SGAlbumAbout.h), or nil. Asked in one
+// pass with SGMotionAlbumCover, the two share one search. Kept for the launch. `done` runs on the main queue.
 @class SGAlbumAbout;
 void SGMotionAlbumAbout(NSString *artist, NSString *album, void (^done)(SGAlbumAbout *about));
 

@@ -37,7 +37,7 @@ void SGRAlbumAskAbout(UIView *page, NSString *artist, NSString *album, void (^ar
 NSString *SGRAlbumGenre(UIView *page);
 // The room the note takes under the line in `cell`, 0 without one. The cell is measured again when the note comes.
 CGFloat SGRAlbumNoteRoom(UICollectionViewCell *cell, CGFloat width);
-// Puts the note in the cell from `top` down, or takes it off when there is none.
+// Lays the note SGRAlbumNoteRoom made, from `top` down; nothing without one.
 void SGRAlbumLayNote(UICollectionViewCell *cell, CGFloat top);
 void SGRAlbumRemoveNote(UICollectionViewCell *cell);
 

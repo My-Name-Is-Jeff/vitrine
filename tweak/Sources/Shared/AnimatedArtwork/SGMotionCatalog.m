@@ -368,37 +368,48 @@ static void lookUp(NSString *key, void (^done)(id value), void (^look)(void (^an
 
 #pragma mark - albums
 
-// The albums the catalog finds under the artist and the name, kept for the launch: an album's page asks for its cover
-// and for what is said about it. nil when the catalog could not be asked.
+// The albums the catalog finds under the artist and the name; nil when it could not be asked. Not kept, as ten albums'
+// answers are large, but those who ask while it is out share it: an album's page asks for the cover and what is said.
 static void findAlbums(NSString *artist, NSString *album, void (^done)(NSArray *found)) {
     NSString *term = [NSString stringWithFormat:@"%@ %@", artist, SGMotionSearchName(album)];
     lookUp([@"found\n" stringByAppendingString:term], done, ^(void (^answer)(id, BOOL)) {
         search(@"albums", term, @"editorialVideo", YES, ^(NSArray *found, BOOL answered) {
-            answer(answered ? found ?: @[] : nil, answered);
+            answer(answered ? found ?: @[] : nil, NO);
         });
     });
 }
 
+// The attributes of those that are the artist's album in some edition, the ones named `exact` first. Editions share a
+// key (Midnights and Midnights (3am Edition), clean and explicit), and only one of them may have what is looked for.
+static NSArray<NSDictionary *> *editionsIn(NSArray *found, NSString *artist, NSString *album, NSString *exact) {
+    NSString *artistKey = SGMotionNameKey(artist), *albumKey = SGMotionNameKey(album);
+    NSMutableArray *named = [NSMutableArray array], *others = [NSMutableArray array];
+    for (id result in found) {
+        id attributes = dig(result, @"attributes"), name = dig(attributes, @"name");
+        if (![name isKindOfClass:NSString.class] || !sameArtist(artistKey, SGMotionNameKey(dig(attributes, @"artistName")))) continue;
+        if ([plain(name) isEqualToString:plain(exact)]) [named addObject:attributes];
+        else if ([SGMotionNameKey(name) isEqualToString:albumKey]) [others addObject:attributes];
+    }
+    return [named arrayByAddingObjectsFromArray:others];
+}
+
 void SGMotionAlbumAbout(NSString *artist, NSString *album, void (^done)(SGAlbumAbout *about)) {
-    NSString *artistKey = SGMotionNameKey(artist), *albumKey = SGMotionNameKey(album), *exact = plain(album);
-    if (!artistKey.length || !albumKey.length) {
+    if (!SGMotionNameKey(artist).length || !SGMotionNameKey(album).length) {
         done(nil);
         return;
     }
-    findAlbums(artist, album, ^(NSArray *found) {
-        // The album of the same name, then another edition; one with a note before one with a genre alone.
-        SGAlbumAbout *best = nil;
-        for (int pass = 0; pass < 2 && !best.teaser; pass++) {
-            for (id result in found) {
-                id attributes = dig(result, @"attributes"), name = dig(attributes, @"name");
-                if (![name isKindOfClass:NSString.class] || !sameArtist(artistKey, SGMotionNameKey(dig(attributes, @"artistName")))) continue;
-                if (pass == 0 ? ![plain(name) isEqualToString:exact] : ![SGMotionNameKey(name) isEqualToString:albumKey]) continue;
+    NSString *key = [NSString stringWithFormat:@"about\n%@\n%@", SGMotionNameKey(artist), plain(album)];
+    lookUp(key, done, ^(void (^answer)(id, BOOL)) {
+        findAlbums(artist, album, ^(NSArray *found) {
+            // The album's own name, not the edition chosen for its cover. One with a note before one with a genre alone.
+            SGAlbumAbout *best = nil;
+            for (NSDictionary *attributes in editionsIn(found, artist, album, album)) {
                 SGAlbumAbout *about = [SGAlbumAbout aboutIn:attributes];
                 if (about && (!best || about.teaser)) best = about;
                 if (best.teaser) break;
             }
-        }
-        done(best);
+            answer(best, found != nil);
+        });
     });
 }
 
@@ -464,19 +475,10 @@ void SGMotionAlbumCover(NSString *artist, NSString *album, SGMotionShape shape, 
                 answer(nil, NO);
                 return;
             }
-            // Editions share a key (Midnights and Midnights (3am Edition), clean and explicit), and only one of
-            // them may have the motion: the album of the same name first, then the first edition that has it.
-            NSString *video = nil, *exact = plain(chosenEdition(artist, album) ?: album);
-            for (int pass = 0; pass < 2 && !video; pass++) {
-                for (id result in found) {
-                    id attributes = dig(result, @"attributes");
-                    if (!sameArtist(artistKey, SGMotionNameKey(dig(attributes, @"artistName")))) continue;
-                    id name = dig(attributes, @"name");
-                    if (pass == 0 ? ![name isKindOfClass:NSString.class] || ![plain(name) isEqualToString:exact]
-                                  : ![SGMotionNameKey(name) isEqualToString:albumKey]) continue;
-                    video = videoOf(dig(attributes, @"editorialVideo"), shape);
-                    if (video) break;
-                }
+            NSString *video = nil;
+            for (NSDictionary *attributes in editionsIn(found, artist, album, chosenEdition(artist, album) ?: album)) {
+                video = videoOf(attributes[@"editorialVideo"], shape);
+                if (video) break;
             }
             NSURL *master = video ? [NSURL URLWithString:video] : nil;
             SGLog(@"motion: %@ by %@ has %@", album, artist, master ? @"an animated cover" : @"no animated cover");
@@ -506,23 +508,18 @@ void SGMotionSetAlbumEdition(NSString *artist, NSString *album, NSString *editio
 }
 
 void SGMotionAlbumEditions(NSString *artist, NSString *album, void (^done)(NSArray<NSString *> *names)) {
-    NSString *artistKey = SGMotionNameKey(artist), *albumKey = SGMotionNameKey(album);
-    NSString *term = [NSString stringWithFormat:@"%@ %@", artist, SGMotionSearchName(album)];
-    search(@"albums", term, @"editorialVideo", YES, ^(NSArray *found, BOOL answered) {
+    findAlbums(artist, album, ^(NSArray *found) {
         // Clean and explicit, or two regions' copies, carry one clip under one name: each clip and each name once.
         NSMutableArray<NSString *> *names = [NSMutableArray array];
         NSMutableSet<NSString *> *seen = [NSMutableSet set];
-        for (id result in found) {
-            id attributes = dig(result, @"attributes"), name = dig(attributes, @"name");
-            if (![name isKindOfClass:NSString.class] || ![SGMotionNameKey(name) isEqualToString:albumKey]) continue;
-            if (!sameArtist(artistKey, SGMotionNameKey(dig(attributes, @"artistName")))) continue;
-            NSString *video = videoOf(dig(attributes, @"editorialVideo"), SGMotionTall);
+        for (NSDictionary *attributes in editionsIn(found, artist, album, album)) {
+            NSString *name = attributes[@"name"], *video = videoOf(attributes[@"editorialVideo"], SGMotionTall);
             if (!video || [seen containsObject:video] || [seen containsObject:plain(name)]) continue;
             [seen addObject:video];
             [seen addObject:plain(name)];
             [names addObject:name];
         }
-        done(answered ? names : nil);
+        done(found ? names : nil);
     });
 }
 

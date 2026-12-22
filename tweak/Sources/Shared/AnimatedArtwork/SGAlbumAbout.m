@@ -1,4 +1,5 @@
 #import "SGAlbumAbout.h"
+#import "Core/SGEntities.h"
 
 // A teaser cut from a note that has no short form: about three lines on a phone.
 static const NSUInteger kTeaserLength = 120;
@@ -11,10 +12,7 @@ static NSString *textIn(id value) {
     NSString *text = value;
     text = [text stringByReplacingOccurrencesOfString:@"<br\\s*/?>" withString:@"\n" options:NSRegularExpressionSearch | NSCaseInsensitiveSearch range:NSMakeRange(0, text.length)];
     text = [text stringByReplacingOccurrencesOfString:@"</?[A-Za-z][^<>]*>" withString:@"" options:NSRegularExpressionSearch range:NSMakeRange(0, text.length)];
-    // The ampersand last, so "&amp;lt;" is not read twice.
-    NSArray<NSArray<NSString *> *> *escapes = @[@[@"&lt;", @"<"], @[@"&gt;", @">"], @[@"&quot;", @"\""], @[@"&#39;", @"'"], @[@"&apos;", @"'"], @[@"&nbsp;", @" "], @[@"&amp;", @"&"]];
-    for (NSArray<NSString *> *escape in escapes) text = [text stringByReplacingOccurrencesOfString:escape[0] withString:escape[1]];
-    text = [text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    text = [SGDecodedEntities(text) stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     return text.length ? text : nil;
 }
 

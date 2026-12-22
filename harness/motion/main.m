@@ -195,7 +195,7 @@ int main(void) {
 
         printf("what is said about an album\n");
         SGAlbumAbout *about = [SGAlbumAbout aboutIn:@{@"genreNames": @[@"Pop", @"Music"],
-            @"editorialNotes": @{@"short": @"Enjoy <i>Short n&#39; Sweet</i>.", @"standard": @"One &amp;lt; two.<br/>Three."}}];
+            @"editorialNotes": @{@"short": @"Enjoy <i>Short n&#x27;&nbsp;Sweet</i>.", @"standard": @"One &amp;lt; two.<br/>Three."}}];
         check([about.genre isEqualToString:@"Pop"], @"the first genre");
         check([about.teaser isEqualToString:@"Enjoy Short n' Sweet."], @"the short note, without its marks");
         check([about.note isEqualToString:@"One &lt; two.\nThree."], @"the whole note, each escape read once");
