@@ -21,6 +21,7 @@
 #import "Shared/Pixie/PixieDownloads.h"
 #import "Settings/SGPageStyle.h"
 #import "Player.h"
+#import "Redesigned/Theme/PlayerSkin.h"
 
 static __weak UIView *sg_moreButton;   // the ⋯ the panels come from
 
@@ -440,6 +441,8 @@ static NSArray<UIMenuElement *> *playerItems(void) {
     if (timing) [items addObject:timing];
     UIMenuElement *download = downloadItem();
     if (download) [items addObject:download];
+    UIAction *device = SGRPlayerSkinDeviceItem();
+    if (device) [items addObject:device];
     return items;
 }
 

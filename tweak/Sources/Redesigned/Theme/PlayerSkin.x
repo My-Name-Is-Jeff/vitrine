@@ -72,6 +72,13 @@ void SGRPlayerSkinUpdate(void) {
     if (skin.showing) [skin refresh];
 }
 
+UIAction *SGRPlayerSkinDeviceItem(void) {
+    if (!sg_skin.showing || (sg_style != SGRPlayerStylePrint && sg_style != SGRPlayerStyleRecord)) return nil;
+    return [UIAction actionWithTitle:SGL(@"Devices") image:[UIImage systemImageNamed:@"hifispeaker"] identifier:nil handler:^(UIAction *action) {
+        [sg_skin fire:@"Components.ConnectButtonOutputSwitcher"];
+    }];
+}
+
 static SGRSkinView *make(void) {
     switch (sg_style) {
         case SGRPlayerStylePrint: return [SGRSkinPrint new];

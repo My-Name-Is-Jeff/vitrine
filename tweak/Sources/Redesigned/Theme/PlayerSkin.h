@@ -37,3 +37,5 @@ UIImage *SGRPlayerStylePicture(SGRPlayerStyle style, CGSize size);
 BOOL SGRPlayerSkinShowing(void);
 // The lyrics opened, closed or came in (PlayerFooter.x), or Spotify's music video came or went (PlayerMotion.x).
 void SGRPlayerSkinUpdate(void);
+// "Devices" for the player's ⋯ menu (Player/PlayerMenu.m) while a style with no device button covers it, else nil.
+UIAction *SGRPlayerSkinDeviceItem(void);

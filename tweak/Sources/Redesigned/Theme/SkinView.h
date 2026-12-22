@@ -46,6 +46,7 @@ static const CGFloat SGRSkinPage = 440;
 @property (nonatomic) BOOL showing;
 - (void)likeChanged;
 - (void)refresh;
+- (void)fire:(NSString *)identifier;   // presses Spotify's own control
 @end
 
 // Draws off the main thread and hands the picture back on it, unless a later draw for the same `slot` was asked for.
