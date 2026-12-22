@@ -43,6 +43,8 @@ static const CGFloat kSquareRadius = 4;
 // The CD cover (SGRKeyAlbumDisc): the disc's diameter against the square's side, how much of the disc shows beside
 // the square, and the least the pair keeps from the page's sides.
 static const CGFloat kDiscSize = 0.92, kDiscShows = 0.52, kDiscMargin = 16;
+// From the safe area's top to the pair: under the pinned back and ⋯ buttons, which the pair is wide enough to reach.
+static const CGFloat kDiscTop = 52;
 
 static char kHeaderKey, kCoverKey, kTitleKey, kParentKey, kMetaKey, kAddKey, kPlayKey, kShuffleKey;
 static char kHeroKey, kHeroHeightKey, kHeaderHeightKey, kInfoKey, kHeaderWatchedKey, kRetryKey;
@@ -458,6 +460,10 @@ static void *kReadyContext = &kReadyContext;
         // Stays square under an animated cover too: the clip covers the whole hero, so nothing moves under its fade.
         CGRect square = CGRectOffset(_square, 0, stretch);
         if (_disc) {
+            CGFloat over = self.window.safeAreaInsets.top + kDiscTop - _square.origin.y;
+            if (over > 0 && over < square.size.height / 2) {
+                square = CGRectMake(square.origin.x + over / 2, square.origin.y + over, square.size.width - over, square.size.height - over);
+            }
             // The square and what shows of the disc are centered together, as far as the margins let the disc out.
             CGFloat across = square.size.width * kDiscSize;
             CGFloat shows = MAX(0, MIN(across * kDiscShows, bounds.size.width - square.size.width - 2 * kDiscMargin));
@@ -472,6 +478,7 @@ static void *kReadyContext = &kReadyContext;
         holder.clipsToBounds = YES;
         if (_extension) _picture.frame = _extension.bounds;
         _shadow.frame = square;
+        if (_disc) _shadow.shadowPath = [UIBezierPath bezierPathWithRoundedRect:(CGRect){CGPointZero, square.size} cornerRadius:kSquareRadius].CGPath;
         _shadow.hidden = bleeds;
         self.scrim.hidden = !bleeds;
     }
@@ -599,6 +606,7 @@ static void *kReadyContext = &kReadyContext;
 - (void)didMoveToWindow {
     [super didMoveToWindow];
     [self sgr_updateMotion];
+    if (_disc) [self setNeedsLayout];   // the safe area it keeps under is the window's
 }
 
 - (void)takeShadowFrom:(UIView *)cover {
