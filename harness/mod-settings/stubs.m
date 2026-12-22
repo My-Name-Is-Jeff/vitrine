@@ -7,6 +7,7 @@
 #import "Redesigned/Lyrics/LyricsLook.h"
 #import "App/ModSearchPage.h"
 #import "App/Pages.h"
+#import "Settings/SGPageStyle.h"
 #import "Redesigned/Library/Library.h"
 #import "Redesigned/Navbar/Navbar.h"
 #import "Redesigned/Search/Search.h"
@@ -92,6 +93,9 @@ void SGHapticAddonShareSoon(void) {}
 BOOL SGHapticEverywhereOffered(void) { return NO; }
 BOOL SGHapticRelayAvailable(void) { return NO; }
 void SGHapticRelaySendLockArt(void) {}
-// The root page without its pull-to-search (ModSearchPage.m).
-@implementation SGModSearchPage
-@end
+// What the Kit's glass asks the rest of the redesign for.
+UIColor *SGRAccentColor(void) { return SGGreen(); }
+void SGRHoldClear(UIView *view) {}
+void SGRSetSheetPaintRoot(UIView *root) {}
+BOOL SGRSetTemporaryAlphaGuard(UIView *view, BOOL (^guard)(void)) { return NO; }
+BOOL SGRWatchLayout(UIView *view, void (^laidOut)(UIView *view)) { return NO; }
