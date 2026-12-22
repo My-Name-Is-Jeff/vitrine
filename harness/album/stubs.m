@@ -50,24 +50,23 @@ void SGRAlbumPickClip(NSString *albumID, void (^done)(UIImage *, NSURL *)) { }
 void SGRAlbumRemoveCover(NSString *albumID) { }
 UIViewController *SGTopController(void) { return nil; }
 
-// The rest of the redesign the header and the rows call into, which this page does not need.
-NSString *SGL(NSString *english) { return english; }
-@implementation SGPage
-@end
+#import "Redesigned/Kit/SGRLogo.h"
+#import "Redesigned/Kit/SGRDrawnCover.h"
+#import "Shared/Player/PlayerEvents.h"
+#import "Shared/SpotifyMetadata/SpotifyMetadata.h"
 BOOL SGPlayerIsOpen(void) { return NO; }
-void SGSpotifyShowCover(NSString *showURI, void (^done)(UIImage *)) { }
-NSNotificationName const SGRCoveringWindowDidChangeNotification = @"SGRCoveringWindowDidChange";
-BOOL SGRCoveredByWindow(UIView *view) { return NO; }
-void SGRSetSheetPaintRoot(UIView *root) { }
 BOOL SGRHasLogo(NSString *itemID) { return NO; }
-void SGRLoadLogo(NSString *itemID, void (^done)(UIImage *)) { }
+void SGRLoadLogo(NSString *itemID, void (^done)(UIImage *)) { if (done) done(nil); }
 UIMenu *SGRLogoMenu(NSString *itemID, void (^changed)(void)) { return nil; }
 UIImage *SGRLocalFilesCover(void) { return nil; }
-void SGRAlbumAskCounts(UIView *page, NSString *albumID) { }
-NSString *SGRAlbumCountOf(UIView *page, UIView *row, BOOL *coming) { return nil; }
+void SGSpotifyShowCover(NSString *showURI, void (^done)(UIImage *)) { if (done) done(nil); }
+
+// AlbumCounts.m, AlbumLocalRows.m and ShowPage.x: the mock is an album with no play counts, not Local Files or a show.
+void SGRAlbumAskCounts(UIView *page, NSString *albumID) {}
+NSString *SGRAlbumCountOf(UIView *page, UIView *row, BOOL *coming) { *coming = NO; return nil; }
 UIView *SGRAlbumLayCount(UIView *row, UILabel *artists, NSString *text, CGFloat end) { return nil; }
 BOOL SGRAlbumGlassImport(UICollectionViewCell *cell) { return NO; }
-CGFloat SGRAlbumPlaceLocalRow(UIView *row, UIView *title, UIView *artists) { return 0; }
 BOOL SGRAlbumLocalLineChanged(UIView *artists) { return NO; }
-void SGRShowDressPage(UIView *page) { }
+CGFloat SGRAlbumPlaceLocalRow(UIView *row, UIView *title, UIView *artists) { return 0; }
+void SGRShowDressPage(UIView *page) {}
 BOOL SGRShowDressRow(UICollectionViewCell *cell, UIView *row) { return NO; }
