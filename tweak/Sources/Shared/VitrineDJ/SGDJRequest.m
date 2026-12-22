@@ -8,6 +8,8 @@
 @end
 @implementation SGDJChoice
 @end
+@implementation SGDJHearing
+@end
 
 enum { kLists = 3, kSmallList = 15, kTop = 5 };
 
@@ -37,7 +39,7 @@ static NSSet<NSString *> *moodWords(void) {
                       @"workout gym run running yoga summer winter autumn fall spring rain rainy sunny night morning evening day late rock pop jazz blues country metal punk "
                       @"folk soul funk disco house techno trance edm electronic indie rap classical piano guitar acoustic instrumental ambient reggae "
                       @"latin salsa slow fast upbeat energetic energy angry dark hype loud soft heavy driving drive cooking dinner christmas halloween "
-                      @"old new oldies hip hop hiphop kpop edm reggaeton");
+                      @"old new oldies hip hop hiphop kpop k j edm reggaeton");
     });
     return words;
 }
@@ -276,6 +278,9 @@ static SGDJChoice *workChoice(SGDJFound *work, BOOL like) {
     return made;
 }
 
+// "Afternoon pop hits with Olivia Rodrigo" wants others too.
+static BOOL with(NSString *text, NSString *artist) { return holdsPhrase(text, [@"with " stringByAppendingString:SGLyricsFoldedText(artist)]); }
+
 static BOOL isWork(SGDJFound *found) { return isA(found, @"track") || isA(found, @"album"); }
 
 // The playlists most about the words, Spotify's own for this listener first. Nil under `least` of the words.
@@ -312,7 +317,8 @@ static SGDJChoice *playlistChoice(NSString *text, NSArray<SGDJFound *> *found, N
     }
     SGDJChoice *made = choice(SGDJHeardPlaylists, text, [picked valueForKey:@"uri"]);
     // What a listener called their list can be anything.
-    made.lists = [[picked filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"made == YES"]] valueForKey:@"name"];
+    NSArray *own = [picked filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"made == YES"]];
+    made.lists = [NSDictionary dictionaryWithObjects:[own valueForKey:@"name"] forKeys:[own valueForKey:@"uri"]];
     made.loose = best < 1;
     return made;
 }
@@ -322,7 +328,8 @@ SGDJChoice *SGDJTitled(NSString *title, NSArray<SGDJFound *> *found) {
     return nil;
 }
 
-SGDJChoice *SGDJChoose(SGDJRequest *request, NSArray<SGDJFound *> *found, NSArray<SGDJFound *> *mixes) {
+// What the request's words themselves name, nil when nothing fits.
+static SGDJChoice *choose(SGDJRequest *request, NSArray<SGDJFound *> *found, NSArray<SGDJFound *> *mixes) {
     NSString *text = request.words;
     if (!text.length) return nil;
     BOOL like = request.like;
@@ -364,9 +371,49 @@ SGDJChoice *SGDJChoose(SGDJRequest *request, NSArray<SGDJFound *> *found, NSArra
         NSString *name = SGLyricsFoldedText(isWork(one) ? SGLyricsBareTitle(one.name) : one.name);
         BOOL telling_ = wordsIn(name).count > 1 || (one == found.firstObject && name.length >= 5);
         if (!telling_ || isA(one, @"playlist") || all(wordsIn(name), moodWords()) || !holdsPhrase(text, name)) continue;
-        SGDJChoice *made = isWork(one) ? workChoice(one, like) : artistChoice(one, like);
+        SGDJChoice *made = isWork(one) ? workChoice(one, like) : artistChoice(one, like || with(text, one.name));
         made.loose = YES;
         return made;
     }
     return playlistChoice(text, found, mixes, 0.5);
+}
+
+NSString *SGDJNameSaid(NSArray<NSString *> *names, NSString *said) {
+    for (NSString *name in names) if (holdsPhrase(said, SGLyricsFoldedText(name)) && !all(wordsIn(name), moodWords())) return name;
+    return nil;
+}
+
+// `found` without what was tried: a source itself, its radio, or a work whose artist's radio was.
+static NSArray<SGDJFound *> *untried(NSArray<SGDJFound *> *found, NSSet<NSString *> *tried) {
+    if (!tried.count) return found;
+    return [found filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(SGDJFound *one, NSDictionary *b) {
+        return ![tried containsObject:one.uri] && ![tried containsObject:stationOf(one.uri)] && !(one.artist && [tried containsObject:stationOf(one.artist)]);
+    }]];
+}
+
+SGDJChoice *SGDJBest(SGDJHearing *hearing, NSSet<NSString *> *tried) {
+    SGDJRequest *request = hearing.request;
+    SGDJChoice *plain = choose(request, untried(hearing.found, tried), untried(hearing.mixes, tried));
+    if (plain && !plain.loose) return plain;
+
+    if (plain && plain.heard != SGDJHeardPlaylists) for (NSString *name in hearing.names) if (near(name, plain.name)) return plain;
+    SGDJFound *artist = hearing.artist ? untried(@[hearing.artist], tried).firstObject : nil;
+    if (artist) return artistChoice(artist, request.like || with(request.words, artist.name));
+    NSMutableArray<SGDJChoice *> *fitting = [NSMutableArray array];
+    for (SGDJHearing *search in hearing.searched) {
+        SGDJChoice *one = SGDJBest(search, tried);
+        if (one && one.heard == SGDJHeardPlaylists && !one.loose) [fitting addObject:one];
+    }
+    if (!fitting.count) return plain;
+    if (plain.heard == SGDJHeardAlbum && [setOf(@"movie film soundtrack show musical series game") intersectsSet:[NSSet setWithArray:wordsIn(request.words)]]) return plain;
+    // Playlists that go with a part of the words are often about all of them, in words that do not match.
+    if (plain && plain.heard == SGDJHeardPlaylists) [fitting insertObject:plain atIndex:0];
+    // The best playlist of each search, then the next best of each.
+    NSMutableOrderedSet<NSString *> *sources = [NSMutableOrderedSet orderedSet];
+    NSMutableDictionary *lists = [NSMutableDictionary dictionary];
+    for (NSUInteger rank = 0; rank < kLists; rank++) for (SGDJChoice *one in fitting) if (rank < one.sources.count && sources.count < kLists) [sources addObject:one.sources[rank]];
+    for (SGDJChoice *one in fitting) [lists addEntriesFromDictionary:one.lists];
+    SGDJChoice *made = choice(SGDJHeardPlaylists, request.words, sources.array);
+    made.lists = lists;
+    return made;
 }

@@ -1148,8 +1148,14 @@ for the account, and Listening stats is the mod's own count of what was played.
   - Now: daylist.
   - Familiar: On Repeat, Repeat Rewind, Your Top Songs of each year that Spotify still lists, Your All-Time Top Songs,
     and the most played songs in Listening stats.
-  - New: Discover Weekly, Release Radar, and the radio of one song from each familiar set.
-  - Mix: the Daily Mixes and Made For You's mood and genre mixes.
+  - New: Discover Weekly, Release Radar, and one song radio. Each familiar set replaces that radio. The new one is made
+    from the last song that played to its end since launch, or from a familiar song not played lately, which then opens
+    the radio's first set; when there is a song of both kinds, chance decides. A skipped song never makes a radio. Song
+    radios are used rather than artist radios: over ten songs, the first 50 songs of each held 40 and 50 that the
+    listener already knew, and which held more changed from song to song (2026-12-22).
+  - Mix: the Daily Mixes and Made For You's other mixes: 10 moods, 10 genres, 10 artists, 8 decades, and 50 more moods
+    and activities such as Cooking Mix. Each of these six sections gets the same share of the turns, however many mixes
+    it has. On 2026-12-22 the page held no other playlists: its ninth section was empty.
   - Popular: Today's Top Hits, Mega Hit Mix, and Top Tracks and Top Artists of 2026.
 - **Loading:** playlists, radios, artists and albums load from `context-resolve/v1/<uri>`. The playlists of Made For You and of
   the "2026 Most Streamed" section of Search's "2026 in Music" page are found through `playlist/v2/section/<id>`, with
@@ -1164,7 +1170,8 @@ for the account, and Listening stats is the mod's own count of what was played.
 - **Picking:** the kinds take turns: now, familiar, new, mix, familiar, new, mix, popular. The source changes every set,
   and the last 300 songs are not repeated. A song that is skipped too early to count as a play in Listening stats makes
   its source less likely, and a finished one makes it more likely. Both are kept in `spotifyglass.vitrineDJ.memory`,
-  which Mod Settings' backups leave out.
+  which Mod Settings' backups leave out. The songs of a request change nothing there but the last 300: what a listener
+  asks for once says little about what they like at other times.
 - **Playing:** the player plays a context, which is a list of songs with an address. Each time the DJ is started, the
   mod makes a context of its own, `spotify:internal:vitrine-dj:<id>`, with the first set in it. The id is new each
   time, because Spotify restarts the current song when it is given the address already playing. Later sets are written
@@ -1185,9 +1192,10 @@ for the account, and Listening stats is the mod's own count of what was played.
   (`spotifyglass.vitrineDJ.requests`, read at each request); the translator picked on the Lyrics page is a choice of its
   own. Later sets use the songs left of the ones found, and then the kinds take turns again. A banner says what was
   understood ("Playing songs like Radiohead"), or that nothing was found; then the current song goes on. The words of
-  a request are never logged.
-  - Spotify's search, the default. `SGDJRead` (`SGDJRequest.m`) takes the talk around the words away and reads what kind
-    of request it is. `SGDJChoose` then picks from two answers of the search: one for the words, and one for the same
+  a request are never logged. Two songs skipped in a row mean the request was understood wrong: the next thing that fits
+  the same words plays. After two more skips a banner asks for other words.
+  - Automatic, the default. `SGDJRead` (`SGDJRequest.m`) takes the talk around the words away and reads what kind
+    of request it is. `SGDJBest` then picks from two answers of Spotify's search: one for the words, and one for the same
     words with "mix" after them, which finds the playlists Spotify makes for this listener ("Work Mix").
     - An artist plays its top songs, and "like" an artist its radio. A song plays first, and then its artist's radio.
       An album plays in its order.
@@ -1201,9 +1209,12 @@ for the account, and Listening stats is the mod's own count of what was played.
       this" plays the radio of the current song.
     - "No Drake" leaves the artist out until the next request in words. The songs of a source do not name their artists,
       so the mod asks Spotify's `extended-metadata` for those of each set. Only artists can be left out.
-    - When no playlist fits all the words ("I got promoted today"), Apple's on-device model turns them into words that
-      Spotify has playlists for (`SGDJPhrase.swift`; iOS 26, on iPhones with Apple Intelligence). Nothing leaves the
-      phone for that.
+    - Apple's on-device model reads every request in words at the same time (`SGDJReading.swift`; iOS 26, on iPhones
+      with Apple Intelligence). Nothing leaves the phone for that. It gives the artists and songs the listener named,
+      those to leave out, and up to three titles of playlists that would suit, which Spotify's search then looks for.
+      Its reading counts when the words alone name nothing that Spotify has, or fit a playlist only in part ("I got
+      promoted today", "reggaeton sin Bad Bunny"). It is a small model that also names songs and artists of its own, so
+      a name counts only when it is in the listener's words. Reading took 1.1 s in the middle and 3.3 s at most on a Mac.
     - The reading of words such as "play" and "without" is in English. Other languages work as far as Spotify's search
       understands them: "música triste" does.
   - An AI, on the listener's own key from the API keys page: Gemini, an OpenAI-compatible server or Anthropic. It gets
@@ -1214,8 +1225,15 @@ for the account, and Listening stats is the mod's own count of what was played.
     the search does not step in.
   - Measured on 2026-12-22 with 101 requests on one account: another model counted, without knowing which list was
     which, how many of five songs fit the request. Before, when the DJ played what the search lists for the words, 2.6
-    did; now 4.0 do. Requests with at most one fitting song went from 25 to 3. `harness/vitrine-dj/` keeps 107
+    did; now 4.0 do. Requests with at most one fitting song went from 25 to 3. `harness/vitrine-dj/` keeps 119
     requests with recorded answers.
+  - A second count that day added everyday sentences, foreign languages and Spotify's own suggestions, so its numbers do
+    not compare with those above. On the 34 requests where the on-device reading changed the choice, 2.0 of five songs
+    fit without it and 3.1 with it. Over 166 requests, 4.4 fit when a large AI named the songs, and 3.3 when it wrote
+    playlist searches instead, so an AI on the listener's key names songs. Sonnet 5.6 stood in for the listener's AI.
+  - Tried and left out: the suggestions Spotify shows on the DJ's sheet (`GetSuggestedPrompts`), used as ideas for sets.
+    Ten such sets went together better than ten ordinary ones (3.8 against 2.4 of five), but the account's listener
+    would like fewer of their songs (3.0 against 3.6).
 - **AutoMix:** songs of a set do not blend. On 2026-12-22, in the simulator with Spotify 9.1.90 (a Free account with
   Spoof Premium), nothing else blended either: with AutoMix on, a DJ set and Today's Top Hits played each song to its
   end, and so did plain crossfade at 7 s. Writing `automix.mode` = `auto` on the set's context and tracks changed

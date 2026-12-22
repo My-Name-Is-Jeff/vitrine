@@ -6,7 +6,7 @@ typedef NS_ENUM(NSInteger, SGDJKind) {
     SGDJKindNow,        // daylist
     SGDJKindFamiliar,   // On Repeat, Repeat Rewind, Your Top Songs, the most played songs of Listening stats
     SGDJKindNew,        // Discover Weekly, Release Radar, radio of familiar songs
-    SGDJKindMix,        // Daily Mixes, mood and genre mixes
+    SGDJKindMix,        // Daily Mixes, and the mood, genre, artist, decade and activity mixes
     SGDJKindPopular,    // Today's Top Hits, Mega Hit Mix, Top Tracks of 2026
 };
 
@@ -18,19 +18,24 @@ enum { SGDJSetSize = 5, SGDJSetMinimum = 3 };
 @property (nonatomic) SGDJKind kind;
 @property (nonatomic, copy) NSArray<NSString *> *tracks;   // nil until loaded
 @property (nonatomic, copy) NSString *first;   // starts the source's first set, played lately or not
+@property (nonatomic) double share;   // its chance beside the others of its kind, 1 unless set
 @property (nonatomic) BOOL ordered;   // an album, played from its start in its order
 @property (nonatomic) BOOL spent;   // too few songs left that were not played lately
 @property (nonatomic) BOOL missed;   // did not load for the set being picked
 @end
 
 // The source of set number `set` (from 0): the kinds take turns, a kind with no source left is passed over, and the
-// source of the last set comes again only when it is the only one. `taste` weighs the sources of one kind by their
-// URI, each point doubling the chance. `random` answers 0 up to 1. Nil when every source is spent or missed.
+// source of the last set comes again only when it is the only one. `share` and `taste` weigh the sources of one
+// kind, each point of `taste` doubling the chance. `random` answers 0 up to 1. Nil when every source is spent or missed.
 SGDJSource *SGDJNextSource(NSArray<SGDJSource *> *sources, NSUInteger set, NSString *last,
                            NSDictionary<NSString *, NSNumber *> *taste, double (^random)(void));
 // Up to SGDJSetSize of the source's songs, none of them in `recent`; empty when fewer than SGDJSetMinimum are left. Takes what
 // `first` and `ordered` ask for off the source.
 NSArray<NSString *> *SGDJPickSongs(SGDJSource *source, NSSet<NSString *> *recent, double (^random)(void));
+// The radio that a set from `known`, a source of familiar songs, brings: of `heard`, a song played to its end in this
+// session, or of a song of `known` that was not played lately, which then opens the radio's first set. Nil when there is
+// neither.
+SGDJSource *SGDJRadio(SGDJSource *known, NSSet<NSString *> *recent, NSString *heard, double (^random)(void));
 // The source's taste after one of its songs was left: a skip costs more than a finish earns, within -3 to 3.
 double SGDJTasteAfter(double taste, BOOL skipped);
 // The songs of a context-resolve answer, in its order, each once.

@@ -1,21 +1,26 @@
 # Vitrine DJ
 
-Vitrine is a mod for the Spotify iOS app. Its Vitrine DJ stands in for Spotify's AI DJ, which does not load on a Free
-account: it picks songs on the phone and plays them, and is started from a "Vitrine DJ" row in Your Library. It plays sets
-of five songs from one source: a playlist, a song's radio, the most played songs, or what the listener asked for. [docs/tweaks.md](../../docs/tweaks.md#vitrine-dj) describes the feature; the code is in
+Vitrine is a mod for the Spotify iOS app. Its Vitrine DJ picks songs on the phone and plays them in Spotify's DJ screen,
+for accounts on which Spotify's own AI DJ does not load. The listener starts it from a "Vitrine DJ" row in Your Library,
+and can type a request into the DJ's sheet, such as "music for work" or "songs like Radiohead". It plays sets of five
+songs. [docs/tweaks.md](../../docs/tweaks.md#vitrine-dj) describes the feature; the code is in
 `tweak/Sources/Shared/VitrineDJ/`.
 
-This program checks, on the Mac:
+This program checks, on the Mac and without Spotify:
 
-- which source and which songs are picked for a set (`SGDJSets.m`)
-- what a request in words is understood as (`SGDJRequest.m`): `requests.json` holds 107 requests, what each should
-  give, and the names that Spotify's search answered on 2026-12-22, with made-up addresses
-- that Spotify's request to play its DJ is recognised, so that Vitrine DJ can start instead (`SGDJMessages.m`)
-- that the "Vitrine DJ" row is added to the items Spotify loads for Your Library (`SGDJMessages.m`)
+- which songs are picked for a set, and which song a radio is made from (`SGDJSets.m`)
+- what a typed request is taken to mean: an artist, a song, an album, playlists, a kind of song such as new ones, or
+  nothing, and what is played next when the listener skips two songs of it (`SGDJRequest.m`). `requests.json` holds 119 requests, the meaning each should get, and a copy of what
+  Spotify's search found for it on 2026-12-22. For 13 of them it also holds how Apple's on-device model read the
+  request on a Mac (`names` and `searched`). The model itself is not run here. The Spotify ids are made up.
+- that the message the app sends to start Spotify's DJ is recognised, so that Vitrine DJ can start in its place
+  (`SGDJMessages.m`)
+- that the "Vitrine DJ" row is added to the items the app loads for Your Library (`SGDJMessages.m`)
 
-Playing is not covered; that needs Spotify. With Xcode installed, run from this directory:
+Playback is not checked; that needs Spotify. With Xcode installed, run from this directory:
 
     ./build.sh && ./build/vitrine-dj
 
-It prints `all passed`, or the checks that failed. `./build/vitrine-dj words <file>` shows how each line of a file is
-read, and `./build/vitrine-dj heard requests.json` what each request plays.
+It prints `all passed`, or the checks that failed. Two more commands print what the code makes of requests:
+`./build/vitrine-dj words <file>` for a file with one request a line, and `./build/vitrine-dj heard requests.json` with
+the playlists, artist or song picked for each.

@@ -5,6 +5,7 @@
     SGDJSource *source = [self new];
     source.uri = uri;
     source.kind = kind;
+    source.share = 1;
     return source;
 }
 @end
@@ -14,10 +15,10 @@ enum { kTurnCount = sizeof(kTurns) / sizeof(kTurns[0]) };
 
 static SGDJSource *weighted(NSArray<SGDJSource *> *sources, NSDictionary<NSString *, NSNumber *> *taste, double (^random)(void)) {
     double total = 0;
-    for (SGDJSource *source in sources) total += exp2([taste[source.uri] doubleValue]);
+    for (SGDJSource *source in sources) total += source.share * exp2([taste[source.uri] doubleValue]);
     double at = random() * total;
     for (SGDJSource *source in sources) {
-        at -= exp2([taste[source.uri] doubleValue]);
+        at -= source.share * exp2([taste[source.uri] doubleValue]);
         if (at < 0) return source;
     }
     return sources.lastObject;
@@ -57,6 +58,17 @@ NSArray<NSString *> *SGDJPickSongs(SGDJSource *source, NSSet<NSString *> *recent
         [left removeObjectAtIndex:i];
     }
     return songs;
+}
+
+SGDJSource *SGDJRadio(SGDJSource *known, NSSet<NSString *> *recent, NSString *heard, double (^random)(void)) {
+    NSMutableOrderedSet<NSString *> *left = [NSMutableOrderedSet orderedSetWithArray:known.tracks ?: @[]];
+    [left minusSet:recent];
+    NSString *opening = left.count && !(heard && random() < 0.5) ? left[MIN((NSUInteger)(random() * left.count), left.count - 1)] : nil;
+    NSString *seed = opening ?: heard;
+    if (!seed) return nil;
+    SGDJSource *radio = [SGDJSource source:[@"spotify:station:track:" stringByAppendingString:[seed substringFromIndex:@"spotify:track:".length]] kind:SGDJKindNew];
+    radio.first = opening;
+    return radio;
 }
 
 double SGDJTasteAfter(double taste, BOOL skipped) {
