@@ -22,8 +22,8 @@
 // YourLibraryHeaderContentFiltersView {0, 110} 402x49.33, the chips. Recents is hidden on the account the tree
 // is of; the header's model shows it where it says isRecentsAvailable, a clock between the spacer and Search
 // (issue #21), and it goes to the trailing edge with the others. Spotify 9.2.10 can add its Download Center before
-// Search (id=YourLibraryHeader.downloadCenter, 40pt wide where the others are 48pt); it goes after Search, so the
-// capsule ends on a 48pt button and keeps its padding. A folder (trees/continuous/1.txt:325-344)
+// Search (id=YourLibraryHeader.downloadCenter, 40pt wide where the others are 48pt); it keeps
+// that place, so Search and the plus stay where they are without it. A folder (trees/continuous/1.txt:325-344)
 // is the same header under YourLibrary_FolderImpl, with id=YourLibraryFolderHeader.back at the leading edge,
 // its title, then contextMenu, plus and play or pause, and the chips at {0, 118}.
 //
@@ -251,9 +251,9 @@ static NSArray<UIView *> *placeRoot(UIView *header) {
     SGRWatchLibraryCreateMenu(plus);
     if (SGBelowiOS26()) SGRWatchLegacyLibraryCreateDropdown(plus);
     vanish(spotifyTitle);
-    static const void *keys[] = {&kRecentsKey, &kSearchKey, &kDownloadsKey, &kPlusKey};
+    static const void *keys[] = {&kRecentsKey, &kDownloadsKey, &kSearchKey, &kPlusKey};
     NSMutableArray<UIView *> *trailing = controlsIn(header, @[
-        @"YourLibraryHeader.recents", @"YourLibraryHeader.search", @"YourLibraryHeader.downloadCenter",
+        @"YourLibraryHeader.recents", @"YourLibraryHeader.downloadCenter", @"YourLibraryHeader.search",
         @"YourLibraryHeader.plus",
     ], keys, SGBelowiOS26());
     UIView *face = SGFirstView(header, ^BOOL(UIView *view) {
