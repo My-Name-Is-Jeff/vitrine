@@ -29,7 +29,8 @@ SGModRow *SGLyricsDelayRow(void);
 #define SGKeyLyricsRomanised @"spotifyglass.lyricsRomanised"
 // Shows the line in Latin letters in place of the original script, instead of under it.
 #define SGKeyLyricsRomanisedReplace @"spotifyglass.lyricsRomanisedReplace"
-extern NSNotificationName const SGLyricsRomanisedDidChangeNotification;
+// Posted on main when a switch of what the redesign's lyrics view draws flips: it redraws its lines.
+extern NSNotificationName const SGLyricsDisplayDidChangeNotification;
 @class SGKaraokeLine;
 // Romanise.m: the text in Latin letters, offline; nil where it has no letter of another script, or
 // reads the same. `japanese` reads kanji the Japanese way, for a song SGLyricsLooksJapanese says is
@@ -42,7 +43,7 @@ SGKaraokeLine *SGLyricsRomanisedLine(SGKaraokeLine *line, BOOL japanese);
 BOOL SGLyricsLooksJapanese(NSArray<SGKaraokeLine *> *lines);
 
 // Rhyming words of English lyrics share a color, on a chip of it. Off by default. Only the redesign's lyrics view
-// draws it, and it applies at once: the switch posts SGLyricsRomanisedDidChangeNotification, which redraws the lines.
+// draws it, and it applies at once: the switch posts the notification above.
 #define SGKeyLyricsRhymes @"spotifyglass.lyricsRhymes"
 @class SGKaraokeWord;
 // Rhymes.m: the words that rhyme, each with its rhyme's color, 0 to SGLyricsRhymeColors - 1; nil where none do or the

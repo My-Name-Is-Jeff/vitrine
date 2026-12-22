@@ -38,8 +38,8 @@ def vowel(phone):
 # T, D, S or Z after another consonant (time, minds).
 def near(sound):
     ends = list(sound)
-    while len(ends) > 2 and ends[-1] in ('T', 'D', 'S', 'Z') and not vowel(ends[-2]): ends.pop()
-    if len(ends) > 1 and ends[-1] == 'Z' and vowel(ends[-2]): ends.pop()
+    while ends[-1] in ('T', 'D', 'S', 'Z') and not vowel(ends[-2]): ends.pop()
+    if ends[-1] == 'Z': ends.pop()
     return tuple(CLASSES.get(p, p) for p in ends)
 
 
@@ -51,7 +51,6 @@ def fnv(ending):
 
 
 def lookup(endings, word):
-    word = '^' + word
     return next((endings[word[i:]] for i in range(len(word)) if word[i:] in endings), None)
 
 
@@ -61,22 +60,20 @@ def main():
     words = {}
     for entry in raw.decode().splitlines():
         word, *phones = entry.split('#')[0].split() or ['']
-        if re.fullmatch(r"[a-z']+", word) and sound(phones): words[word] = sound(phones)
+        if re.fullmatch(r"[a-z']+", word) and sound(phones): words['^' + word] = sound(phones)
     shared = collections.Counter(words.values())
-    words = {word: s if shared[s] > 1 else None for word, s in words.items()}
+    words = {word: s for word, s in words.items() if shared[s] > 1}   # the rest are mostly names, not worth endings
 
     # Shortest first, an ending is kept when most words with it sound otherwise than the ending kept inside it says.
     counts = collections.defaultdict(collections.Counter)
     for word, s in words.items():
-        if not s: continue   # most are names, not worth endings of their own
-        word = '^' + word
         for i in range(len(word)): counts[word[i:]][s] += 1
     endings = {}
     for ending in sorted(counts, key=lambda e: (len(e), e)):
-        inner = next((endings[ending[i:]] for i in range(1, len(ending)) if ending[i:] in endings), None)
+        inner = lookup(endings, ending[1:])
         most = max(counts[ending].values())
         if counts[ending][inner] < most: endings[ending] = min(s for s, n in counts[ending].items() if n == most)
-    wrong = [w for w, s in words.items() if s and lookup(endings, w) != s]
+    wrong = [w for w, s in words.items() if lookup(endings, w) != s]
     assert not wrong, wrong[:10]
 
     sounds = sorted(set(endings.values()))
@@ -87,7 +84,7 @@ def main():
     assert len({h for h, _ in table}) == len(table) and len(near_ids) < 65536
     OUT.write_bytes(struct.pack(f'<II{len(table)}I{len(table)}H{len(near_ids)}H', len(table), len(near_ids),
                                 *(h for h, _ in table), *(s for _, s in table), *near_ids))
-    print(f'{OUT.name}: {len(words)} words, {len(table)} endings, {len(sounds)} sounds, {OUT.stat().st_size} bytes')
+    print(f'{OUT.name}: {sum(shared.values())} words, {len(table)} endings, {len(sounds)} sounds, {OUT.stat().st_size} bytes')
 
 
 main()

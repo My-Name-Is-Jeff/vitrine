@@ -4,20 +4,22 @@
 #import <NaturalLanguage/NaturalLanguage.h>
 #import "Lyrics.h"
 
-// Built into the binary, so it is paged in only where it is read. A build does not notice a new Rhymes.bin by itself:
-// touch this file.
-__asm__(".section __TEXT,__const\n.p2align 2\n_sg_rhymes:\n.incbin \"Shared/Lyrics/Rhymes.bin\"\n.text\n");
-extern const uint32_t sg_rhymes[] __asm__("_sg_rhymes");
+// Built into the binary, so it is paged in only where it is read.
+#pragma clang diagnostic ignored "-Wc23-extensions"
+_Alignas(uint32_t) static const unsigned char kTable[] = {
+#embed "Rhymes.bin"
+};
 
 // How many lines apart two line ends may rhyme, and how many when they only nearly do (time, line).
 static const NSUInteger kReach = 4, kNearReach = 2;
 
 typedef struct { uint16_t sound, near; } Ending;
 
+// shortcut: one reading for each word, so live, wind and tear can miss; upgrade if users report wrong pairs.
 // The longest ending of the word the table knows: hashed from the last letter to the first, then the start.
 static Ending endingOf(NSString *word) {
-    uint32_t count = sg_rhymes[0];
-    const uint32_t *hashes = sg_rhymes + 2;
+    const uint32_t *table = (const uint32_t *)kTable, *hashes = table + 2;
+    uint32_t count = table[0];
     const uint16_t *sounds = (const uint16_t *)(hashes + count), *nears = sounds + count;
     uint32_t hash = 0x811C9DC5;
     uint16_t sound = 0;
@@ -59,7 +61,6 @@ static NSArray<NSArray<SGKaraokeWord *> *> *wholeWords(SGKaraokeLine *line) {
 }
 
 static NSString *spelled(NSArray<SGKaraokeWord *> *pieces) {
-    if (!pieces.count) return @"";
     return spelling([[pieces valueForKey:@"text"] componentsJoinedByString:@""]);
 }
 
@@ -86,6 +87,8 @@ NSMapTable<SGKaraokeWord *, NSNumber *> *SGLyricsRhymes(NSArray<SGKaraokeLine *>
     NSUInteger count = 0;
     NSMutableArray<NSArray<NSArray<SGKaraokeWord *> *> *> *sung = [NSMutableArray array];
     NSMutableArray<NSString *> *ends = [NSMutableArray array];
+    // The rhymes with two different words in them: a word said again does not rhyme with itself.
+    NSMutableIndexSet *rhyming = [NSMutableIndexSet indexSet];
     Ending *endings = calloc(lines.count, sizeof(Ending));
     NSUInteger *rhyme = calloc(lines.count, sizeof(NSUInteger));
     for (SGKaraokeLine *line in lines) {
@@ -104,14 +107,11 @@ NSMapTable<SGKaraokeWord *, NSNumber *> *SGLyricsRhymes(NSArray<SGKaraokeLine *>
             if (other.sound == endings[count].sound) full = back;
             else if (back <= kNearReach && other.near == endings[count].near) almost = back;
         }
-        if (full || almost) rhyme[count] = rhyme[count - (full ?: almost)];
+        if (full || almost) {
+            rhyme[count] = rhyme[count - (full ?: almost)];
+            if (![end isEqualToString:ends[rhyme[count]]]) [rhyming addIndex:rhyme[count]];
+        }
         count++;
-    }
-    // A word said again does not rhyme with itself, so a rhyme needs two different ones.
-    NSMutableDictionary<NSNumber *, NSMutableSet<NSString *> *> *said = [NSMutableDictionary dictionary];
-    for (NSUInteger i = 0; i < count; i++) {
-        if (!said[@(rhyme[i])]) said[@(rhyme[i])] = [NSMutableSet set];
-        [said[@(rhyme[i])] addObject:ends[i]];
     }
     // Each rhyme takes the color seen longest ago, so two near each other never share one.
     NSMutableDictionary<NSNumber *, NSNumber *> *colors = [NSMutableDictionary dictionary];
@@ -119,8 +119,8 @@ NSMapTable<SGKaraokeWord *, NSNumber *> *SGLyricsRhymes(NSArray<SGKaraokeLine *>
     for (NSInteger c = 0; c < SGLyricsRhymeColors; c++) seen[c] = c - SGLyricsRhymeColors;
     NSMapTable<SGKaraokeWord *, NSNumber *> *found = [NSMapTable strongToStrongObjectsMapTable];
     for (NSUInteger i = 0; i < count; i++) {
+        if (![rhyming containsIndex:rhyme[i]]) continue;
         NSNumber *first = @(rhyme[i]);
-        if (said[first].count < 2) continue;
         if (!colors[first]) {
             NSInteger oldest = 0;
             for (NSInteger c = 1; c < SGLyricsRhymeColors; c++) if (seen[c] < seen[oldest]) oldest = c;
