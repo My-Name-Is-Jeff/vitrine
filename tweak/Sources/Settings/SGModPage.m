@@ -1511,8 +1511,6 @@ BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections) {
     return button;
 }
 
-static const CGFloat kLooksWidth = 252;   // two of the widest picture cards and their margins
-
 // The ⓘ to the left of the switch (or of a choice's name and chevron), the gray of a subtitle, 30pt across
 // so it is easy to hit next to it.
 - (UIView *)infoButtonBeside:(UIView *)toggle {
@@ -1547,7 +1545,7 @@ static const CGFloat kLooksWidth = 252;   // two of the widest picture cards and
 
 // A pick closes the popover and flips the row's own switch, so it is stored, counted and followed as a flip by hand is.
 - (void)showLooksOf:(SGModRow *)row from:(UIButton *)button {
-    __block NSInteger picked = [(UISwitch *)[self switchOf:row] isOn];
+    __block NSInteger picked = [self switchOf:row].isOn;
     UIImage *(^looks)(BOOL, CGSize) = row.looks;
     SGModRow *pictures = SGPictureRow(nil, @[@"Off", @"On"], ^NSInteger { return picked; }, ^(NSInteger index) { picked = index; },
                                       ^UIImage *(NSInteger index, CGSize size) { return looks(index == 1, size); });
@@ -1556,7 +1554,8 @@ static const CGFloat kLooksWidth = 252;   // two of the widest picture cards and
     [cell showRow:pictures waiting:NO];
     cell.accessibilityHint = SGL(row.title);   // seen, the arrow says which row this is
     UIViewController *panel = [UIViewController new];
-    panel.preferredContentSize = CGSizeMake(kLooksWidth, [SGPictureCell heightFor:pictures width:kLooksWidth]);
+    CGFloat width = [SGPictureCell widthFor:pictures];
+    panel.preferredContentSize = CGSizeMake(width, [SGPictureCell heightFor:pictures width:width]);
     cell.translatesAutoresizingMaskIntoConstraints = NO;
     [panel.view addSubview:cell];
     UILayoutGuide *room = panel.view.safeAreaLayoutGuide;   // leaves out the arrow
@@ -1569,7 +1568,8 @@ static const CGFloat kLooksWidth = 252;   // two of the widest picture cards and
     cell.picked = ^{
         weakPanel.view.userInteractionEnabled = NO;   // a second tap while it closes
         [weakPanel.presentingViewController dismissViewControllerAnimated:YES completion:^{
-            UISwitch *toggle = (UISwitch *)[weakSelf switchOf:row];
+            UISwitch *toggle = [weakSelf switchOf:row];
+            if (toggle.isOn == picked) return;
             [toggle setOn:picked animated:YES];
             [toggle sendActionsForControlEvents:UIControlEventValueChanged];
         }];
@@ -1578,11 +1578,10 @@ static const CGFloat kLooksWidth = 252;   // two of the widest picture cards and
 }
 
 // The switch of a row on screen.
-- (UIView *)switchOf:(SGModRow *)row {
-    for (NSIndexPath *path in self.tableView.indexPathsForVisibleRows) {
-        if ([self rowAt:path] == row) return controlsIn([self.tableView cellForRowAtIndexPath:path]).lastObject;
-    }
-    return nil;
+- (UISwitch *)switchOf:(SGModRow *)row {
+    NSIndexPath *path = [self pathOfRow:row];
+    UITableViewCell *cell = path ? [self.tableView cellForRowAtIndexPath:path] : nil;
+    return cell ? (UISwitch *)controlsIn(cell).lastObject : nil;
 }
 
 // Reloads the table once no slider on it is under a finger. A reload mid-drag gave the dragged slider's cell to another

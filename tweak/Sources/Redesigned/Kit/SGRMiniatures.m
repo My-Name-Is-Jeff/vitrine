@@ -14,6 +14,11 @@ static void bar(CGRect frame, CGFloat alpha) {
     [[UIBezierPath bezierPathWithRoundedRect:frame cornerRadius:frame.size.height / 2] fill];
 }
 
+static void oval(CGRect frame, UIColor *color) {
+    [color setFill];
+    [[UIBezierPath bezierPathWithOvalInRect:frame] fill];
+}
+
 static void gradient(UIColor *from, UIColor *to, CGFloat top, CGFloat bottom) {
     NSArray *colors = @[(id)from.CGColor, (id)to.CGColor];
     CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
@@ -23,20 +28,22 @@ static void gradient(UIColor *from, UIColor *to, CGFloat top, CGFloat bottom) {
     CGColorSpaceRelease(space);
 }
 
+static void evening(CGFloat top, CGFloat bottom) {
+    gradient([UIColor colorWithRed:0.20 green:0.16 blue:0.48 alpha:1], [UIColor colorWithRed:0.93 green:0.47 blue:0.36 alpha:1], top, bottom);
+}
+
+static UIColor *dusk(void) { return [UIColor colorWithRed:0.14 green:0.10 blue:0.30 alpha:1]; }
+
 // The cover: a violet-to-orange evening, a pale sun and two dark hills.
 static void art(CGRect r, CGFloat corner) {
     CGContextRef context = UIGraphicsGetCurrentContext();
     CGContextSaveGState(context);
     [[UIBezierPath bezierPathWithRoundedRect:r cornerRadius:corner] addClip];
-    gradient([UIColor colorWithRed:0.20 green:0.16 blue:0.48 alpha:1], [UIColor colorWithRed:0.93 green:0.47 blue:0.36 alpha:1],
-             r.origin.y, CGRectGetMaxY(r));
+    evening(r.origin.y, CGRectGetMaxY(r));
     CGFloat w = r.size.width, h = r.size.height, x = r.origin.x, y = r.origin.y;
-    [[UIColor colorWithRed:1 green:0.86 blue:0.62 alpha:1] setFill];
-    [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(x + w * 0.52, y + h * 0.16, w * 0.3, w * 0.3)] fill];
-    [[UIColor colorWithRed:0.14 green:0.10 blue:0.30 alpha:1] setFill];
-    [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(x - w * 0.45, y + h * 0.58, w * 1.3, h * 0.9)] fill];
-    [[UIColor colorWithRed:0.09 green:0.07 blue:0.20 alpha:1] setFill];
-    [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(x + w * 0.3, y + h * 0.72, w * 1.2, h * 0.9)] fill];
+    oval(CGRectMake(x + w * 0.52, y + h * 0.16, w * 0.3, w * 0.3), [UIColor colorWithRed:1 green:0.86 blue:0.62 alpha:1]);
+    oval(CGRectMake(x - w * 0.45, y + h * 0.58, w * 1.3, h * 0.9), dusk());
+    oval(CGRectMake(x + w * 0.3, y + h * 0.72, w * 1.2, h * 0.9), [UIColor colorWithRed:0.09 green:0.07 blue:0.20 alpha:1]);
     CGContextRestoreGState(context);
 }
 
@@ -68,9 +75,8 @@ static void words(NSString *text, UIFont *font, UIColor *color, CGPoint center) 
 
 static void artist(CGSize page, BOOL logo) {
     CGFloat width = page.width, foot = page.height * 0.62;
-    gradient([UIColor colorWithRed:0.20 green:0.16 blue:0.48 alpha:1], [UIColor colorWithRed:0.93 green:0.47 blue:0.36 alpha:1], 0, foot);
-    [[UIColor colorWithRed:0.14 green:0.10 blue:0.30 alpha:1] setFill];
-    [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(width * 0.36, page.height * 0.09, width * 0.28, width * 0.32)] fill];
+    evening(0, foot);
+    oval(CGRectMake(width * 0.36, page.height * 0.09, width * 0.28, width * 0.32), dusk());
     [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(width * 0.2, page.height * 0.35, width * 0.6, page.height * 0.5)] fill];
     gradient([UIColor colorWithWhite:0 alpha:0], UIColor.blackColor, page.height * 0.36, foot);
     // The same name twice, so only its lettering differs.
@@ -88,8 +94,7 @@ static void artists(CGSize page, BOOL badge) {
         face.size.height = side;
         if (marked) art(face, side / 2);
         else {
-            [white(0.2) setFill];
-            [[UIBezierPath bezierPathWithOvalInRect:face] fill];
+            oval(face, white(0.2));
         }
         CGFloat middle = CGRectGetMidY(face) / page.height * 100;
         bar(part(page, 38, middle - 2.5, marked ? 26 : i == 2 ? 46 : 36, 5), marked ? 0.95 : 0.35);
@@ -110,8 +115,7 @@ static void ticks(CGSize page, BOOL circled) {
         CGPoint center = CGPointMake(page.width * 0.81, page.height * (y + 5.5) / 100);
         CGFloat side = page.width * 0.2;
         if (circled) {
-            [SGAccentMark() setFill];
-            [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(center.x - side / 2, center.y - side / 2, side, side)] fill];
+            oval(CGRectMake(center.x - side / 2, center.y - side / 2, side, side), SGAccentMark());
         }
         symbol(@"checkmark", center, side * (circled ? 0.52 : 0.8), circled ? UIColor.blackColor : SGAccentMark());
     }
@@ -209,12 +213,9 @@ static void draw(SGRMiniature kind, CGSize page) {
             CGRect disc = part(page, 48, 12, 47, side);
             art(disc, disc.size.width / 2);
             // Darker than the cover, with the clear ring round a disc's hole and an edge of light.
-            [[UIColor colorWithWhite:0 alpha:0.35] setFill];
-            [[UIBezierPath bezierPathWithOvalInRect:disc] fill];
-            [white(0.75) setFill];
-            [[UIBezierPath bezierPathWithOvalInRect:CGRectInset(disc, disc.size.width * 0.36, disc.size.width * 0.36)] fill];
-            [UIColor.blackColor setFill];
-            [[UIBezierPath bezierPathWithOvalInRect:CGRectInset(disc, disc.size.width * 0.43, disc.size.width * 0.43)] fill];
+            oval(disc, [UIColor colorWithWhite:0 alpha:0.35]);
+            oval(CGRectInset(disc, disc.size.width * 0.36, disc.size.width * 0.36), white(0.75));
+            oval(CGRectInset(disc, disc.size.width * 0.43, disc.size.width * 0.43), UIColor.blackColor);
             [white(0.6) setStroke];
             [[UIBezierPath bezierPathWithOvalInRect:CGRectInset(disc, 0.5, 0.5)] stroke];
             // The cover's shadow parts it from the disc, which has the same picture.

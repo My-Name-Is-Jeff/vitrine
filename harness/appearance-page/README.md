@@ -23,13 +23,16 @@ each picture drawn, which should be once each.
     xcrun simctl launch --console-pty <udid> com.vojta.appearancepageharness redesign card=1.2:0
     xcrun simctl launch --console-pty <udid> com.vojta.appearancepageharness pictures narrow toggle=0.1 card=0.2:4
 
-`looks` opens a page of every pair of drawings an ⓘ shows, four cards to a row. `info=<section>.<row>` taps a row's ⓘ,
-and `pick=0` or `pick=1` then taps Off or On in its popover, which closes and flips the row's switch.
+Some switches have an ⓘ beside them that opens a popover with two drawings: what Spotify looks like with the setting off,
+and with it on. `looks` opens a page of all these drawings, two settings to a row. `info=<section>.<row>`, counted from 0,
+taps a row's ⓘ. After it, `pick=0` taps the Off drawing and `pick=1` the On drawing: the popover closes and the switch goes
+to that side.
 
+    xcrun simctl launch --console-pty <udid> com.vojta.appearancepageharness looks redesign
     xcrun simctl launch --console-pty <udid> com.vojta.appearancepageharness albums redesign info=0.0 pick=1
 
-2026-12-22, iPhone 17 on iOS 27.0: the popover is 252 x 190 pt; Off and On each move the CD cover switch, and the next
-launch reads the choice back.
+The second line turns on CD cover, the first row of the Albums page. Launched again without `pick`, the popover has the
+ring round On. Seen on 2026-12-22, iPhone 17 on iOS 27.0.
 
 2026-10-05, iPhone 17 Pro on iOS 27.0 (before Apple Music (Classic) was added and Custom moved to index 3): an old Apple Music red reads Apple Music, an old #123456 reads Custom, nothing
 stored reads Spotify (native) or Custom #37F200 (redesign); Custom → Spotify → Custom brings #123456 back; the sheet's

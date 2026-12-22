@@ -81,17 +81,15 @@ static SGModRow *thumbed(SGModRow *row) {
 }
 
 - (UIViewController *)looksPage {
-    SGRMiniature pairs[][2] = {
+    static const SGRMiniature pairs[][2] = {
         {SGRMiniatureSquareCover, SGRMiniatureDiscCover}, {SGRMiniatureArtistName, SGRMiniatureArtistLogo}, {SGRMiniatureArtists, SGRMiniatureAIBadge},
         {SGRMiniatureCircledTick, SGRMiniaturePlainTick}, {SGRMiniatureLibrary, SGRMiniatureLibraryColor}, {SGRMiniatureBar, SGRMiniatureBarNext},
         {SGRMiniatureBar, SGRMiniatureBarProgress}, {SGRMiniatureBar, SGRMiniatureBarCompact},
     };
     NSMutableArray<SGModRow *> *rows = [NSMutableArray array];
     for (size_t i = 0; i < sizeof(pairs) / sizeof(pairs[0]); i += 2) {
-        SGRMiniature four[4] = {pairs[i][0], pairs[i][1], pairs[i + 1][0], pairs[i + 1][1]};
-        NSData *kinds = [NSData dataWithBytes:four length:sizeof(four)];
         [rows addObject:SGPictureRow([NSString stringWithFormat:@"%zu", i], @[@"Off", @"On", @"Off ", @"On "], ^NSInteger { return 1; }, ^(NSInteger index) {},
-                                     ^UIImage *(NSInteger index, CGSize size) { return SGRMiniatureImage(((const SGRMiniature *)kinds.bytes)[index], size); })];
+                                     ^UIImage *(NSInteger index, CGSize size) { return SGRMiniatureImage(pairs[i + index / 2][index % 2], size); })];
     }
     return [[SGModPage alloc] initWithTitle:@"Looks" intro:nil sections:@[SGSection(nil, rows)] footer:nil];
 }
