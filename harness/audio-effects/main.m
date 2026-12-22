@@ -921,23 +921,24 @@ static void checkCompander(void) {
 
 // The loudness of ITU-R BS.1770 at 48 kHz, without its gate.
 static double loudness(Audio audio) {
-    static const double shelf[5] = {1.53512485958697, -2.69169618940638, 1.19839281085285, -1.69065929318241, 0.73248077421585};
-    static const double pass[5] = {1, -2, 1, -1.99004745483398, 0.99007225036621};
+    static const SGBiquad shelf = {1.53512485958697, -2.69169618940638, 1.19839281085285, -1.69065929318241, 0.73248077421585};
+    static const SGBiquad pass = {1, -2, 1, -1.99004745483398, 0.99007225036621};
     double sum = 0;
     for (int c = 0; c < 2; c++) {
         const float *samples = c ? audio.right : audio.left;
-        double a[2] = {0}, b[2] = {0};
+        SGBiquadState a = {0}, b = {0};
         for (size_t i = 0; i < audio.frames; i++) {
-            double x = samples[i], y = shelf[0] * x + a[0];
-            a[0] = shelf[1] * x - shelf[3] * y + a[1];
-            a[1] = shelf[2] * x - shelf[4] * y;
-            double z = pass[0] * y + b[0];
-            b[0] = pass[1] * y - pass[3] * z + b[1];
-            b[1] = pass[2] * y - pass[4] * z;
+            double z = SGBiquadTick(&pass, &b, SGBiquadTick(&shelf, &a, samples[i]));
             sum += z * z;
         }
     }
     return -0.691 + 10 * log10(sum / audio.frames);
+}
+
+// What is left past the engine's block of delay, the change of level and a crossfade.
+static Audio settled(Audio audio) {
+    size_t skip = kSGDSPEngineBlock * 4;
+    return (Audio){audio.left + skip, audio.right + skip, audio.frames - skip};
 }
 
 static void checkAmbient(void) {
@@ -972,24 +973,20 @@ static void checkAmbient(void) {
     run(engine, a, kPattern1024);
     SGDSPEngineSetAmbient(engine, true, SGDSPAmbientWhite, 50);
     run(engine, b, kPattern1024);
-    // The engine is a block late, and the level eases over another.
-    memset(b.left, 0, kSGDSPEngineBlock * 2 * sizeof(float));
-    memset(b.right, 0, kSGDSPEngineBlock * 2 * sizeof(float));
-    double less = loudness(b) - loudness(a);
+    double less = loudness(settled(b)) - loudness(settled(a));
     SGDSPEngineSetSourceGain(engine, 0);
     Audio faded = makeAudio((size_t)kRate);
     run(engine, faded, kPattern1024);
-    size_t heard = 0;
-    for (size_t i = kSGDSPEngineBlock * 4; i < faded.frames; i++) heard += faded.left[i] != 0 || faded.right[i] != 0;
-    CHECK(heard == 0, "with the music faded out, as the sleep timer does, %zu frames are not silent", heard);
+    float peak;
+    bool silent = finiteAndBounded(settled(faded), 0, &peak);
+    CHECK(silent, "with the music faded out, as the sleep timer does, the peak is %g", peak);
     freeAudio(faded);
     SGDSPEngineSetSourceGain(engine, 1);
     SGDSPEngineSetAmbient(engine, true, SGDSPAmbientBrown, 50);
     SGDSPEngineSetAmbient(engine, false, SGDSPAmbientBrown, 50);
     run(engine, c, kPattern1024);
-    size_t left = 0;
-    for (size_t i = kSGDSPEngineBlock * 4; i < c.frames; i++) left += c.left[i] != 0 || c.right[i] != 0;
-    CHECK(fabs(less + 12) < 0.5 && left == 0, "50%% is %.1f dB under 100%%; switched off, %zu frames are not silent", -less, left);
+    silent = finiteAndBounded(settled(c), 0, &peak);
+    CHECK(fabs(less + 12) < 0.5 && silent, "50%% is %.1f dB under 100%%; switched off, the peak is %g", -less, peak);
     freeAudio(a);
     freeAudio(b);
     freeAudio(c);

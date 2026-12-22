@@ -71,15 +71,13 @@ void SGDSPReverbSetSend(SGDSPReverb *reverb, int preset);
 // Empties the room's tail. Off the render thread, or on it between two runs.
 void SGDSPReverbReset(SGDSPReverb *reverb);
 
-// Rain, waves, wind or a colored noise added to the music, made as it plays. `level` is a percentage, eased to over a
-// block; another sound is another state.
+// Rain, waves, wind or a colored noise added to the music, made as it plays. `level` is a percentage and
+// `volume` a gain on it that the state reads as it runs; both are eased to over a block.
 enum { SGDSPAmbientRain, SGDSPAmbientWaves, SGDSPAmbientWind, SGDSPAmbientWhite, SGDSPAmbientPink, SGDSPAmbientBrown, SGDSPAmbientSoundCount };
 typedef struct SGDSPAmbient SGDSPAmbient;
-SGDSPAmbient *SGDSPAmbientCreate(double rate, int sound, double level);
-void SGDSPAmbientSet(SGDSPAmbient *ambient, double level);
-int SGDSPAmbientSound(const SGDSPAmbient *ambient);
-// A gain on top of the level, 1 until set. The render thread, between two runs.
-void SGDSPAmbientFollow(SGDSPAmbient *ambient, float gain);
+SGDSPAmbient *SGDSPAmbientCreate(double rate, int sound, double level, const float *volume);
+// Answers false when the state plays another sound, which takes a new one.
+bool SGDSPAmbientSet(SGDSPAmbient *ambient, int sound, double level);
 void SGDSPAmbientRun(void *ambient, float *left, float *right, uint32_t frames);
 
 // A script in JSFX's shape: a desc: line and sliderN: defaults, then @init, @slider, @block and @sample
