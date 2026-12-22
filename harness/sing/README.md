@@ -257,10 +257,11 @@ three runs of it agree. A break of 10 s: 6 windows passed beside 8 with the mode
 
 ## Who sings when (`parts/`)
 
-Karaoke (Sing in the code) lowers a song's vocals so the user can sing them. A voice model splits the vocals from the
-music, 2 s of sound (a window) at a time, ahead of what plays. Three settings on the Karaoke page, all off at first, make
-it follow the lyrics: Your part (the user is the first or the second singer of a duet), Keep backing vocals and Rest in
-long breaks. `tweak/Sources/Shared/Sing/SingParts.m` works out from the times of the lyric lines when they act:
+Karaoke (Sing in the code) lowers a song's vocals to the level set on its page, or takes them out, so the user can sing
+them. A voice model splits the vocals from the music, 2 s of sound (a window) at a time, ahead of what plays. Three
+settings on the Karaoke page, all off at first, make it follow the lyrics: Your part (the user is the first or the
+second singer of a duet), Keep backing vocals and Rest in long breaks. `tweak/Sources/Shared/Sing/SingParts.m` works out
+from the times of the lyric lines when they act:
 
 - The vocals are lowered all the time, except where the first two settings leave them in. A song with one singer, or
   whose lyrics do not name the singers, has no other singer to leave in.
@@ -269,9 +270,10 @@ long breaks. `tweak/Sources/Shared/Sing/SingParts.m` works out from the times of
   line everyone sings is the user's.
 - With Keep backing vocals on, the backing vocals of a line are left in from 250 ms after its main vocals end to 250 ms
   after their own end. The model cannot tell the two apart, so they are lowered while both are sung.
-- The model rests, which saves heat and battery, in stretches of 8 s or more: always through the other singer's part, and
-  also where nobody sings once Rest in long breaks is on. A rest begins 2 s into the stretch and ends 1 s before the
-  stretch does. There is none in the first and last 12 s of a song, where Spotify may be fading into another song.
+- The model rests, which saves heat and battery, in stretches of 8 s or more: with Your part chosen, through the other
+  singer's part; with Rest in long breaks on, where nobody sings. The song plays untouched meanwhile. A rest begins 2 s
+  into the stretch and ends 1 s before the stretch does. There is none in the first and last 12 s of a song, where
+  Spotify may be fading into another song.
 
 `parts/run.sh` checks these rules on the Mac, on made-up lines and on `harness/lyrics/fixtures/duet.ttml`. It prints a
 line per check, then `all passed`, and needs no model. From the repo's root:
@@ -280,32 +282,38 @@ line per check, then `all passed`, and needs no model. From the repo's root:
 
 ### In Spotify, on the simulator
 
-This checks that the vocals change on time in the app, with a stand-in for the model that takes the whole song for vocals:
-the whole song gets quieter where vocals are lowered. How it sounds with a real model, and how it runs on an iPhone, were
-not checked (as of 2026-12-22). The simulator, given by its UDID, needs a Spotify account signed in.
+This checks that the vocals change on time in the app, by its log and with the sound muted. A stand-in replaces the
+model and takes the whole song for vocals. How it sounds with a real model, and how it runs on a real iPhone, were not
+checked (as of 2026-12-22). The simulator, given by its UDID, needs a Spotify account signed in, and the IPA is a
+decrypted one, as for any build. 8098 is any free port, the same one throughout: `scripts/phone.py` reaches the test
+build through it.
 
-    SIM_PORT=8098 SG_DRIVER=1 scripts/sim-build.sh <Spotify.ipa> --device <UDID>    (builds with the driver phone.py talks to, and launches)
+    SIM_PORT=8098 SG_DRIVER=1 scripts/sim-build.sh <Spotify.ipa> --device <UDID>   # a test build, installed and launched
     export PHONE_PORT=8098
-    scripts/phone.py pref --key spotifyglass.sing.devStandIn --value 1      (the stand-in)
-    scripts/phone.py pref --key spotifyglass.sing.part --value 1            (Your part: 1 the first singer, 2 the second)
-    scripts/phone.py pref --key spotifyglass.sing.keepBacking --value 1     (Keep backing vocals)
-    scripts/phone.py pref --key spotifyglass.sing.restInBreaks --value 1    (Rest in long breaks)
+    scripts/phone.py pref --key spotifyglass.sing.devStandIn --value 1     # the stand-in, read at launch
+    scripts/phone.py pref --key spotifyglass.sing.part --value 1           # Your part: 1 the first singer, 2 the second
+    scripts/phone.py pref --key spotifyglass.sing.keepBacking --value 1    # Keep backing vocals
+    scripts/phone.py pref --key spotifyglass.sing.restInBreaks --value 1   # Rest in long breaks
     xcrun simctl terminate <UDID> com.spotify.client
-    SIMCTL_CHILD_PHONE_PORT=8098 xcrun simctl launch <UDID> com.spotify.client    (the stand-in is read at launch)
-    scripts/phone.py gain 0                                                 (mutes the app until it is launched again)
-    scripts/phone.py sing 1                                                 (Karaoke on)
+    SIMCTL_CHILD_PHONE_PORT=8098 xcrun simctl launch <UDID> com.spotify.client
+    scripts/phone.py gain 0                                                # mute, until the next launch
+    scripts/phone.py sing 1                                                # Karaoke on
+    scripts/phone.py seek 38                                               # in seconds, with the duet below playing
+    scripts/phone.py log
 
-Play a duet, `scripts/phone.py seek` to a few seconds before a line, and read `scripts/phone.py log`: "the vocals stay in"
-is logged as they are left in, "the vocals go" as they are lowered, and every 30 s the windows the model ran for and passed.
-Afterwards `sing 0`, and `pref --key <key> --remove 1` for each of the four keys.
+The log has a line for each change, with the place in the song: `sing: the vocals stay in: another part is sung (42.28 s
+into the song)` as they are left in, `sing: the vocals go` as they are lowered. Every 30 s it counts the windows the
+model ran for and the ones it skipped ("passed in breaks"). Afterwards `sing 0`, and `pref --key <key> --remove 1` for
+each of the four keys.
 
-Flashing Lights by Kanye West, on an iPhone 18 Pro Max with iOS 27 and Spotify 9.1.90, 2026-12-22:
+Flashing Lights by Kanye West, the user as its first singer, on a simulated iPhone 18 Pro Max with iOS 27 and Spotify
+9.1.90, 2026-12-22:
 
 | Checked | By the rules | In the app |
 |---|---|---|
 | The other singer's line at 42.42 s: left in | from 42.27 s | from 42.28 s |
 | Backing vocals, main vocals ending at 104.00 s: left in | from 104.25 s | from 104.26 s |
-| A break from 191.5 to 202.8 s | rest from 193.5 to 201.8 s | 4 windows passed |
+| A break from 191.5 to 202.8 s | rest from 193.5 to 201.8 s | 4 windows skipped |
 
 ## Sing end to end in the simulator (`sim/main.m`)
 
