@@ -61,7 +61,10 @@ static SGRTileParts *partsOf(UIView *tile) {
         if ([sub isKindOfClass:UIImageView.class]) parts.cover = (UIImageView *)sub;
     }
     parts.square = holder.superview;
+    // The mod's own surface is a plain view of the tile's size too, and comes first in a tile that had no fill yet.
+    UIView *surface = objc_getAssociatedObject(tile, &kSurfaceKey);
     UIView *first = tile.subviews.firstObject;
+    if (first && first == surface) first = tile.subviews.count > 1 ? tile.subviews[1] : nil;
     if (object_getClass(first) == UIView.class && CGRectEqualToRect(first.frame, tile.bounds)) parts.fill = first;
     return parts;
 }
