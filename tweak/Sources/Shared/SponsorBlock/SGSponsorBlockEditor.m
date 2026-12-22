@@ -162,7 +162,7 @@ static UITableViewCell *buttonCell(NSString *title, UIColor *color, BOOL enabled
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
     UIListContentConfiguration *content = UIListContentConfiguration.cellConfiguration;
     content.text = title;
-    content.textProperties.color = enabled ? color ?: cell.tintColor : UIColor.tertiaryLabelColor;
+    content.textProperties.color = enabled ? color ?: SGGreen() : UIColor.tertiaryLabelColor;
     cell.contentConfiguration = content;
     cell.selectionStyle = enabled ? UITableViewCellSelectionStyleDefault : UITableViewCellSelectionStyleNone;
     cell.accessibilityTraits = UIAccessibilityTraitButton | (enabled ? 0 : UIAccessibilityTraitNotEnabled);
@@ -330,18 +330,26 @@ typedef NS_ENUM(NSInteger, SGEditorRow) { SGRowStart, SGRowEnd, SGRowCategory, S
     _draft = SGSponsorBlockDrafts(_episode).lastObject;
 
     UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 320, 64)];
-    _clock = [[UILabel alloc] initWithFrame:CGRectMake(20, 4, 280, 24)];
-    _clock.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+    _clock = [UILabel new];
     _clock.font = [UIFont monospacedDigitSystemFontOfSize:[UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline].pointSize weight:UIFontWeightRegular];
     _clock.textColor = UIColor.secondaryLabelColor;
     _clock.textAlignment = NSTextAlignmentCenter;
-    _timeline = [[SGSponsorBlockTimeline alloc] initWithFrame:CGRectMake(20, 32, 280, 24)];
-    _timeline.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+    _timeline = [[SGSponsorBlockTimeline alloc] initWithFrame:CGRectZero];
     _timeline.backgroundColor = UIColor.clearColor;
     _timeline.contentMode = UIViewContentModeRedraw;
     _timeline.duration = _duration;
-    [header addSubview:_clock];
-    [header addSubview:_timeline];
+    // Constraints, as the table lays its header out at no width first, and autoresized subviews keep the width they gain.
+    for (UIView *view in @[_clock, _timeline]) {
+        view.translatesAutoresizingMaskIntoConstraints = NO;
+        [header addSubview:view];
+        NSLayoutConstraint *trailing = [view.trailingAnchor constraintEqualToAnchor:header.trailingAnchor constant:-20];
+        trailing.priority = UILayoutPriorityRequired - 1;
+        [NSLayoutConstraint activateConstraints:@[
+            [view.leadingAnchor constraintEqualToAnchor:header.leadingAnchor constant:20], trailing,
+            [view.topAnchor constraintEqualToAnchor:header.topAnchor constant:view == _clock ? 4 : 32],
+            [view.heightAnchor constraintEqualToConstant:24],
+        ]];
+    }
     self.tableView.tableHeaderView = header;
 }
 
