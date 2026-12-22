@@ -209,9 +209,15 @@ static void pickTiles(void) {
     }
 }
 
+BOOL SGRLibraryPinnedRowAvailable(void) {
+    NSString *version = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
+    return version && [version compare:@"9.1.90" options:NSNumericSearch] != NSOrderedAscending
+        && NSClassFromString(@"_TtC28YourLibrary_YourLibraryXImpl30YourLibraryCompositionalLayout");
+}
+
 %ctor {
-    if (SGHidden(SGRKeyLibraryPinnedRow)) SGRedesignForceFlags(@"library pinned row", @{@"ios-feature-yourlibaryx.pinned_grid_style": @"always"});
-    if (!SGRedesignedUI() || !SGHidden(SGRKeyLibraryPinnedRow)) return;
+    if (SGHidden(SGRKeyLibraryPinnedRow) && SGRLibraryPinnedRowAvailable()) SGRedesignForceFlags(@"library pinned row", @{@"ios-feature-yourlibaryx.pinned_grid_style": @"always"});
+    if (!SGRedesignedUI() || !SGHidden(SGRKeyLibraryPinnedRow) || !SGRLibraryPinnedRowAvailable()) return;
     pickTiles();
     %init;
     SGRequireClasses(@[@"_TtC28YourLibrary_YourLibraryXImpl30YourLibraryCompositionalLayout"]);
