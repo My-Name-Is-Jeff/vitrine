@@ -565,7 +565,8 @@ void SGRActivate(UIView *source) {
         [logged addObject:name];
         SGLog(@"redesign kit: %@ fired through accessibility", name);
     }
-    if (![target accessibilityActivate]) fireTapRecognizers(source);
+    // Only a plain view, which does nothing when activated: a control that acted and answered NO would act twice.
+    if (![target accessibilityActivate] && [target class] == UIView.class) fireTapRecognizers(target);
 }
 
 BOOL SGRFire(UIControl *control) {
