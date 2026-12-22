@@ -430,8 +430,8 @@ static void *kReadyContext = &kReadyContext;
     if (CGRectEqualToRect(_square, square)) return;
     _square = square;
     // A path, so the shadow is drawn from it rather than from an offscreen pass over the layer every frame. In the
-    // layer's own coordinates, so it holds wherever -layoutSubviews puts the layer.
-    _shadow.shadowPath = [UIBezierPath bezierPathWithRoundedRect:(CGRect){CGPointZero, square.size} cornerRadius:kSquareRadius].CGPath;
+    // layer's own coordinates, so it holds wherever -layoutSubviews puts the layer; beside a disc that sizes it too.
+    if (!_disc) _shadow.shadowPath = [UIBezierPath bezierPathWithRoundedRect:(CGRect){CGPointZero, square.size} cornerRadius:kSquareRadius].CGPath;
     [self setNeedsLayout];
 }
 
@@ -477,9 +477,11 @@ static void *kReadyContext = &kReadyContext;
         holder.layer.cornerCurve = kCACornerCurveContinuous;
         holder.clipsToBounds = YES;
         if (_extension) _picture.frame = _extension.bounds;
+        BOOL resized = !CGSizeEqualToSize(_shadow.frame.size, square.size);
         _shadow.frame = square;
-        if (_disc) _shadow.shadowPath = [UIBezierPath bezierPathWithRoundedRect:(CGRect){CGPointZero, square.size} cornerRadius:kSquareRadius].CGPath;
+        if (_disc && resized) _shadow.shadowPath = [UIBezierPath bezierPathWithRoundedRect:(CGRect){CGPointZero, square.size} cornerRadius:kSquareRadius].CGPath;
         _shadow.hidden = bleeds;
+        if (!bleeds) _disc.covered = NO;
         self.scrim.hidden = !bleeds;
     }
     _motion.frame = bounds;
@@ -565,6 +567,9 @@ static void *kReadyContext = &kReadyContext;
         [self setNeedsLayout];
         [self layoutIfNeeded];
     }
+    // Once the clip is in over the disc, not under its fade.
+    __weak SGRAlbumHero *weakSelf = self;
+    [CATransaction setCompletionBlock:^{ [weakSelf sgr_coverDisc]; }];
     if (self.window) {
         CAMediaTimingFunction *curve = [CAMediaTimingFunction functionWithControlPoints:0.23 :1 :0.32 :1];
         CABasicAnimation *fade = [CABasicAnimation animationWithKeyPath:@"opacity"];
@@ -576,6 +581,10 @@ static void *kReadyContext = &kReadyContext;
         if (square) [self revealDissolveOver:fade.duration curve:curve];
     }
     [CATransaction commit];
+}
+
+- (void)sgr_coverDisc {
+    _disc.covered = _motion.opacity == 1;
 }
 
 // The power state is reported off the main thread.

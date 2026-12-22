@@ -52,7 +52,9 @@ static UIImage *face(CGRect bounds, UIImage *artwork) {
 
 // Two soft lobes of light across the disc from each other, top left and bottom right, one degree at a time.
 static UIImage *shine(CGRect bounds) {
-    return [[[UIGraphicsImageRenderer alloc] initWithBounds:bounds] imageWithActions:^(UIGraphicsImageRendererContext *context) {
+    static UIImage *drawn;   // the last size's: every album's disc has the same
+    if (CGSizeEqualToSize(drawn.size, bounds.size)) return drawn;
+    return drawn = [[[UIGraphicsImageRenderer alloc] initWithBounds:bounds] imageWithActions:^(UIGraphicsImageRendererContext *context) {
         [ring(bounds, 1, kHole) addClip];
         // Each wedge replaces the half of the one before that it lies over, so no seam shows between them.
         CGContextSetBlendMode(context.CGContext, kCGBlendModeCopy);
@@ -103,14 +105,25 @@ static UIImage *shine(CGRect bounds) {
 - (void)setArtwork:(UIImage *)artwork {
     if (_artwork == artwork) return;
     _artwork = artwork;
-    self.hidden = !artwork;
+    [self update];
     _drawn = CGSizeZero;
     [self setNeedsLayout];
 }
 
+- (void)setCovered:(BOOL)covered {
+    if (_covered == covered) return;
+    _covered = covered;
+    [self update];
+}
+
 - (void)didMoveToWindow {
     [super didMoveToWindow];
-    _shine.motionEffects = self.window && !SGRReduceMotion() ? @[_tilt] : @[];
+    [self update];
+}
+
+- (void)update {
+    self.hidden = !_artwork || _covered;
+    _shine.motionEffects = self.window && !self.hidden && !SGRReduceMotion() ? @[_tilt] : @[];
 }
 
 - (void)layoutSubviews {
