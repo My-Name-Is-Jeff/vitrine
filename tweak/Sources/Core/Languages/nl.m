@@ -1226,7 +1226,6 @@ const char *const SGLanguage_nl[] = {
     "Track numbers", "Tracknummers",
     "Tracks", "Tracks",
     "Translate any song", "Vertaal elk nummer",
-    "Translate any song from the lyrics' corner menu", "Vertaal elk nummer via het menu in de hoek van de songtekst",
     "Translate on iPhone", "Vertaal op iPhone",
     "Translation", "Vertaling",
     "Translation language", "Vertaaltaal",
@@ -1710,5 +1709,10 @@ const char *const SGLanguage_nl[] = {
     "%d changes need a restart", "%d wijzigingen vereisen een herstart",
     "Restart", "Herstarten",
     "Your changes apply when Spotify starts again. Spotify closes now; open it again to see them.", "Je wijzigingen gelden als Spotify opnieuw start. Spotify sluit nu; open het opnieuw om ze te zien.",
+    "API keys", "API-sleutels",
+    "AI", "AI",
+    "Your own keys, for lyrics. They stay in this iPhone's Keychain, and a settings backup leaves them out.", "Je eigen sleutels, voor songteksten. Ze blijven in de sleutelhanger van deze iPhone en zitten niet in een back-up van de instellingen.",
+    "How long an AI or a translator may take to answer.", "Hoelang een AI of vertaler over een antwoord mag doen.",
+    "A translator needs your own key, set in Mod Settings under API keys.", "Een vertaler heeft je eigen sleutel nodig. Die voeg je toe in de mod-instellingen, onder API-sleutels.",
     0,
 };
