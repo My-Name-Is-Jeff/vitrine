@@ -27,6 +27,15 @@ void SGSpotifyMetadata(NSData *body, void (^done)(NSData *data, NSInteger status
     ask(@"https://spclient.wg.spotify.com/extended-metadata/v0/extended-metadata", @"application/x-protobuf", body, done);
 }
 
+void SGSpotifyJSON(NSString *path, void (^done)(id json, NSInteger status)) {
+    ask([@"https://spclient.wg.spotify.com/" stringByAppendingString:path], @"application/json", nil, ^(NSData *data, NSInteger status, NSError *error) {
+        id json = status == 200 && data.length ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+        // Without the path's end, which can hold a search the user typed. The error's description holds the whole address.
+        if (!json) SGLog(@"spotify metadata: %@ status %ld, %@ %ld", path.stringByDeletingLastPathComponent, (long)status, error.domain, (long)error.code);
+        dispatch_async(dispatch_get_main_queue(), ^{ done(json, status); });
+    });
+}
+
 void SGSpotifyAlbumTracks(NSString *albumURI, void (^done)(NSArray<NSString *> *uris, NSString *error)) {
     NSString *address = [@"https://spclient.wg.spotify.com/context-resolve/v1/" stringByAppendingString:albumURI];
     ask(address, @"application/json", nil, ^(NSData *data, NSInteger status, NSError *failure) {

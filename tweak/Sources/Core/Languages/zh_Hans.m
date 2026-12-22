@@ -1688,5 +1688,12 @@ const char *const SGLanguage_zh_Hans[] = {
     "%d changes need a restart", "%d 项更改需要重新启动",
     "Restart", "重新启动",
     "Your changes apply when Spotify starts again. Spotify closes now; open it again to see them.", "更改会在 Spotify 再次启动时生效。Spotify 现在会关闭；请重新打开以查看。",
+    "Vitrine DJ", "Vitrine DJ",
+    "A DJ made on your phone, in place of Spotify's", "在你的手机上生成的 DJ，取代 Spotify 的 DJ",
+    "Start Vitrine DJ", "启动 Vitrine DJ",
+    "Plays a set now", "立即播放一组歌曲",
+    "Vitrine DJ plays sets of five songs in Spotify's DJ screen, without a voice. Sets take turns between songs you know, new ones, your mixes and the charts, and favor the mixes you skip less. It has a row in Your Library, and the DJ button in the player starts another set or takes a request.", "Vitrine DJ 在 Spotify 的 DJ 界面中播放每组五首的歌曲，没有语音。各组歌曲在你熟悉的歌、新歌、你的合辑和排行榜之间轮换，并优先选择你较少跳过的合辑。它在音乐库中有一行，播放器中的 DJ 按钮可以开始下一组或接受点歌。",
+    "Restart Spotify to turn on Vitrine DJ.", "重新启动 Spotify 以开启 Vitrine DJ。",
+    "Vitrine DJ found no songs. Try again.", "Vitrine DJ 没有找到歌曲。请重试。",
     0,
 };

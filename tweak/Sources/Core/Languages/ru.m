@@ -1689,5 +1689,12 @@ const char *const SGLanguage_ru[] = {
     "%d changes need a restart", "Изменений, требующих перезапуска: %d",
     "Restart", "Перезапустить",
     "Your changes apply when Spotify starts again. Spotify closes now; open it again to see them.", "Изменения вступят в силу при следующем запуске Spotify. Сейчас Spotify закроется — откройте его снова.",
+    "Vitrine DJ", "Vitrine DJ",
+    "A DJ made on your phone, in place of Spotify's", "Диджей, созданный на вашем телефоне, вместо диджея Spotify",
+    "Start Vitrine DJ", "Запустить Vitrine DJ",
+    "Plays a set now", "Включает сет сейчас",
+    "Vitrine DJ plays sets of five songs in Spotify's DJ screen, without a voice. Sets take turns between songs you know, new ones, your mixes and the charts, and favor the mixes you skip less. It has a row in Your Library, and the DJ button in the player starts another set or takes a request.", "Vitrine DJ играет сеты из пяти треков на экране диджея Spotify, без голоса. Сеты чередуют знакомые треки, новые, ваши миксы и чарты и отдают предпочтение миксам, которые вы реже пропускаете. У него есть строка в медиатеке, а кнопка диджея в плеере запускает новый сет или принимает заявку.",
+    "Restart Spotify to turn on Vitrine DJ.", "Перезапустите Spotify, чтобы включить Vitrine DJ.",
+    "Vitrine DJ found no songs. Try again.", "Vitrine DJ не нашёл треков. Попробуйте ещё раз.",
     0,
 };

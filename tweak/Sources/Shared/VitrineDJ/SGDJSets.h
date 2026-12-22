@@ -1,0 +1,36 @@
+// What Vitrine DJ plays next: which of its sources a set comes from, and which songs of it. Foundation only, so the
+// Mac harness (harness/vitrine-dj) builds it as the tweak does.
+#import <Foundation/Foundation.h>
+
+typedef NS_ENUM(NSInteger, SGDJKind) {
+    SGDJKindNow,        // daylist
+    SGDJKindFamiliar,   // On Repeat, Repeat Rewind, Your Top Songs, the most played songs of Listening stats
+    SGDJKindNew,        // Discover Weekly, Release Radar, radio of familiar songs
+    SGDJKindMix,        // Daily Mixes, mood and genre mixes
+    SGDJKindPopular,    // Today's Top Hits, Mega Hit Mix
+};
+
+enum { SGDJSetSize = 5, SGDJSetMinimum = 3 };
+
+@interface SGDJSource : NSObject
++ (instancetype)source:(NSString *)uri kind:(SGDJKind)kind;
+@property (nonatomic, copy) NSString *uri;   // what Spotify lists the songs of: a playlist, a station or a search
+@property (nonatomic) SGDJKind kind;
+@property (nonatomic, copy) NSArray<NSString *> *tracks;   // nil until loaded
+@property (nonatomic) BOOL spent;   // too few songs left that were not played lately
+@property (nonatomic) BOOL missed;   // did not load for the set being picked
+@end
+
+// The source of set number `set` (from 0): the kinds take turns, a kind with no source left is passed over, and the
+// source of the last set comes again only when it is the only one. `taste` weighs the sources of one kind by their
+// URI, each point doubling the chance. `random` answers 0 up to 1. Nil when every source is spent or missed.
+SGDJSource *SGDJNextSource(NSArray<SGDJSource *> *sources, NSUInteger set, NSString *last,
+                           NSDictionary<NSString *, NSNumber *> *taste, double (^random)(void));
+// Up to SGDJSetSize of the source's songs, none of them in `recent`; empty when fewer than SGDJSetMinimum are left.
+NSArray<NSString *> *SGDJPickSongs(SGDJSource *source, NSSet<NSString *> *recent, double (^random)(void));
+// The source's taste after one of its songs was left: a skip costs more than a finish earns, within -3 to 3.
+double SGDJTasteAfter(double taste, BOOL skipped);
+// The songs of a context-resolve answer, in its order, each once.
+NSArray<NSString *> *SGDJTracksIn(id json);
+// The playlists of a Made For You section.
+NSArray<NSString *> *SGDJPlaylistsIn(id json);

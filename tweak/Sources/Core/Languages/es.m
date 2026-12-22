@@ -1688,5 +1688,12 @@ const char *const SGLanguage_es[] = {
     "%d changes need a restart", "%d cambios necesitan reiniciar",
     "Restart", "Reiniciar",
     "Your changes apply when Spotify starts again. Spotify closes now; open it again to see them.", "Tus cambios se aplican cuando Spotify se inicia de nuevo. Spotify se cierra ahora; ábrelo otra vez para verlos.",
+    "Vitrine DJ", "Vitrine DJ",
+    "A DJ made on your phone, in place of Spotify's", "Un DJ creado en tu teléfono, en lugar del de Spotify",
+    "Start Vitrine DJ", "Iniciar Vitrine DJ",
+    "Plays a set now", "Reproduce una sesión ahora",
+    "Vitrine DJ plays sets of five songs in Spotify's DJ screen, without a voice. Sets take turns between songs you know, new ones, your mixes and the charts, and favor the mixes you skip less. It has a row in Your Library, and the DJ button in the player starts another set or takes a request.", "Vitrine DJ reproduce sesiones de cinco canciones en la pantalla del DJ de Spotify, sin voz. Las sesiones alternan canciones que conoces, nuevas, tus mixes y las listas de éxitos, y dan preferencia a los mixes que menos saltas. Tiene una fila en Tu biblioteca, y el botón del DJ en el reproductor inicia otra sesión o acepta una petición.",
+    "Restart Spotify to turn on Vitrine DJ.", "Reinicia Spotify para activar Vitrine DJ.",
+    "Vitrine DJ found no songs. Try again.", "Vitrine DJ no encontró canciones. Inténtalo de nuevo.",
     0,
 };

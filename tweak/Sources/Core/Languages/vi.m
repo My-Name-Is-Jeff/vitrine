@@ -1688,5 +1688,12 @@ const char *const SGLanguage_vi[] = {
     "%d changes need a restart", "%d thay đổi cần khởi động lại",
     "Restart", "Khởi động lại",
     "Your changes apply when Spotify starts again. Spotify closes now; open it again to see them.", "Các thay đổi có hiệu lực khi Spotify khởi động lại. Spotify sẽ đóng ngay bây giờ; hãy mở lại để xem.",
+    "Vitrine DJ", "Vitrine DJ",
+    "A DJ made on your phone, in place of Spotify's", "Một DJ được tạo trên điện thoại của bạn, thay cho DJ của Spotify",
+    "Start Vitrine DJ", "Bắt đầu Vitrine DJ",
+    "Plays a set now", "Phát một set ngay",
+    "Vitrine DJ plays sets of five songs in Spotify's DJ screen, without a voice. Sets take turns between songs you know, new ones, your mixes and the charts, and favor the mixes you skip less. It has a row in Your Library, and the DJ button in the player starts another set or takes a request.", "Vitrine DJ phát các set gồm năm bài hát trên màn hình DJ của Spotify, không có giọng nói. Các set luân phiên giữa bài bạn đã biết, bài mới, các bản mix của bạn và bảng xếp hạng, đồng thời ưu tiên những bản mix bạn ít bỏ qua. Nó có một hàng trong Thư viện, và nút DJ trong trình phát bắt đầu set khác hoặc nhận yêu cầu.",
+    "Restart Spotify to turn on Vitrine DJ.", "Khởi động lại Spotify để bật Vitrine DJ.",
+    "Vitrine DJ found no songs. Try again.", "Vitrine DJ không tìm thấy bài hát nào. Hãy thử lại.",
     0,
 };

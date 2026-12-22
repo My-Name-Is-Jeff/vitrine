@@ -1,0 +1,129 @@
+// Checks what Vitrine DJ picks (SGDJSets.m) and the Spotify messages it reads and edits (SGDJMessages.m).
+#import "Shared/AdBlock/Protobuf.h"
+#import "Shared/VitrineDJ/SGDJMessages.h"
+#import "Shared/VitrineDJ/SGDJSets.h"
+
+static int sFailed;
+#define CHECK(ok, ...) do { BOOL ok_ = (ok); if (!ok_) sFailed++; printf("%s  ", ok_ ? "ok  " : "FAIL"); printf(__VA_ARGS__); printf("\n"); } while (0)
+
+static NSArray<NSString *> *songs(NSString *name, int count) {
+    NSMutableArray *uris = [NSMutableArray array];
+    for (int i = 0; i < count; i++) [uris addObject:[NSString stringWithFormat:@"spotify:track:%@%d", name, i]];
+    return uris;
+}
+
+static SGDJSource *source(NSString *uri, SGDJKind kind) {
+    SGDJSource *s = [SGDJSource source:uri kind:kind];
+    s.tracks = songs(uri, 20);
+    return s;
+}
+
+static NSData *playRequest(NSString *context, NSString *prompt) {
+    NSMutableArray *fields = [NSMutableArray arrayWithObject:SGPBBytes(2, SGPBSerialize(@[SGPBString(3, context)]))];
+    if (prompt) {
+        NSData *body = SGPBSerialize(@[SGPBString(1, prompt), SGPBVarint(2, 3)]);
+        [fields addObject:SGPBBytes(7, SGPBSerialize(@[SGPBString(1, @"prompt"), SGPBString(3, [body base64EncodedStringWithOptions:0])]))];
+    }
+    return SGPBSerialize(fields);
+}
+
+static NSData *libraryRequest(NSArray<SGPBField *> *header) {
+    return SGPBSerialize(@[SGPBBytes(1, SGPBSerialize([@[SGPBVarint(12, 200)] arrayByAddingObjectsFromArray:header]))]);
+}
+
+static SGPBField *filters(const char *bytes) {
+    return SGPBBytes(14, SGPBSerialize(@[SGPBBytes(1, [NSData dataWithBytes:bytes length:strlen(bytes)])]));
+}
+
+static SGPBField *entity(NSString *name, NSString *uri, BOOL pinned) {
+    NSMutableArray *info = [NSMutableArray arrayWithArray:@[SGPBString(2, name), SGPBString(3, uri)]];
+    if (pinned) [info addObject:SGPBVarint(7, 1)];
+    return SGPBBytes(2, SGPBSerialize(@[SGPBBytes(1, SGPBSerialize(info))]));
+}
+
+static NSData *library(NSArray<SGPBField *> *entities, uint64_t total) {
+    NSArray *header = total ? @[SGPBVarint(17, total)] : @[];
+    return SGPBSerialize([[@[SGPBBytes(1, SGPBSerialize(header))] arrayByAddingObjectsFromArray:entities] arrayByAddingObject:SGPBVarint(98, 200)]);
+}
+
+// "total: name, name" as the answer reads.
+static NSString *told(NSData *answer) {
+    NSMutableArray *names = [NSMutableArray array];
+    uint64_t total = 0;
+    for (SGPBField *field in SGPBParse(answer)) {
+        if (field.number == 1) total = SGPBFirst(SGPBParse(field.payload), 17).varint;
+        if (field.number == 2) [names addObject:SGPBText(SGPBFirst(SGPBParse(SGPBFirst(SGPBParse(field.payload), 1).payload), 2))];
+    }
+    return [NSString stringWithFormat:@"%llu: %@", total, [names componentsJoinedByString:@", "]];
+}
+
+int main(void) {
+    @autoreleasepool {
+        double (^first)(void) = ^{ return 0.0; };
+        double (^last)(void) = ^{ return 0.999999; };
+
+        NSArray *all = @[source(@"day", SGDJKindNow), source(@"repeat", SGDJKindFamiliar), source(@"rewind", SGDJKindFamiliar),
+                         source(@"weekly", SGDJKindNew), source(@"mix", SGDJKindMix), source(@"hits", SGDJKindPopular)];
+        NSMutableArray *order = [NSMutableArray array];
+        NSString *before;
+        for (NSUInteger set = 0; set < 8; set++) {
+            before = SGDJNextSource(all, set, before, nil, first).uri;
+            [order addObject:before];
+        }
+        CHECK([[order componentsJoinedByString:@" "] isEqualToString:@"day repeat weekly mix repeat weekly mix hits"], "the kinds take turns: %s", [order componentsJoinedByString:@" "].UTF8String);
+        CHECK([SGDJNextSource(all, 1, @"repeat", nil, first).uri isEqualToString:@"rewind"], "the last set's source is not taken again");
+        CHECK([SGDJNextSource(@[all[1]], 0, @"repeat", nil, first).uri isEqualToString:@"repeat"], "unless it is the only one");
+        [all[0] setSpent:YES];
+        CHECK([SGDJNextSource(all, 0, nil, nil, first).uri isEqualToString:@"repeat"], "a spent kind is passed over");
+        CHECK(!SGDJNextSource(@[all[0]], 0, nil, nil, first), "nothing when all are spent");
+        CHECK([SGDJNextSource(all, 1, nil, @{@"repeat": @3, @"rewind": @-3}, ^{ return 0.9; }).uri isEqualToString:@"repeat"] &&
+              [SGDJNextSource(all, 1, nil, nil, ^{ return 0.9; }).uri isEqualToString:@"rewind"], "taste weighs the choice");
+
+        [all[0] setSpent:NO];
+        [all[0] setMissed:YES];
+        CHECK([SGDJNextSource(all, 0, nil, nil, first).uri isEqualToString:@"repeat"] && !SGDJNextSource(@[all[0]], 0, @"day", nil, first), "one that did not load is passed over");
+
+        SGDJSource *mix = all[4];
+        NSArray *set = SGDJPickSongs(mix, NSSet.set, last);
+        CHECK(set.count == SGDJSetSize && [NSSet setWithArray:set].count == SGDJSetSize, "a set is five different songs");
+        CHECK(![[NSSet setWithArray:SGDJPickSongs(mix, [NSSet setWithArray:set], last)] intersectsSet:[NSSet setWithArray:set]], "songs played lately stay out");
+        CHECK(SGDJPickSongs(mix, [NSSet setWithArray:songs(@"mix", 17)], first).count == 3, "three songs left make a set");
+        CHECK(SGDJPickSongs(mix, [NSSet setWithArray:songs(@"mix", 18)], first).count == 0, "two do not");
+        CHECK(SGDJTasteAfter(0, YES) == -0.5 && SGDJTasteAfter(0, NO) == 0.25 && SGDJTasteAfter(3, NO) == 3 && SGDJTasteAfter(-3, YES) == -3, "taste moves within its bounds");
+
+        id resolved = @{@"pages": @[@{@"tracks": @[@{@"uri": @"spotify:track:a"}, @{@"uri": @"spotify:episode:b"}, @{@"uri": NSNull.null}]}, NSNull.null, @{@"tracks": @[@{@"uri": @"spotify:track:c"}]}]};
+        CHECK([SGDJTracksIn(resolved) isEqual:(@[@"spotify:track:a", @"spotify:track:c"])], "songs read from every page");
+        CHECK(SGDJTracksIn(@{@"pages": @[@{@"tracks": @[@{@"uri": @"spotify:track:a"}, @{@"uri": @"spotify:track:a"}]}]}).count == 1, "a song listed twice counts once");
+        CHECK([SGDJPlaylistsIn(@{@"contents": @{@"items": @[@{@"uri": @"spotify:playlist:a"}, @{@"uri": @"spotify:section:b"}]}}) isEqual:@[@"spotify:playlist:a"]], "playlists read from a section");
+        CHECK(!SGDJTracksIn(nil).count && !SGDJTracksIn(@[]).count && !SGDJPlaylistsIn(@{@"contents": @"x"}).count, "another shape reads as nothing");
+
+        NSString *prompt;
+        CHECK(SGDJPlayRequest(playRequest(SGDJPlaylistURI, nil), &prompt) && !prompt, "a play of the DJ is known");
+        CHECK(SGDJPlayRequest(playRequest(SGDJPlaylistURI, @"Late morning pop"), &prompt) && [prompt isEqualToString:@"Late morning pop"], "with what it was asked for");
+        CHECK(!SGDJPlayRequest(playRequest(@"spotify:playlist:other", @"x"), &prompt), "a play of another playlist is not");
+        CHECK(!SGDJPlayRequest([@"nonsense" dataUsingEncoding:NSUTF8StringEncoding], &prompt), "nor are other bytes");
+
+        CHECK(SGDJLibraryPartOf(libraryRequest(@[])) == SGDJLibraryFirst && SGDJLibraryPartOf(libraryRequest(@[SGPBBytes(14, nil)])) == SGDJLibraryFirst, "the library's start");
+        CHECK(SGDJLibraryPartOf(libraryRequest(@[SGPBVarint(11, 200)])) == SGDJLibraryLater, "a later stretch");
+        CHECK(SGDJLibraryPartOf(libraryRequest(@[filters("\x02")])) == SGDJLibraryFirst, "the Playlists filter has it");
+        CHECK(SGDJLibraryPartOf(libraryRequest(@[filters("\x01")])) == SGDJLibraryOther && SGDJLibraryPartOf(libraryRequest(@[filters("\x02\x66")])) == SGDJLibraryOther, "other filters do not");
+        CHECK(SGDJLibraryPartOf(libraryRequest(@[SGPBVarint(16, 7)])) == SGDJLibraryOther, "nor does a folder");
+        CHECK(SGDJLibraryPartOf(libraryRequest(@[SGPBString(13, @"vitr")])) == SGDJLibraryFirst && SGDJLibraryPartOf(libraryRequest(@[SGPBString(13, @"abba")])) == SGDJLibraryOther, "a search finds it by its name");
+        CHECK([SGDJLibraryShifted(libraryRequest(@[SGPBVarint(11, 200)])) isEqual:libraryRequest(@[SGPBVarint(11, 199)])], "a later stretch is asked one row earlier");
+
+        BOOL held;
+        SGPBField *liked = entity(@"Liked Songs", @"spotify:playlist:liked", YES), *album = entity(@"Album", @"spotify:album:a", NO);
+        CHECK([told(SGDJLibraryAnswer(library(@[liked, album], 2), SGDJLibraryFirst, &held)) isEqualToString:@"3: Liked Songs, Vitrine DJ, Album"], "the row goes under the pinned ones");
+        CHECK([told(SGDJLibraryAnswer(library(@[liked], 1), SGDJLibraryFirst, &held)) isEqualToString:@"2: Liked Songs, Vitrine DJ"], "also when all are pinned");
+        CHECK([told(SGDJLibraryAnswer(library(@[], 0), SGDJLibraryFirst, &held)) isEqualToString:@"1: Vitrine DJ"], "and in an empty library");
+        CHECK([told(SGDJLibraryAnswer(library(@[album], 300), SGDJLibraryLater, &held)) isEqualToString:@"301: Album"], "a later stretch only counts it");
+        CHECK([told(SGDJLibraryAnswer(library(@[album, entity(@"DJ", SGDJPlaylistURI, NO)], 2), SGDJLibraryFirst, &held)) isEqualToString:@"2: Album, Vitrine DJ"], "Spotify's own DJ is renamed in its place");
+        CHECK(held, "and told of");
+        CHECK([told(SGDJLibraryAnswer(library(@[album, entity(@"DJ", SGDJPlaylistURI, NO)], 300), SGDJLibraryLater, &held)) isEqualToString:@"300: Album"] && held, "in a later stretch it is taken out, as the row at the start stands for it");
+        CHECK([SGDJLibraryList(libraryRequest(@[SGPBVarint(11, 200)])) isEqual:SGDJLibraryList(libraryRequest(@[]))] &&
+              ![SGDJLibraryList(libraryRequest(@[filters("\x02")])) isEqual:SGDJLibraryList(libraryRequest(@[]))], "stretches of one list are known as one, another filter as another");
+        CHECK(!SGDJLibraryAnswer([@"nonsense" dataUsingEncoding:NSUTF8StringEncoding], SGDJLibraryFirst, &held), "other bytes are left alone");
+        printf(sFailed ? "%d FAILED\n" : "all passed\n", sFailed);
+    }
+    return sFailed ? 1 : 0;
+}
