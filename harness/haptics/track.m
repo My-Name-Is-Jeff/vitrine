@@ -3,7 +3,8 @@
 // one from a provider that failed, one with no ISRC), and Apple's catalog songs matched and each rejection.
 //     ./build.sh && build/track
 #import "Shared/Haptics/SGHapticTrack.h"
-#import "Shared/AdBlock/Protobuf.h"
+#import "Shared/SpotifyMetadata/SGExtendedMetadata.h"
+#import "Shared/SpotifyMetadata/SGPlayCounts.h"
 
 static int failures;
 
@@ -29,6 +30,17 @@ static NSData *reply(NSString *uri, uint64_t entityStatus, NSString *isrc, NSNum
     return message(@[SGPBBytes(1, [NSData data]), SGPBBytes(2, message(array))]);
 }
 
+// One kind of thing said of several tracks: a name or a play count by URI.
+static SGPBField *said(uint64_t kind, NSDictionary<NSString *, id> *byURI) {
+    NSMutableArray *array = [NSMutableArray arrayWithObject:SGPBVarint(2, kind)];
+    [byURI enumerateKeysAndObjectsUsingBlock:^(NSString *uri, id value, BOOL *stop) {
+        SGPBField *inner = [value isKindOfClass:NSString.class] ? SGPBString(2, value) : SGPBVarint(3, [value unsignedLongLongValue]);
+        [array addObject:SGPBBytes(3, message(@[SGPBBytes(1, message(@[SGPBVarint(1, 200)])), SGPBString(2, uri),
+                                                SGPBBytes(3, message(@[SGPBBytes(2, message(@[inner]))]))]))];
+    }];
+    return SGPBBytes(2, message(array));
+}
+
 int main(void) {
     @autoreleasepool {
         NSString *uri = @"spotify:track:4uLU6hMCjMI75M1A2tKUQC";
@@ -41,7 +53,7 @@ int main(void) {
         check(!SGHapticIsTrackURI(@"spotify:episode:4uLU6hMCjMI75M1A2tKUQC") && !SGHapticIsTrackURI(@"spotify:local:a:b:c:215")
               && !SGHapticIsTrackURI(@"spotify:track:4uLU6hMCjMI75M1A2tKUQ"), @"an episode, a local file or a short id is not");
 
-        NSArray<SGPBField *> *request = SGPBParse(SGHapticTrackRequest(uri));
+        NSArray<SGPBField *> *request = SGPBParse(SGMetadataRequest(@[uri], @[@(SGMetadataTrack)]));
         NSArray<SGPBField *> *entity = SGPBParse(SGPBFirst(request, 2).payload);
         NSArray<SGPBField *> *query = SGPBParse(SGPBFirst(entity, 2).payload);
         check([SGPBText(SGPBFirst(entity, 1)) isEqualToString:uri] && SGPBFirst(query, 1).varint == 10, @"the request names the URI and TRACK_V4");
@@ -87,6 +99,14 @@ int main(void) {
         check([SGHapticSongIn(@[song(@"live", code, @260000, @YES), song(@"studio", code, @215000, @YES)], code, 215000) isEqualToString:@"studio"],
               @"of two with the ISRC, the one of the right length");
         check(!SGHapticSongIn((id)@{}, code, 215000) && !SGHapticSongIn(@[@"x", @{}], code, 215000), @"anything but songs is passed over");
+
+        NSArray<SGPBField *> *asked = SGPBParse(SGMetadataRequest(@[@"a", @"b"], @[@10, @185]));
+        check(asked.count == 2 && SGPBParse(asked[1].payload).count == 3, @"two tracks, two kinds of each");
+        NSDictionary *counts = SGPlayCountsIn(message(@[
+            said(10, @{@"a": @"Espresso", @"b": @"Intro", @"c": @"Intro", @"d": @"Twice", @"e": @"Twice", @"f": @"Unknown", @"g": @"Half", @"h": @"Half"}),
+            said(185, @{@"a": @3294567486, @"b": @5, @"c": @6, @"d": @7, @"e": @7, @"g": @8, @"x": @9})]));
+        check([counts isEqual:(@{@"Espresso": @3294567486, @"Twice": @7})], @"counts by title; two of one title only where they agree, none unknown");
+        check(SGPlayCountsIn([NSData data]).count == 0 && SGPlayCountsIn([@"junk" dataUsingEncoding:NSUTF8StringEncoding]).count == 0, @"no counts in nothing or in junk");
 
         printf("%s: %d failed\n", failures ? "FAILED" : "all passed", failures);
     }

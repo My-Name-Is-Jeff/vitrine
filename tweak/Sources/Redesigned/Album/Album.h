@@ -15,6 +15,7 @@
 //     AlbumCover.m     the picture the user picks for one album, stored by its id, shown by the header
 //     AlbumRows.x      the track rows on the field with no surface of their own and a hairline between them,
 //                      and no artist line where it only repeats the album's (AlbumCredits.m decides)
+//     AlbumCounts.m    how often each track was played, on its second line
 //     AlbumLocalRows.m the rows of a Local Files on this template, placed as a playlist's are
 //     AlbumNote.m      Apple Music's note about the album, under the line that counts its songs, and its genre
 //     AlbumSections.x  everything under the tracks dropped but the album's own line and its copyright: no
@@ -56,6 +57,18 @@ void SGRAlbumRemoveNote(UICollectionViewCell *cell);
 // AlbumRows.x. Each track row's number at its leading edge, as the Music app has it; on until switched off
 // (AlbumSettings.m).
 #define SGRKeyAlbumTrackNumbers @"spotifyglass.redesign.album.trackNumbers"
+// AlbumCounts.m. How often each track was played on Spotify, on its second line; off until switched on.
+#define SGRKeyAlbumPlayCounts @"spotifyglass.redesign.album.playCounts"
+BOOL SGRAlbumCountsOn(void);
+// Asks once for each album the page shows; `arrived` runs when the answer came, with counts or without. The switch is read here.
+void SGRAlbumAskCounts(UIView *page, NSString *albumID, void (^arrived)(void));
+// The count of the track with the title, written out, or nil. `coming` says the page still waits for its counts.
+NSString *SGRAlbumCountOf(UIView *page, NSString *title, BOOL *coming);
+// The text from where the row's artists start to `end`, both in the row's coordinates.
+void SGRAlbumLayCount(UIView *row, UILabel *artists, NSString *text, CGFloat end);
+void SGRAlbumRemoveCount(UIView *row);
+// AlbumRows.x. Lays the page's track rows out again.
+void SGRAlbumLayRows(UIView *page);
 // The album's artist as the header of the page `view` is on shows it, for the rows to compare theirs with. A
 // change lays the page's track rows out again; the same artist again is a no-op.
 void SGRAlbumSetArtist(UIView *view, NSString *artist);
