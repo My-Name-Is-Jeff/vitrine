@@ -1717,5 +1717,9 @@ const char *const SGLanguage_vi[] = {
     "Deep water", "Nước sâu",
     "Track position", "Vị trí phát",
     "For songs on an upright iPhone. The lyrics page and everything else keep the Standard player", "Dành cho bài hát trên iPhone cầm dọc. Trang lời bài hát và mọi thứ khác giữ trình phát tiêu chuẩn",
+    "App look", "Giao diện ứng dụng",
+    "Glossy day", "Bóng ban ngày",
+    "Glossy night", "Bóng ban đêm",
+    "Home, Library, the tab bar and the now playing bar. Every other screen stays as it is", "Trang chủ, Thư viện, thanh tab và thanh đang phát. Các màn hình khác giữ nguyên",
     0,
 };

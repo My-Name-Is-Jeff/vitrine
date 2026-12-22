@@ -1717,5 +1717,9 @@ const char *const SGLanguage_de[] = {
     "Deep water", "Tiefes Wasser",
     "Track position", "Titelposition",
     "For songs on an upright iPhone. The lyrics page and everything else keep the Standard player", "Für Titel auf einem aufrecht gehaltenen iPhone. Die Songtextseite und alles andere behalten den Standard-Player",
+    "App look", "App-Design",
+    "Glossy day", "Glanz bei Tag",
+    "Glossy night", "Glanz bei Nacht",
+    "Home, Library, the tab bar and the now playing bar. Every other screen stays as it is", "Start, Bibliothek, Tab-Leiste und Wiedergabeleiste. Alle anderen Seiten bleiben, wie sie sind",
     0,
 };

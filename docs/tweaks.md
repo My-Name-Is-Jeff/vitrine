@@ -830,6 +830,13 @@ Redesigned:
                   the player hidden, opening or closing, the phone hot, or with Low Power Mode or Reduce Motion. While a style shows, the
                   field, the clip and the visualizer under it stop, and the cover does not fly between the bar and the player. With
                   Standard no hook of PlayerSkin.x is installed
+                  App looks (AppLook.h lists their files), picked on the Appearance page and read at launch: Home, Library, the
+                  tab bar and the now playing bar drawn as something else, with every other screen as it is. A look is one SGRLook
+                  in AppLook.m, which holds its colors, type and shapes. It draws under or over Spotify's own views, which keep
+                  their touches and VoiceOver. The backdrop is one picture, drawn once per page size off the main thread, and it
+                  stands still: scrolling moves it only on Home, and only until its water fills the page. A light look puts dark
+                  text on Library and on Home's title and tiles (the UILabel hooks of LookPages.x). With Standard no hook of
+                  LookPages.x is installed
     Lyrics/       the full screen lyrics page on glass with Apple Music style lyrics over it, always on (SGRKaraokeView,
                   which the player shows in itself too, Player/PlayerLyrics.x, where with Hide the controls set to
                   Everything, everything else -- the header row, the thumbnail, the title row and the controls --

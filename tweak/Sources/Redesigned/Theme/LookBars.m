@@ -1,0 +1,163 @@
+#import <objc/runtime.h>
+#import "Core/SGCore.h"
+#import "Redesigned/Kit/SGRKit.h"
+#import "AppLook.h"
+#import "LookKit.h"
+
+#pragma mark - the tab bar
+
+// Drawn over UIKit's platter: the plate, the chosen tab, and each tab's glyph and name where UIKit has them. UIKit's own
+// tabs stay under it for touches and VoiceOver.
+@interface SGRLookTabs : UIView
+@property (nonatomic, strong) UIImageView *plate, *chosen;
+@property (nonatomic, strong) NSMutableArray<UIImageView *> *glyphs;
+@property (nonatomic, strong) NSMutableArray<UILabel *> *names;
+@property (nonatomic) NSInteger index;
+@end
+
+@implementation SGRLookTabs
+- (instancetype)initWithFrame:(CGRect)frame {
+    if (!(self = [super initWithFrame:frame])) return nil;
+    self.userInteractionEnabled = NO;
+    self.accessibilityElementsHidden = YES;
+    // UIKit puts its bubble and the tab it lights back on top as it moves them.
+    self.layer.zPosition = 1000;
+    _plate = [UIImageView new];
+    _chosen = [UIImageView new];
+    _glyphs = [NSMutableArray array];
+    _names = [NSMutableArray array];
+    _index = NSNotFound;
+    [self addSubview:_plate];
+    [self addSubview:_chosen];
+    return self;
+}
+
+- (void)countTo:(NSUInteger)count {
+    while (_glyphs.count > count) {
+        [_glyphs.lastObject removeFromSuperview];
+        [_names.lastObject removeFromSuperview];
+        [_glyphs removeLastObject];
+        [_names removeLastObject];
+    }
+    while (_glyphs.count < count) {
+        UIImageView *glyph = [UIImageView new];
+        glyph.contentMode = UIViewContentModeScaleAspectFit;
+        UILabel *name = [UILabel new];
+        name.textAlignment = NSTextAlignmentCenter;
+        name.adjustsFontSizeToFitWidth = YES;
+        name.minimumScaleFactor = 0.8;
+        [_glyphs addObject:glyph];
+        [_names addObject:name];
+        [self addSubview:glyph];
+        [self addSubview:name];
+    }
+}
+@end
+
+// UIKit's tabs from the leading side, without the copy it lights under its bubble.
+static NSArray<UIView *> *tabsIn(UIView *platter) {
+    NSMutableArray<UIView *> *tabs = [NSMutableArray array];
+    for (UIView *content in platter.subviews) {
+        if (!SGClassNamed(content.class, @"ContentView") || SGClassNamed(content.class, @"SelectedContent")) continue;
+        for (UIView *tab in content.subviews) if ([tab isKindOfClass:UIControl.class] && !tab.hidden) [tabs addObject:tab];
+    }
+    BOOL rightToLeft = platter.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    [tabs sortUsingComparator:^NSComparisonResult(UIView *a, UIView *b) {
+        CGFloat ax = a.center.x, bx = b.center.x;
+        return ax == bx ? NSOrderedSame : (ax < bx) != rightToLeft ? NSOrderedAscending : NSOrderedDescending;
+    }];
+    return tabs;
+}
+
+void SGRLookDressTabBar(UITabBar *bar, UIView *platter, UITabBarItem *chosen) {
+    SGRLook *look = SGRLookNow();
+    if (!look || !platter) return;
+    static char kTabsKey;
+    SGRLookTabs *tabs = objc_getAssociatedObject(bar, &kTabsKey);
+    if (!tabs) {
+        tabs = [SGRLookTabs new];
+        objc_setAssociatedObject(bar, &kTabsKey, tabs, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (platter.subviews.lastObject != tabs) [platter addSubview:tabs];
+    CGSize size = platter.bounds.size;
+    tabs.frame = platter.bounds;
+    tabs.plate.frame = tabs.bounds;
+    tabs.plate.image = SGRLookPlate(size, size.height / 2);
+
+    NSArray<UIView *> *theirs = tabsIn(platter);
+    NSArray<UITabBarItem *> *items = bar.items;
+    NSUInteger count = MIN(theirs.count, items.count);
+    [tabs countTo:count];
+    NSUInteger index = chosen ? [items indexOfObject:chosen] : NSNotFound;
+    if (index >= count) index = NSNotFound;
+    // A circle of the minimized bar holds one glyph and no name.
+    BOOL circle = size.width < size.height * 1.3;
+    UIFont *font = SGRLookFont([UIFont systemFontOfSize:10 weight:UIFontWeightSemibold]);
+    for (NSUInteger i = 0; i < count; i++) {
+        CGRect frame = [theirs[i].superview convertRect:theirs[i].frame toView:platter];
+        BOOL lit = i == index;
+        UIImageView *glyph = tabs.glyphs[i];
+        UILabel *name = tabs.names[i];
+        UIImage *image = items[i].selectedImage ?: items[i].image;
+        glyph.image = SGRLookGlyph(image, lit);
+        BOOL named = !circle && items[i].title.length;
+        CGFloat side = 28, top = named ? 7 : (size.height - side) / 2;
+        glyph.bounds = CGRectMake(0, 0, side, side);
+        glyph.center = CGPointMake(circle ? size.width / 2 : CGRectGetMidX(frame), top + side / 2);
+        name.hidden = !named;
+        name.font = font;
+        name.text = items[i].title;
+        name.textColor = lit ? look.chosenInk : look.barInk;
+        name.frame = CGRectMake(CGRectGetMinX(frame) + 2, top + side + 1, frame.size.width - 4, ceil(font.lineHeight));
+        if (!lit) continue;
+        CGRect plate = circle ? CGRectInset(tabs.bounds, 5, 5) : CGRectMake(CGRectGetMinX(frame), 4, frame.size.width, size.height - 8);
+        if (!circle) {
+            // The outer tabs' reaches the plate's end as far as its own rim leaves room.
+            CGFloat left = i == 0 ? 4 : CGRectGetMinX(plate), right = i == count - 1 ? size.width - 4 : CGRectGetMaxX(plate);
+            plate.origin.x = left;
+            plate.size.width = right - left;
+        }
+        void (^move)(void) = ^{ tabs.chosen.frame = plate; };
+        BOOL moved = tabs.index != NSNotFound && tabs.index != (NSInteger)i && tabs.window && !UIAccessibilityIsReduceMotionEnabled();
+        tabs.chosen.image = SGRLookChosen(plate.size);
+        if (moved) SGRAnimate(SGRMotionFade, move, nil);
+        else move();
+    }
+    tabs.chosen.hidden = index == NSNotFound;
+    tabs.index = index;
+}
+
+#pragma mark - the now playing bar
+
+void SGRLookDressCard(UIVisualEffectView *glass, UIView *bar, CGFloat radius) {
+    SGRLook *look = SGRLookNow();
+    if (!look || ![glass isKindOfClass:UIVisualEffectView.class]) return;
+    static char kPlateKey, kDiscKey, kPlayKey;
+    UIImageView *plate = objc_getAssociatedObject(glass, &kPlateKey);
+    if (!plate) {
+        plate = [UIImageView new];
+        plate.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        objc_setAssociatedObject(glass, &kPlateKey, plate, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [glass.contentView insertSubview:plate atIndex:0];
+    }
+    plate.frame = glass.contentView.bounds;
+    plate.image = SGRLookPlate(glass.bounds.size, radius);
+
+    static char kConnectKey, kPlusKey;
+    if (look.light) {
+        SGRLookInkGlyph(SGRFindByIdentifier(bar, @"Components.ConnectButtonOutputSwitcher", &kConnectKey), look.barInk);
+        SGRLookInkGlyph(SGRFindByIdentifier(bar, @"Components.UI.AddToButton", &kPlusKey), look.barInk);
+    }
+
+    UIView *play = SGRFindByIdentifier(bar, @"SPTNowPlayingPlayButton", &kPlayKey);
+    if (!look.playDisc || !play) return;
+    UIImageView *disc = objc_getAssociatedObject(play, &kDiscKey);
+    if (!disc) {
+        CGFloat side = 36;
+        disc = [[UIImageView alloc] initWithImage:look.playDisc(side)];
+        disc.bounds = CGRectMake(0, 0, side, side);
+        objc_setAssociatedObject(play, &kDiscKey, disc, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (play.subviews.firstObject != disc) [play insertSubview:disc atIndex:0];
+    disc.center = CGPointMake(CGRectGetMidX(play.bounds), CGRectGetMidY(play.bounds));
+}

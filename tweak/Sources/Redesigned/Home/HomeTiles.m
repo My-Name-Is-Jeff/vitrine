@@ -18,6 +18,7 @@
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Home.h"
+#import "Redesigned/Theme/AppLook.h"
 
 // How far the cover sits in from the tile's top, bottom and leading edges, and its corners there (the reference's
 // 37pt covers at 5pt in, with corners of about 6).
@@ -227,6 +228,7 @@ void SGRHomeUnstyleTile(UIView *button) {
 
 static void tint(UIView *tile, UIView *surface, UIColor *color, BOOL animated) {
     color = color ?: untinted();
+    if (SGRLookNow().tile) color = SGRLookNow().tile(color);
     if ([surface.backgroundColor isEqual:color]) return;
     if (!animated || !tile.window) {
         surface.backgroundColor = color;

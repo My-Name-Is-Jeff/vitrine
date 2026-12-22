@@ -1717,5 +1717,9 @@ const char *const SGLanguage_ko[] = {
     "Deep water", "깊은 물",
     "Track position", "재생 위치",
     "For songs on an upright iPhone. The lyrics page and everything else keep the Standard player", "세로로 든 iPhone에서 노래를 재생할 때 쓰입니다. 가사 페이지와 나머지는 표준 플레이어를 유지합니다",
+    "App look", "앱 모습",
+    "Glossy day", "광택 낮",
+    "Glossy night", "광택 밤",
+    "Home, Library, the tab bar and the now playing bar. Every other screen stays as it is", "홈, 내 라이브러리, 탭 바, 지금 재생 중 바에 쓰입니다. 다른 화면은 그대로입니다",
     0,
 };

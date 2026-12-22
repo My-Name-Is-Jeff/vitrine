@@ -1717,5 +1717,9 @@ const char *const SGLanguage_zh_Hans[] = {
     "Deep water", "深水",
     "Track position", "播放位置",
     "For songs on an upright iPhone. The lyrics page and everything else keep the Standard player", "用于竖屏 iPhone 上的歌曲。歌词页和其他内容仍使用标准播放器",
+    "App look", "应用外观",
+    "Glossy day", "光泽·白天",
+    "Glossy night", "光泽·夜晚",
+    "Home, Library, the tab bar and the now playing bar. Every other screen stays as it is", "主页、音乐库、标签栏和正在播放栏。其他页面保持不变",
     0,
 };

@@ -35,6 +35,7 @@
 #import "Redesigned/Navbar/TabBarGeometry.h"
 #import "Redesigned/Pages/Pages.h"
 #import "Redesigned/Player/Player.h"
+#import "Redesigned/Theme/AppLook.h"
 #import <objc/message.h>
 #import <QuartzCore/QuartzCore.h>
 
@@ -1203,7 +1204,7 @@ static void tuckExtras(UIView *bar, BOOL tuck) {
     [super layoutSubviews];
     if (!SGRIsEffectiveCompact()) {
         CGSize size = self.bounds.size;
-        UIColor *primary = SGRPrimary(), *secondary = SGRSecondary();
+        UIColor *primary = SGRLookNow().barInk ?: SGRPrimary(), *secondary = SGRLookNow().barDim ?: SGRSecondary();
         if (![_title.textColor isEqual:primary]) _title.textColor = primary;
         if (![_artists.textColor isEqual:secondary]) _artists.textColor = secondary;
         UIFont *titleFont = SGRFont(UIFontTextStyleSubheadline, UIFontWeightSemibold, UIContentSizeCategoryLarge);
@@ -1233,9 +1234,9 @@ static void tuckExtras(UIView *bar, BOOL tuck) {
     });
     [UIView performWithoutAnimation:^{
         CGSize size = self.bounds.size;
-        UIColor *primary = SGRPrimary();
+        UIColor *primary = SGRLookNow().barInk ?: SGRPrimary();
         if (![_title.textColor isEqual:primary]) _title.textColor = primary;
-        UIColor *artistColor = !SGRIncreaseContrast() ? artistGray : SGRSecondary();
+        UIColor *artistColor = SGRLookNow().barDim ?: !SGRIncreaseContrast() ? artistGray : SGRSecondary();
         if (![_artists.textColor isEqual:artistColor]) _artists.textColor = artistColor;
         if (_title.font != compactTitleFont && ![_title.font isEqual:compactTitleFont]) _title.font = compactTitleFont;
         if (_artists.font != compactArtistsFont && ![_artists.font isEqual:compactArtistsFont]) _artists.font = compactArtistsFont;
@@ -1746,6 +1747,8 @@ static void styleNowPlayingBar(UIViewController *container) {
     UIView *film = SGRGlassFilm(container.view, &kTintKey, glass, radius);
     if (SGRLegacyTabBarOn()) film.layer.cornerCurve = compactGlass ? kCACornerCurveCircular : kCACornerCurveContinuous;
     if (legacyCapsule && film) film.backgroundColor = [UIColor colorWithWhite:1 alpha:0.05];
+
+    SGRLookDressCard((UIVisualEffectView *)glass, bar, radius);
 
     static dispatch_once_t once;
     dispatch_once(&once, ^{

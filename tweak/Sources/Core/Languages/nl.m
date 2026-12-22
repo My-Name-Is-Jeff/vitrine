@@ -1717,5 +1717,9 @@ const char *const SGLanguage_nl[] = {
     "Deep water", "Diep water",
     "Track position", "Positie in nummer",
     "For songs on an upright iPhone. The lyrics page and everything else keep the Standard player", "Voor nummers op een rechtop gehouden iPhone. De songtekstpagina en al het andere houden de standaardspeler",
+    "App look", "Uiterlijk van de app",
+    "Glossy day", "Glanzend dag",
+    "Glossy night", "Glanzend nacht",
+    "Home, Library, the tab bar and the now playing bar. Every other screen stays as it is", "Home, Bibliotheek, de tabbalk en de balk Huidig nummer. Elk ander scherm blijft zoals het is",
     0,
 };
