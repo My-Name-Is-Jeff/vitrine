@@ -1,4 +1,5 @@
-// The skip limit of Shared/ArtistBlock, driven the way ArtistSkip.x drives it: one call per track that comes up.
+// The lists and the skip limit of Shared/ArtistBlock. The limit is driven the way ArtistSkip.x drives it: one call per
+// track that comes up.
 #import "Shared/ArtistBlock/ArtistBlock.h"
 
 static int failures;
@@ -23,8 +24,31 @@ static void skipLimit(void) {
     expect(SGSkipRunTakes(&run, YES, now) && SGSkipRunTakes(&run, YES, now), @"and it starts the count again");
 }
 
+// ArtistSkip.x's: which song was asked to be skipped as it was blocked.
+static NSString *skipped;
+void SGSkipIfPlaying(NSString *uri) { skipped = uri; }
+
+static void songList(void) {
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    [defaults removeObjectForKey:SGKeySongBlockList];
+    [defaults removeObjectForKey:SGKeyArtistBlockList];
+    SGBlockSong(@"spotify:track:a", @"Title", @"Artist");
+    SGBlockSong(@"spotify:track:a", @"Title", @"Artist");
+    SGBlockSong(@"spotify:track:b", nil, nil);
+    SGBlockSong(nil, @"No song", nil);
+    NSArray *expected = @[@{SGArtistURI: @"spotify:track:a", SGArtistName: @"Title", SGSongArtist: @"Artist"},
+                          @{SGArtistURI: @"spotify:track:b", SGArtistName: @"spotify:track:b", SGSongArtist: @""}];
+    expect([SGBlockedSongs() isEqual:expected], @"a song is kept once, with its title and artist");
+    expect([skipped isEqualToString:@"spotify:track:b"], @"a song blocked while it plays is skipped");
+    expect(!SGBlockedArtists().count && !SGArtistBlocked(@"spotify:track:a"), @"the artists' list is another one");
+    SGUnblockSong(@"spotify:track:a");
+    expect(!SGSongBlocked(@"spotify:track:a") && SGSongBlocked(@"spotify:track:b"), @"one song unblocked leaves the other");
+    [defaults removeObjectForKey:SGKeySongBlockList];
+}
+
 int main(void) {
     @autoreleasepool {
+        songList();
         skipLimit();
         printf(failures ? "%d failed\n" : "all hold\n", failures);
         return failures != 0;

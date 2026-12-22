@@ -3,6 +3,7 @@
 
 NSString *const SGArtistURI = @"uri";
 NSString *const SGArtistName = @"name";
+NSString *const SGSongArtist = @"artist";
 
 static const NSInteger kMaxCredits = 32;
 
@@ -19,33 +20,58 @@ BOOL SGSkipRunTakes(SGSkipRun *run, BOOL blocked, CFTimeInterval now) {
     return YES;
 }
 
-NSArray<NSDictionary *> *SGBlockedArtists(void) {
-    NSArray *list = [NSUserDefaults.standardUserDefaults arrayForKey:SGKeyArtistBlockList];
-    return list ?: @[];
+static NSArray<NSDictionary *> *listAt(NSString *key) {
+    return [NSUserDefaults.standardUserDefaults arrayForKey:key] ?: @[];
 }
 
-static void save(NSArray<NSDictionary *> *list) {
-    [NSUserDefaults.standardUserDefaults setObject:list forKey:SGKeyArtistBlockList];
+static BOOL listed(NSString *key, NSString *uri) {
+    return uri.length && [[listAt(key) valueForKey:SGArtistURI] containsObject:uri];
+}
+
+static void add(NSString *key, NSDictionary *item) {
+    if (listed(key, item[SGArtistURI])) return;
+    [NSUserDefaults.standardUserDefaults setObject:[listAt(key) arrayByAddingObject:item] forKey:key];
+}
+
+static void removeFrom(NSString *key, NSString *uri) {
+    NSPredicate *other = [NSPredicate predicateWithBlock:^BOOL(NSDictionary *item, NSDictionary *bindings) {
+        return ![item[SGArtistURI] isEqualToString:uri];
+    }];
+    [NSUserDefaults.standardUserDefaults setObject:[listAt(key) filteredArrayUsingPredicate:other] forKey:key];
+}
+
+NSArray<NSDictionary *> *SGBlockedArtists(void) {
+    return listAt(SGKeyArtistBlockList);
 }
 
 BOOL SGArtistBlocked(NSString *uri) {
-    if (!uri.length) return NO;
-    for (NSDictionary *artist in SGBlockedArtists()) {
-        if ([artist[SGArtistURI] isEqualToString:uri]) return YES;
-    }
-    return NO;
+    return listed(SGKeyArtistBlockList, uri);
 }
 
 void SGBlockArtist(NSDictionary *artist) {
-    if (SGArtistBlocked(artist[SGArtistURI])) return;
-    save([SGBlockedArtists() arrayByAddingObject:artist]);
+    add(SGKeyArtistBlockList, artist);
 }
 
 void SGUnblockArtist(NSString *uri) {
-    NSPredicate *other = [NSPredicate predicateWithBlock:^BOOL(NSDictionary *artist, NSDictionary *bindings) {
-        return ![artist[SGArtistURI] isEqualToString:uri];
-    }];
-    save([SGBlockedArtists() filteredArrayUsingPredicate:other]);
+    removeFrom(SGKeyArtistBlockList, uri);
+}
+
+NSArray<NSDictionary *> *SGBlockedSongs(void) {
+    return listAt(SGKeySongBlockList);
+}
+
+BOOL SGSongBlocked(NSString *uri) {
+    return listed(SGKeySongBlockList, uri);
+}
+
+void SGBlockSong(NSString *uri, NSString *title, NSString *artist) {
+    if (!uri.length) return;
+    add(SGKeySongBlockList, @{SGArtistURI: uri, SGArtistName: title.length ? title : uri, SGSongArtist: artist ?: @""});
+    SGSkipIfPlaying(uri);
+}
+
+void SGUnblockSong(NSString *uri) {
+    removeFrom(SGKeySongBlockList, uri);
 }
 
 static NSString *uriString(id value) {

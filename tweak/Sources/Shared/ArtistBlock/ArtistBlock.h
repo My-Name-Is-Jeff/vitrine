@@ -1,18 +1,37 @@
 // Artist block: tracks by artists on the list are skipped as they come up (ArtistSkip.x). An artist
 // is kept by URI, with the name it had when it was blocked, so a rename or a namesake changes nothing.
+//
+// Song block: single songs, blocked from their menu (SongBlockMenu.x) and skipped the same way, whether or not
+// blocked artists are. A song is its URI and nothing else: the same recording on another album has a URI of its
+// own and plays.
 #import <UIKit/UIKit.h>
 
 #define SGKeyArtistBlock @"spotifyglass.artistBlock"
 #define SGKeyArtistBlockFeatured @"spotifyglass.artistBlock.featured"   // off: the main artist only
 #define SGKeyArtistBlockList @"spotifyglass.artistBlock.list"
+#define SGKeySongBlockList @"spotifyglass.artistBlock.songs"
 
 extern NSString *const SGArtistURI;    // NSString, spotify:artist:…
 extern NSString *const SGArtistName;   // NSString
+// A blocked song: its URI and title under the two keys above, and its artist under this one.
+extern NSString *const SGSongArtist;   // NSString
 
 NSArray<NSDictionary *> *SGBlockedArtists(void);
 void SGBlockArtist(NSDictionary *artist);
 void SGUnblockArtist(NSString *uri);
 BOOL SGArtistBlocked(NSString *uri);
+
+NSArray<NSDictionary *> *SGBlockedSongs(void);
+// Skipped at once when it is the song playing.
+void SGBlockSong(NSString *uri, NSString *title, NSString *artist);
+void SGUnblockSong(NSString *uri);
+BOOL SGSongBlocked(NSString *uri);
+// ArtistSkip.x: the song playing now as a blocked song is kept, nil when it is none (an episode, a local file, an ad).
+NSDictionary *SGPlayingSong(void);
+void SGSkipIfPlaying(NSString *uri);
+// SongBlockMenu.x: Block This Song put into a song's menu that has Spotify's rows, for the redesign, which reads the
+// sheet's rows before the sheet lays out.
+void SGSongBlockInstall(UIViewController *menu);
 
 // The artists of a track, the main one first, as dictionaries of the keys above.
 NSArray<NSDictionary *> *SGArtistsOfTrack(id track);

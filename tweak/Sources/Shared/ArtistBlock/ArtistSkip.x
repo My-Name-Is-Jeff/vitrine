@@ -1,4 +1,4 @@
-// Skips a track by a blocked artist the moment the player moves onto it, whatever started it: the
+// Skips a blocked song, or a track by a blocked artist, the moment the player moves onto it, whatever started it: the
 // queue, autoplay, a radio or a tap. The track is read off SPTEsperantoPlayer, the app's player,
 // which the now playing bar asks for its state from launch on; the full screen player's playback
 // controller only exists while that player does, so it is the skip's first choice, not the source. A
@@ -72,16 +72,33 @@ static void skip(SPTPlayerTrack *track, NSDictionary *artist) {
     SGLog(@"artist block: skipped %@ by %@", track.trackTitle, artist[SGArtistName]);
 }
 
+static NSString *const kSongPrefix = @"spotify:track:";
+
+NSDictionary *SGPlayingSong(void) {
+    SPTPlayerTrack *track = playingTrack(YES);
+    NSString *uri = trackKey(track);
+    if (![uri hasPrefix:kSongPrefix]) return nil;
+    return @{SGArtistURI: uri, SGArtistName: track.trackTitle ?: uri, SGSongArtist: track.artistName ?: @""};
+}
+
 static void trackMayHaveChanged(void) {
     SPTPlayerTrack *track = playingTrack(NO);
     NSString *key = trackKey(track);
     if (!key || [key isEqualToString:sg_seenTrack]) return;
     sg_seenTrack = key;
 
-    NSDictionary *artist = blockedArtistOf(track);
+    NSDictionary *artist = SGFlag(SGKeyArtistBlock, NO) ? blockedArtistOf(track) : nil;
+    // The song's own artist names it in the log when it is the song that is blocked.
+    if (!artist && SGSongBlocked(key)) artist = @{SGArtistName: track.artistName ?: @"?"};
     static SGSkipRun run;
     if (SGSkipRunTakes(&run, artist != nil, CACurrentMediaTime())) skip(track, artist);
     else if (artist) SGLog(@"artist block: %ld skips in a row, so %@ by %@ plays", (long)SGSkipsInARow, track.trackTitle, artist[SGArtistName]);
+}
+
+void SGSkipIfPlaying(NSString *uri) {
+    if (![uri isEqualToString:trackKey(playingTrack(NO))]) return;
+    sg_seenTrack = nil;
+    trackMayHaveChanged();
 }
 
 %hook SPTEsperantoPlayer
@@ -105,7 +122,7 @@ static void trackMayHaveChanged(void) {
 %hook MPNowPlayingInfoCenter
 - (void)setNowPlayingInfo:(NSDictionary *)info {
     %orig;
-    if (!SGFlag(SGKeyArtistBlock, NO)) return;
+    if (!SGFlag(SGKeyArtistBlock, NO) && !SGBlockedSongs().count) return;
     dispatch_async(dispatch_get_main_queue(), ^{ trackMayHaveChanged(); });
 }
 %end
