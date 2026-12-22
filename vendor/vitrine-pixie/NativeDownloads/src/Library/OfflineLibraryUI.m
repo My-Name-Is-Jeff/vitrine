@@ -536,7 +536,10 @@ static NSString *SAPOfflineTrackCount(NSUInteger count) {
     [super viewWillDisappear:animated];[self.bottomChrome detach];self.exportToolbar.hidden=YES;
 }
 - (void)viewDidAppear:(BOOL)animated {
-    [super viewDidAppear:animated];[self updateBottomControls];[self updateProgressPanel];if(self.level==0 && !self.state.catalogCancel && !self.state.catalogGeneration)[self.state load];
+    [super viewDidAppear:animated];[self updateBottomControls];[self updateProgressPanel];
+    // A second library, opened from the page this one stands in, may have deleted tracks since.
+    NSArray *cached=SAPOfflineLibraryCachedTracks();
+    if(self.level==0 && !self.state.catalogCancel && (!self.state.catalogGeneration || (cached && ![cached isEqualToArray:self.state.tracks])))[self.state load];
 }
 - (void)viewDidDisappear:(BOOL)animated {
     [super viewDidDisappear:animated];[self.bottomChrome detach];
@@ -614,8 +617,9 @@ static NSString *SAPOfflineTrackCount(NSUInteger count) {
     if(self.exportToolbar.items.firstObject!=self.deleteButton)self.exportToolbar.items=@[self.deleteButton,[UIBarButtonItem flexibleSpaceItem],self.exportButton];
     [self updateBottomControls];[self updateProgressPanel];
 }
-// On screen as the top page, or inside it (Spotify's Download Center).
+// On screen as the top page, or inside it (Spotify's Download Center, which hides the view around it).
 - (BOOL)isOnTopPage {
+    for(UIView *view=self.view;view;view=view.superview)if(view.hidden)return NO;
     UIViewController *page=self,*top=self.navigationController.topViewController;
     while(page && page!=top)page=page.parentViewController;
     return page!=nil;
