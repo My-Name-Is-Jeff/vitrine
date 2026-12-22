@@ -1184,10 +1184,11 @@ static NSString *trackOf(SPTPlayerState *state) {
     return track;
 }
 
-// While it is needed, Spotify's next report from now starts the own clock over.
-static void rearmClock(void) {
+// While it is needed, Spotify's first report stamped at or after `from` starts the own clock over.
+static void rearmClock(CFAbsoluteTime from) {
     os_unfair_lock_lock(&sg_clockLock);
-    sg_clock = (typeof(sg_clock)){.armed = needsClock(), .notBefore = CFAbsoluteTimeGetCurrent(), .played = playedSeconds()};
+    if (sg_clock.armed) from = MAX(from, sg_clock.notBefore);
+    sg_clock = (typeof(sg_clock)){.armed = needsClock(), .notBefore = from, .played = playedSeconds()};
     os_unfair_lock_unlock(&sg_clockLock);
 }
 
@@ -1219,7 +1220,7 @@ static void resetUnit(void) {
 
 // Spotify's clock again from here, and the unit starts clean at the new place.
 static void handBack(void) {
-    rearmClock();
+    rearmClock(CFAbsoluteTimeGetCurrent());
     resetUnit();
     SGTrimSilence *trim = atomic_load(&sg_trim);
     if (trim) SGTrimSilenceReset(trim);
@@ -1528,7 +1529,8 @@ BOOL SGPlayerWatchMusicOutput(SGPlayerOutputWatcher watcher) {
     static SEL isBuffering;
     if (!isBuffering) isBuffering = NSSelectorFromString(@"isBuffering");
     BOOL buffering = [state respondsToSelector:isBuffering] && [[state valueForKey:@"isBuffering"] boolValue];
-    if (buffering || state.playbackSpeed == 0) rearmClock();
+    // Any report after this one, not after now: on a busy phone the one that plays on is made before this one arrives.
+    if (buffering || state.playbackSpeed == 0) rearmClock(state.timestamp.timeIntervalSinceReferenceDate + 0.001);
 }
 @end
 

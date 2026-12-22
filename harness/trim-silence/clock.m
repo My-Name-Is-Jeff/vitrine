@@ -233,6 +233,44 @@ static void testStall(void) {
     expect(@"3 s of it", worst, 0.002);
 }
 
+// A seek that loads, on a busy phone: Spotify reports that it buffers and that it plays on, and both reach the mod
+// after the second one was made. No more reports come.
+static void testLateReports(double late) {
+    printf("a seek while silence is left out, its reports %.1f s late\n", late);
+    sg_clock = (typeof(sg_clock)){0};
+    memset(&sg_lastReport, 0, sizeof sg_lastReport);
+    if (atomic_load(&sg_trim)) SGTrimSilenceReset(atomic_load(&sg_trim));
+    sg_at = 0;
+    sg_place = 100;
+    sg_from = 0;
+    sg_ownSpeed = 1;
+    sg_now += 100;
+    reportAt(100, NO);
+    SGPlayerSetTrimsSilence(YES);
+    playFor(20, NULL);
+    [[SPTEsperantoPlayer new] seekTo:900 relative:0 options:nil creatorTimestampPositionMs:0];
+    sg_place = 900;
+    sg_from = sg_at;
+    sg_now += 0.05;
+    reportAt(900, NO);
+    SPTPlayerState *buffers = sg_state;
+    buffers.speed = 0;
+    sg_now += 0.3;
+    reportAt(900, NO);
+    SPTPlayerState *plays = sg_state;
+    sg_now += late;
+    // What was played before the reports arrived is not the point here: the sound starts as they do.
+    plays.stamp = [NSDate dateWithTimeIntervalSinceReferenceDate:sg_now - late];
+    plays.asOf = 900 - late;
+    SGSpeedObserver *observer = [SGSpeedObserver new];
+    sg_state = buffers;
+    [observer playerStateDidReport:buffers];
+    sg_state = plays;
+    [observer playerStateDidReport:plays];
+    expect(@"played on for a minute", playFor(60, NULL), 0.002);
+    SGPlayerSetTrimsSilence(NO);
+}
+
 int main(void) {
     @autoreleasepool {
         sg_track = [SPTPlayerTrack new];
@@ -262,6 +300,8 @@ int main(void) {
         test(2, 1);
         testLateSound();
         testStall();
+        testLateReports(0);
+        testLateReports(0.5);
         puts(sg_failed ? "FAILED" : "all passed");
     }
     return sg_failed ? 1 : 0;
