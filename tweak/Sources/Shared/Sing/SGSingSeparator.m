@@ -155,10 +155,13 @@ static inline size_t at(const Format *format, int bin, int channel, int frame) {
 
 - (void)analyzeLeft:(const float *)left right:(const float *)right into:(float *)spectrum {
     if (_format->levelled) {
-        float half = 0.5f, mean;
+        float half = 0.5f, mean, loud[2];
         vDSP_vasm(left, 1, right, 1, &half, _sum, 1, kSGSingWindowFrames);
         vDSP_normalize(_sum, 1, NULL, 1, &mean, &_level, kSGSingWindowFrames);
-        _level += 1e-8f;   // silence
+        // Channels that cancel out leave no middle to go by: a twentieth of the louder one's, or the model's half precision overflows.
+        vDSP_rmsqv(left, 1, &loud[0], kSGSingWindowFrames);
+        vDSP_rmsqv(right, 1, &loud[1], kSGSingWindowFrames);
+        _level = fmaxf(_level, 0.05f * fmaxf(loud[0], loud[1])) + 1e-8f;   // 1e-8: silence
     }
     [self analyzeChannel:left channel:0 into:spectrum];
     [self analyzeChannel:right channel:1 into:spectrum];

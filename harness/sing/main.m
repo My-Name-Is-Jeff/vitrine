@@ -1293,11 +1293,18 @@ static int runStems(NSString *path, NSString *songPath, bool neural) {
     if (!separator) return 1;
     Audio stems[kSGSingMostStems];
     double slowest, average;
-    int count = separateOffline(separator, readAudio(songPath), stems, &slowest, &average);
+    Audio song = readAudio(songPath);
+    int count = separateOffline(separator, song, stems, &slowest, &average);
     SGSingSeparatorStats stats = [separator stats];
     CHECK(count > 0 && stats.fallbacks == 0 && stats.fast == neural, "%d windows on the %s copy, %.0f ms on average, %.0f ms at most", count,
           neural ? "Neural Engine" : "CPU", average * 1000, slowest * 1000);
     for (int s = 0; s < kSGSingMostStems; s++) writeWAV([NSString stringWithFormat:@"%s.wav", kToneNames[s]], stems[s]);
+    // Its channels cancelling out, which leaves no middle to level a window by.
+    for (size_t i = 0; i < song.frames; i++) song.right[i] = -song.left[i];
+    separateOffline(separator, song, stems, &slowest, &average);
+    float loudest[kSGSingMostStems];
+    for (int s = 0; s < kSGSingMostStems; s++) vDSP_rmsqv(stems[s].left, 1, &loudest[s], song.frames);
+    CHECK(isfinite(loudest[0] + loudest[1] + loudest[2]) && loudest[0] > 0, "out of phase, the stems are sound: %.3f, %.3f, %.3f", loudest[0], loudest[1], loudest[2]);
     return sg_failures ? 1 : 0;
 }
 
