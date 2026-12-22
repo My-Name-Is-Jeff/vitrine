@@ -820,7 +820,8 @@ Redesigned:
                   (the first shelf, or the one Cards from names, found in Spotify's feed model before its cells are
                   built, moved above the shortcuts and drawn as large cards in their covers' colors with no heading
                   unless Show Top picks heading is on, the page tinted by the first card) and each shortcut tile as
-                  a glass pill in its cover's color with its name in bold on up to two lines; in FLEX builds a meter
+                  a glass pill in its cover's color with its name in bold on up to two lines (Glass shortcut tiles, off until
+                  switched on, read at launch, needs the Home look, makes them clear Liquid Glass with no cover color); in FLEX builds a meter
                   of each scroll's frames and the hooks' time (Home.h lists its files). Playing song's color (off until
                   switched on, read at launch, needs the Home look) puts the playing cover's tint (Kit/SGRPlayingColour.h,
                   read once per artwork) in that page color in place of the first card's, fading in as the cover changes
@@ -866,8 +867,17 @@ Redesigned:
                   that clears it and "Make this a playlist" are glass. Picking or clearing, the picked genre slides to
                   its place on one spring with the button riding after it, and a cleared one fades from green to glass.
                   Right to left, the genres' widths, places and motion stay Spotify's.
+                  Local Files is treated the same way, with a cover drawn here (its Library tile, a folder on navy).
+                  Spotify 9.2.10 gives some accounts a Local Files on the album page's template instead (imports, a find row and
+                  no cover): Album/AlbumHeader.x gives that one the same drawn cover (Kit/SGRDrawnCover.h).
+                  Liked Songs has no cover in Spotify's header: its header is given the height a cover takes
+                  (`-headerHeight` of its own header controller class) and Spotify's Liked Songs picture, downloaded once from
+                  misc.scdn.co and cached, is drawn as a playlist's cover is.
                   The page of the songs the user liked by one artist (CollectionArtist) is Liked Songs' header kit
-                  with no cover and goes through the same files: the neutral field, the wash and the bar's scrim
+                  with no cover and goes through the same files: the artist's photo for a cover, found through
+                  Spotify's public oEmbed by the id in the page's link and kept a week in Caches, with the header's height
+                  constraints raised for it (`SGRPlaylistArtistFit`), under the name how many songs and releases
+                  the list holds, worded as the artist page's "You liked" row, the first song as far under Play as an album's, the wash and the bar's scrim
                   gone, the one row of shuffle, Play and download, and its rows as the playlist's are. Its pinned ⋯
                   opens the system menu, as every other redesigned page's does. Its download button is the plain one, not the Granular one, so its state is read from its
                   owner's `currentStatus`, whose cases are its own (none, waiting, downloading, downloaded); it keeps no
@@ -1300,7 +1310,7 @@ among its states, and its removal; and Remove the other model, with its size, wh
 model with the full one, is on the iPhone), Toggle from lyrics (the redesign's mic, on until switched off, issue #12),
 Ignore heat warnings, and under Advanced Runs on (Automatic: the Neural Engine
 beside the CPU; CPU only) and Prepare after updates, all applying straight away. Lock screen, on the main
-page under either look, opens the lock screen widget's page, titled Lock screen: Widget (the line in place of the artist,
+page under either look, opens the lock screen widget's page, titled Lock screen: Widget (the line in place of the artist, Artist in the title, which makes the title "Song · Artist" while a line is in the artist's row,
 its translation in the line's place,
 and Spotify's like and dislike buttons' flag, locked off while the star is on) then Artwork (Off, Moving artwork, Lyrics,
 Every song or Moving artwork with lyrics, the lyrics' style, Still or Animated, Translation under the line, Switch with the star, the sources and Low Data Mode; below iOS 26
