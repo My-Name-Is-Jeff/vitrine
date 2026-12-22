@@ -6,6 +6,10 @@
 #import "SGSingSeparator.h"
 
 static NSString *const kInput = @"spectrum";
+enum {
+    kMostFFT = 4096,
+    kMostPadded = 87 * 1024 + kMostFFT,   // the samples the Instruments model's frames cover, with half an FFT on each side
+};
 
 // The STFT around a model, as its network was trained on, and what it answers.
 typedef struct {
@@ -18,7 +22,7 @@ typedef struct {
     NSString *__unsafe_unretained output;
 } Format;
 static const Format kVoice = {kSGSingFFT, kSGSingHop, kSGSingSTFTFrames, true, 1, false, 1, @"vocals_spectrum"};
-static const Format kInstruments = {4096, 1024, 88, false, 1.0f / 64, true, kSGSingMostStems, @"stems_spectrum"};
+static const Format kInstruments = {kMostFFT, 1024, 88, false, 1.0f / 64, true, kSGSingMostStems, @"stems_spectrum"};
 
 static const Format *formatOf(MLModel *model) {
     return model.modelDescription.outputDescriptionsByName[kInstruments.output] ? &kInstruments : &kVoice;
@@ -73,14 +77,13 @@ static inline size_t at(const Format *format, int bin, int channel, int frame) {
     SGSingSeparatorStats _stats; // the worker's; read whole under the lock
     MLMultiArray *_input;
     const Format *_format;
-    int _half, _covered, _length;   // half the FFT, also the padding on each side; the samples the frames cover; with the padding
+    int _half;                      // half the FFT, also the padding on each side
     float _level;                   // the last window's standard deviation, 1 for a model that takes the sound as it is
     vDSP_DFT_Setup _forward, _inverse;
-    float *_buffers;                // the ones below, one after the other
-    float *_window, *_frame;
-    float *_envelope;               // 1 / the squared window's overlap-add, per output frame
-    float *_padded, *_sum;
-    float *_real, *_imag, *_outReal, *_outImag;
+    float _window[kMostFFT], _frame[kMostFFT];
+    float _envelope[kSGSingWindowFrames];   // 1 / the squared window's overlap-add, per output frame
+    float _padded[kMostPadded], _sum[kMostPadded];
+    float _real[kMostFFT / 2], _imag[kMostFFT / 2], _outReal[kMostFFT / 2], _outImag[kMostFFT / 2];
     float *_spectrum, *_answer;     // the window's spectrum, and the stems' one after the other
 }
 
@@ -91,24 +94,12 @@ static inline size_t at(const Format *format, int bin, int channel, int frame) {
     _format = formatOf(model);
     int fft = _format->fft;
     _half = fft / 2;
-    _covered = (_format->frames - 1) * _format->hop;
-    _length = _covered + fft;
     _level = 1;
     _forward = vDSP_DFT_zrop_CreateSetup(NULL, fft, vDSP_DFT_FORWARD);
     _inverse = vDSP_DFT_zrop_CreateSetup(_forward, fft, vDSP_DFT_INVERSE);
     _spectrum = calloc(floatsOf(_format), sizeof(float));
     _answer = calloc(floatsOf(_format) * _format->stems, sizeof(float));
-    float *next = _buffers = calloc((size_t)4 * fft + kSGSingWindowFrames + 2 * _length, sizeof(float));
-    if (!_forward || !_inverse || !_spectrum || !_answer || !_buffers) return nil;
-    _window = next, next += fft;
-    _frame = next, next += fft;
-    _real = next, next += _half;
-    _imag = next, next += _half;
-    _outReal = next, next += _half;
-    _outImag = next, next += _half;
-    _envelope = next, next += kSGSingWindowFrames;
-    _padded = next, next += _length;
-    _sum = next;
+    if (!_forward || !_inverse || !_spectrum || !_answer) return nil;
     // torch.hann_window's default, periodic: the denominator is N, not N - 1.
     for (int n = 0; n < fft; n++) _window[n] = _format->hann ? 0.5f * (1 - cosf(2 * (float)M_PI * n / fft)) : 1;
     vDSP_vsq(_window, 1, _frame, 1, fft);
@@ -127,16 +118,16 @@ static inline size_t at(const Format *format, int bin, int channel, int frame) {
     if (_forward) vDSP_DFT_DestroySetup(_forward);
     free(_spectrum);
     free(_answer);
-    free(_buffers);
 }
 
 #pragma mark - the STFT
 
 - (void)analyzeChannel:(const float *)samples channel:(int)channel into:(float *)spectrum {
     // Reflect padding, the edge sample itself not repeated (torch's "reflect").
-    float *start = _padded + _half, *last = start + _covered - 1;
+    int covered = (_format->frames - 1) * _format->hop;
+    float *start = _padded + _half, *last = start + covered - 1;
     memcpy(start, samples, kSGSingWindowFrames * sizeof(float));
-    memset(start + kSGSingWindowFrames, 0, (_covered - kSGSingWindowFrames) * sizeof(float));
+    memset(start + kSGSingWindowFrames, 0, (covered - kSGSingWindowFrames) * sizeof(float));
     for (int i = 1; i <= _half; i++) {
         start[-i] = start[i];
         last[i] = last[-i];
@@ -174,7 +165,7 @@ static inline size_t at(const Format *format, int bin, int channel, int frame) {
 }
 
 - (void)synthesizeChannel:(int)channel from:(const float *)spectrum into:(float *)samples {
-    memset(_sum, 0, _length * sizeof(float));
+    memset(_sum, 0, sizeof _sum);
     DSPSplitComplex split = {_outReal, _outImag};
     // The inverse of a true DFT comes out N times the signal, so 1/N with the window applied again.
     int fft = _format->fft;

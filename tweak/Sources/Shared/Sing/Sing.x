@@ -463,18 +463,12 @@ void SGSetSingSpatialSound(double meters, double roomPercent, double frontSecond
     applySpatialSound(atomic_load(&sg_engine));
 }
 
-// 1 each unless the model running can tell the instruments apart, which leaves the stored levels for when it is chosen again.
-static const float *instruments(void) {
-    static float levels[3];
-    NSString *const keys[3] = {SGKeySingDrums, SGKeySingBass, SGKeySingOther};
-    BOOL apart = SGSingChosenModel() == SGSingModelStems;
-    for (int k = 0; k < 3; k++) levels[k] = apart ? SGSingInstrument(keys[k]) : 1;
-    return levels;
+float SGSingInstrument(NSString *key) {
+    return SGSingChosenModel() == SGSingModelStems ? storedNumber(key, 1, 0, 1) : 1;
 }
 
 static void applyInstruments(SGSingEngine *engine) {
-    const float *levels = instruments();
-    if (engine) SGSingEngineSetInstruments(engine, levels[0], levels[1], levels[2]);
+    if (engine) SGSingEngineSetInstruments(engine, SGSingInstrument(SGKeySingDrums), SGSingInstrument(SGKeySingBass), SGSingInstrument(SGKeySingOther));
 }
 
 static void updateRest(void);
@@ -502,9 +496,8 @@ static BOOL sg_resting;
 
 static BOOL restful(void) {
     BOOL held = sg_hot && !SGHidden(SGKeySingIgnoreHeat) && !standIn();
-    const float *levels = instruments();
-    if (levels[0] < 1 || levels[1] < 1 || levels[2] < 1) return NO;
     return SGSingOn() && !SGSingMissing() && !held && !sg_stopped && !sg_refused && fabsf(SGSingLevel() - 1) <= 0.001f && !SGSingSpatial()
+           && SGSingInstrument(SGKeySingDrums) == 1 && SGSingInstrument(SGKeySingBass) == 1 && SGSingInstrument(SGKeySingOther) == 1
            && CFAbsoluteTimeGetCurrent() - sg_linesReadAt > kLinesGoneAfter;
 }
 
@@ -537,10 +530,10 @@ static void apply(void) {
     BOOL rest = restful(), toRest = rest && !sg_resting;
     if (rest != sg_resting) {
         sg_resting = rest;
-        if (rest) SGLog(@"sing: rests, the vocals as sung, Spatial voice off and the lines not shown: the song plays as it is, the model kept %.0f s",
+        if (rest) SGLog(@"sing: rests, the vocals and the instruments as sung, Spatial voice off and the lines not shown: the song plays as it is, the model kept %.0f s",
                         SGSingLoaderKeepSeconds);
-        else if (on && !held && !sg_stopped && !sg_refused) SGLog(@"sing: separates again (the vocals at %.2f, Spatial voice %@, the lines %@)", SGSingLevel(),
-                   SGSingSpatial() ? @"on" : @"off", CFAbsoluteTimeGetCurrent() - sg_linesReadAt > kLinesGoneAfter ? @"not shown" : @"shown");
+        else if (on && !held && !sg_stopped && !sg_refused) SGLog(@"sing: separates again (the vocals at %.2f, the drums, the bass and the rest at %.2f, %.2f and %.2f, Spatial voice %@, the lines %@)",
+                   SGSingLevel(), SGSingInstrument(SGKeySingDrums), SGSingInstrument(SGKeySingBass), SGSingInstrument(SGKeySingOther), SGSingSpatial() ? @"on" : @"off", CFAbsoluteTimeGetCurrent() - sg_linesReadAt > kLinesGoneAfter ? @"not shown" : @"shown");
     }
     if (sg_stopped || sg_refused) on = NO;
     else if (!on) SGSingLoaderRelease();
@@ -619,13 +612,8 @@ void SGSetSingLevel(float level) {
     updateRest();
 }
 
-float SGSingInstrument(NSString *key) {
-    NSNumber *stored = [NSUserDefaults.standardUserDefaults objectForKey:key];
-    return stored ? fmaxf(0, fminf(stored.floatValue, 1)) : 1;
-}
-
 void SGSetSingInstrument(NSString *key, float level) {
-    [NSUserDefaults.standardUserDefaults setFloat:fmaxf(0, fminf(level, 1)) forKey:key];
+    [NSUserDefaults.standardUserDefaults setFloat:level forKey:key];
     applyInstruments(atomic_load(&sg_engine));
     updateRest();
 }

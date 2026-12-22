@@ -65,7 +65,7 @@ typedef struct {
 // does not; its time in seconds, or a negative number and `error` when the model failed or answered in a shape the
 // separator does not read.
 + (double)warmUp:(MLModel *)model error:(NSError **)error;
-// The window's spectrum in the model's layout, `spectrum` holding kSGSingSpectrumFloats.
+// The window's spectrum in the model's layout, `spectrum` holding kSGSingSpectrumFloats for a voice model.
 - (void)analyzeLeft:(const float *)left right:(const float *)right into:(float *)spectrum;
 // The inverse: kSGSingWindowFrames frames per channel out of a spectrum in the model's layout.
 - (void)synthesize:(const float *)spectrum left:(float *)left right:(float *)right;

@@ -60,8 +60,8 @@ static const float kRoomTailSeconds = 4;
 enum { kDrums, kBass, kOther, kInstruments };
 
 struct SGSingEngine {
-    float *left, *right, *vocalsLeft, *vocalsRight;   // rings, a frame at position p at p % kRing
-    float *instruments[kOther][2];                    // the drums' and the bass's rings, silent where the model gives none
+    float *left, *right;                    // rings, a frame at position p at p % kRing
+    float *stemRings[kSGSingMostStems][2];  // the vocals', the drums' and the bass's, silent where the model gives none
 
     // Positions in frames of Spotify's sound since the engine was made: what was pulled, what was played,
     // and up to where the vocals are in.
@@ -203,7 +203,7 @@ static Placement placementAt(float angle, float delayFrames) {
 
 static inline float middleAt(SGSingEngine *engine, uint64_t position) {
     uint64_t index = position % kRing;
-    return (engine->vocalsLeft[index] + engine->vocalsRight[index]) * 0.5f;
+    return (engine->stemRings[0][0][index] + engine->stemRings[0][1][index]) * 0.5f;
 }
 
 // The vocals' middle `delay` frames before `position`, between two frames; at once where that is before the
@@ -341,8 +341,8 @@ OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, fl
         float voiceSend = 0;
         if (position < ready) {
             engine->amount += fmaxf(-fade, fminf(amountTo - engine->amount, fade));
-            float a = engine->amount, otherGain = engine->otherGain - 1;
-            float v = engine->vocalsLeft[index], w = engine->vocalsRight[index];
+            float a = engine->amount;
+            float v = engine->stemRings[0][0][index], w = engine->stemRings[0][1][index];
             // The vocals where they are to sound: as separated straight ahead.
             float placedLeft = v, placedRight = w;
             if (placed) {
@@ -358,21 +358,21 @@ OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, fl
             }
             float voice = engine->vocalsGain * engine->directGain;
             voiceSend = a * engine->vocalsGain * engine->sendGain * (v + w) * 0.5f;
-            float restLeft = x - v, restRight = y - w, changeLeft = 0, changeRight = 0;
+            // The song less its vocals, as it came and as it is to sound.
+            float songLeft = x - v, songRight = y - w, restLeft = songLeft, restRight = songRight;
             if (balanced) {
-                // Each at its gain; the rest is what the drums and the bass leave, so at 1 each it is the song again.
+                // Each at its gain; the rest is what the drums and the bass leave.
                 const float *gain = engine->instrumentGain;
-                changeLeft = (gain[kOther] - 1) * restLeft, changeRight = (gain[kOther] - 1) * restRight;
+                restLeft *= gain[kOther], restRight *= gain[kOther];
                 for (int k = 0; k < kOther; k++) {
-                    changeLeft += (gain[k] - gain[kOther]) * engine->instruments[k][0][index];
-                    changeRight += (gain[k] - gain[kOther]) * engine->instruments[k][1][index];
+                    restLeft += (gain[k] - gain[kOther]) * engine->stemRings[1 + k][0][index];
+                    restRight += (gain[k] - gain[kOther]) * engine->stemRings[1 + k][1][index];
                 }
-                restLeft += changeLeft, restRight += changeRight;
             }
             // Instruments width: the rest's side (half its left less its right) scaled, its middle kept.
             float side = (engine->width - 1) * (restLeft - restRight) * 0.5f * engine->otherGain;
-            left[i] = fmaxf(-1, fminf(x + a * (voice * placedLeft - v + otherGain * restLeft + changeLeft + side), 1));
-            right[i] = fmaxf(-1, fminf(y + a * (voice * placedRight - w + otherGain * restRight + changeRight - side), 1));
+            left[i] = fmaxf(-1, fminf(x + a * (voice * placedLeft - v + (engine->otherGain * restLeft - songLeft) + side), 1));
+            right[i] = fmaxf(-1, fminf(y + a * (voice * placedRight - w + (engine->otherGain * restRight - songRight) - side), 1));
         } else {
             engine->amount = 0;
             left[i] = x;
@@ -567,10 +567,12 @@ static void *work(void *argument) {
         }
         setError(engine, nil);
         // A value the model got wrong is silence, not a click or a channel gone quiet.
-        for (int c = 0; c < 2 * stems; c++) {
-            float *stem = engine->stems[c / 2][c % 2];
-            for (uint64_t i = 0; i < span; i++) {
-                if (!isfinite(stem[i])) stem[i] = 0;
+        for (int s = 0; s < stems; s++) {
+            for (int c = 0; c < 2; c++) {
+                float *stem = engine->stems[s][c];
+                for (uint64_t i = 0; i < span; i++) {
+                    if (!isfinite(stem[i])) stem[i] = 0;
+                }
             }
         }
         uint64_t windows = atomic_fetch_add(&engine->windows, 1);
@@ -579,11 +581,9 @@ static void *work(void *argument) {
         atomic_store(&engine->averageMicroseconds, average);
         updateTarget(engine, average / 1e6, rate);
         if (atomic_load(&engine->generation) != generation) continue;   // flushed meanwhile: the window is gone
-        writeRing(engine->vocalsLeft, engine->stems[0][0], start, span, previousEnd);
-        writeRing(engine->vocalsRight, engine->stems[0][1], start, span, previousEnd);
         engine->gaveInstruments |= stems > 1;
-        for (int c = 0; engine->gaveInstruments && c < 2 * kOther; c++) {
-            writeRing(engine->instruments[c / 2][c % 2], stems > 1 ? engine->stems[1 + c / 2][c % 2] : NULL, start, span, previousEnd);
+        for (int s = 0; s < (engine->gaveInstruments ? kSGSingMostStems : 1); s++) {
+            for (int c = 0; c < 2; c++) writeRing(engine->stemRings[s][c], s < stems ? engine->stems[s][c] : NULL, start, span, previousEnd);
         }
         if (atomic_load(&engine->generation) == generation) atomic_store_explicit(&engine->ready, start + hop, memory_order_release);
         measureLevels(engine, stems, start, start + hop);
@@ -602,10 +602,7 @@ SGSingEngine *SGSingEngineCreate(void) {
     engine->wake = dispatch_semaphore_create(0);
     engine->left = calloc(kRing, sizeof(float));
     engine->right = calloc(kRing, sizeof(float));
-    engine->vocalsLeft = calloc(kRing, sizeof(float));
-    engine->vocalsRight = calloc(kRing, sizeof(float));
-    bool rings = engine->left && engine->right && engine->vocalsLeft && engine->vocalsRight;
-    for (int c = 0; c < 2 * kOther; c++) rings &= (engine->instruments[c / 2][c % 2] = calloc(kRing, sizeof(float))) != NULL;
+    bool made = engine->left && engine->right;
     AVAudioFormat *song = [[AVAudioFormat alloc] initWithCommonFormat:AVAudioPCMFormatFloat32 sampleRate:kSGSingEngineRate48 channels:2 interleaved:NO];
     AVAudioFormat *model = [[AVAudioFormat alloc] initWithCommonFormat:AVAudioPCMFormatFloat32 sampleRate:kSGSingRate channels:2 interleaved:NO];
     engine->toModel = [[AVAudioConverter alloc] initFromFormat:song toFormat:model];
@@ -626,8 +623,11 @@ SGSingEngine *SGSingEngineCreate(void) {
     for (int c = 0; c < 2; c++) engine->window[c] = engine->song.floatChannelData[c];
     for (int s = 0; s < kSGSingMostStems; s++) {
         engine->songStems[s] = [[AVAudioPCMBuffer alloc] initWithPCMFormat:song frameCapacity:kMostWindow];
-        rings &= engine->songStems[s] != nil;
-        for (int c = 0; c < 2; c++) engine->stems[s][c] = engine->songStems[s].floatChannelData[c];
+        made &= engine->songStems[s] != nil;
+        for (int c = 0; c < 2; c++) {
+            engine->stems[s][c] = engine->songStems[s].floatChannelData[c];
+            made &= (engine->stemRings[s][c] = calloc(kRing, sizeof(float))) != NULL;
+        }
     }
     for (int k = 0; k < kInstruments; k++) engine->instrumentGain[k] = 1;
     SGSingEngineSetInstruments(engine, 1, 1, 1);
@@ -652,7 +652,7 @@ SGSingEngine *SGSingEngineCreate(void) {
     updateTarget(engine, 1, kSGSingRate);
     atomic_store(&engine->leadCap, UINT_MAX);
     atomic_store(&engine->alive, true);
-    if (!rings || !engine->toModel || !engine->fromModel || !engine->song || !engine->model || !engine->modelStem
+    if (!made || !engine->toModel || !engine->fromModel || !engine->song || !engine->model || !engine->modelStem
         || pthread_create(&engine->worker, NULL, work, engine) != 0) {
         atomic_store(&engine->alive, false);
         engine->worker = NULL;
@@ -674,12 +674,12 @@ void SGSingEngineDestroy(SGSingEngine *engine) {
     engine->error = nil;
     engine->toModel = engine->fromModel = nil;
     engine->song = engine->model = engine->modelStem = nil;
-    for (int s = 0; s < kSGSingMostStems; s++) engine->songStems[s] = nil;
     free(engine->left);
     free(engine->right);
-    free(engine->vocalsLeft);
-    free(engine->vocalsRight);
-    for (int c = 0; c < 2 * kOther; c++) free(engine->instruments[c / 2][c % 2]);
+    for (int s = 0; s < kSGSingMostStems; s++) {
+        engine->songStems[s] = nil;
+        for (int c = 0; c < 2; c++) free(engine->stemRings[s][c]);
+    }
     for (int r = 0; r < 2; r++) SGDSPReverbFree(engine->rooms[r]);
     free(engine->send[0]);
     free(engine->send[1]);
