@@ -139,6 +139,7 @@ void SGShowRestartBar(UIViewController *page, BOOL shown) {
     if (shown) {
         if (!nav || nav.presentingViewController.presentedViewController == nav) return;
         SGRestartMayHaveChanged = ^{ update(YES); };
+        if (sg_nav != nav) [barOver(sg_nav) removeFromSuperview];   // settings open in another tab too
         sg_nav = nav;
     } else if (sg_page != page) return;
     sg_page = shown ? page : nil;
