@@ -37,6 +37,9 @@ UIControl *SGRHeaderDownloadControl(UIView *header);
 // The line keeps its color: it is the page's one piece of secondary text, not a link to be tinted. nil
 // leaves it as text.
 - (void)showCreatorLink:(UIView *)control;
+// The same for a view of Spotify's that is no control and has only a tap recognizer (the artist's AI Persona badge):
+// the recognizer moves to the line and runs Spotify's own handler from there. nil, or the one it has, changes nothing.
+- (void)takeCreatorTap:(UIGestureRecognizer *)tap;
 // The picture of whoever made it -- the album's artist, the playlist's owner -- drawn round, a line high, before
 // the creator's name, the two centered together, as Spotify's own facepile sat beside the name. `source` is the
 // image view Spotify draws it in (SGRCreatorPicture), followed as Spotify fills it, so a picture that lands
