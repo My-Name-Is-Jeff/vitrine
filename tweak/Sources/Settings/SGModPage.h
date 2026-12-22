@@ -65,6 +65,8 @@
 @property (nonatomic, copy) UIImage *(^thumbnail)(CGSize size);
 // A picture row's (SGPictureRow), with `segments`, `segmentIndex` and `setSegmentIndex`: the drawing on each card.
 @property (nonatomic, copy) UIImage *(^picture)(NSInteger index, CGSize size);
+// `picture` is slow to draw and safe off the main thread: the page opens at once and each card fills in as it is drawn.
+@property (nonatomic) BOOL slowPicture;
 // What `thumbnail` and `picture` have drawn for this row, so each is drawn once.
 @property (nonatomic, readonly) NSMutableDictionary<NSString *, UIImage *> *drawn;
 // A small rounded square of this color before the row's value.

@@ -56,6 +56,7 @@ static CGFloat namesHeight(SGModRow *row, CGSize picture) {
 @property (nonatomic, readonly) UIImageView *picture;
 @property (nonatomic, readonly) UIView *ring;
 @property (nonatomic, readonly) UILabel *name;
+@property (nonatomic, copy) NSString *drawing;   // the key of the slow picture asked for
 @end
 
 @implementation SGPictureCard
@@ -65,6 +66,7 @@ static CGFloat namesHeight(SGModRow *row, CGSize picture) {
     _picture = [UIImageView new];
     _picture.contentMode = UIViewContentModeScaleAspectFill;
     _picture.layer.masksToBounds = YES;
+    _picture.backgroundColor = [UIColor colorWithWhite:1 alpha:0.08];   // until a slow picture is drawn
     _picture.layer.cornerCurve = kCACornerCurveContinuous;
     _ring = [UIView new];
     _ring.layer.borderWidth = 2.5;
@@ -126,6 +128,7 @@ static CGFloat namesHeight(SGModRow *row, CGSize picture) {
 - (instancetype)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString *)identifier {
     if (!(self = [super initWithStyle:style reuseIdentifier:identifier])) return nil;
     self.selectionStyle = UITableViewCellSelectionStyleNone;
+    self.separatorInset = UIEdgeInsetsMake(0, kSide, 0, 0);
     _title = [UILabel new];
     _title.textColor = UIColor.whiteColor;
     _title.numberOfLines = 0;
@@ -198,10 +201,7 @@ static CGFloat namesHeight(SGModRow *row, CGSize picture) {
     CGFloat x = MAX(kSide, floor((width - total) / 2));
     for (SGPictureCard *card in _cards) {
         CGFloat column = columnWidth(card.name.text, picture);
-        NSString *key = [NSString stringWithFormat:@"%ld/%g", (long)card.tag, picture.width];
-        UIImage *image = _row.drawn[key];
-        if (!image) _row.drawn[key] = image = _row.picture(card.tag, picture);
-        card.picture.image = image;
+        [self drawCard:card size:picture];
         card.picture.bounds = (CGRect){CGPointZero, picture};
         card.frame = CGRectMake(x, 0, column, cardHeight);
         [card setNeedsLayout];
@@ -211,6 +211,25 @@ static CGFloat namesHeight(SGModRow *row, CGSize picture) {
     if (!_reveal) return;
     _reveal = NO;
     for (SGPictureCard *card in _cards) if (card.selected) [_strip scrollRectToVisible:CGRectInset(card.frame, -kSide, 0) animated:NO];
+}
+
+- (void)drawCard:(SGPictureCard *)card size:(CGSize)size {
+    SGModRow *row = _row;
+    NSInteger index = card.tag;
+    NSString *key = [NSString stringWithFormat:@"%ld/%g", (long)index, size.width];
+    UIImage *drawn = row.drawn[key];
+    if (!drawn && !row.slowPicture) row.drawn[key] = drawn = row.picture(index, size);
+    card.picture.image = drawn;
+    if (drawn || [card.drawing isEqualToString:key]) return;
+    card.drawing = key;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        UIImage *image = row.picture(index, size);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            row.drawn[key] = image;
+            [UIView transitionWithView:card.picture duration:0.2 options:UIViewAnimationOptionTransitionCrossDissolve
+                            animations:^{ card.picture.image = image; } completion:nil];
+        });
+    });
 }
 
 - (void)readSegment {
