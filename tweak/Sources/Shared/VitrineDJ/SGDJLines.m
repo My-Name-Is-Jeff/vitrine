@@ -122,6 +122,28 @@ NSString *SGDJTopic(SGDJAbout about, NSString *name) {
     return topic;
 }
 
+NSArray<SGPlay *> *SGDJOwnPlays(NSArray<SGPlay *> *plays, NSArray<SGPlay *> *chosen) {
+    NSMutableDictionary<NSString *, NSMutableArray<SGPlay *> *> *byAddress = [NSMutableDictionary dictionary];
+    for (SGPlay *one in chosen) {
+        if (!byAddress[one.uri]) byAddress[one.uri] = [NSMutableArray array];
+        [byAddress[one.uri] addObject:one];
+    }
+    return [plays filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(SGPlay *play, NSDictionary *bindings) {
+        // Both times are in whole seconds, and taken one after the other.
+        for (SGPlay *one in byAddress[play.uri]) if (play.end >= one.end - one.ms / 1000 - 2 && play.end <= one.end + 2) return NO;
+        return YES;
+    }]];
+}
+
+NSArray<NSString *> *SGDJTopSongs(NSArray<SGPlay *> *plays, int64_t now, NSUInteger most) {
+    NSCountedSet<NSString *> *counted = [NSCountedSet set];
+    for (SGPlay *play in plays) if (play.end >= now - 30 * 86400 && [play.uri hasPrefix:@"spotify:track:"]) [counted addObject:play.uri];
+    NSArray *uris = [counted.allObjects sortedArrayUsingComparator:^NSComparisonResult(NSString *a, NSString *b) {
+        return [@([counted countForObject:b]) compare:@([counted countForObject:a])];
+    }];
+    return [uris subarrayWithRange:NSMakeRange(0, MIN(uris.count, most))];
+}
+
 NSSet<NSString *> *SGDJListened(NSArray<SGPlay *> *plays, int64_t now) {
     NSCountedSet<NSString *> *counted = [NSCountedSet set];
     for (SGPlay *play in plays) if (play.end >= now - 7 * 86400) {

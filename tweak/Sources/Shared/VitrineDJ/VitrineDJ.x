@@ -77,6 +77,7 @@ static void (^sNext)(void);                           // plays the next thing th
 static NSUInteger sSkips, sMisses;                    // songs skipped in a row, and matches given up for that
 static NSString *sWithout;                            // the artist the user does not want, until they ask for music again
 static NSUInteger sSet, sStart, sPicks;               // sets picked since launch, starts asked for, and times a set was to be picked
+static NSSet<NSString *> *sNamed;                     // the songs that the listener asked for by name, or by their album or artist
 static NSString *sTitle, *sDetail;                    // what was understood of a request, for the banner when it plays
 static NSString *sHeard;                              // the last song of an ordinary set that played to its end, this session
 static SGDJSource *sRadio;                            // the radio made from it, from another familiar song or from an artist
@@ -129,16 +130,6 @@ static NSString *filled(NSString *format, NSString *name) { return [SGL(format) 
 #pragma mark - Sources
 
 // The songs of the last 30 days in Listening stats, most played first.
-static NSArray<NSString *> *mostPlayed(NSArray<SGPlay *> *log) {
-    int64_t since = (int64_t)NSDate.date.timeIntervalSince1970 - 30 * 86400;
-    NSCountedSet<NSString *> *plays = [NSCountedSet set];
-    for (SGPlay *play in log) if (play.end >= since && [play.uri hasPrefix:@"spotify:track:"]) [plays addObject:play.uri];
-    NSArray *uris = [plays.allObjects sortedArrayUsingComparator:^NSComparisonResult(NSString *a, NSString *b) {
-        return [@([plays countForObject:b]) compare:@([plays countForObject:a])];
-    }];
-    return [uris subarrayWithRange:NSMakeRange(0, MIN(uris.count, kMostPlayed))];
-}
-
 // Nil when it is there already.
 static SGDJSource *addSource(NSString *uri, SGDJKind kind, double share) {
     if ([uri isEqualToString:SGDJPlaylistURI] || [[sSources valueForKey:@"uri"] containsObject:uri]) return nil;
@@ -194,11 +185,15 @@ static void findSources(void (^done)(void)) {
         addSource(@"spotify:playlist:37i9dQZF1DXcBWIGoYBM5M", SGDJKindPopular, 1);   // Today's Top Hits
         addSource(@"spotify:playlist:37i9dQZF1DXbYM3nMM0oPk", SGDJKindPopular, 1);   // Mega Hit Mix
         dispatch_group_enter(group);
-        [SGListeningLog() read:^(NSArray<SGPlay *> *log) {
-            sListened = SGDJListened(log, (int64_t)NSDate.date.timeIntervalSince1970);
-            NSArray *played = mostPlayed(log);
-            if (played.count >= SGDJSetMinimum) addSource(SGDJMostPlayed, SGDJKindFamiliar, 1).tracks = played;
-            dispatch_group_leave(group);
+        [SGListeningLog() read:^(NSArray<SGPlay *> *all) {
+            [SGListeningChosenLog() read:^(NSArray<SGPlay *> *chosen) {
+                NSArray<SGPlay *> *log = SGDJOwnPlays(all, chosen);
+                int64_t now = (int64_t)NSDate.date.timeIntervalSince1970;
+                sListened = SGDJListened(log, now);
+                NSArray *played = SGDJTopSongs(log, now, kMostPlayed);
+                if (played.count >= SGDJSetMinimum) addSource(SGDJMostPlayed, SGDJKindFamiliar, 1).tracks = played;
+                dispatch_group_leave(group);
+            }];
         }];
         // Made For You's sections are listed at /playlist/v2/genre/0JQ5DAt0tbjZptfcdMSKl3, without names, and "2026 in
         // Music"'s at /playlist/v2/genre/0JQ5DAqbMKFC7do0jUgBzi.
@@ -503,6 +498,9 @@ static void playRequest(NSUInteger start, NSArray<NSString *> *songs, SGDJChoice
     }
     sRequest.first = choice.first;
     sRequest.ordered = choice.heard == SGDJHeardAlbum;
+    // Of a song's own request only that song: the rest is its artist's radio.
+    BOOL all = choice.heard == SGDJHeardArtist || choice.heard == SGDJHeardAlbum;
+    sNamed = [NSSet setWithArray:all ? songs : choice.first ? @[choice.first] : @[]];
     sKind = nil;
     play(start, YES, title, detail);
 }
@@ -793,6 +791,26 @@ static SGDJNow *nowOf(SPTPlayerState *state) {
 
 @implementation SGVitrineDJ {
     NSTimer *_looks;
+    NSString *_chosen;      // the song of the DJ's that plays, nil for one that the listener queued or asked for by name
+    int64_t _chosenSince;
+}
+// Listening stats counts all plays. The DJ keeps apart which of them it chose, or its own songs would become the listener's favorites.
+- (void)chose:(NSString *)song {
+    if (song == _chosen || [song isEqualToString:_chosen]) return;
+    int64_t now = (int64_t)NSDate.date.timeIntervalSince1970;
+    if (_chosen && SGEnabled(SGKeyListeningStats)) {
+        SGPlay *play = [SGPlay new];
+        play.uri = _chosen;
+        play.end = now;
+        play.ms = (now - _chosenSince) * 1000;
+        [SGListeningChosenLog() record:play];
+    }
+    _chosen = song;
+    _chosenSince = now;
+}
+- (void)terminate {
+    [self chose:nil];
+    [SGListeningChosenLog() flush];   // the process exits when this returns
 }
 // A song's first state says 0 until it is left: Spotify makes it before the sound runs.
 - (void)playerStateDidReport:(SPTPlayerState *)state {
@@ -803,6 +821,8 @@ static SGDJNow *nowOf(SPTPlayerState *state) {
 - (void)playerStateDidChange:(SPTPlayerState *)state {
     SPTPlayerState *before = sPlaying;
     sPlaying = isOurs(state) ? state : nil;
+    NSString *song = SGURIString(state.track.URI);
+    [self chose:[state.track.UID hasPrefix:SGDJMark] && !([sNamed containsObject:song] && [sFrom[song] isEqualToString:kRequest]) ? song : nil];
     if (sWaiting && ![(SGURIString(state.contextURI) ?: @"") isEqualToString:sWaitingIn]) waitsNoMore();   // the listener plays something else
     [sShow now:nowOf(state) left:before.position];
     if (sPlaying && before && ![SGURIString(before.track.URI) isEqualToString:SGURIString(state.track.URI)]) { learn(before); judge(before); }
@@ -980,4 +1000,5 @@ SGModSection *SGVitrineDJSettingsSection(void) {
     sDJ = [SGVitrineDJ new];
     sShow = [[SGDJShow alloc] initWithStudio:sDJ];
     SGAddPlayerStateObserver(sDJ);
+    [NSNotificationCenter.defaultCenter addObserver:sDJ selector:@selector(terminate) name:UIApplicationWillTerminateNotification object:nil];
 }

@@ -1340,7 +1340,7 @@ The code is in `Shared/VitrineDJ/`:
   Popular.
   - Now: daylist, a playlist Spotify makes anew several times a day.
   - Familiar: On Repeat, Repeat Rewind, Your Top Songs of each year Spotify lists, Your All-Time Top Songs, and the 50 most
-    played songs of Listening stats, the mod's play count.
+    played songs of Listening stats, the mod's play count. Songs that the DJ chose do not count there (see below).
   - Radio: the endless list Spotify makes from one song or one artist. It has songs the listener knows and new ones.
   - New: Discover Weekly and Release Radar.
   - Mix: the Daily Mixes, and the mood, genre, artist, decade and activity mixes ("Cooking Mix") of Made For You, Spotify's page of
@@ -1359,6 +1359,9 @@ The code is in `Shared/VitrineDJ/`:
   - When no artist is known, as for a new account or when Spotify does not answer, only the Daily Mixes and the mixes that passed before play. The others are looked at again for a later set. The same goes when a mix has too few
     known songs but some Familiar sources could not be read.
   - The first look in a launch asks for the songs and artists of all Familiar sources that did not play yet, two requests for each source, at once. Then each mix takes two: its songs, as before, and their artists.
+- **The DJ's own plays** say nothing about the listener's taste. Listening stats counts and shows them like all others. The DJ writes down which ones it chose, with the address, the start and the end of each, in `Vitrine/Chosen.tsv`
+  next to the log of Listening stats, and leaves them out of the most played songs and of "I see you've been listening to". An artist, an album or a song that the listener asked for by name counts, and so does a song from the listener's queue. Plays from before
+  2026-12-23 cannot be told apart and count. The file is written only while plays are recorded, and is erased with them.
 - **Repeats:** the last 300 songs are not picked again. They and the sources' scores are in `spotifyglass.vitrineDJ.memory`,
   which the mod's settings export leaves out.
 - **The radio** is made anew from each Familiar set and plays in the set after it. Chance decides whether it is an artist's or a song's.
@@ -1550,7 +1553,7 @@ First up, {song} by {artist}." The other songs are not introduced. DJ voice is a
 - **The lines:** there are 59 that say what a set is, and 6 that bring in its first song, such as "Kicking off with {song} by {artist}." The DJ says one of each, put together by chance, and
   none twice in a row. They are translated into each language of the mod. A line is used only when it is true (`SGDJFactsOf` in `SGDJLines.m`):
   - "some of your most played songs" only for a set from Listening stats, and "Here's more like {seed}" only for the radio of that artist or song, for an artist's mix, or for a request for songs like it.
-  - "I see you've been listening to {seed}" only when Listening stats has three plays of it in the last 7 days before the DJ was first used in this launch. An artist is looked up there by name, since no address is stored.
+  - "I see you've been listening to {seed}" only when Listening stats has three plays of it, not chosen by the DJ, in the last 7 days before the DJ was first used in this launch. An artist is looked up there by name, since no address is stored.
   - "Got a fresh set for you" and three more are only for a set of which nothing is known.
   - The DJ never says the word "Mix". Of "60s Mix" it says "the 60s", of "Rock Mix" "some Rock", and an artist's mix is announced like the artist's radio. "Let's go back to" is not said of the present decade. A mix whose name does
     not end in " Mix", as in some languages, and a Daily Mix are "close to what you usually play".

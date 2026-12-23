@@ -284,6 +284,29 @@ int main(int argc, const char **argv) {
         };
         played(@"spotify:track:a", @"Often", 2, 1); played(@"spotify:track:b", @"Often", 1, 3); played(@"spotify:track:c", @"Twice", 2, 1); played(@"spotify:track:d", @"Before", 5, 8); played(@"spotify:track:e", @"", 3, 1);
         NSSet *listened = SGDJListened(plays, 100 * 86400);
+        // Three plays by the DJ and three by the listener, and one song that both played.
+        NSMutableArray<SGPlay *> *byDJ = [NSMutableArray array], *log = [NSMutableArray array];
+        SGPlay *(^play)(NSString *, NSString *, int64_t, int64_t) = ^(NSString *uri, NSString *artist, int64_t end, int64_t ms) {
+            SGPlay *one = [SGPlay new]; one.uri = uri; one.artist = artist; one.title = artist; one.album = @""; one.end = end; one.ms = ms;
+            return one;
+        };
+        const int64_t today = 100 * 86400;
+        for (int i = 1; i <= 3; i++) {
+            NSString *song = [NSString stringWithFormat:@"spotify:track:dj%d", i], *own = [NSString stringWithFormat:@"spotify:track:own%d", i];
+            // The log has when the sound ended. The DJ knows when the song was left, here after a pause of 400 s.
+            [log addObject:play(song, @"Chosen", today - i * 5000, 200000)];
+            [byDJ addObject:play(song, @"", today - i * 5000 + 400, 600000)];
+            [log addObject:play(own, @"Own", today - i * 7000, 200000)];
+        }
+        [log addObject:play(@"spotify:track:dj1", @"Chosen", today - 100, 200000)];   // the listener's own, later
+        NSArray<SGPlay *> *owns = SGDJOwnPlays(log, byDJ);
+        NSSet *lately = SGDJListened(owns, today);
+        CHECK(![lately containsObject:@"Chosen"], "three plays of an artist by the DJ are not \"you've been listening to\"");
+        CHECK([lately containsObject:@"Own"], "three plays of the listener's own are");
+        NSArray *top = SGDJTopSongs(owns, today, 50);
+        CHECK([[NSSet setWithArray:top] isEqual:([NSSet setWithObjects:@"spotify:track:own1", @"spotify:track:own2", @"spotify:track:own3", @"spotify:track:dj1", nil])],
+              "the most played songs leave out the DJ's plays, but not a later one of the listener's (%lu songs)", (unsigned long)top.count);
+        CHECK([SGDJOwnPlays(log, @[]) isEqual:log] && log.count == 7, "without a list of the DJ's all plays count, and the log keeps them all");
         CHECK([listened isEqual:([NSSet setWithObjects:@"Often", @"spotify:track:e", nil])], "listened to lately is three plays in 7 days: %s", [[listened.allObjects componentsJoinedByString:@", "] UTF8String]);
 
         SGDJSource *(^made)(NSString *, SGDJKind, SGDJAbout, NSString *) = ^(NSString *uri, SGDJKind kind, SGDJAbout about, NSString *name) {

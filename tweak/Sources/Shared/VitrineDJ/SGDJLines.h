@@ -28,8 +28,13 @@ SGDJFacts SGDJFactsOf(SGDJSource *source, BOOL asked, NSString *song, NSSet<NSSt
 // What a mix is about, taken out of its name: "Rock" of "Rock Mix", and the number alone of "60s Mix", since other languages write
 // something else after it. Nil when the name has another form, as it can in another language. The DJ never says "Mix".
 NSString *SGDJTopic(SGDJAbout about, NSString *name);
-// The addresses of the songs and the names of the artists that the listener played three times or more in the 7 days before `now`
-// (Unix seconds). Once can be chance, or a song of the DJ's own, and what is older is not "lately".
+// `plays` without those that the DJ chose: its songs say nothing about what the listener likes. `chosen` holds the DJ's plays by address,
+// and by when they were left (`end`) and the time from their start to that (`ms`), in which the same play in `plays` ended.
+NSArray<SGPlay *> *SGDJOwnPlays(NSArray<SGPlay *> *plays, NSArray<SGPlay *> *chosen);
+// The addresses of the songs played most in the 30 days before `now` (Unix seconds), `most` of them at most.
+NSArray<NSString *> *SGDJTopSongs(NSArray<SGPlay *> *plays, int64_t now, NSUInteger most);
+// The addresses of the songs and the names of the artists that were played three times or more in the 7 days before `now`. Once can be chance,
+// and what is older is not "lately".
 NSSet<NSString *> *SGDJListened(NSArray<SGPlay *> *plays, int64_t now);
 // What the DJ says, a line in English for each part: what the set is, and its first song. None of them is in `last`, what it said
 // before. {song}, {artist}, {request}, {playlist}, {decade}, {genre}, {mood} and {seed} stand for names, so that each language
