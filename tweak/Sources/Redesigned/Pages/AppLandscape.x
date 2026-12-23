@@ -136,8 +136,11 @@ static CGFloat sidewaysHeight(id<SGPlaylistHeaderHeights> header) {
 // screens tall. The header and the list's inset follow that one number.
 %hook SGPlaylistHeader
 - (void)update {
-    %orig;
     UIViewController<SGPlaylistHeaderHeights> *header = (UIViewController<SGPlaylistHeaderHeights> *)self;
+    // Where the bar's title fades in is counted once, from the least height. A page that turned under another is told the new
+    // one only after that count.
+    [header.headerController headerHeightDidChange:header.headerController.minimumHeaderHeight];
+    %orig;
     if (!SGRSideways(header.view)) return;
     header.fullHeaderHeight = sidewaysHeight(header);
     header.layoutGuideHeightConstraint.constant = sidewaysHeight(header);

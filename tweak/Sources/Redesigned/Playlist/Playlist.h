@@ -57,6 +57,12 @@ UIViewController *SGRPlaylistHeaderOf(UIView *view);
 - (void)forceLayoutUpdate;
 @end
 
+// Its header controller: the least height the header may have, which has the status bar in it.
+@protocol SGPlaylistHeaderLeast
+@property (nonatomic, readonly) double minimumHeaderHeight;   // counted anew
+- (void)headerHeightDidChange:(double)minimum;                // keeps it, and does nothing for the one it has
+@end
+
 // What SPTFreeTierPlaylistEncoreHeaderViewController keeps of its header's height (9.2.10).
 @protocol SGPlaylistHeaderHeights
 @property (nonatomic) double fullHeaderHeight;
@@ -64,6 +70,7 @@ UIViewController *SGRPlaylistHeaderOf(UIView *view);
 @property (nonatomic, readonly) NSLayoutConstraint *layoutGuideHeightConstraint;
 @property (nonatomic, weak, readonly) UIScrollView *parentScrollView;
 @property (nonatomic, weak, readonly) id<SGPlaylistHeaderScroll> entityHeaderViewController;
+@property (nonatomic, readonly) id<SGPlaylistHeaderLeast> headerController;
 - (void)update;
 @end
 
