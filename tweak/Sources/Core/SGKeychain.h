@@ -8,5 +8,5 @@ NSString *SGKeychainRead(NSString *service, NSString *account);
 // iOS turns down leaves the old one.
 OSStatus SGKeychainStore(NSString *service, NSString *account, NSString *value);
 NSArray<NSString *> *SGKeychainAccounts(NSString *service);
-// Every account of one service, for Mod > Clear Keychain.
+// Every account of one service, for About > Clear Keychain.
 void SGKeychainForget(NSString *service);

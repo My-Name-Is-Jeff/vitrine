@@ -38,7 +38,7 @@ void SGSponsorBlockUseOtherUserID(NSString *server);    // only on the user's ch
 BOOL SGSponsorBlockUserIDIsValid(NSString *text);
 BOOL SGSponsorBlockSetUserID(NSString *text, NSString *server);   // NO, and nothing stored, for an invalid one
 void SGSponsorBlockResetUserID(NSString *server);
-void SGSponsorBlockForgetUserIDs(void);   // every server's (Mod > Clear Keychain)
+void SGSponsorBlockForgetUserIDs(void);   // every server's (About > Clear Keychain)
 
 // Oldest first. Saving replaces the draft with the same identifier.
 NSArray<SGSponsorBlockDraft *> *SGSponsorBlockDrafts(NSString *episodeID);
