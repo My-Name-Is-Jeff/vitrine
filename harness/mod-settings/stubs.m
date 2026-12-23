@@ -30,7 +30,7 @@ PAGE(SGGesturesSettingsPage) PAGE(SGHeadGesturesSettingsPage) PAGE(SGHomeSetting
 PAGE(SGListeningStatsPage) PAGE(SGLiveActivitySettingsPage) PAGE(SGLockScreenWidgetPage) PAGE(SGNavbarSettingsPage)
 PAGE(SGNowPlayingBarSettingsPage) PAGE(SGQueueSettingsPage) PAGE(SGRAlbumSettingsPage) PAGE(SGRArtistSettingsPage)
 PAGE(SGRNavbarSettingsPage) PAGE(SGRHomeSettingsPage)
-PAGE(SGSingSettingsPage) PAGE(SGSpatialVoiceSettingsPage) PAGE(SGVibrationsSettingsPage)
+PAGE(SGSingSettingsPage) PAGE(SGVibrationsSettingsPage)
 UIViewController *SGRPlayerSettingsPage(NSArray *more) { return blank(@"SGRPlayerSettingsPage"); }
 UIViewController *SGRLyricsSettingsPage(NSString *title, NSString *intro, NSArray<SGModSection *> *sections) { return blank(title); }
 
@@ -58,15 +58,18 @@ NSUInteger SGHarnessReads;
 NSString *SGDSPSummary(void) { SGHarnessReads++; return @"Off"; }
 NSString *SGAutoMixSummary(void) { SGHarnessReads++; return @"Off"; }
 NSString *SGSingSummary(void) { SGHarnessReads++; return @"Off"; }
-// An iPhone that reads headphone motion, with Spatial voice off.
-BOOL SGSingSpatialAvailable(void) { return YES; }
-BOOL SGSingSpatial(void) { return NO; }
+UIViewController *SGStageSettingsPage(BOOL linksToKaraoke) { return blank(@"SGStageSettingsPage"); }
+BOOL SGSingOSSupported(void) { return YES; }
+BOOL SGStageOn(void) { return NO; }
 NSString *SGVibrationsSummary(void) { SGHarnessReads++; return @"Off"; }
 SGRPlayerBackgroundKind SGRPlayerBackground(void) { return SGRPlayerBackgroundStill; }
 NSArray<NSString *> *SGRPlayerBackgroundNames(void) { return @[@"Still"]; }
 NSString *SGRLyricsLookSummary(void) { SGHarnessReads++; return @"Apple Music"; }
 
 void SGCheckForUpdate(BOOL force) {}
+NSString *SGUpdateVersion(void) { return nil; }
+NSString *SGUpdateStatus(void) { return @"up to date"; }
+NSString *const SGUpdateCheckedNotification = @"harness.update.checked";
 void SGWatchForUpdates(void) {}
 // Signing.m is the real one: its row stays away while the harness's own signature is sound, and its
 // "Signed until" row shows once the .app holds an embedded.mobileprovision (README).
@@ -105,3 +108,7 @@ void SGRHoldClear(UIView *view) {}
 void SGRSetSheetPaintRoot(UIView *root) {}
 BOOL SGRSetTemporaryAlphaGuard(UIView *view, BOOL (^guard)(void)) { return NO; }
 BOOL SGRWatchLayout(UIView *view, void (^laidOut)(UIView *view)) { return NO; }
+
+// No Encore glyphs here: the settings row takes its system arrow.
+UIView *SGTabIconView(NSString *name, BOOL symbol, UIColor *color) { return nil; }
+NSString *SGTabIconSymbolName(UIView *icon) { return nil; }

@@ -1,9 +1,8 @@
 #import "Core/SGLRU.h"
 #import <CommonCrypto/CommonDigest.h>
 #import <NaturalLanguage/NaturalLanguage.h>
-#import <os/lock.h>
-#import <Security/Security.h>
 #import "Core/SGCore.h"
+#import "Core/SGKeychain.h"
 #import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
 #import "Shared/Lyrics/Lyrics.h"
@@ -334,78 +333,14 @@ static NSString *speaker(const SGAIProvider *p) {
 
 #pragma mark - the keys
 
-static NSDictionary *keyQuery(const SGAIProvider *p, NSString *account) {
-    return @{(__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
-             (__bridge id)kSecAttrService: p->service, (__bridge id)kSecAttrAccount: account};
-}
-
-static os_unfair_lock sg_secretLock = OS_UNFAIR_LOCK_INIT;
-static NSMutableDictionary<NSString *, id> *sg_secretCache;
-
-static NSString *secretCacheKey(const SGAIProvider *p, NSString *account) {
-    return [NSString stringWithFormat:@"%@/%@", p->service, account];
-}
-
 static NSString *storedSecret(const SGAIProvider *p, NSString *account) {
-    NSString *cacheKey = secretCacheKey(p, account);
-    os_unfair_lock_lock(&sg_secretLock);
-    id cached = sg_secretCache[cacheKey];
-    os_unfair_lock_unlock(&sg_secretLock);
-    if (cached) return cached == NSNull.null ? nil : cached;
-
-    NSMutableDictionary *query = [keyQuery(p, account) mutableCopy];
-    query[(__bridge id)kSecReturnData] = @YES;
-    query[(__bridge id)kSecMatchLimit] = (__bridge id)kSecMatchLimitOne;
-    CFTypeRef data = NULL;
-    NSString *value = nil;
-    OSStatus status = SecItemCopyMatching((__bridge CFDictionaryRef)query, &data);
-    if (status == errSecSuccess && data) {
-        NSString *read = [[NSString alloc] initWithData:(__bridge_transfer NSData *)data encoding:NSUTF8StringEncoding];
-        if (read.length) value = read;
-    } else if (data) {
-        CFRelease(data);
-    }
-    if (status == errSecSuccess || status == errSecItemNotFound) {
-        os_unfair_lock_lock(&sg_secretLock);
-        if (!sg_secretCache) sg_secretCache = [NSMutableDictionary dictionary];
-        sg_secretCache[cacheKey] = value ? [value copy] : NSNull.null;
-        os_unfair_lock_unlock(&sg_secretLock);
-    }
-    return value;
+    return SGKeychainRead(p->service, account);
 }
 
-// errSecSuccess once `value` is kept, or gone when it is nil. A stored value is changed in place: deleted first, a
-// value that iOS then turns down would leave a key with no server, which is OpenAI's.
+// errSecSuccess once `value` is kept, or gone when it is nil.
 static OSStatus storeSecret(const SGAIProvider *p, NSString *account, NSString *value) {
-    NSDictionary *query = keyQuery(p, account);
-    NSString *cacheKey = secretCacheKey(p, account);
-    if (!value.length) {
-        OSStatus deleted = SecItemDelete((__bridge CFDictionaryRef)query);
-        os_unfair_lock_lock(&sg_secretLock);
-        if (!sg_secretCache) sg_secretCache = [NSMutableDictionary dictionary];
-        sg_secretCache[cacheKey] = NSNull.null;
-        os_unfair_lock_unlock(&sg_secretLock);
-        return deleted == errSecItemNotFound ? errSecSuccess : deleted;
-    }
-    NSDictionary *kept = @{(__bridge id)kSecValueData: [value dataUsingEncoding:NSUTF8StringEncoding],
-                           (__bridge id)kSecAttrAccessible: (__bridge id)kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly};
-    OSStatus status = SecItemUpdate((__bridge CFDictionaryRef)query, (__bridge CFDictionaryRef)kept);
-    if (status == errSecItemNotFound) {
-        NSMutableDictionary *item = [query mutableCopy];
-        [item addEntriesFromDictionary:kept];
-        status = SecItemAdd((__bridge CFDictionaryRef)item, NULL);
-    }
-    if (status != errSecSuccess) {
-        SGLog(@"ai: the %@ %@ could not be kept (%d)", p->tag, account, (int)status);
-        os_unfair_lock_lock(&sg_secretLock);
-        [sg_secretCache removeObjectForKey:cacheKey];
-        os_unfair_lock_unlock(&sg_secretLock);
-    } else {
-        os_unfair_lock_lock(&sg_secretLock);
-        if (!sg_secretCache) sg_secretCache = [NSMutableDictionary dictionary];
-        sg_secretCache[cacheKey] = [value copy];
-        os_unfair_lock_unlock(&sg_secretLock);
-    }
+    OSStatus status = SGKeychainStore(p->service, account, value);
+    if (value.length && status != errSecSuccess) SGLog(@"ai: the %@ %@ could not be kept (%d)", p->tag, account, (int)status);
     return status;
 }
 
@@ -542,8 +477,8 @@ static BOOL ready(const SGAIProvider *p) {
 }
 
 static NSString *notReady(const SGAIProvider *p) {
-    if (isOpenAI(p) && !openAIServer()) return @"The server URL is invalid. Check it in Mod Settings > API keys.";
-    return [NSString stringWithFormat:@"Add a %@ API key%@ in Mod Settings > API keys first.", p->name, hasModel(p, model(p)) ? @"" : @" and choose a model"];
+    if (isOpenAI(p) && !openAIServer()) return @"The server URL is invalid. Check it in Vitrine settings > API keys.";
+    return [NSString stringWithFormat:@"Add a %@ API key%@ in Vitrine settings > API keys first.", p->name, hasModel(p, model(p)) ? @"" : @" and choose a model"];
 }
 
 BOOL SGAITranslatorReady(void) { return ready(chosen()); }
@@ -630,28 +565,28 @@ static NSString *requestProblem(NSString *who, NSDictionary *reply, NSInteger st
     NSString *says = string(dig(reply, @[@"error", @"message"])) ?: string(reply[@"error"]);
     if (error) {
         return error.code == NSURLErrorTimedOut
-            ? [NSString stringWithFormat:@"%@ timed out. Try a longer timeout or a faster model in Mod Settings > API keys.", who]
+            ? [NSString stringWithFormat:@"%@ timed out. Try a longer timeout or a faster model in Vitrine settings > API keys.", who]
             : [NSString stringWithFormat:@"%@ could not be reached.", who];
     }
     if (status == 401 || status == 403 || (status == 400 && [says localizedCaseInsensitiveContainsString:@"API key"])) {
-        return [NSString stringWithFormat:@"%@ turned the key down. Check it in Mod Settings > API keys.", who];
+        return [NSString stringWithFormat:@"%@ turned the key down. Check it in Vitrine settings > API keys.", who];
     }
     if (status == 404) {
-        return says.length ? [NSString stringWithFormat:@"%@ did not take the request: %@. This model may be retired; choose another model in Mod Settings > API keys.", who, says]
-                               : [NSString stringWithFormat:@"The selected model was not found on %@. Choose an active model in Mod Settings > API keys.", who];
+        return says.length ? [NSString stringWithFormat:@"%@ did not take the request: %@. This model may be retired; choose another model in Vitrine settings > API keys.", who, says]
+                               : [NSString stringWithFormat:@"The selected model was not found on %@. Choose an active model in Vitrine settings > API keys.", who];
     }
     if (status == 400) {
         return says.length ? [NSString stringWithFormat:@"%@ did not take the request: %@", who, says]
                                : [NSString stringWithFormat:@"%@ did not take the request (%ld).", who, (long)status];
     }
     if (status == 429) {
-        return [NSString stringWithFormat:@"%@'s limit for this key is reached for now. Wait a moment, or switch to a lighter model in Mod Settings > API keys.", who];
+        return [NSString stringWithFormat:@"%@'s limit for this key is reached for now. Wait a moment, or switch to a lighter model in Vitrine settings > API keys.", who];
     }
     if (status == 503) {
-        return [NSString stringWithFormat:@"%@ is busy experiencing high demand for this model right now. Try again in a moment, or choose another model in Mod Settings > API keys.", who];
+        return [NSString stringWithFormat:@"%@ is busy experiencing high demand for this model right now. Try again in a moment, or choose another model in Vitrine settings > API keys.", who];
     }
     if (status >= 500) {
-        return [NSString stringWithFormat:@"%@ is busy right now. Try again in a minute, or choose another model in Mod Settings > API keys.", who];
+        return [NSString stringWithFormat:@"%@ is busy right now. Try again in a minute, or choose another model in Vitrine settings > API keys.", who];
     }
     if (status != 200) {
         return [NSString stringWithFormat:@"%@ did not answer (%ld).", who, (long)status];
@@ -770,7 +705,7 @@ static NSString *machineProblem(const SGAIProvider *p, NSDictionary *reply, NSIn
     NSString *says = string(dig(reply, @[@"error", @"message"])) ?: string(reply[@"message"]);
     BOOL limit = [says localizedCaseInsensitiveContainsString:@"quota"] || [says localizedCaseInsensitiveContainsString:@"limit"];
     if (error) {
-        return error.code == NSURLErrorTimedOut ? [NSString stringWithFormat:@"%@ timed out. Try a longer timeout in Mod Settings > API keys.", who]
+        return error.code == NSURLErrorTimedOut ? [NSString stringWithFormat:@"%@ timed out. Try a longer timeout in Vitrine settings > API keys.", who]
                                                 : [NSString stringWithFormat:@"%@ could not be reached.", who];
     }
     // DeepL's 456: the plan's characters for the period are spent.
@@ -782,7 +717,7 @@ static NSString *machineProblem(const SGAIProvider *p, NSDictionary *reply, NSIn
     if (status == 401 || status == 403 || (status == 400 && [says localizedCaseInsensitiveContainsString:@"API key"])) {
         // Google's names the cause, such as the Cloud Translation API not being enabled for the key's project.
         return says.length ? [NSString stringWithFormat:@"%@ turned the key down: %@", who, says]
-                           : [NSString stringWithFormat:@"%@ turned the key down. Check it in Mod Settings > API keys.", who];
+                           : [NSString stringWithFormat:@"%@ turned the key down. Check it in Vitrine settings > API keys.", who];
     }
     if (status == 400) {
         return says.length ? [NSString stringWithFormat:@"%@ did not take the request: %@", who, says]
@@ -1335,7 +1270,7 @@ void SGLyricsTranslateBatchWithAI(NSDictionary<NSString *, NSArray<NSString *> *
     const SGAIProvider *p = chosen();
     NSString *key = storedSecret(p, kKeyAccount), *modelID = model(p), *template = SGLyricsBatchPromptTemplate();
     if (!key || !hasModel(p, modelID)) {
-        done(nil, [NSString stringWithFormat:@"Set up %@ in Mod Settings", p->name]);
+        done(nil, [NSString stringWithFormat:@"Set up %@ in Vitrine settings", p->name]);
         return;
     }
     if (!songs.count) {
@@ -1481,13 +1416,7 @@ NSArray<SGModRow *> *SGOnDeviceTranslatorRows(void) {
 
 void SGAIForgetKeys(void) {
     // One delete per provider's own service, every account in it (key and server), never another app's items.
-    for (NSUInteger i = 0; i < kProviderCount; i++) {
-        SecItemDelete((__bridge CFDictionaryRef)@{(__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
-                                                  (__bridge id)kSecAttrService: kProviders[i].service});
-    }
-    os_unfair_lock_lock(&sg_secretLock);
-    [sg_secretCache removeAllObjects];
-    os_unfair_lock_unlock(&sg_secretLock);
+    for (NSUInteger i = 0; i < kProviderCount; i++) SGKeychainForget(kProviders[i].service);
     [NSUserDefaults.standardUserDefaults removeObjectForKey:@"spotifyglass.lyrics.gemini.polled_ids"];
     [NSUserDefaults.standardUserDefaults removeObjectForKey:@"spotifyglass.lyrics.gemini.polled_names"];
     translatorChanged();
