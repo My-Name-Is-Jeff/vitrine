@@ -29,6 +29,8 @@ static UIView *spotifyControl(UIView *list, NSString *identifier) {
     return SGRFindByIdentifier(list, identifier, key.bytes);
 }
 
+// Sideways the player is a window of its own (Player/PlayerLandscape.x) with its own look, which no style changes. The list
+// under it stays upright, so the style is still in place, its motion and clocks held, when the phone turns back.
 static BOOL wanted(UIView *list) {
     NSString *playing = SGURIString(SGPlayerState().track.URI);
     CGSize size = list.bounds.size;
@@ -74,7 +76,7 @@ static void show(SGRSkinView *skin, BOOL shown) {
     SGRPlayerHoldField();
     [NSNotificationCenter.defaultCenter postNotificationName:SGRCoveringWindowDidChangeNotification object:nil];
     [presentedOver(skin) setNeedsStatusBarAppearanceUpdate];
-    if (animated) UIAccessibilityPostNotification(UIAccessibilityScreenChangedNotification, nil);
+    if (animated && !SGRCoveredByWindow(skin)) UIAccessibilityPostNotification(UIAccessibilityScreenChangedNotification, nil);
 }
 
 void SGRPlayerSkinUpdate(void) {
@@ -85,7 +87,8 @@ void SGRPlayerSkinUpdate(void) {
 }
 
 UIAction *SGRPlayerSkinDeviceItem(void) {
-    if (!sg_skin.showing || (sg_style != SGRPlayerStylePrint && sg_style != SGRPlayerStyleRecord)) return nil;
+    // The sideways player opens the same menu and has a button for it.
+    if (!sg_skin.showing || SGRCoveredByWindow(sg_skin) || (sg_style != SGRPlayerStylePrint && sg_style != SGRPlayerStyleRecord)) return nil;
     return [UIAction actionWithTitle:SGL(@"Devices") image:[UIImage systemImageNamed:@"hifispeaker"] identifier:nil handler:^(UIAction *action) {
         [sg_skin fire:@"Components.ConnectButtonOutputSwitcher"];
     }];

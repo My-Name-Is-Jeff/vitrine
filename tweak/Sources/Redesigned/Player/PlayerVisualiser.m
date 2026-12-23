@@ -526,4 +526,5 @@ void SGRPlayerMenuSetBackground(SGRPlayerBackgroundKind kind) {
     SGLog(@"redesign player: background switched to %@ from the menu", SGRPlayerBackgroundNames()[(NSUInteger)kind]);
     SGRPlayerVisualiserUpdate();
     SGRPlayerFieldApplyBackground();
+    SGRPlayerLandscapeBackgroundChanged();
 }
