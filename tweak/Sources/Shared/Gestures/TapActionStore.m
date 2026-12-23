@@ -10,8 +10,34 @@ static const NSTimeInterval kSecondTap = 0.3;
 static NSString *const kKey = @"spotifyglass.taps", *const kPlace = @"place";
 static NSString *const kKinds[] = {@"double", @"hold"};
 
+static BOOL known(NSInteger action) {
+    return (action > SGGestureNothing && action <= SGGestureLike) || (action >= SGTapSearch && action <= SGTapLyrics);
+}
+
+// The list can come from a settings file, so what has the wrong type or names no action is left out here, once for each
+// list SGArray hands out (the same object until the settings change).
+static NSArray<NSDictionary *> *stored(void) {
+    static NSArray *read;
+    static NSArray<NSDictionary *> *checked;
+    NSArray *list = SGArray(kKey);
+    if (list == read) return checked;
+    NSMutableArray<NSDictionary *> *entries = [NSMutableArray array];
+    for (NSDictionary *entry in list) {
+        if (![entry isKindOfClass:NSDictionary.class] || ![entry[kPlace] isKindOfClass:NSString.class]) continue;
+        NSMutableDictionary *kept = [NSMutableDictionary dictionaryWithObject:entry[kPlace] forKey:kPlace];
+        for (NSUInteger kind = SGTapDouble; kind <= SGTapHold; kind++) {
+            NSNumber *action = entry[kKinds[kind]];
+            if ([action isKindOfClass:NSNumber.class] && known(action.integerValue)) kept[kKinds[kind]] = action;
+        }
+        if (kept.count > 1) [entries addObject:kept];
+    }
+    read = list;
+    checked = entries;
+    return checked;
+}
+
 BOOL SGTapAnySet(void) {
-    return SGArray(kKey).count > 0;
+    return stored().count > 0;
 }
 
 BOOL SGTapTakesHold(NSString *place) {
@@ -20,7 +46,7 @@ BOOL SGTapTakesHold(NSString *place) {
 
 NSInteger SGTapActionOf(NSString *place, SGTapKind kind) {
     if (!place || (kind == SGTapHold && !SGTapTakesHold(place))) return SGGestureNothing;
-    for (NSDictionary *entry in SGArray(kKey)) {
+    for (NSDictionary *entry in stored()) {
         if ([entry[kPlace] isEqual:place]) return [entry[kKinds[kind]] integerValue];
     }
     return SGGestureNothing;
@@ -29,7 +55,7 @@ NSInteger SGTapActionOf(NSString *place, SGTapKind kind) {
 void SGSetTapAction(NSString *place, SGTapKind kind, NSInteger action) {
     NSMutableArray<NSDictionary *> *entries = [NSMutableArray array];
     NSMutableDictionary *mine = [NSMutableDictionary dictionaryWithObject:place forKey:kPlace];
-    for (NSDictionary *entry in SGArray(kKey)) {
+    for (NSDictionary *entry in stored()) {
         if ([entry[kPlace] isEqual:place]) [mine addEntriesFromDictionary:entry];
         else [entries addObject:entry];
     }
@@ -55,7 +81,7 @@ NSString *SGTapActionName(NSInteger action) {
         case SGTapDJ: return @"Start Vitrine DJ";
         case SGTapLyrics: return @"Lyrics";
     }
-    return SGGestureActionNames()[(NSUInteger)action];
+    return SGGestureActionNames()[known(action) ? (NSUInteger)action : SGGestureNothing];
 }
 
 #pragma mark - one tap or two

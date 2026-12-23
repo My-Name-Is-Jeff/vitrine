@@ -1,6 +1,7 @@
 // Shared/Navigation/StockTabs.m against string tables in the shape of Spotify's: build.sh's stand-ins, or a real
 // Spotify's when it is given one.
 #import <Foundation/Foundation.h>
+#import "Core/SGPrefs.h"
 #import "Shared/Gestures/Gestures.h"
 #import "Shared/Gestures/TapActions.h"
 #import "Shared/Navigation/BarTabs.h"
@@ -14,7 +15,7 @@ void SGLog(NSString *format, ...) {
 }
 
 static int performed;
-NSArray<NSString *> *SGGestureActionNames(void) { return @[]; }
+NSArray<NSString *> *SGGestureActionNames(void) { return @[@"Nothing", @"", @"", @"", @"", @"", @"", @"", @"Like"]; }
 void SGTapPerform(NSString *place, SGTapKind kind) { performed++; }
 
 static void settle(NSTimeInterval seconds) {
@@ -79,6 +80,21 @@ int main(void) {
         for (NSNumber *kind in @[@(SGTapDouble), @(SGTapHold)]) SGSetTapAction(@"tab:search", (SGTapKind)kind.integerValue, SGGestureNothing);
         SGSetTapAction(@"tab:home", SGTapHold, SGGestureNothing);
         expect(!SGTapAnySet(), @"set back to Nothing, nothing is stored");
+        // A list from a settings file that was edited by hand.
+        [NSUserDefaults.standardUserDefaults setObject:@[@"text", @7, @{@"double": @8}, @{@"place": @3, @"double": @8},
+            @{@"place": @"tab:search", @"double": @"8", @"hold": @[@8]}, @{@"place": @"tab:collection", @"double": @50, @"hold": @(-1)},
+            @{@"place": own, @"double": @999, @"hold": @(SGGestureLike)}] forKey:@"spotifyglass.taps"];
+        SGPrefsChanged();
+        expect(!SGTapActionOf(@"tab:search", SGTapDouble) && !SGTapActionOf(@"tab:search", SGTapHold), @"an action that is no number is none");
+        expect(!SGTapActionOf(@"tab:collection", SGTapDouble) && !SGTapActionOf(@"tab:collection", SGTapHold), @"nor is a number no action has");
+        expect(!SGTapActionOf(own, SGTapDouble) && SGTapActionOf(own, SGTapHold) == SGGestureLike, @"and what is right beside them stays");
+        expect([SGTapActionName(50) isEqual:@"Nothing"] && [SGTapActionName(-1) isEqual:@"Nothing"], @"an unknown action goes by the name of Nothing");
+        SGSetTapAction(own, SGTapHold, SGGestureNothing);
+        expect(!SGTapAnySet(), @"a change writes the list without the broken entries");
+        [NSUserDefaults.standardUserDefaults setObject:@"text" forKey:@"spotifyglass.taps"];
+        SGPrefsChanged();
+        expect(!SGTapAnySet(), @"a list that is no list is empty");
+        [NSUserDefaults.standardUserDefaults removeObjectForKey:@"spotifyglass.taps"];
         [NSUserDefaults.standardUserDefaults removeObjectForKey:@"spotifyglass.tabNames"];
         printf(failures ? "%d failed\n" : "all hold\n", failures);
         return failures != 0;
