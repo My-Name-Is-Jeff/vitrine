@@ -14,6 +14,9 @@
 // Kana are at least one in this many of a Japanese song's kana and kanji. A Chinese song can have a の in a title or one
 // line of Japanese, and comes nowhere near it.
 static const NSUInteger kKanaShare = 5;
+// Longer than this many characters, a word, a line or what it is said to sound like is not laid along its reading (fit), which
+// goes a call deeper for each piece: no sung line comes near it, but lyrics from outside can hold anything.
+static const NSUInteger kMostFitted = 300;
 
 static BOOL isHiragana(unichar c) { return c >= 0x3041 && c <= 0x3096; }
 static BOOL isKana(unichar c) { return isHiragana(c) || (c >= 0x30A1 && c <= 0x30FA) || c == 0x30FC; }
@@ -157,7 +160,7 @@ static NSArray<SGLyricsReading *> *tokenized(NSString *text, BOOL *unread, NSInd
         NSString *said = corrected(word, hiraganaOf(latin ?: @""), [text substringFromIndex:NSMaxRange(range)]);
         NSMutableDictionary<NSNumber *, NSString *> *found = [NSMutableDictionary dictionary];
         // A character it does not know as Japanese comes in pinyin, whose accents are no hiragana.
-        if (!allHiragana(said) || !fit(pieces, 0, said, 0, NO, found, [NSMutableSet set])) {
+        if (word.length > kMostFitted || said.length > kMostFitted || !allHiragana(said) || !fit(pieces, 0, said, 0, NO, found, [NSMutableSet set])) {
             *unread = YES;
             continue;
         }
@@ -193,6 +196,7 @@ static NSArray<NSString *> *spellings(NSString *reading) {
 // The kanji of the text read as the source's pronunciation of the line has them, nil where that does not fit the text.
 // Where it only spells a long vowel shorter than the tokenizer does, the reading keeps the tokenizer's kana.
 static NSArray<SGLyricsReading *> *spelledOut(NSString *text, NSString *pronunciation, NSArray<SGLyricsReading *> *read, NSIndexSet *wordStarts) {
+    if (text.length > kMostFitted || pronunciation.length > kMostFitted) return nil;   // before anything is made of either
     NSString *kana = hiraganaOf(pronunciation);
     NSMutableString *said = [NSMutableString string];
     for (NSUInteger i = 0; i < kana.length; i++) {

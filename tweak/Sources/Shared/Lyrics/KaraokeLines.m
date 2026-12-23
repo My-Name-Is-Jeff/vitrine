@@ -573,7 +573,7 @@ static NSDictionary<NSNumber *, NSArray<SGKaraokeReadingPlace *> *> *placeReadin
     NSDictionary *attributes = @{NSFontAttributeName: font}, *small = @{NSFontAttributeName: readingFont(font)};
     CGFloat high = ceil(readingFont(font).lineHeight), over = readingFont(font).pointSize;
     NSUInteger *starts = startsOf(words), count = 0;
-    SGReadingStretch *stretches = calloc(readings.count * words.count, sizeof(SGReadingStretch));
+    SGReadingStretch *stretches = calloc(readings.count + words.count, sizeof(SGReadingStretch));
     NSMutableArray<NSString *> *texts = [NSMutableArray array];   // each stretch's reading
     for (SGLyricsReading *reading in readings) {
         NSUInteger first = count, kanji = 0, saidTo = 0;
@@ -588,8 +588,8 @@ static NSDictionary<NSNumber *, NSArray<SGKaraokeReadingPlace *> *> *placeReadin
             // The kana up to here, as far along the reading as the kanji are along theirs.
             NSUInteger said = saidTo;
             kanji += part.length;
-            NSUInteger until = kanji * reading.text.length / reading.range.length;
-            // Never between a kana and the small one that belongs to it (しゅ).
+            NSUInteger until = MAX(said, MIN(kanji * reading.text.length / reading.range.length, reading.text.length));
+            // Never between a kana and the small one that belongs to it (しゅ), which can take this past the next word's share.
             while (until > said && until < reading.text.length && [@"ゃゅょぁぃぅぇぉ" containsString:[reading.text substringWithRange:NSMakeRange(until, 1)]]) until++;
             saidTo = until;
             if (count > first && stretches[count - 1].top == CGRectGetMinY(frame)) {

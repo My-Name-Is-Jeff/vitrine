@@ -74,6 +74,23 @@ static void checkPronunciations(void) {
     SOUNDS(@"りんごを食べる", @"something else entirely", @"りんごを食[た]べる");
 }
 
+// A line no one sings, thousands of characters long, on a background thread's small stack: read by the tokenizer alone.
+static void checkEndless(void) {
+    NSMutableString *text = [NSMutableString string], *said = [NSMutableString string];
+    for (NSUInteger i = 0; i < 2000; i++) {
+        [text appendString:@"空を"];
+        [said appendString:@"sora o "];
+    }
+    __block NSString *endless, *brief;
+    dispatch_group_t group = dispatch_group_create();
+    dispatch_group_async(group, dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0), ^{
+        endless = readWith(text, said);
+        brief = readWith(@"空を", said);
+    });
+    dispatch_group_wait(group, DISPATCH_TIME_FOREVER);
+    CHECK([endless hasPrefix:@"空[そら]を空[そら]を"] && [brief isEqualToString:@"空[そら]を"]);
+}
+
 static void checkSongs(void) {
     // A Chinese song with a の in it, and one line of Japanese, gets none.
     CHECK(!SGLyricsFurigana(song(@[@"我想看美麗的風景和大海", @"你の眼睛像星星一樣明亮", @"我們一起走過這條長長的路", @"春天來了花都開了"])));
@@ -159,6 +176,28 @@ static void checkLayout(void) {
     SGKaraokeLineView *narrow = viewOf(timed, 45, style);
     CHECK([textOf(readingLabels(narrow)) isEqualToString:@"とうきょうそら"] && narrow.lyricWords[1].center.y > narrow.lyricWords[0].center.y);
 
+    // A reading shorter than its kanji, with a small kana kept to the one before it, on one row and on a row each.
+    SGKaraokeLine *sparse = [SGKaraokeLine new];
+    NSMutableArray<SGKaraokeWord *> *six = [NSMutableArray array];
+    for (NSUInteger i = 0; i < 6; i++) {
+        SGKaraokeWord *word = [SGKaraokeWord new];
+        word.text = @"山";
+        word.start = 1000 + 300 * (NSInteger)i;
+        word.end = word.start + 300;
+        word.joined = i > 0;
+        [six addObject:word];
+    }
+    sparse.words = six;
+    sparse.start = 1000;
+    sparse.end = 2800;
+    SGLyricsReading *whole = [SGLyricsReading new];
+    whole.range = NSMakeRange(0, 6);
+    whole.text = @"きしゅ";
+    SGKaraokeStyle *given = styleFor(@[sparse], 30, NO, NO);
+    given.readings = [NSMapTable strongToStrongObjectsMapTable];
+    [given.readings setObject:@[whole] forKey:sparse];
+    for (NSNumber *width in @[@330, @130, @45]) CHECK([textOf(readingLabels(viewOf(sparse, width.doubleValue, given))) isEqualToString:@"きしゅ"]);
+
     // A reading wider than its kanji is dark until the word is reached, and all lit once the line is sung.
     NSArray<SGKaraokeLine *> *wide = song(@[@"海を志", @"ひらがな"]);
     view = viewOf(wide[0], 330, styleFor(wide, 30, YES, NO));
@@ -206,6 +245,7 @@ int main(int argc, char **argv) {
         checkReadings();
         checkPronunciations();
         checkSongs();
+        checkEndless();
         checkLayout();
         if (argc > 1) draw(@(argv[1]));
         printf("OK: readings, pronunciations, songs, layout\n");
