@@ -123,7 +123,7 @@ void SGRPlaylistLikedFit(UIView *layout, UIScrollView *list, UIView *bar);
 void SGRPlaylistLikedScrolled(UIScrollView *list);
 CGFloat SGRPlaylistLikedPull(UIScrollView *list, CGFloat bar);
 // The same room in the header of the songs liked by one artist, whose content view is `root`.
-void SGRPlaylistArtistFit(UIView *root, UIView *layout);
+void SGRPlaylistArtistFit(UIView *root, UIView *layout, UIScrollView *list);
 // Takes that page's list to its top if it opened short of it, while the page is opening.
 void SGRPlaylistArtistSettle(UIScrollView *list, UIView *root);
 // The gap over that page's first song made an album's, and how many songs and releases it lists, nil before it has any.

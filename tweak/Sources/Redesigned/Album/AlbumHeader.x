@@ -161,6 +161,7 @@ static void watch(UIView *view, const void *key, void (^laidOut)(UIView *view)) 
 @property (nonatomic, copy) NSString *albumID;
 // Whether the picture runs across the top of the page: Full bleed covers, unless this album shows its CD cover.
 @property (nonatomic, readonly) BOOL fullBleed;
+@property (nonatomic, readonly) BOOL fullBleedUpright;   // sideways the picture always fills its frame
 // The CD cover, for a hero that has its album id when it is made, before its first layout.
 - (void)addDisc;
 @end
@@ -338,7 +339,11 @@ static void *kReadyContext = &kReadyContext;
 }
 
 - (BOOL)fullBleed {
-    return self.sideways || (!_disc && SGRFullBleedCovers());
+    return self.sideways || self.fullBleedUpright;
+}
+
+- (BOOL)fullBleedUpright {
+    return !_disc && SGRFullBleedCovers();
 }
 
 // In the content, so an animated cover covers it as it covers the square; the square's shadow moves in with it, to
@@ -1280,7 +1285,7 @@ static void applyHeader(UIView *header, UIView *page) {
     if (!info.titleMenu) {
         NSString *albumID = hero.albumID;
         // Low enough to start where the name does: a taller one rises (SGRHeaderInfo), over the square cover.
-        if (!hero.fullBleed) info.titleImageMaxHeight = 36;
+        if (!hero.fullBleedUpright) info.titleImageMaxHeight = 36;
         __weak SGRHeaderInfo *weakInfo = info;
         void (^show)(void) = ^{ SGRLoadLogo(albumID, ^(UIImage *logo) { [weakInfo showTitleImage:logo]; }); };
         // A long press of the name or the logo, as on an artist's page.

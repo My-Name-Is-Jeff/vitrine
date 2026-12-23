@@ -17,8 +17,7 @@
 // Spotify's iPhone Info.plist allows portrait only, and UIKit asks the app delegate's
 // -application:supportedInterfaceOrientationsForWindow: in its place where there is one. So the delegate
 // answers landscape for this screen's own window and portrait for every other, and the scene is asked to
-// turn while the window is up. With Landscape app on it answers for every window (Pages/AppLandscape.x), and what turns
-// is each root controller's to say.
+// turn while the window is up. With Landscape app on the answers are those of Pages/AppLandscape.x.
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
@@ -56,6 +55,10 @@ static BOOL sg_shut;
 // Opaque once shown: the player under it holds its lines, field and visualizer still until it goes.
 static void coverWith(UIWindow *window) {
     if (window && window == sg_window && window.alpha >= 1) SGRSetCoveringWindow(window);
+}
+
+BOOL SGRIsLandscapePlayer(UIWindow *window) {
+    return window && window == sg_window;
 }
 
 static BOOL isPad(void) {
@@ -680,7 +683,7 @@ static void answerForOrientations(void) {
     static dispatch_once_t once;
     if (SGRAppTurns()) return;   // every window may turn by then
     dispatch_once(&once, ^{
-        SGRAnswerOrientations(^UIInterfaceOrientationMask(UIWindow *window) { return window && window == sg_window ? UIInterfaceOrientationMaskLandscape : 0; });
+        SGRAnswerOrientations(^UIInterfaceOrientationMask(UIWindow *window) { return SGRIsLandscapePlayer(window) ? UIInterfaceOrientationMaskLandscape : 0; });
     });
 }
 
@@ -795,12 +798,21 @@ static BOOL belongs(void) {
     return SGRPlayerLyricsOpen() || (!isPad() && !SGRPlayerVideoShowing());
 }
 
+// A phone lying flat or upside down keeps the app the way it was, and so its player.
+static BOOL onItsSide(void) {
+    UIDeviceOrientation orientation = UIDevice.currentDevice.orientation;
+    if (UIDeviceOrientationIsLandscape(orientation)) return YES;
+    if (!SGRAppTurns() || orientation == UIDeviceOrientationPortrait) return NO;
+    UIWindowScene *scene = (UIWindowScene *)UIApplication.sharedApplication.connectedScenes.anyObject;
+    return [scene isKindOfClass:UIWindowScene.class] && UIInterfaceOrientationIsLandscape(scene.interfaceOrientation);
+}
+
 // The screen goes with what it has no place for, and comes on a phone already on its side once the player is open and
 // still with nothing over it.
 static void followPlayer(void) {
     if (sg_window) {
         if (!belongs() || closedOntoTurningApp()) SGRPlayerShowLandscape(NO);
-    } else if (UIDeviceOrientationIsLandscape(UIDevice.currentDevice.orientation) && !sg_shut && SGEnabled(SGRKeyLyricsLandscape) && belongs()
+    } else if (onItsSide() && !sg_shut && SGEnabled(SGRKeyLyricsLandscape) && belongs()
                && SGPlayerIsOpen() && (SGRAppTurns() || !SGRPlayerIsTransitioning()) && !SGRPlayerCoveredBySheet()) {
         SGRPlayerShowLandscape(YES);
     }

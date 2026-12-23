@@ -6,3 +6,6 @@ void SGRAnswerOrientations(UIInterfaceOrientationMask (^answer)(UIWindow *window
 
 // The app's lists go back to where they were when the player opened (Pages/AppLandscape.x). Nothing while the app doesn't turn.
 void SGRAppPlaceUnderPlayer(void);
+
+// Whether `window` is the sideways player's (Player/PlayerLandscape.x).
+BOOL SGRIsLandscapePlayer(UIWindow *window);

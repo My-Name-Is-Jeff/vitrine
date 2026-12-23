@@ -528,8 +528,9 @@ static SGRHeaderInfo *applyInfo(UIView *block, UIView *headerRoot, UIViewControl
     CGRect frame = CGRectMake(round(x), 0, headerRoot.bounds.size.width, block.bounds.size.height);
     info.leading = SGRSideways(headerRoot);
     if (info.leading) {
-        // The find bar of Liked Songs is part of the header, over the screen until the page is pulled down.
-        CGFloat findBar = ((id<SGPlaylistHeaderHeights>)headerVC).topAccessoryViewHeight;
+        // The find bar of Liked Songs is part of the header, over the screen until the page is pulled down. An artist's liked
+        // songs have none, and their controller is of another kind.
+        CGFloat findBar = isCollectionArtist(headerRoot) ? 0 : ((id<SGPlaylistHeaderHeights>)headerVC).topAccessoryViewHeight;
         frame = [block convertRect:CGRectOffset(SGRSidewaysHeaderIn(headerRoot).text, 0, findBar) fromView:headerRoot];
     }
     if (!CGRectEqualToRect(info.frame, frame)) info.frame = frame;
@@ -1206,8 +1207,8 @@ static void applyHeader(UIView *layout) {
     UIScrollView *list = nil;
     CGFloat scrolled = 0, findBar = 0;
     if (drawn && artistPage) {
-        SGRPlaylistArtistFit(headerRoot, layout);
         list = artistListOf(headerRoot);
+        SGRPlaylistArtistFit(headerRoot, layout, list);
         SGRPlaylistArtistTighten((UITableView *)list, layout);
         SGRPlaylistArtistSettle(list, headerRoot);
         stretch = list ? SGRPlaylistLikedPull(list, 0) : 0;

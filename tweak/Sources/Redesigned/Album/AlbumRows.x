@@ -217,9 +217,10 @@ static void layAgain(UIView *cell, CFTimeInterval after) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(after * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         UIView *row = weak;
         if (!row) return;
+        // Before the pass, which asks for another should the title still be moving.
+        objc_setAssociatedObject(row, &kAgainKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         [row setNeedsLayout];
         [row layoutIfNeeded];
-        objc_setAssociatedObject(row, &kAgainKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     });
 }
 
@@ -243,7 +244,8 @@ static void applyCredit(UIView *cell, UIView *row, UIView *page, CGFloat inset) 
     // Mid animation the title's frame is not where it is going.
     NSString *moving = title.layer.animationKeys.firstObject;
     if (moving) {
-        layAgain(cell, [title.layer animationForKey:moving].duration);
+        // It starts only when this pass is over, so it ends a little later than its own time from now.
+        layAgain(cell, [title.layer animationForKey:moving].duration + 0.1);
         return;
     }
 

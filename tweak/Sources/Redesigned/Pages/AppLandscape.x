@@ -25,9 +25,11 @@ static __weak UIViewController *sg_root;
 // sends a scrolled playlist to its top.
 static void (^sg_underPlayer)(void);
 static BOOL sg_playerClosed = YES;
+// Whether it has turned since. A list left gliding under the player otherwise stays where it came to rest.
+static BOOL sg_turnedSince;
 
 void SGRAppPlaceUnderPlayer(void) {
-    if (sg_underPlayer) sg_underPlayer();
+    if (sg_underPlayer && sg_turnedSince) sg_underPlayer();
 }
 
 // Of what is presented over the app: Spotify's own sheets (a menu, a picker), the system's menus, which close when the app
@@ -119,6 +121,11 @@ static void (^placeOfLists(UIView *root))(void) {
     };
 }
 
+static void keepUnderPlayer(void) {
+    sg_underPlayer = placeOfLists(sg_root.view);
+    sg_turnedSince = NO;
+}
+
 // The find bar of Liked Songs is part of its header.
 static CGFloat sidewaysHeight(id<SGPlaylistHeaderHeights> header) {
     return SGRSidewaysHeaderHeight() + header.topAccessoryViewHeight;
@@ -136,6 +143,7 @@ static CGFloat sidewaysHeight(id<SGPlaylistHeaderHeights> header) {
 
 - (void)viewWillTransitionToSize:(CGSize)size withTransitionCoordinator:(id<UIViewControllerTransitionCoordinator>)coordinator {
     void (^place)(void) = placeOfLists(((UIViewController *)self).view);
+    sg_turnedSince = YES;
     %orig;
     [coordinator animateAlongsideTransition:nil completion:^(id<UIViewControllerTransitionCoordinatorContext> context) {
         place();
@@ -156,6 +164,9 @@ static CGFloat sidewaysHeight(id<SGPlaylistHeaderHeights> header) {
 }
 %end
 
+// On a playlist's header controller while its header has the height for a phone on its side.
+static char kSidewaysHeightKey;
+
 // Spotify counts a playlist's header by its content, whose cover is as wide as the page: on a phone on its side, almost two
 // screens tall. The header and the list's inset follow that one number.
 %hook SGPlaylistHeader
@@ -165,7 +176,9 @@ static CGFloat sidewaysHeight(id<SGPlaylistHeaderHeights> header) {
     // one only after that count.
     [header.headerController headerHeightDidChange:header.headerController.minimumHeaderHeight];
     %orig;
-    if (!SGRSideways(header.view)) return;
+    BOOL sideways = SGRSideways(header.view);
+    objc_setAssociatedObject(header, &kSidewaysHeightKey, sideways ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (!sideways) return;
     header.fullHeaderHeight = sidewaysHeight(header);
     header.layoutGuideHeightConstraint.constant = sidewaysHeight(header);
 }
@@ -174,7 +187,7 @@ static CGFloat sidewaysHeight(id<SGPlaylistHeaderHeights> header) {
 - (void)viewDidLayoutSubviews {
     %orig;
     UIViewController<SGPlaylistHeaderHeights> *header = (UIViewController<SGPlaylistHeaderHeights> *)self;
-    if (SGRSideways(header.view) == (header.fullHeaderHeight == sidewaysHeight(header))) return;
+    if (SGRSideways(header.view) == (objc_getAssociatedObject(header, &kSidewaysHeightKey) != nil)) return;
     [header update];
     // Its list keeps a first guess of 64pt for the row of the Notes chip, which has no height, until it is laid out in front.
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -197,17 +210,23 @@ static CGFloat sidewaysHeight(id<SGPlaylistHeaderHeights> header) {
     %init(SGRAppLandscape, SGRootController = root, SGHomePage = home, SGPlaylistHeader = header);
     // The player answers for itself while it is open; the app is asked again once it has gone.
     [NSNotificationCenter.defaultCenter addObserverForName:SGPlayerTransitionEndedNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
-        [sg_root setNeedsUpdateOfSupportedInterfaceOrientations];
+        // One that opened with no animation posts this notice alone.
+        if (SGPlayerIsOpen() && sg_playerClosed) keepUnderPlayer();
         sg_playerClosed = !SGPlayerIsOpen();
+        [sg_root setNeedsUpdateOfSupportedInterfaceOrientations];
     }];
     // Posted before the app turns for the player.
     [NSNotificationCenter.defaultCenter addObserverForName:SGPlayerTransitionNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
         if (!SGPlayerIsOpen()) SGRAppPlaceUnderPlayer();
-        else if (sg_playerClosed) sg_underPlayer = placeOfLists(sg_root.view);
+        else if (sg_playerClosed) keepUnderPlayer();
         sg_playerClosed = NO;
     }];
     [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidFinishLaunchingNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
-        // The delegate is there by now. Every window of the app asks its own root controller after this.
-        SGRAnswerOrientations(^UIInterfaceOrientationMask(UIWindow *window) { return UIInterfaceOrientationMaskAllButUpsideDown; });
+        // The delegate is there by now. Spotify's window and the sideways player's ask their own root controllers after this. Any
+        // other (a menu's, a banner's) has a plain one, which would turn an app that is to stay upright.
+        SGRAnswerOrientations(^UIInterfaceOrientationMask(UIWindow *window) {
+            if (window == sg_root.viewIfLoaded.window || SGRIsLandscapePlayer(window)) return UIInterfaceOrientationMaskAllButUpsideDown;
+            return orientations(sg_root);
+        });
     }];
 }
