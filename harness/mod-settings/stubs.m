@@ -68,6 +68,7 @@ NSString *SGRLyricsLookSummary(void) { SGHarnessReads++; return @"Apple Music"; 
 
 void SGCheckForUpdate(BOOL force) {}
 NSString *SGUpdateVersion(void) { return nil; }
+NSString *SGUpdateStatus(void) { return @"up to date"; }
 NSString *const SGUpdateCheckedNotification = @"harness.update.checked";
 void SGWatchForUpdates(void) {}
 // Signing.m is the real one: its row stays away while the harness's own signature is sound, and its
