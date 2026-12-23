@@ -72,7 +72,8 @@ the CPU copy and the Neural Engine copy. Each check prints a line:
   check hands three of them back as the vocals, the drums and the bass; the fourth is the rest of the song. With every
   level at 100% the song plays unchanged; each level, the vocals' too, moves its own tone alone; with a separator
   that hands back the vocals alone, the drums' and the bass's levels do nothing; the loudness the Karaoke page draws for
-  everything but the vocals follows the levels; and nothing is allocated on the render thread;
+  everything but the vocals follows the levels; each part's loudness for the Stage page's lights (SGSingEngineReadParts) is
+  unknown before a window is in, then its own tone's, and follows its level; and nothing is allocated on the render thread;
 - how soon the vocals go after a seek, without a model, for models of 0.28, 0.33, 0.7 and 1.2 s a window and for a
   decoder at 1.5x: within each one's limit, and not back in after;
 - a break (SGSingEngineSetBreak), without a model: the windows inside it pass without the model, the song whole, none
@@ -103,7 +104,9 @@ second apart over 30 seconds.
     ./build.sh && build/sing stems <separator-stems.mlmodelc> <song> <out dir> [ane|cpu]   (a song split into vocals.wav, drums.wav and bass.wav)
 
 `uv run harness/sing/export_stems.py <out dir>` downloads the checkpoint and writes the `separator-stems.mlmodelc` that
-`stems` takes.
+`stems` takes. It also plays the song through the engine and compares the loudness the Stage page's lights read, a tenth of
+a second at a time, with that of the stems it wrote: within 10%, and at least twice as far off three tenths late or against
+another part's stem. On two pieces of songs, each looped to 24 s, it was within 3% (2026-12-22). The song has to be longer than about 10 s.
 
 The out dir gets `mix.wav`, `vocals.wav`, `accompaniment.wav`, `engine.wav` (what played) and `spatial.wav` (the
 tone turned; the temporary folder's with `spatial` alone).

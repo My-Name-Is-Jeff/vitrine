@@ -1317,8 +1317,14 @@ static void checkInstrumentsAt(double rate) {
     atomic_store(&sg_renderAllocations, 0);
     malloc_logger = countAllocation;
     __block float vocalsLevel = 0, restLevel = 0;
+    // The four parts' loudness as the Stage page reads it: before a window is in, with every level at 1, and with the levels moved.
+    static float early[4], whole[4], moved[4];
+    __block BOOL readEarly = YES, readWhole = NO, readMoved = NO;
     __block bool swapped = false;
     Audio out = play(engine, song, &source, 1024, 24, ^(double played) {
+        if (played == 0) readEarly = SGSingEngineReadParts(engine, early);
+        if (played >= 6 && !readWhole) readWhole = SGSingEngineReadParts(engine, whole);
+        if (played >= 15.5 && !readMoved) readMoved = SGSingEngineReadParts(engine, moved);
         if (played >= 7) SGSingEngineSetInstruments(engine, 0, 1, 1);
         if (played >= 10) SGSingEngineSetInstruments(engine, 1, 0, 0.5f);
         if (played >= 13) SGSingEngineSetInstruments(engine, 0, 0.5f, 0);
@@ -1356,6 +1362,12 @@ static void checkInstrumentsAt(double rate) {
     // The bass alone, a 0.2 sine at a half on the left and half that on the right.
     double expected = 0.2 * 0.5 / sqrt(2) * sqrt((1 + 0.25) / 2);
     CHECK(fabs(restLevel - expected) < 0.005, "the loudness drawn for the rest follows the levels: %.3f (%.3f expected)", restLevel, expected);
+    double part = 0.2 / sqrt(2) * sqrt((1 + 0.25) / 2), worst = 0;
+    const double at[4] = {1, 0, 0.5, 0};
+    for (int k = 0; k < 4; k++) worst = fmax(worst, fmax(fabs(whole[k] - part), fabs(moved[k] - part * at[k])));
+    CHECK(!readEarly && readWhole && readMoved && worst < 0.005,
+          "each part's loudness for the stage's lights: none before a window is in, then %.3f, %.3f, %.3f, %.3f (%.3f expected), and %.3f, %.3f, %.3f, %.3f with the bass at a half and the drums and the rest at 0",
+          whole[0], whole[1], whole[2], whole[3], part, moved[0], moved[1], moved[2], moved[3]);
     SGSingEngineDestroy(engine);
 }
 
@@ -1411,6 +1423,53 @@ static void checkStage(void) {
     checkStageAt(kSGSingEngineRate48);
 }
 
+// The loudness the Stage page's lights read as a real song plays through the engine, against the same tenths of the stems
+// written offline. The other parts' stems, and the right one three tenths late, are the control: they must fit worse.
+static void checkPartsLoudness(SGSingSeparator *separator, Audio song, Audio *stems) {
+    enum { kTenth = kSGSingRate / 10, kMost = 300 };
+    static float read[kMost][4], expected[kMost][4];
+    static bool got[kMost];
+    int tenths = (int)fmin(kMost, song.frames / kTenth);
+    for (int t = 0; t < tenths; t++) {
+        double power[4] = {0};
+        for (size_t i = (size_t)t * kTenth; i < (size_t)(t + 1) * kTenth; i++) {
+            float l = song.left[i], r = song.right[i];
+            for (int s = 0; s < kSGSingMostStems; s++) {
+                float x = stems[s].left[i], y = stems[s].right[i];
+                power[s] += x * x + y * y, l -= x, r -= y;
+            }
+            power[3] += l * l + r * r;
+        }
+        for (int p = 0; p < 4; p++) expected[t][p] = (float)sqrt(power[p] / (2 * kTenth));
+    }
+    SGSingEngine *engine = SGSingEngineCreate();
+    SGSingEngineSetSeparator(engine, separator);
+    SGSingEngineSetOn(engine, true);
+    Source source = {song, 0};
+    play(engine, song, &source, 512, tenths / 10.0, ^(double played) {
+        int t = (int)(played * kSGSingRate) / kTenth;
+        if (t < tenths && !got[t]) got[t] = SGSingEngineReadParts(engine, read[t]);
+    });
+    // From 6 s, once the windows land ahead of what plays; the last window may be cut short.
+    double off[4] = {0}, late[4] = {0}, other[4] = {0}, loud[4] = {0};
+    int count = 0;
+    for (int t = 60; t < tenths - 30; t++) {
+        if (!got[t]) continue;
+        count++;
+        for (int p = 0; p < 4; p++) {
+            off[p] += pow(read[t][p] - expected[t][p], 2), late[p] += pow(read[t][p] - expected[t - 3][p], 2);
+            other[p] += pow(read[t][p] - expected[t][(p + 1) % 4], 2), loud[p] += pow(expected[t][p], 2);
+        }
+    }
+    CHECK(count > (tenths - 90) * 9 / 10, "the parts' loudness is known in %d of %d tenths", count, tenths - 90);
+    for (int p = 0; p < 4; p++) {
+        double fit = sqrt(off[p] / loud[p]), shifted = sqrt(late[p] / loud[p]), wrong = sqrt(other[p] / loud[p]);
+        CHECK(fit < 0.1 && shifted > 2 * fit && wrong > 2 * fit, "%s: the light's loudness is within %.1f%% of the stem's (%.0f%% against it three tenths late, %.0f%% against the next part's)",
+              kToneNames[p], fit * 100, shifted * 100, wrong * 100);
+    }
+    SGSingEngineDestroy(engine);
+}
+
 // The Instruments model through the loader and the separator, a song in, its stems written to the out dir: the same
 // windows as the engine makes, the time of each, and what the stems leave of the song.
 static int runStems(NSString *path, NSString *songPath, bool neural) {
@@ -1428,6 +1487,7 @@ static int runStems(NSString *path, NSString *songPath, bool neural) {
     CHECK(count > 0 && stats.fallbacks == 0 && stats.fast == neural, "%d windows on the %s copy, %.0f ms on average, %.0f ms at most", count,
           neural ? "Neural Engine" : "CPU", average * 1000, slowest * 1000);
     for (int s = 0; s < kSGSingMostStems; s++) writeWAV([NSString stringWithFormat:@"%s.wav", kToneNames[s]], stems[s]);
+    checkPartsLoudness(separator, song, stems);
     // Its channels cancelling out, which leaves no middle to level a window by.
     for (size_t i = 0; i < song.frames; i++) song.right[i] = -song.left[i];
     separateOffline(separator, song, stems, &slowest, &average);
