@@ -15,12 +15,12 @@ static const double kLatestEnd = 15;    // seconds into the song by which a sent
 static const double kLongestBlind = 5;  // the longest sentence where nothing says when the singing starts
 enum { kTrackName = 2, kTrackArtist = 4, kArtistName = 2 };
 
-// The song a sentence was made for, until it is said or the song is left, and the sentence once it is ready.
+// The song a sentence is made for, until it is said or left out, and the sentence once it is ready.
 static NSString *sSong;
 static NSData *sSamples;
 static double sRate, sSinging;
 static NSString *sLastLine;
-static BOOL sSpeaking;
+static NSString *sSaying;   // the song over which the last sentence was said, until that song is left
 
 #pragma mark - The voice
 
@@ -94,25 +94,21 @@ static BOOL wanted(void) {
 }
 
 void SGDJVoiceFollow(SPTPlayerState *state) {
-    if (!sSong) return;
-    NSString *song = SGURIString(state.track.URI);
-    BOOL on = state.isPlaying && [song isEqualToString:sSong];
-    if (sSpeaking) {
-        if (on) return;
-        sSpeaking = NO;
-        sSong = nil;
+    if (!sSong && !sSaying) return;
+    NSString *song = state.isPlaying ? SGURIString(state.track.URI) : nil;
+    if (sSaying && ![song isEqualToString:sSaying]) {
+        sSaying = nil;
         SGPlayerSpeak(nil, 0);
     }
-    if (!on || !sSamples) return;
+    if (!sSamples || ![song isEqualToString:sSong]) return;
     double length = sSamples.length / sizeof(float) / sRate, over = state.position + length;
     BOOL fits = over <= kLatestEnd && (sSinging < 0 ? length < kLongestBlind : over <= sSinging) && !SGPlayerFades() && wanted();
     SGLog(@"vitrine dj: the sentence %@ at %.1f s, singing from %.1f s", fits ? @"is said" : @"is left out", state.position, sSinging);
     if (fits) {
-        sSpeaking = YES;
+        sSaying = sSong;
         SGPlayerSpeak(sSamples, sRate);
-    } else {
-        sSong = nil;
     }
+    sSong = nil;
     sSamples = nil;
 }
 
