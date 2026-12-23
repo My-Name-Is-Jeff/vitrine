@@ -10,9 +10,11 @@ typedef NS_OPTIONS(NSUInteger, SGDJFacts) {
     SGDJFactNew = 1 << 3,          // Discover Weekly or Release Radar
     SGDJFactPopular = 1 << 4,      // a chart
     SGDJFactListed = 1 << 5,       // the name of the playlist is known
+    SGDJFactLike = 1 << 6,         // the radio of a song or artist whose name is known
+    SGDJFactAround = 1 << 7,       // a song's radio, and the set starts with that song
 };
 
-// A sentence in English that fits `facts` and is not `last`. {song}, {artist}, {request} and {playlist} stand for names,
+// A sentence in English that fits `facts` and is not `last`. {song}, {artist}, {request}, {playlist} and {seed} stand for names,
 // so that each language can put them where they belong. Its translations are in Core/Languages.
 NSString *SGDJLine(SGDJFacts facts, NSString *last, double (^random)(void));
 // The sentence in pieces, in order: @[text, language] for a name that a voice of `voice` cannot read, as it is written in

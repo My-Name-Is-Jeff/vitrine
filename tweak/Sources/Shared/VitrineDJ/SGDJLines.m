@@ -2,13 +2,13 @@
 #import <NaturalLanguage/NaturalLanguage.h>
 
 typedef struct { SGDJFacts needs; __unsafe_unretained NSString *text; } Line;
-// Each says what the set is, then which song starts it. Those that need nothing are for a set of which nothing is known.
+// Each says what the set is, then which song starts it, in sentences of their own. Those that need nothing are for a set of which nothing is known.
 // Every fact has two or more, so that none comes twice in a row.
 static const Line kLines[] = {
-    {0, @"Let's start this set with {song} by {artist}."},
+    {0, @"Let's start a new set. First up, {song} by {artist}."},
     {0, @"Here's a new set. First, {song} by {artist}."},
     {0, @"Time for a new set. We start with {song} by {artist}."},
-    {SGDJFactAsked, @"You asked for {request}, so let's start with {song} by {artist}."},
+    {SGDJFactAsked, @"You asked for {request}. We start with {song} by {artist}."},
     {SGDJFactAsked, @"Here's what I found for {request}. First, {song} by {artist}."},
     {SGDJFactKnown, @"Here are a few songs you already know. First, {song} by {artist}."},
     {SGDJFactKnown, @"Back to something familiar. We start with {song} by {artist}."},
@@ -21,6 +21,11 @@ static const Line kLines[] = {
     {SGDJFactPopular, @"On to something popular. We start with {song} by {artist}."},
     {SGDJFactListed, @"This set comes from {playlist}. First, {song} by {artist}."},
     {SGDJFactListed, @"Let's hear some of {playlist}. We start with {song} by {artist}."},
+    {SGDJFactLike, @"Here's more like {seed}. First up, {song} by {artist}."},
+    {SGDJFactLike, @"If you like {seed}, this is for you. We start with {song} by {artist}."},
+    {SGDJFactLike, @"Here are some songs in the style of {seed}. First, {song} by {artist}."},
+    {SGDJFactAround, @"Let's build a set around one song. It's {song} by {artist}."},
+    {SGDJFactAround, @"Here's one song, and more like it. First, {song} by {artist}."},
 };
 enum { kLineCount = sizeof kLines / sizeof kLines[0] };
 

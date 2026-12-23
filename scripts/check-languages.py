@@ -3,7 +3,7 @@
 
 Each table is lines of `    "English", "translation",`. The check fails when a table has a line that is not of
 that form, the same English twice, an empty translation, format specifiers (%@, %lu, ...) that differ from the
-English ones, a stray % in a line that has specifiers, or a set of English lines that differs from the other tables'. It warns, and does not fail, for
+English ones, a sentence of the DJ's that does not start with the set, a stray % in a line that has specifiers, or a set of English lines that differs from the other tables'. It warns, and does not fail, for
 an English line that is no longer a string in the sources: that text was changed or removed, and its
 translation is no longer shown.
 
@@ -42,6 +42,9 @@ def read(path):
         # The DJ's sentences: each name once, in any order.
         if sorted(NAME.findall(english)) != sorted(NAME.findall(shown)):
             errors.append(f'{path.name}:{number}: the {{names}} differ from "{english}"')
+        # They say what the set is first, and then its first song.
+        if '{song}' in english and not re.search(r'[.。]', re.split(r'\{(?:song|artist)\}', shown)[0]):
+            errors.append(f'{path.name}:{number}: names the song before a sentence about the set')
         # A format line is filled in by stringWithFormat:, where a stray % reads the arguments wrong.
         if SPEC.search(english) and '%' in SPEC.sub('', shown):
             errors.append(f'{path.name}:{number}: a % outside a format specifier in the translation of "{english}"')

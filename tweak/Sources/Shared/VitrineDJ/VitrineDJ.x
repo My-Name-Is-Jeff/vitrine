@@ -29,7 +29,7 @@ static NSString *const kDaylist = @"spotify:playlist:37i9dQZF1EP6YuccBxUcC1";
 static NSString *const kSearch = @"spotify:search:";
 static NSString *const kRequest = @"vitrine:request";
 static NSString *const kMost = @"vitrine:most-played";
-enum { kRecent = 300, kMostPlayed = 50, kGiveUpAfter = 3, kAISongs = 15, kCrossfade = 15, kTrackArtist = 4, kArtistName = 2 };
+enum { kRecent = 300, kMostPlayed = 50, kGiveUpAfter = 3, kAISongs = 15, kCrossfade = 15, kTrackName = 2, kTrackArtist = 4, kArtistID = 1, kArtistName = 2 };
 
 @interface SGDJReading : NSObject   // SGDJReading.swift
 + (void (^)(void))of:(NSString *)request done:(void (^)(SGDJReading *reading))done;
@@ -73,7 +73,11 @@ static NSUInteger sSkips, sMisses;                    // songs skipped in a row,
 static NSString *sWithout;                            // the artist the user does not want, until they ask for music again
 static NSUInteger sSet, sStart;                       // sets picked since launch, and starts asked for
 static NSString *sHeard;                              // the last song of an ordinary set that played to its end, this session
-static SGDJSource *sRadio;                            // the radio made from it or from another familiar song
+static SGDJSource *sRadio;                            // the radio made from it, from another familiar song or from an artist
+static NSCountedSet<NSString *> *sArtists;            // those of the songs the listener knows, once for each song
+static NSMutableDictionary<NSString *, NSString *> *sNames;   // of those songs and artists, by address
+static NSMutableSet<NSString *> *sRead;               // the sources whose artists are in sArtists
+static NSString *sArtist;                             // whose radio came last
 static NSString *sLast;                               // the source of the last set
 static NSMutableDictionary<NSString *, NSString *> *sFrom;   // a song's source
 static SPTPlayerState *sPlaying;                      // the last state of a session of ours
@@ -147,11 +151,14 @@ static void findSources(void (^done)(void)) {
     if (account && whose && ![account isEqualToString:whose]) {
         sSources = nil;
         sRadio = nil;
-        sHeard = nil;
+        sHeard = sArtist = nil;
     }
     whose = account ?: whose;
     if (!sSources) {
         sSources = [NSMutableArray array];
+        sArtists = [NSCountedSet set];
+        sNames = [NSMutableDictionary dictionary];
+        sRead = [NSMutableSet set];
         addSource(kDaylist, SGDJKindNow, 1);
         addSource(@"spotify:playlist:37i9dQZF1DXcBWIGoYBM5M", SGDJKindPopular, 1);   // Today's Top Hits
         addSource(@"spotify:playlist:37i9dQZF1DXbYM3nMM0oPk", SGDJKindPopular, 1);   // Mega Hit Mix
@@ -228,6 +235,43 @@ static void withoutArtist(NSArray<NSString *> *songs, void (^done)(NSArray<NSStr
     });
 }
 
+// Counts the artists of the songs of `known`, a source of songs the listener knows, once.
+static void readArtists(SGDJSource *known, void (^done)(void)) {
+    if ([sRead containsObject:known.uri]) { done(); return; }
+    SGSpotifyMetadata(SGMetadataRequest(known.tracks, @[@(SGMetadataTrack)]), ^(NSData *data, NSInteger status, NSError *error) {
+        NSMutableDictionary<NSString *, NSString *> *names = [NSMutableDictionary dictionary];
+        NSMutableArray<NSString *> *artists = [NSMutableArray array];
+        SGMetadataEach(data, ^(NSString *uri, uint64_t kind, NSArray<SGPBField *> *track) {
+            NSArray<SGPBField *> *artist = SGPBParse(SGPBFirst(track, kTrackArtist).payload);
+            NSString *address = SGDJArtistURI(SGPBFirst(artist, kArtistID).payload);
+            names[uri] = SGDJSpokenTitle(SGPBText(SGPBFirst(track, kTrackName)));
+            if (!address) return;
+            names[address] = SGPBText(SGPBFirst(artist, kArtistName));
+            [artists addObject:address];
+        });
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (![sSources containsObject:known]) return;   // another account signed in
+            if (artists.count) [sRead addObject:known.uri];
+            [sNames addEntriesFromDictionary:names];
+            for (NSString *artist in artists) [sArtists addObject:artist];
+            done();
+        });
+    });
+}
+
+// The radio that comes after a set from `known`, of an artist or a song by chance.
+static void newRadio(SGDJSource *known) {
+    readArtists(known, ^{
+        SGDJSource *song = SGDJRadio(known, [NSSet setWithArray:memory()[@"recent"] ?: @[]], sHeard, chance), *artist = SGDJArtistRadio(sArtists, sArtist, chance);
+        SGDJSource *radio = artist && (!song || chance() < 0.5) ? artist : song;
+        if (!radio) return;
+        if (radio == artist) sArtist = radio.seed;
+        radio.seedName = sNames[radio.seed];
+        if (sRadio) [sSources removeObject:sRadio];
+        [sSources addObject:sRadio = radio];
+    });
+}
+
 // A set from `source`, or from the next one when it has too few songs left or did not load.
 static void setFrom(SGDJSource *source, NSUInteger failures, SetDone done) {
     if (!source.tracks) {
@@ -264,12 +308,7 @@ static void setFrom(SGDJSource *source, NSUInteger failures, SetDone done) {
     // What was asked for says nothing about what the listener likes at other times, so it is not scored (learn).
     BOOL asked = source == sRequest || sKind;
     for (NSString *song in songs) sFrom[song] = asked ? kRequest : source.uri;
-    // One radio at a time, or they would crowd out Discover Weekly and Release Radar.
-    SGDJSource *radio = source.kind == SGDJKindFamiliar && !asked ? SGDJRadio(source, [NSSet setWithArray:memory()[@"recent"]], sHeard, chance) : nil;
-    if (radio) {
-        if (sRadio) [sSources removeObject:sRadio];
-        [sSources addObject:sRadio = radio];
-    }
+    if (source.kind == SGDJKindFamiliar && !asked) newRadio(source);
     sLast = source.uri;
     sSet++;
     withoutArtist(songs, ^(NSArray<NSString *> *kept) {
@@ -302,7 +341,8 @@ static void newSet(SetDone done) {
     // The songs of a request are known, and wait for no list.
     if (sRequest) { nextSet(0, done); return; }
     findSources(^{
-        for (SGDJSource *source in sSources) source.missed = NO;
+        NSString *without = SGLyricsFoldedText(sWithout);
+        for (SGDJSource *source in sSources) source.missed = without.length && source.seedName && [SGLyricsFoldedText(source.seedName) isEqualToString:without];
         nextSet(0, done);
     });
 }
@@ -326,10 +366,14 @@ static void announce(NSArray<NSString *> *songs, SGDJSource *source, void (^read
     SGDJFacts facts = request && source.name ? SGDJFactAsked : 0;
     if (!request && source.kind == SGDJKindFamiliar) facts |= SGDJFactKnown;
     if ([source.uri isEqualToString:kMost]) facts |= SGDJFactMostPlayed;
-    if (playlist && source.kind == SGDJKindNew) facts |= SGDJFactNew;   // a radio plays known songs too
+    if (source.kind == SGDJKindNew) facts |= SGDJFactNew;
     if (playlist && source.kind == SGDJKindPopular) facts |= SGDJFactPopular;
     if (playlist && source.name) facts |= SGDJFactListed;
-    SGDJAnnounce(songs[0], facts, source.name ? @{request ? @"request" : @"playlist": source.name} : @{}, ready);
+    if ([source.seed isEqualToString:songs[0]]) facts |= SGDJFactAround;
+    else if (source.seedName) facts |= SGDJFactLike;
+    NSMutableDictionary *names = [NSMutableDictionary dictionaryWithObjectsAndKeys:source.name ?: @"", request ? @"request" : @"playlist", nil];
+    names[@"seed"] = source.seedName;
+    SGDJAnnounce(songs[0], facts, names, ready);
 }
 
 // A session that plays `songs` first.
@@ -386,6 +430,10 @@ static void playRequest(NSUInteger start, NSArray<NSString *> *songs, SGDJChoice
     sRequest = [SGDJSource source:kRequest kind:SGDJKindNow];
     sRequest.tracks = songs;
     sRequest.name = asked;
+    if (choice.heard == SGDJHeardLike) {
+        sRequest.seed = [choice.sources.firstObject stringByReplacingOccurrencesOfString:@"spotify:station:" withString:@"spotify:"];
+        sRequest.seedName = choice.name;
+    }
     sRequest.first = choice.first;
     sRequest.ordered = choice.heard == SGDJHeardAlbum;
     sKind = nil;
@@ -628,7 +676,10 @@ static void learn(SPTPlayerState *left) {
     NSString *song = SGURIString(left.track.URI) ?: @"", *source = sFrom[song];
     if (source && ![source isEqualToString:kRequest]) {
         // A crossfade starts the next song some seconds early.
-        if (left.duration > 0 && left.position >= left.duration - kCrossfade) sHeard = song;
+        if (left.duration > 0 && left.position >= left.duration - kCrossfade) {
+            sHeard = song;
+            sNames[song] = SGDJSpokenTitle(left.track.trackTitle);
+        }
         else if ([song isEqualToString:sHeard]) sHeard = nil;
     }
     if (![source hasPrefix:@"spotify:playlist:"]) return;

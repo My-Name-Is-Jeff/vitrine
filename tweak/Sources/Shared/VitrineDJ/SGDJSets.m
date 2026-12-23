@@ -10,7 +10,8 @@
 }
 @end
 
-static const SGDJKind kTurns[] = { SGDJKindNow, SGDJKindFamiliar, SGDJKindNew, SGDJKindMix, SGDJKindFamiliar, SGDJKindNew, SGDJKindMix, SGDJKindPopular };
+// A radio is made from each familiar set, and comes next.
+static const SGDJKind kTurns[] = { SGDJKindNow, SGDJKindFamiliar, SGDJKindRadio, SGDJKindNew, SGDJKindMix, SGDJKindFamiliar, SGDJKindRadio, SGDJKindNew, SGDJKindMix, SGDJKindPopular };
 enum { kTurnCount = sizeof(kTurns) / sizeof(kTurns[0]) };
 
 static SGDJSource *weighted(NSArray<SGDJSource *> *sources, NSDictionary<NSString *, NSNumber *> *taste, double (^random)(void)) {
@@ -69,15 +70,53 @@ NSArray<NSString *> *SGDJTurns(NSArray<NSArray<NSString *> *> *lists) {
 
 NSString *SGDJStation(NSString *uri) { return [uri stringByReplacingOccurrencesOfString:@"spotify:" withString:@"spotify:station:"]; }
 
+static SGDJSource *radioOf(NSString *uri) {
+    SGDJSource *radio = [SGDJSource source:SGDJStation(uri) kind:SGDJKindRadio];
+    radio.seed = uri;
+    return radio;
+}
+
 SGDJSource *SGDJRadio(SGDJSource *known, NSSet<NSString *> *recent, NSString *heard, double (^random)(void)) {
     NSMutableOrderedSet<NSString *> *left = [NSMutableOrderedSet orderedSetWithArray:known.tracks ?: @[]];
     [left minusSet:recent];
     NSString *opening = left.count && !(heard && random() < 0.5) ? left[MIN((NSUInteger)(random() * left.count), left.count - 1)] : nil;
     NSString *seed = opening ?: heard;
     if (!seed) return nil;
-    SGDJSource *radio = [SGDJSource source:SGDJStation(seed) kind:SGDJKindNew];
+    SGDJSource *radio = radioOf(seed);
     radio.first = opening;
     return radio;
+}
+
+SGDJSource *SGDJArtistRadio(NSCountedSet<NSString *> *artists, NSString *last, double (^random)(void)) {
+    NSMutableArray<SGDJSource *> *able = [NSMutableArray array];
+    for (NSString *artist in [artists.allObjects sortedArrayUsingSelector:@selector(compare:)]) {
+        NSUInteger songs = [artists countForObject:artist];
+        if (songs < 2 || [artist isEqualToString:last]) continue;
+        SGDJSource *radio = radioOf(artist);
+        radio.share = songs;
+        [able addObject:radio];
+    }
+    SGDJSource *radio = weighted(able, nil, random);
+    radio.share = 1;
+    return radio;
+}
+
+NSString *SGDJArtistURI(NSData *identifier) {
+    if (identifier.length != 16) return nil;
+    static const char digits[] = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    uint8_t number[16];
+    [identifier getBytes:number length:sizeof number];
+    char text[23] = {0};
+    for (int at = 21; at >= 0; at--) {   // the number divided by 62, for each digit from the last
+        unsigned rest = 0;
+        for (int i = 0; i < 16; i++) {
+            rest = rest << 8 | number[i];
+            number[i] = (uint8_t)(rest / 62);
+            rest %= 62;
+        }
+        text[at] = digits[rest];
+    }
+    return [@"spotify:artist:" stringByAppendingString:@(text)];
 }
 
 double SGDJTasteAfter(double taste, BOOL skipped) {

@@ -5,9 +5,10 @@
 typedef NS_ENUM(NSInteger, SGDJKind) {
     SGDJKindNow,        // daylist
     SGDJKindFamiliar,   // On Repeat, Repeat Rewind, Your Top Songs, the most played songs of Listening stats
-    SGDJKindNew,        // Discover Weekly, Release Radar, radio of familiar songs
+    SGDJKindNew,        // Discover Weekly, Release Radar
     SGDJKindMix,        // Daily Mixes, and the mood, genre, artist, decade and activity mixes
     SGDJKindPopular,    // Today's Top Hits, Mega Hit Mix, Top Tracks of 2026
+    SGDJKindRadio,      // of a familiar song or artist: known songs and new ones
 };
 
 enum { SGDJSetSize = 5, SGDJSetMinimum = 3 };
@@ -18,6 +19,7 @@ enum { SGDJSetSize = 5, SGDJSetMinimum = 3 };
 @property (nonatomic) SGDJKind kind;
 @property (nonatomic, copy) NSString *name;   // the playlist's, or what the listener asked for; nil when it is not known
 @property (nonatomic, copy) NSArray<NSString *> *tracks;   // nil until loaded
+@property (nonatomic, copy) NSString *seed, *seedName;   // of a radio: the song or artist it is made from, and its name when that is known
 @property (nonatomic, copy) NSString *first;   // starts the source's first set, played lately or not
 @property (nonatomic) double share;   // its chance beside the others of its kind, 1 unless set
 @property (nonatomic) BOOL ordered;   // an album, played from its start in its order
@@ -41,6 +43,11 @@ NSString *SGDJStation(NSString *uri);
 // session, or of a song of `known` that was not played lately, which then opens the radio's first set. Nil when there is
 // neither.
 SGDJSource *SGDJRadio(SGDJSource *known, NSSet<NSString *> *recent, NSString *heard, double (^random)(void));
+// The radio of an artist of the songs the listener knows. `artists` has an artist's address once for each such song: more
+// songs make it likelier, and one song is not enough. Nil when none but `last`, whose radio came before, is left.
+SGDJSource *SGDJArtistRadio(NSCountedSet<NSString *> *artists, NSString *last, double (^random)(void));
+// The address of the artist with the 16 byte id of Spotify's metadata, nil for another length.
+NSString *SGDJArtistURI(NSData *identifier);
 // The source's taste after one of its songs was left: a skip costs more than a finish earns, within -3 to 3.
 double SGDJTasteAfter(double taste, BOOL skipped);
 // What plays next, with the DJ's songs before the listener's own queue. `next` is the queue and `added` the DJ's new set, as

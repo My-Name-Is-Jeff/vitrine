@@ -11,7 +11,7 @@ the iPhone has it, Apple's language model reads them first.
 
 The program in this directory checks, on the Mac and without Spotify:
 
-- which songs are picked for a set, and from which song the DJ makes a radio, the endless list Spotify makes from one
+- which songs are picked for a set, and from which song or artist the DJ makes a radio, the endless list Spotify makes from one
   song (`SGDJSets.m`)
 - that a set goes in the queue before the songs the listener had queued when the DJ started (`SGDJSets.m`)
 - that no song the listener queued is lost or comes back twice (`SGDJKeeper.m`, checked by `queue.m`; see below)

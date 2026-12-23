@@ -1325,12 +1325,13 @@ The code is in `Shared/VitrineDJ/`:
 
 ### Which songs play
 
-- **Kinds:** each source has a kind. Sets go through the kinds in a fixed order: Now, Familiar, New, Mix, Familiar, New, Mix,
+- **Kinds:** each source has a kind. Sets go through the kinds in a fixed order: Now, Familiar, Radio, New, Mix, Familiar, Radio, New, Mix,
   Popular.
   - Now: daylist, a playlist Spotify makes anew several times a day.
   - Familiar: On Repeat, Repeat Rewind, Your Top Songs of each year Spotify lists, Your All-Time Top Songs, and the 50 most
     played songs of Listening stats, the mod's play count.
-  - New: Discover Weekly, Release Radar and one radio. A radio is the endless list Spotify makes from one song.
+  - Radio: the endless list Spotify makes from one song or one artist. It has songs the listener knows and new ones.
+  - New: Discover Weekly and Release Radar.
   - Mix: the Daily Mixes, and the mood, genre, artist, decade and activity mixes ("Cooking Mix") of Made For You, Spotify's page of
     playlists made for the account. Each of these six groups is as likely as another, however many mixes it has.
   - Popular: Today's Top Hits, Mega Hit Mix, and the Top Tracks and Top Artists playlists of 2026. That year's section id is
@@ -1339,13 +1340,16 @@ The code is in `Shared/VitrineDJ/`:
   counts as a play (30 s, or half of a shorter song) makes its source less likely. A song that counts makes it more likely.
 - **Repeats:** the last 300 songs are not picked again. They and the sources' scores are in `spotifyglass.vitrineDJ.memory`,
   which the mod's settings export leaves out.
-- **The radio** is made anew after each Familiar set. Its song is the last one that played to its end since launch, or a familiar
-  one that was not played lately; when there are both, chance picks. When it is a familiar one, it is also the first song of the radio's first set. A skipped song
-  never makes a radio.
+- **The radio** is made anew from each Familiar set and plays in the set after it. Chance decides whether it is an artist's or a song's.
+  - An artist's radio is of someone who has two or more songs in the Familiar sources that played since launch. More songs make an artist more likely. No artist gets it twice in a row.
+    An artist the listener asked to leave out gets none. The artists come from Spotify's metadata of those songs, asked once for each source.
+  - A song's radio is of the last song that played to its end since launch, or of a familiar
+    one that was not played lately; when there are both, chance picks. When it is a familiar one, it is also the first song of the radio's first set. A skipped song
+    never makes a radio.
 - **Where the lists come from:** a source's songs are at `context-resolve/v1/<uri>` on Spotify's server. On Repeat, Repeat Rewind,
   Discover Weekly, Release Radar, all of Mix and the 2026 playlists are found through section ids
   (`playlist/v2/section/<id>`), which were read on one account. On an account where these ids do not work, daylist,
-  Today's Top Hits, Mega Hit Mix, Your Top Songs, the most played songs and the radio remain. Your Top Songs is found by searching
+  Today's Top Hits, Mega Hit Mix, Your Top Songs, the most played songs and the radios remain. Your Top Songs is found by searching
   for that name, and so is Your All-Time Top Songs. Other people share copies of theirs, so only ids that start with `37i9dQZEVX` count.
 - **When a source fails:** the set comes from another one. A source that the server says does not exist, or that has under
   three songs, is left out until the next launch. When no source loads, as when offline, a banner says that no songs were found, and
@@ -1470,8 +1474,10 @@ First, {song} by {artist}." The other songs are not introduced. Nobody has liste
 - **When it is silent:** with VoiceOver, in the sleep timer's fade, and while the mod's Karaoke or Stage is on or its Lossless is switched on, since the voice was
   not tested with those three. Also when the sentence could not be made, or the song plays on another device. The log then has the line
   "a set is not announced" with the reason, or "the sentence ends" when the voice was stopped.
-- **The sentences:** there are 16, translated into each language of the mod. One is used only when it is true: "some of your most played
-  songs" only for a set from Listening stats. "Here's a new set" is only for a set of which nothing is known, such as a song's radio. None comes twice in a row.
+- **The sentences:** there are 21, translated into each language of the mod. Each says what the set is in one sentence, and names its first song in the next.
+  `scripts/check-languages.py` fails when a translation names the song before that. A sentence is used only when it is true: "some of your most played
+  songs" only for a set from Listening stats, and "Here's more like {seed}" only for the radio of that artist or song, or a request for songs like it.
+  "Here's a new set" is only for a set of which nothing is known. None comes twice in a row.
 - **The sound:** Apple's speech synthesis speaks with the best installed voice of the language: premium, then enhanced, then the
   language's default. Of two equally good ones the male voice is used. A title or an artist in
   another script gets a voice of that language. `SGPlayerSpeak` (`SpeedPitch.x`) mixes the voice into Spotify's output, so the mod's mute
@@ -1503,7 +1509,8 @@ was closed. The voice was not heard, because that version left the sentence out 
 |---|---|---|
 | The DJ screen, its labels, the row in Your Library, Your Top Songs | works | works |
 | The DJ adds its next five songs when few are left | works | works |
-| Requests, with Song requests on Automatic | works | not run |
+| Requests, with Song requests on Automatic | works | only "songs like Radiohead" and "more like this", which work |
+| Radios of artists and songs come after Familiar sets, with a sentence that names the artist or song | not run | works |
 | The voice introduces a set, over the first bars or before the song | not run with the current code | works, not heard |
 | A pause, a skip, a new start or a jump in the song ends the voice, and the music is back | not run | works |
 | The listener's queue comes back, in order and with no song twice, when an album is played after the DJ | works | works |

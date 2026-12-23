@@ -5,9 +5,9 @@
 #import "SGDJLines.h"
 @class SPTPlayerState;
 
-// Makes the sentence for a set that starts with `song`. `names` holds what the listener asked for ("request") and the
-// name of the set's playlist ("playlist"), as far as `facts` need them. `ready`, for a set that waits for it, runs once
-// the sentence is there or will not be, after 3 s at the latest. Main queue.
+// Makes the sentence for a set that starts with `song`. `names` holds what the listener asked for ("request"), the name of
+// the set's playlist ("playlist") and that of the song or artist whose radio it is ("seed"), as far as `facts` need them.
+// `ready`, for a set that waits for it, runs once the sentence is there or will not be, after 3 s at the latest. Main queue.
 void SGDJAnnounce(NSString *song, SGDJFacts facts, NSDictionary<NSString *, NSString *> *names, void (^ready)(void));
 // What plays now, nil when it is not the DJ's: says the sentence when its song plays, and ends it with the song or a
 // pause. Main queue.
