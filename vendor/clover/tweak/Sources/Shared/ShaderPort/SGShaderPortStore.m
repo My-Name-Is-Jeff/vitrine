@@ -305,7 +305,7 @@ static void collect(NSURL *folder, BOOL root, NSMutableDictionary *byID) {
     }
 }
 
-static void scan(void) {
+static NSArray<SGPortShader *> *scan(void) {
     NSMutableDictionary *byID = [NSMutableDictionary dictionary];
     NSString *dir = SGShaderPortImportDir();
     collect([NSBundle.mainBundle.resourceURL URLByAppendingPathComponent:@"ChromaShaders"], YES, byID);
@@ -315,17 +315,44 @@ static void scan(void) {
         return [a.name localizedStandardCompare:b.name];
     }];
     SGLog(@"shader port: %lu imported in %@", (unsigned long)library.count, dir);
-    sg_library = [@[prism(SGShaderPortSpotPlayer), prism(SGShaderPortSpotTabBar),
+    return [@[prism(SGShaderPortSpotPlayer), prism(SGShaderPortSpotTabBar),
                     prism(SGShaderPortSpotLyrics), prism(SGShaderPortSpotLockScreen), lyricsCard()] arrayByAddingObjectsFromArray:library];
 }
 
 void SGShaderPortReloadLibrary(void) {
-    scan();
+    sg_library = scan();
     SGShaderPortChanged();
 }
 
+void SGShaderPortReloadLibraryFromWorker(void) {
+    NSArray<SGPortShader *> *library = scan();
+    dispatch_sync(dispatch_get_main_queue(), ^{
+        sg_library = library;
+        SGShaderPortChanged();
+    });
+}
+
+void SGShaderPortPreloadLibrary(void) {
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        NSArray<SGPortShader *> *library = scan();
+        dispatch_async(dispatch_get_main_queue(), ^{ if (!sg_library) sg_library = library; });
+    });
+}
+
+NSString *SGShaderPortFileName(SGPortShader *shader, NSString *original) {
+    // Workshop downloads often share a filename (e.g. shader.json).
+    if (![shader.identifier hasPrefix:@"workshop:"] && !shader.lockStyle) return original;
+    NSString *digest = SGPortCardDigest([shader.identifier dataUsingEncoding:NSUTF8StringEncoding]);
+    return [NSString stringWithFormat:@"%ld-%@.%@", (long)shader.spot, [digest substringToIndex:32], original.pathExtension.lowercaseString];
+}
+
+NSArray<NSURL *> *SGShaderPortFontFolders(void) {
+    return @[[[NSURL fileURLWithPath:SGShaderPortImportDir() isDirectory:YES] URLByAppendingPathComponent:@"Fonts" isDirectory:YES],
+             [NSBundle.mainBundle.resourceURL URLByAppendingPathComponent:@"ChromaShaders/Fonts" isDirectory:YES]];
+}
+
 NSArray<SGPortShader *> *SGShaderPortLibrary(void) {
-    if (!sg_library) scan();
+    if (!sg_library) sg_library = scan();
     return sg_library ?: @[];
 }
 
