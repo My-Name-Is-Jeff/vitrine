@@ -35,6 +35,7 @@ static NSString *const kRequest = @"vitrine:request";
 enum { kRecent = 300, kMostPlayed = 50, kGiveUpAfter = 3, kAISongs = 15, kMatchedOfList = 50, kCrossfade = 15, kTrackName = 2, kTrackArtist = 4, kArtistID = 1, kArtistName = 2 };
 
 @interface SGDJReading : NSObject   // SGDJReading.swift
+@property (class, nonatomic, readonly) BOOL available;
 + (void (^)(void))of:(NSString *)request done:(void (^)(SGDJReading *reading))done;
 @property (nonatomic, copy) NSArray<NSString *> *names, *avoid, *searches;
 @end
@@ -957,7 +958,7 @@ SGModSection *SGVitrineDJSettingsSection(void) {
         NSString *problem = provider ? SGAIProviderProblem(provider) : nil;
         if (problem) SGShowNotice(nil, SGAIProviderName(provider), problem);
     });
-    requests.subtitle = @"Who picks songs for what you ask the DJ";
+    requests.subtitle = SGDJReading.available ? @"Who picks songs for what you ask the DJ. Automatic uses Apple Intelligence." : @"Who picks songs for what you ask the DJ";
     SGModRow *voice = SGOptionRow(@"DJ voice", @"The DJ introduces each set and its first song", SGKeyVitrineDJVoice);
     start.waitsOn = requests.waitsOn = voice.waitsOn = SGKeyVitrineDJ;
     return SGNotedSection(SGDJName, @[

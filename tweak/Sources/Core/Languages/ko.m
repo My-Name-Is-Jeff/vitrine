@@ -1737,6 +1737,7 @@ const char *const SGLanguage_ko[] = {
     "Your own keys, for lyrics and Vitrine DJ. They stay in this iPhone's Keychain, and a settings backup leaves them out.", "가사와 Vitrine DJ에 쓰는 내 키입니다. 이 iPhone의 키체인에 보관되며 설정 백업에는 포함되지 않습니다.",
     "Song requests", "곡 신청",
     "Who picks songs for what you ask the DJ", "DJ에게 신청한 내용에 맞는 곡을 고르는 주체",
+    "Who picks songs for what you ask the DJ. Automatic uses Apple Intelligence.", "DJ에게 신청한 내용에 맞는 곡을 고르는 주체. 자동은 Apple Intelligence를 사용합니다.",
     "%@ is picking songs", "%@에서 곡을 고르는 중",
     "Finding songs", "곡을 찾는 중",
     "“%@”", "“%@”",

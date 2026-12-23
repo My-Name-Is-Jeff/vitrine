@@ -1737,6 +1737,7 @@ const char *const SGLanguage_vi[] = {
     "Your own keys, for lyrics and Vitrine DJ. They stay in this iPhone's Keychain, and a settings backup leaves them out.", "Khóa của riêng bạn, dùng cho lời bài hát và Vitrine DJ. Chúng nằm trong Chuỗi khóa của iPhone này và không có trong bản sao lưu cài đặt.",
     "Song requests", "Yêu cầu bài hát",
     "Who picks songs for what you ask the DJ", "Ai chọn bài hát cho điều bạn yêu cầu DJ",
+    "Who picks songs for what you ask the DJ. Automatic uses Apple Intelligence.", "Ai chọn bài hát cho điều bạn yêu cầu DJ. Tự động dùng Apple Intelligence.",
     "%@ is picking songs", "%@ đang chọn bài hát",
     "Finding songs", "Đang tìm bài hát",
     "“%@”", "“%@”",

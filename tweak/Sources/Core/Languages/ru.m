@@ -1738,6 +1738,7 @@ const char *const SGLanguage_ru[] = {
     "Your own keys, for lyrics and Vitrine DJ. They stay in this iPhone's Keychain, and a settings backup leaves them out.", "Ваши собственные ключи для текстов песен и Vitrine DJ. Они хранятся в связке ключей этого iPhone и не попадают в резервную копию настроек.",
     "Song requests", "Заявки на треки",
     "Who picks songs for what you ask the DJ", "Кто подбирает треки по вашей заявке диджею",
+    "Who picks songs for what you ask the DJ. Automatic uses Apple Intelligence.", "Кто подбирает треки по вашей заявке диджею. Вариант «Автоматически» использует Apple Intelligence.",
     "%@ is picking songs", "%@ подбирает треки",
     "Finding songs", "Подбираю треки",
     "“%@”", "«%@»",

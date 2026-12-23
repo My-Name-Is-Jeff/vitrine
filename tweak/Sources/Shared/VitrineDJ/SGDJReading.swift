@@ -10,10 +10,16 @@ public final class SGDJReading: NSObject {
     @objc public var avoid: [String] = []      // artists and genres to leave out
     @objc public var searches: [String] = []   // titles of playlists that suit the request, best first
 
+    // Whether this iPhone has the model, switched on and downloaded.
+    @objc public static var available: Bool {
+        if #available(iOS 26.0, *) { return SystemLanguageModel.default.availability == .available }
+        return false
+    }
+
     // `done` runs on the main queue, with nil when there is no model, it declined, or the words mean nothing. What comes
     // back stops the model, for when its reading is not needed any more.
     @objc public static func of(_ request: String, done: @escaping (SGDJReading?) -> Void) -> () -> Void {
-        guard #available(iOS 26.0, *), SystemLanguageModel.default.availability == .available else {
+        guard #available(iOS 26.0, *), available else {
             done(nil)
             return {}
         }

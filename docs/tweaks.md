@@ -1304,7 +1304,7 @@ else is played.
 | Setting | Key | What it does |
 |---|---|---|
 | Vitrine DJ | `spotifyglass.vitrineDJ` | off until switched on; read at launch |
-| Song requests | `spotifyglass.vitrineDJ.requests` | who picks the songs for a request: Automatic (the default), or an AI service whose key is on Vitrine settings › API keys |
+| Song requests | `spotifyglass.vitrineDJ.requests` | who picks the songs for a request: Automatic (the default; the row says that it uses Apple Intelligence where the iPhone has it), or an AI service whose key is on Vitrine settings › API keys |
 | DJ voice | `spotifyglass.vitrineDJ.voice` | a spoken sentence at the start of a set, which says what the set is and names its first song; off until switched on |
 | Song match | `spotifyglass.vitrineDJ.match` | picks songs that go together better, with a file to download; off until switched on, and it works without a restart. See [Song match](#song-match) |
 | Match file | `spotifyglass.vitrineDJ.match.file` | which of the two files: 0 for 500,000 songs (the default), 1 for 1 million |

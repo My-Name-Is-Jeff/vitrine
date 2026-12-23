@@ -1737,6 +1737,7 @@ const char *const SGLanguage_zh_Hans[] = {
     "Your own keys, for lyrics and Vitrine DJ. They stay in this iPhone's Keychain, and a settings backup leaves them out.", "你自己的密钥，用于歌词和 Vitrine DJ。它们保存在这台 iPhone 的钥匙串中，设置备份不会包含它们。",
     "Song requests", "点歌",
     "Who picks songs for what you ask the DJ", "由谁按你对 DJ 的要求选歌",
+    "Who picks songs for what you ask the DJ. Automatic uses Apple Intelligence.", "由谁按你对 DJ 的要求选歌。“自动”使用 Apple Intelligence。",
     "%@ is picking songs", "%@ 正在选歌",
     "Finding songs", "正在找歌",
     "“%@”", "“%@”",

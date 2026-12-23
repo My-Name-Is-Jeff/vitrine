@@ -1737,6 +1737,7 @@ const char *const SGLanguage_nl[] = {
     "Your own keys, for lyrics and Vitrine DJ. They stay in this iPhone's Keychain, and a settings backup leaves them out.", "Je eigen sleutels, voor songteksten en Vitrine DJ. Ze blijven in de sleutelhanger van deze iPhone en zitten niet in een back-up van de instellingen.",
     "Song requests", "Nummers aanvragen",
     "Who picks songs for what you ask the DJ", "Wie de nummers kiest voor wat je de dj vraagt",
+    "Who picks songs for what you ask the DJ. Automatic uses Apple Intelligence.", "Wie de nummers kiest voor wat je de dj vraagt. Automatisch gebruikt Apple Intelligence.",
     "%@ is picking songs", "%@ kiest nummers",
     "Finding songs", "Nummers zoeken",
     "“%@”", "‘%@’",
