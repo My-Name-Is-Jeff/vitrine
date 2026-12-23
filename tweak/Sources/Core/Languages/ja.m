@@ -435,7 +435,7 @@ const char *const SGLanguage_ja[] = {
     "Effects", "エフェクト",
     "Effects written as EEL scripts", "EELスクリプトで書かれたエフェクト",
     "Electronic", "エレクトロニック",
-    "English", "英語",
+    "English", "English",
     "Enter a custom link…", "カスタムリンクを入力…",
     "Enter custom SponsorBlock API server address (default: https://sponsor.ajay.app)", "SponsorBlock APIサーバーのアドレスを入力（既定: https://sponsor.ajay.app）",
     "Equalizer", "イコライザー",

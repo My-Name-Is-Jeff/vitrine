@@ -435,7 +435,7 @@ const char *const SGLanguage_pl[] = {
     "Effects", "Efekty",
     "Effects written as EEL scripts", "Efekty napisane jako skrypty EEL",
     "Electronic", "Elektroniczna",
-    "English", "Angielski",
+    "English", "English",
     "Enter a custom link…", "Wpisz własny link…",
     "Enter custom SponsorBlock API server address (default: https://sponsor.ajay.app)", "Wpisz własny adres serwera API SponsorBlock (domyślnie: https://sponsor.ajay.app)",
     "Equalizer", "Korektor dźwięku",
