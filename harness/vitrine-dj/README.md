@@ -31,26 +31,30 @@ It prints each check, and at the end `all passed` or how many failed. Two more c
 ## queue.m
 
 When the DJ starts, the listener may have songs queued. They wait behind the DJ's, and Spotify drops them when something else is
-played. Vitrine stores them and puts them back. `queue.m` runs that code against a stand-in for Spotify's player, and controls
-its clock. The stand-in can refuse a command, carry it out late, carry it out and never answer, or lose it. It can also be
-closed between any two steps.
+played. `SGDJKeeper.m` stores them and puts them back. `queue.m` runs that file against a stand-in for Spotify's player, on a
+made-up clock, so that waits of many seconds take no time. The stand-in can refuse a command, carry it out late, carry it out and
+never answer, or lose it. It can also be closed between any two steps.
 
-After some cases written by hand it makes 32,000 random runs, each of 25 steps. A step is a start of the DJ, a skip, an album, a song
-queued for the first or the second time, a song moved or taken out, a fault, a close of Spotify, or Spotify suspended or woken. Half of the
-runs have two devices. After a run it compares the songs the listener queued with those that played or are still in the queue. A run
-fails when a song was lost, or when one came twice with one device. The program only counts the runs in which a song that was taken
-out came back, and those in which two devices put a song back twice. [docs/tweaks.md](../../docs/tweaks.md#playing-and-the-listeners-queue)
-says when these happen, under "Known limits". A song that was queued twice does not count as lost while one of the two is there. Nor
-does one that was queued while the app was suspended, in the runs where a close drops it.
+The stand-in copies what was seen in Spotify 9.1.90
+([docs/tweaks.md](../../docs/tweaks.md#playing-and-the-listeners-queue)). Spotify may do more than was seen, so a change to
+`SGDJKeeper.m` also needs a try in Spotify. Two things were never looked at, so the random runs below do both:
 
-The runs are the same each time the program is started. For the first few that fail it prints the number of the run (`seed`), the songs that were lost
-(`-x`) or doubled (`+x`), and the steps as numbers. The function `random_` in `queue.m` says what each number does. There is no
-command for one run alone: change the loop in `random_` for that.
+- whether songs queued by hand are still there after Spotify was closed during a session: half of the runs keep them, half drop them
+- whether Spotify, opened again, gives new songs uids (its ids for the songs in a queue) that earlier ones had: in half of the runs it does
 
-The stand-in copies what Spotify 9.1.90 was seen to do. Spotify may do more than was seen, so a change to `SGDJKeeper.m` also needs
-a try in Spotify. Two things were never looked at. One is whether songs queued by hand are still there after Spotify was closed during a session: in half
-of the random runs the stand-in keeps them, and in the other half it drops them. The other is whether Spotify, once opened again, gives
-new songs in the queue the same uids (its ids for the songs in a queue) as earlier ones: in half of the runs it does.
+After some cases written by hand the program makes 32,000 random runs, half of them with two devices. A run has 25 steps. In a step the
+listener starts the DJ, skips, plays an album, queues a song or moves or removes one, or Spotify has a fault, is closed, suspended or woken.
+Then the program compares the songs the listener queued with those that played or are in the queue:
+
+- **The run fails** when a song was lost, or when one came twice in a run with one device.
+- **It is only counted** when a removed song came back, or when two devices put a song back twice. These are among the "Known limits" in
+  docs/tweaks.md.
+- **It is ignored** when one of two copies of a song was lost, or when a song was queued while the app was suspended and a close dropped
+  it.
+
+Each run has a number, its `seed`, and is the same every time the program is started. For the first few that fail, the program prints the
+seed, the songs that were lost (`-x`) or doubled (`+x`), and the steps as numbers. The function `random_` in `queue.m` says what each number
+does. To run one seed alone, change its loop: `for (int seed = 19; seed < 20; seed++)`.
 
 ## requests.json
 
