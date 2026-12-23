@@ -20,7 +20,7 @@ a backdrop, a line's layout and one step of a word cost on this Mac's CPU, which
 player, lyrics and settings of its own. It plays silence. An iPhone simulator has no Picture in Picture, so give it
 the UDID of a booted iPad simulator:
 
-    window/build.sh <udid> [pictures | buttons | leaving | stay | held]
+    window/build.sh <udid> [pictures | buttons | leaving | landscape | stay | held]
 
 `pictures`, the default, takes about 75 seconds. It starts and stops the window, pauses, changes to songs without
 lyrics, timed by the line and timed by the word, and counts the pictures given to the display layer: about 14 a second
@@ -33,6 +33,9 @@ and play. Closing must leave the song as it was.
 `leaving` goes to Settings and back with the window up, which has to close it, posts what Notification Center does and
 locks the phone over the app, which must not, and has the window start by itself. The lock is only SpringBoard's lock
 state, set by the app. Locked, no pictures are drawn.
+
+`landscape` starts the window from lyrics in a window over the app's, as the landscape player has them, and takes that
+window away: the layer has to be in the app's own.
 
 `stay` leaves the window up for its buttons, or the simulator's, to be pressed by hand. `held` has one ready that starts
 by itself.

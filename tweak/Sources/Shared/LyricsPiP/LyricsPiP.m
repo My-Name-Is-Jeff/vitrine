@@ -146,8 +146,20 @@ static NSArray<SGKaraokeLine *> *timedLines(void) {
 
 #pragma mark - the window
 
+// Spotify's own, and not the lyrics': the landscape player is in a window of the mod's that goes as the phone is turned
+// back (PlayerLandscape.x), and the layer would go with it.
+static UIWindow *spotifysWindow(void) {
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if (![scene isKindOfClass:UIWindowScene.class]) continue;
+        for (UIWindow *window in ((UIWindowScene *)scene).windows) {
+            if (!window.hidden && window.windowLevel == UIWindowLevelNormal) return window;
+        }
+    }
+    return nil;
+}
+
 - (void)prepare {
-    UIWindow *window = _lyrics.window ?: SGTopController().viewIfLoaded.window;
+    UIWindow *window = spotifysWindow();
     if (!window) return;
     _width = kFirstWidth;
     _host = [SGLyricsPiPLayerView new];
@@ -573,8 +585,7 @@ UIAction *SGLyricsPiPAction(void) {
                              handler:^(UIAction *action) { [pip toggle]; }];
 }
 
-UIMenuElement *SGLyricsPiPMenuElement(UIView *lyrics) {
-    SGLyricsPiPWatch(lyrics);
+UIMenuElement *SGLyricsPiPMenuElement(void) {
     if (!SGLyricsPiPAction()) return nil;
     return [UIDeferredMenuElement elementWithUncachedProvider:^(void (^done)(NSArray<UIMenuElement *> *)) {
         UIAction *action = SGLyricsPiPAction();

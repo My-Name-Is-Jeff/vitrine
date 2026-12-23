@@ -15,9 +15,8 @@
 // without Picture in Picture, lyrics not read in this launch, a song without timed lyrics, an ad, an episode, or a
 // video, which has the window for itself (Shared/Player/VideoPiP.x).
 UIAction *SGLyricsPiPAction(void);
-// The same for a menu built long before it opens, over `lyrics`: asked as the menu opens, and `lyrics` is watched as
-// SGLyricsPiPWatch says.
-UIMenuElement *SGLyricsPiPMenuElement(UIView *lyrics);
+// The same for a menu built long before it opens: asked as the menu opens.
+UIMenuElement *SGLyricsPiPMenuElement(void);
 // The lyrics on screen, kept weakly, the last one told being the one meant: with the switch on, leaving Spotify while
 // `lyrics` is in a window starts the window. Main thread.
 void SGLyricsPiPWatch(UIView *lyrics);

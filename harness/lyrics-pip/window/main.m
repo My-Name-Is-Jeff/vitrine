@@ -146,7 +146,6 @@ BOOL SGPlayerVideoShowing(void) { return NO; }
 NSString *SGL(NSString *english) { return english; }
 
 static UIWindow *sg_window;
-UIViewController *SGTopController(void) { return sg_window.rootViewController; }
 void SGShowNotice(UIViewController *owner, NSString *title, NSString *message) { say([NSString stringWithFormat:@"  notice: %@", title]); }
 
 #pragma mark - what is watched
@@ -424,6 +423,32 @@ static void hold(void) {
     });
 }
 
+// The landscape player: a window of the mod's over Spotify's, gone when the phone is turned back.
+static void landscape(void) {
+    say(@"started from the landscape player");
+    __block UIWindow *over;
+    onMain(^{
+        over = [[UIWindow alloc] initWithWindowScene:sg_window.windowScene];
+        over.windowLevel = UIWindowLevelNormal + 1;
+        over.rootViewController = [UIViewController new];
+        [over makeKeyAndVisible];
+        SGLyricsPiPWatch(over.rootViewController.view);
+    });
+    toggle(YES, @"the window comes up");
+    onMain(^{
+        over.hidden = YES;
+        over.rootViewController = nil;
+        over = nil;
+        [sg_window makeKeyWindow];
+    });
+    rate(@"turned back", 11, 17);
+    onMain(^{
+        UIView *host = [[NSClassFromString(@"SGLyricsPiP") valueForKey:@"shared"] valueForKey:@"_host"];
+        check(host.window == sg_window, @"the layer is in the app's own window");
+    });
+    toggle(NO, @"the window goes");
+}
+
 static void leaving(void) {
     say(@"left with the window up");
     toggle(YES, @"the window comes up");
@@ -473,6 +498,7 @@ static void run(void) {
     if ([part isEqualToString:@"held"]) return hold();
     if ([part isEqualToString:@"buttons"]) buttons();
     else if ([part isEqualToString:@"leaving"]) leaving();
+    else if ([part isEqualToString:@"landscape"]) landscape();
     else pictures();
     if (sg_ways.count) say([NSString stringWithFormat:@"ways back into the drawing:\n    %@", [sg_ways.array componentsJoinedByString:@"\n    "]]);
     say(failures ? [NSString stringWithFormat:@"%d failed", failures] : @"all passed");

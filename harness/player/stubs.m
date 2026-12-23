@@ -331,7 +331,8 @@ void SGRPlayerPickPhoto(void (^done)(void)) {}
 // PlayerMenu.m: no system menu over the header in the harness.
 void SGRDJPlayerMenuWatch(UIView *button) {}
 // Shared/LyricsPiP: the lyrics offer no Picture in Picture here.
-UIMenuElement *SGLyricsPiPMenuElement(UIView *lyrics) { return nil; }
+UIMenuElement *SGLyricsPiPMenuElement(void) { return nil; }
+void SGLyricsPiPWatch(UIView *lyrics) { NSLog(@"harness: the Picture in Picture window is told of the lyrics in %@", lyrics.window.class); }
 // SGRPlainCheck.x.
 BOOL SGRPlainCheckOn(void) { return NO; }
 // ArtistBlock.m: the mock tracks have one artist each, which the landscape player reads from the track itself.

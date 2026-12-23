@@ -269,6 +269,7 @@ static BOOL hasWords(SGKaraokeLine *line) {
     CFTimeInterval _seekAt;   // when, 0 while no seek is waiting
     BOOL _sweepsEstimates;   // the Lyrics page's "Simulate word-by-word timing", read once like the credit
     BOOL _plain;             // the song has no timing at all: every line lit, nothing follows the clock
+    BOOL _covered;   // by the landscape player, as it was last told
     NSArray<SGKaraokeLine *> *_sample;   // the preview's lines, nil for the player's
     NSInteger _sampleLength;
     CFTimeInterval _sampleEpoch;
@@ -685,7 +686,14 @@ static BOOL hasWords(SGKaraokeLine *line) {
         // The stack stood still while browsing: put back on the song, which a paused one would never do.
         if (browsed) [self placeLinesAnimated:NO];
     }
+    _covered = SGRCoveredByWindow(self);
+    [self tellPiP];
     [self scheduleLink];
+}
+
+// The lyrics the Picture in Picture window stands in for are the card that is seen, the landscape player's or this one.
+- (void)tellPiP {
+    if (self.window && !_sample && !SGRCoveredByWindow(self)) SGLyricsPiPWatch(self);
 }
 
 // The player opens and closes in animations that run at 120 Hz, and while a display link asked
@@ -772,6 +780,10 @@ static BOOL hasWords(SGKaraokeLine *line) {
 
 // Only a card whose cover changed restarts: one running in front, the landscape card among them, keeps its link.
 - (void)coverChanged {
+    // Not the landscape card, which is told as well while its window goes.
+    BOOL uncovered = _covered && !SGRCoveredByWindow(self);
+    _covered = SGRCoveredByWindow(self);
+    if (uncovered) [self tellPiP];
     if (SGRCoveredByWindow(self) == (_link == nil)) return;
     [self scheduleLink];
 }
@@ -1058,7 +1070,7 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
     // While a translation is worked out the glyph turns into a spinner, and the menu has nothing to ask a second time.
     BOOL translating = _translating && _translating == _lines;
     BOOL texts = _hasSpoken || _hasTranslation || translatable;
-    UIMenuElement *pip = SGLyricsPiPMenuElement(self);
+    UIMenuElement *pip = SGLyricsPiPMenuElement();
     BOOL sharesOnly = !texts && !pip;
     UIImage *glyph = [UIImage systemImageNamed:sharesOnly ? @"square.and.arrow.up" : texts ? @"translate" : @"ellipsis"];
     UIButtonConfiguration *config = _extras.configuration;
