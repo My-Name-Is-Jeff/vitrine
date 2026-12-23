@@ -14,4 +14,19 @@ It checks the lines and texts of a scene, the times at which a picture changes, 
 that the words stand out from the background. It writes one PNG per shape and state to `build/`, and prints what
 a backdrop, a line's layout and one step of a word cost on this Mac's CPU, which says nothing about a phone.
 
-The window itself, its buttons and its start are not here: they need Spotify on a simulator or a phone.
+## The window
+
+`window/` is a small app for the simulator with the tweak's own `LyricsPiP.m` in the system's real window, over a
+player, lyrics and settings of its own. It plays silence. An iPhone simulator has no Picture in Picture, so give it
+the UDID of a booted iPad simulator:
+
+    window/build.sh <udid>
+
+It takes about 75 seconds. It starts and stops the window, pauses, changes to songs without lyrics, timed by the line
+and timed by the word, and counts the pictures given to the display layer: about 14 a second while a word fills, none
+while paused. It prints the sizes and calls that AVKit makes, and the ways in which AVKit calls back into the drawing
+from inside one of the window's own calls. A picture given from inside giving a picture fails at once: that recursion
+crashed Spotify on 2026-12-22.
+
+With `stay` after the UDID, the window comes up and stays, for its buttons to be pressed by hand. The log then shows
+what each one calls.

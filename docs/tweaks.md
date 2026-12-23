@@ -333,7 +333,9 @@ Shared:
                   window first: it closes this one while Spotify is in front (SGPlayerVideoShowing, VideoPiP.x). An ad,
                   an episode, a song without lyrics and one without timing each say so. What a line shows with it is the
                   lyrics' own setting; the Lyrics page's Lyrics in Picture in Picture page has the shape, background and
-                  text size. Drawn and checked on the Mac against harness/lyrics-pip/
+                  text size. Drawn and checked on the Mac against harness/lyrics-pip/, and in the real window on an
+                  iPad simulator against harness/lyrics-pip/window/. AVKit reports the window's size from inside
+                  enqueueSampleBuffer: and from the last picture's own, so a picture is never drawn from that report
     AnimatedArtwork/ moving artwork (AnimatedArtwork.h): the track's Canvas, else Apple Music's animated album cover
                   (SGMotionCatalog.m). Apple Music's catalog is searched by the album's name without its edition, the
                   "(Deluxe)" or "(3am Edition)" after it, so the search finds every edition of the album, and each may

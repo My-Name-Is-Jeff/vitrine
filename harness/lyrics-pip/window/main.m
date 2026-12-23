@@ -1,0 +1,366 @@
+// The Picture in Picture window itself: the tweak's own LyricsPiP.m and SGLyricsPiPFrame.m in a small app, with a
+// player, lines and settings of the harness's own, on a simulator that has Picture in Picture (an iPad). It starts the
+// real AVPictureInPictureController, plays silence, and counts the pictures given to the display layer. Every call back
+// into the window's drawing from inside one of its own calls is kept, with its stack: a crash of 2026-12-22 was
+// one of those without end. build.sh runs it. Exits 1 on any failure. The lines are made up.
+#import <AVFoundation/AVFoundation.h>
+#import <AVKit/AVKit.h>
+#import <objc/message.h>
+#import <objc/runtime.h>
+#import "Core/SGCore.h"
+#import "Settings/SGPageStyle.h"
+#import "Shared/Lyrics/Lyrics.h"
+#import "Shared/LyricsPiP/LyricsPiP.h"
+#import "Shared/LyricsTranslation/LyricsTranslation.h"
+#import "Shared/Player/PlayerEvents.h"
+#import "Shared/Player/PlayerSettings.h"
+#import "Shared/Player/PlayerState.h"
+
+static int failures;
+
+static void say(NSString *line) {
+    printf("%s\n", line.UTF8String);
+    fflush(stdout);
+}
+
+// What AVKit calls and what the player is told, in order.
+static void event(NSString *what) {
+    static CFTimeInterval last;
+    CFTimeInterval now = CACurrentMediaTime();
+    say([NSString stringWithFormat:@"  +%.0f ms %@", last ? (now - last) * 1000 : 0, what]);
+    last = now;
+}
+
+static void check(BOOL ok, NSString *what) {
+    say([NSString stringWithFormat:@"  %@ %@", ok ? @"ok  " : @"FAIL", what]);
+    if (!ok) failures++;
+}
+
+#pragma mark - the player
+
+@interface Track : NSObject
+@property (nonatomic, copy) NSString *URI, *trackTitle, *artistName;
+@end
+@implementation Track
+@end
+
+@interface State : NSObject
+@property (nonatomic, strong) Track *track;
+@property (nonatomic) BOOL isPaused;
+@property (nonatomic) double duration, playbackSpeed;
+@end
+@implementation State
+@end
+
+static State *sg_state;
+static __weak id<SGPlayerStateObserver> sg_observer;
+static NSInteger sg_from;       // the position at sg_since, in ms
+static CFTimeInterval sg_since;
+
+NSString *SGURIString(id uri) { return uri; }
+void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer) { sg_observer = observer; }
+SPTPlayerState *SGPlayerState(void) { return (SPTPlayerState *)sg_state; }
+NSInteger SGKaraokePositionMs(void) { return sg_from + (sg_state.isPaused ? 0 : (NSInteger)((CACurrentMediaTime() - sg_since) * 1000)); }
+void SGKaraokeSeek(NSInteger ms) { sg_from = ms; sg_since = CACurrentMediaTime(); }
+NSString *SGKaraokePlayingTrack(void) { return [sg_state.track.URI componentsSeparatedByString:@":"].lastObject; }
+
+static void report(void) {
+    [sg_observer playerStateDidReport:(SPTPlayerState *)sg_state];
+    [sg_observer playerStateDidChange:(SPTPlayerState *)sg_state];
+}
+
+@interface Player : NSObject
+@end
+@implementation Player
+- (id)pause:(id)options { [self setPaused:YES]; return nil; }
+- (id)resume:(id)options { [self setPaused:NO]; return nil; }
+- (void)setPaused:(BOOL)paused {
+    event(paused ? @"the player pauses" : @"the player resumes");
+    SGKaraokeSeek(SGKaraokePositionMs());
+    sg_state.isPaused = paused;
+    dispatch_async(dispatch_get_main_queue(), ^{ report(); });
+}
+@end
+id SGPlayer(void) {
+    static Player *player;
+    return player ?: (player = [Player new]);
+}
+
+static void play(NSString *track) {
+    State *state = [State new];
+    state.track = [Track new];
+    state.track.URI = [@"spotify:track:" stringByAppendingString:track];
+    state.track.trackTitle = track;
+    state.track.artistName = @"The Harness";
+    state.duration = 300;
+    state.playbackSpeed = 1;
+    sg_state = state;
+    SGKaraokeSeek(0);
+    report();
+}
+
+#pragma mark - the lyrics
+
+// A line every 3 s: eight words with no rest between them, or timed by the line alone.
+static NSArray<SGKaraokeLine *> *song(SGKaraokeTiming timing) {
+    NSMutableArray<SGKaraokeLine *> *lines = [NSMutableArray array];
+    for (NSInteger i = 0; i < 100; i++) {
+        NSMutableArray<SGKaraokeWord *> *words = [NSMutableArray array];
+        for (NSString *text in [@"all of the lights go down in town" componentsSeparatedByString:@" "]) {
+            SGKaraokeWord *word = [SGKaraokeWord new];
+            word.text = text;
+            word.start = i * 3000 + (NSInteger)words.count * 375;
+            word.end = word.start + 375;
+            [words addObject:word];
+        }
+        SGKaraokeLine *line = [SGKaraokeLine new];
+        line.words = words;
+        line.start = i * 3000;
+        line.end = line.start + 3000;
+        line.timing = timing;
+        [lines addObject:line];
+    }
+    return lines;
+}
+
+NSNotificationName const SGKaraokeLinesKeptNotification = @"kept";
+NSNotificationName const SGLyricsTranslationsDidChangeNotification = @"translations";
+NSString *const SGPlayerTransitionEndedNotification = @"transition";
+
+NSArray<SGKaraokeLine *> *SGKaraokeLinesForTrack(NSString *track) {
+    static NSDictionary<NSString *, NSArray *> *songs;
+    if (!songs) songs = @{@"words": song(SGKaraokeTimingWords), @"lines": song(SGKaraokeTimingLine)};
+    return songs[track];
+}
+BOOL SGKaraokeRuns(void) { return YES; }
+BOOL SGKaraokeLooking(NSString *track) { return NO; }
+void SGKaraokeRequestLyrics(NSString *track) {}
+NSInteger SGKaraokeDelayMs(void) { return 0; }
+NSDictionary *SGLyricsLookPlist(void) { return @{@"order": @[@0, @1, @2], @"pronunciation": @NO, @"translation": @NO}; }
+void SGLyricsSyncSavedTranslationOnce(NSString *track, NSArray<SGKaraokeLine *> *lines) {}
+BOOL SGPlayerIsOpen(void) { return YES; }
+BOOL SGPlayerVideoShowing(void) { return NO; }
+NSString *SGL(NSString *english) { return english; }
+
+static UIWindow *sg_window;
+UIViewController *SGTopController(void) { return sg_window.rootViewController; }
+void SGShowNotice(UIViewController *owner, NSString *title, NSString *message) { say([NSString stringWithFormat:@"  notice: %@", title]); }
+
+#pragma mark - what is watched
+
+static NSInteger sg_pictures, sg_sizes, sg_depth;      // main thread
+static CGSize sg_picture;
+static NSMutableOrderedSet<NSString *> *sg_ways;
+
+// The stack from the call just made out to the window's own call around it; nil when nothing of the system's is between.
+static NSString *way(void) {
+    NSMutableArray<NSString *> *names = [NSMutableArray array];
+    BOOL systems = NO;
+    for (NSString *frame in NSThread.callStackSymbols) {
+        BOOL own = [frame containsString:@"LyricsPiPWindow"];
+        if (own && ![frame containsString:@"SGLyricsPiP"]) continue;
+        [names addObject:[[frame substringFromIndex:MIN(frame.length, (NSUInteger)59)] componentsSeparatedByString:@" + "][0]];
+        if (own && systems) return [names componentsJoinedByString:@"\n      "];
+        systems = !own;
+    }
+    return nil;
+}
+
+// Wraps a method of the window without arguments, and says so when it is entered from within any other of them.
+static void watch(NSString *name) {
+    SEL selector = NSSelectorFromString(name);
+    Method method = class_getInstanceMethod(NSClassFromString(@"SGLyricsPiP"), selector);
+    IMP before = method_getImplementation(method);
+    BOOL counts = [@(method_copyReturnType(method)) isEqualToString:@"d"];
+    void (^enter)(void) = ^{
+        NSString *stack = sg_depth++ ? way() : nil;
+        if (stack) [sg_ways addObject:[NSString stringWithFormat:@"%@ from\n      %@", name, stack]];
+    };
+    if (counts) method_setImplementation(method, imp_implementationWithBlock(^double(id self) {
+        enter();
+        double value = ((double (*)(id, SEL))before)(self, selector);
+        sg_depth--;
+        return value;
+    }));
+    else method_setImplementation(method, imp_implementationWithBlock(^(id self) {
+        enter();
+        ((void (*)(id, SEL))before)(self, selector);
+        sg_depth--;
+    }));
+}
+
+static void watchPictures(void) {
+    Method method = class_getInstanceMethod(AVSampleBufferDisplayLayer.class, @selector(enqueueSampleBuffer:));
+    void (*before)(id, SEL, CMSampleBufferRef) = (void (*)(id, SEL, CMSampleBufferRef))method_getImplementation(method);
+    static NSInteger within;
+    method_setImplementation(method, imp_implementationWithBlock(^(id self, CMSampleBufferRef sample) {
+        CMVideoDimensions size = CMVideoFormatDescriptionGetDimensions(CMSampleBufferGetFormatDescription(sample));
+        sg_picture = CGSizeMake(size.width, size.height);
+        sg_pictures++;
+        if (++within > 20) {
+            check(NO, [NSString stringWithFormat:@"a picture is given from inside giving a picture, %ld deep:\n      %@", (long)within, way()]);
+            exit(1);
+        }
+        before(self, @selector(enqueueSampleBuffer:), sample);
+        within--;
+    }));
+
+    SEL selector = @selector(pictureInPictureController:didTransitionToRenderSize:);
+    method = class_getInstanceMethod(NSClassFromString(@"SGLyricsPiP"), selector);
+    void (*told)(id, SEL, id, CMVideoDimensions) = (void (*)(id, SEL, id, CMVideoDimensions))method_getImplementation(method);
+    method_setImplementation(method, imp_implementationWithBlock(^(id self, id pip, CMVideoDimensions size) {
+        sg_sizes++;
+        if (within < 3 && sg_sizes < 60) say([NSString stringWithFormat:@"  the window says %d x %d%@, the last picture was %@", size.width, size.height,
+                            within ? @" while a picture is given" : @"", NSStringFromCGSize(sg_picture)]);
+        told(self, selector, pip, size);
+    }));
+}
+
+// The delegate's other calls: said, and passed on where the window has them.
+static void watchCalls(void) {
+    Class window = NSClassFromString(@"SGLyricsPiP");
+    SEL play = @selector(pictureInPictureController:setPlaying:);
+    void (*playing)(id, SEL, id, BOOL) = (void (*)(id, SEL, id, BOOL))class_getMethodImplementation(window, play);
+    class_replaceMethod(window, play, imp_implementationWithBlock(^(id self, id pip, BOOL on) {
+        event(on ? @"setPlaying:YES" : @"setPlaying:NO");
+        playing(self, play, pip, on);
+    }), "v@:@B");
+    SEL restore = @selector(pictureInPictureController:restoreUserInterfaceForPictureInPictureStopWithCompletionHandler:);
+    void (*restoring)(id, SEL, id, id) = (void (*)(id, SEL, id, id))class_getMethodImplementation(window, restore);
+    class_replaceMethod(window, restore, imp_implementationWithBlock(^(id self, id pip, id done) {
+        event(@"restoreUserInterface");
+        restoring(self, restore, pip, done);
+    }), "v@:@@");
+    for (NSString *name in @[@"WillStop", @"DidStop"]) {
+        SEL selector = NSSelectorFromString([NSString stringWithFormat:@"pictureInPictureController%@PictureInPicture:", name]);
+        Method method = class_getInstanceMethod(window, selector);
+        void (*before)(id, SEL, id) = method ? (void (*)(id, SEL, id))method_getImplementation(method) : NULL;
+        class_replaceMethod(window, selector, imp_implementationWithBlock(^(id self, id pip) {
+            event(name);
+            if (before) before(self, selector, pip);
+        }), "v@:@");
+    }
+}
+
+#pragma mark - the steps, off the main thread
+
+static void onMain(void (^block)(void)) { dispatch_sync(dispatch_get_main_queue(), block); }
+
+static BOOL until(NSTimeInterval most, BOOL (^met)(void)) {
+    for (NSTimeInterval t = 0; t < most; t += 0.05) {
+        __block BOOL done = NO;
+        onMain(^{ done = met(); });
+        if (done) return YES;
+        [NSThread sleepForTimeInterval:0.05];
+    }
+    return NO;
+}
+
+static double perSecond(NSTimeInterval seconds) {
+    __block NSInteger from = 0, to = 0;
+    CFTimeInterval start = CACurrentMediaTime();
+    onMain(^{ from = sg_pictures; });
+    [NSThread sleepForTimeInterval:seconds];
+    onMain(^{ to = sg_pictures; });
+    return (to - from) / (CACurrentMediaTime() - start);
+}
+
+static void rate(NSString *when, double least, double most) {
+    [NSThread sleepForTimeInterval:1];
+    double pictures = perSecond(4);
+    check(pictures >= least && pictures <= most, [NSString stringWithFormat:@"%@: %.1f pictures a second", when, pictures]);
+}
+
+static BOOL up(void) { return [SGLyricsPiPAction().title hasPrefix:@"Close"]; }
+
+static void toggle(BOOL wanted, NSString *what) {
+    onMain(^{ [SGLyricsPiPAction() performWithSender:nil target:nil]; });
+    check(until(8, ^{ return (BOOL)(up() == wanted); }), what);
+}
+
+static AVAudioPlayer *silence(void) {
+    NSMutableData *wav = [NSMutableData dataWithBytes:"RIFF\0\0\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1f\0\0\x80\x3e\0\0\x02\0\x10\0data\0\0\0\0" length:44];
+    uint32_t bytes = 16000, all = bytes + 36;
+    [wav replaceBytesInRange:NSMakeRange(4, 4) withBytes:&all];
+    [wav replaceBytesInRange:NSMakeRange(40, 4) withBytes:&bytes];
+    [wav increaseLengthBy:bytes];
+    AVAudioPlayer *player = [[AVAudioPlayer alloc] initWithData:wav error:NULL];
+    player.numberOfLoops = -1;
+    [AVAudioSession.sharedInstance setCategory:AVAudioSessionCategoryPlayback error:NULL];
+    [AVAudioSession.sharedInstance setActive:YES error:NULL];
+    return [player play] ? player : nil;
+}
+
+static void run(void) {
+    until(20, ^{ return (BOOL)(UIApplication.sharedApplication.applicationState == UIApplicationStateActive); });
+    say(@"start, on a song timed by the word");
+    toggle(YES, @"the window comes up");
+    if ([NSProcessInfo.processInfo.arguments containsObject:@"stay"]) return;
+    rate(@"timed by the word", 11, 17);
+
+    say(@"pause and resume");
+    onMain(^{ [SGPlayer() pause:nil]; });
+    rate(@"paused", 0, 0);
+    onMain(^{ [SGPlayer() resume:nil]; });
+    rate(@"going on", 11, 17);
+
+    say(@"other songs");
+    onMain(^{ play(@"nothing"); });
+    rate(@"no lyrics", 0, 0);
+    onMain(^{ play(@"lines"); });
+    rate(@"timed by the line", 0.2, 0.6);
+    onMain(^{ play(@"words"); });
+    rate(@"timed by the word again", 11, 17);
+
+    say(@"stop, and start again");
+    toggle(NO, @"the window goes");
+    rate(@"no window", 0, 0);
+    toggle(YES, @"the window comes up again");
+    rate(@"timed by the word", 11, 17);
+    toggle(NO, @"the window goes again");
+
+    // Paused, only a size brings a picture, and each picture brings a size: they have to come to rest.
+    say(@"start while paused");
+    onMain(^{ play(@"words"); [SGPlayer() pause:nil]; });
+    __block NSInteger before = 0, after = 0;
+    onMain(^{ before = sg_pictures; });
+    toggle(YES, @"the window comes up");
+    [NSThread sleepForTimeInterval:3];
+    onMain(^{ after = sg_pictures; });
+    check(after - before <= 6, [NSString stringWithFormat:@"%ld pictures until its size stands", (long)(after - before)]);
+    rate(@"paused", 0, 0);
+    toggle(NO, @"the window goes");
+
+    // The size is the last picture's as it fits the window: followed to the pixel, the two chase each other.
+    check(sg_sizes < 40, [NSString stringWithFormat:@"%ld sizes reported over three windows", (long)sg_sizes]);
+    if (sg_ways.count) say([NSString stringWithFormat:@"ways back into the drawing:\n    %@", [sg_ways.array componentsJoinedByString:@"\n    "]]);
+    say(failures ? [NSString stringWithFormat:@"%d failed", failures] : @"all passed");
+    exit(failures ? 1 : 0);
+}
+
+@interface App : UIResponder <UIApplicationDelegate>
+@property (nonatomic, strong) UIWindow *window;
+@end
+@implementation App {
+    AVAudioPlayer *_silence;
+}
+- (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)options {
+    sg_ways = [NSMutableOrderedSet orderedSet];
+    self.window = sg_window = [UIWindow new];
+    sg_window.rootViewController = [UIViewController new];
+    sg_window.rootViewController.view.backgroundColor = UIColor.darkGrayColor;
+    _silence = silence();
+    check(AVPictureInPictureController.isPictureInPictureSupported, @"this simulator has Picture in Picture");
+    check(_silence != nil, @"silence plays");
+    watchPictures();
+    watchCalls();
+    for (NSString *name in @[@"sync", @"draw", @"end", @"settle"]) watch(name);
+    play(@"words");
+    [NSThread detachNewThreadWithBlock:^{ run(); }];
+    return YES;
+}
+@end
+
+int main(int argc, char *argv[]) {
+    @autoreleasepool { return UIApplicationMain(argc, argv, nil, @"App"); }
+}

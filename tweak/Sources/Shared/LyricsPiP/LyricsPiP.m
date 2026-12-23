@@ -30,6 +30,9 @@ static const NSTimeInterval kGiveUp = 6, kAskAgain = 0.1;
 static const NSTimeInterval kTold = 1.5;
 // The first picture's width, before the window says how large it is drawn, and the most and least drawn.
 static const CGFloat kFirstWidth = 720, kMostWidth = 1080, kLeastWidth = 320;
+// The width the window reports is the last picture's as it fits there, a few pixels off for the picture's even sides.
+// Following those would make each picture smaller than the one before, without end.
+static const CGFloat kSameWidth = 8;
 
 @interface SGLyricsPiPLayerView : UIView
 @end
@@ -506,8 +509,11 @@ static SGLyricsPiPScene *message(NSString *title, NSString *artist, NSString *no
 
 - (void)pictureInPictureController:(AVPictureInPictureController *)pip didTransitionToRenderSize:(CMVideoDimensions)size {
     if (pip != _pip || size.width <= 0) return;
-    _width = MIN(MAX(size.width, kLeastWidth), kMostWidth);
-    [self sync];
+    CGFloat width = MIN(MAX(size.width, kLeastWidth), kMostWidth);
+    if (fabs(width - _width) < kSameWidth) return;
+    _width = width;
+    // Later: this is also called from inside enqueueSampleBuffer:, where drawing gives the next picture, and so on.
+    dispatch_async(dispatch_get_main_queue(), ^{ [self sync]; });
 }
 
 // The button says how many seconds, so it goes about that far, to the start of the line there.
