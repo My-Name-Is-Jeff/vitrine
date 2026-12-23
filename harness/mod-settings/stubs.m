@@ -10,6 +10,7 @@
 #import "Settings/SGPageStyle.h"
 #import "Redesigned/Library/Library.h"
 #import "Redesigned/Navbar/Navbar.h"
+#import "Redesigned/NowPlayingBar/NowPlayingBar.h"
 #import "Redesigned/Search/Search.h"
 #import "Shared/AudioEffects/AudioEffectsPage.h"
 #import "Shared/Flags/Flags.h"
@@ -112,3 +113,8 @@ BOOL SGRWatchLayout(UIView *view, void (^laidOut)(UIView *view)) { return NO; }
 // No Encore glyphs here: the settings row takes its system arrow.
 UIView *SGTabIconView(NSString *name, BOOL symbol, UIColor *color) { return nil; }
 NSString *SGTabIconSymbolName(UIView *icon) { return nil; }
+
+// The now playing bar main.m's `bars` puts up under the redesign: 21 pt in from either side, as on a phone.
+CGRect SGRNowPlayingRowIn(UIView *host) {
+    return SGRedesignedUI() ? CGRectInset(host.bounds, 21, 0) : CGRectNull;
+}
