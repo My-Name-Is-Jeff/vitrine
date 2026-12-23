@@ -45,6 +45,10 @@ static SGKaraokeLine *sung(NSString *text, NSInteger start, NSInteger end) {
     return line;
 }
 
+static NSInteger toDraw(NSArray<SGKaraokeLine *> *lines, NSArray<SGKaraokeWord *> *words, NSInteger ms, NSInteger step) {
+    return SGLyricsPiPMsToDraw(SGKaraokeMsToChange(lines, ms, -1), words, ms, step);
+}
+
 static CGImageRef coverAt(NSString *path) CF_RETURNS_RETAINED {
     if (path) {
         CGImageSourceRef source = CGImageSourceCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:path], NULL);
@@ -145,12 +149,12 @@ int main(int argc, const char **argv) {
 
         printf("when\n");
         NSArray<SGKaraokeWord *> *words = lines[1].words;   // 500 ms each from 6500
-        check(SGLyricsPiPMsToDraw(lines, words, 6100, 66) == 400, @"nothing between two lines until the next one");
-        check(SGLyricsPiPMsToDraw(lines, words, 6600, 66) == 66, @"a step while a word is sung");
-        check(SGLyricsPiPMsToDraw(lines, words, 6980, 66) == 20, @"the last step ends with the word");
-        check(SGLyricsPiPMsToDraw(lines, words, 6600, 0) == 400, @"whole words: nothing until the next word");
-        check(SGLyricsPiPMsToDraw(lines, nil, 6600, 66) == 2900, @"no words: nothing until the line is over");
-        check(SGLyricsPiPMsToDraw(lines, nil, 60000, 66) == -1, @"nothing after the last line");
+        check(toDraw(lines, words, 6100, 66) == 400, @"nothing between two lines until the next one");
+        check(toDraw(lines, words, 6600, 66) == 66, @"a step while a word is sung");
+        check(toDraw(lines, words, 6980, 66) == 20, @"the last step ends with the word");
+        check(toDraw(lines, words, 6600, 0) == 400, @"whole words: nothing until the next word");
+        check(toDraw(lines, nil, 6600, 66) == 2900, @"no words: nothing until the line is over");
+        check(toDraw(lines, nil, 60000, 66) == -1, @"nothing after the last line");
 
         printf("skip\n");
         check(SGLyricsPiPSkipTarget(lines, 5000, 10000, 60000) == 10000, @"forward lands on the start of the line there");

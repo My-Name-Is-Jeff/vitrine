@@ -277,8 +277,8 @@ static CGContextRef contextOver(void *pixels, CGSize size, size_t bytesPerRow) C
 
 #pragma mark - when
 
-NSInteger SGLyricsPiPMsToDraw(NSArray<SGKaraokeLine *> *lines, NSArray<SGKaraokeWord *> *words, NSInteger ms, NSInteger step) {
-    NSInteger wait = SGKaraokeMsToChange(lines, ms, -1);
+NSInteger SGLyricsPiPMsToDraw(NSInteger line, NSArray<SGKaraokeWord *> *words, NSInteger ms, NSInteger step) {
+    NSInteger wait = line;
     for (SGKaraokeWord *word in words) {
         NSInteger change = ms < word.start ? word.start - ms : step > 0 && ms < word.end ? MIN(step, word.end - ms) : -1;
         if (change > 0 && (wait < 0 || change < wait)) wait = change;

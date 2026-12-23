@@ -338,7 +338,9 @@ Shared:
                   the audio background mode Spotify has; the video call kind of window takes no touches. The layer sits
                   in Spotify's window behind everything. SGLyricsPiPFrame.m draws on the CPU, as no GPU work is allowed
                   in the background, and only when the picture changes: at a line, a break, a word, or 15 times a second
-                  while a word fills (whole words in Low Power Mode and on a hot phone). The strict timer stands still
+                  while a word fills (whole words in Low Power Mode and on a hot phone). A line is laid out once, and again
+                  when a notification says that what it shows changed: a step of a word reads no setting of the look and
+                  walks no lines. The strict timer stands still
                   while the song is paused, has no timed lyrics, or the window is stowed away or the phone locked. Play
                   and pause go to Spotify's player, a turn of the main queue late: the close button says pause too, and the song
                   is to play on. A skip goes about as far as its button says, to the start of the
@@ -348,7 +350,7 @@ Shared:
                   not being looked for is asked for every 5 s while the window is seen and the song plays. What a line shows with it is the
                   lyrics' own setting; the Lyrics page's Lyrics in Picture in Picture page has the shape, background and
                   text size, and is not there in the native look with nothing on that gets the lyrics. Drawn and checked on the Mac against harness/lyrics-pip/, and in the real window on an
-                  iPad simulator against harness/lyrics-pip/window/; when it asks for lyrics and closes on the Mac against
+                  iPad simulator against harness/lyrics-pip/window/; when it asks for lyrics, closes and lays out on the Mac against
                   harness/lyrics-pip/logic/. AVKit reports the window's size from inside
                   enqueueSampleBuffer: and from the last picture's own, so a picture is never drawn from that report.
                   It is in points there, so the picture is that times the screen's scale, 720 to 1080 pixels wide

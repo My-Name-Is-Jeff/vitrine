@@ -79,6 +79,13 @@ static BOOL locked(void) {
 
     SGLyricsPiPFrame *_frame;
     NSString *_frameKey, *_track;
+    // What the frame was laid out from, and the ms from and until which that line, or the break after it, is the one to
+    // show. A step of a word in between, up to 15 a second, reads and looks up nothing else.
+    BOOL _changed;           // something else it was laid out from
+    NSArray<SGKaraokeLine *> *_lines;   // nil for a message
+    SGKaraokeLine *_line;
+    NSString *_translation;  // the line's: translators write it into the line without a word
+    NSInteger _from, _until;
     NSInteger _drawnMs;
     UIImage *_cover;
     CFTimeInterval _songAt, _coverAskedAt;
@@ -103,9 +110,11 @@ static BOOL locked(void) {
     _behind = UIApplication.sharedApplication.applicationState == UIApplicationStateBackground;
     // All posted on the main thread.
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
-    for (NSNotificationName name in @[SGLyricsDisplayDidChangeNotification, SGLyricsTranslationsDidChangeNotification, SGPlayerTransitionEndedNotification]) {
-        [center addObserver:self selector:@selector(sync) name:name object:nil];
+    for (NSNotificationName name in @[SGLyricsDisplayDidChangeNotification, SGLyricsTranslationsDidChangeNotification,
+                                      UIAccessibilityDarkerSystemColorsStatusDidChangeNotification]) {
+        [center addObserver:self selector:@selector(changed) name:name object:nil];
     }
+    [center addObserver:self selector:@selector(sync) name:SGPlayerTransitionEndedNotification object:nil];
     // Not sync: a request that can be answered at once posts this, and asking from here again would go on without end.
     [center addObserver:self selector:@selector(follow) name:SGKaraokeLinesKeptNotification object:nil];
     notify_register_dispatch("com.apple.springboard.lockstate", &sg_lockToken, dispatch_get_main_queue(), ^(int token) {
@@ -217,7 +226,9 @@ static UIWindow *spotifysWindow(void) {
     _host = nil;
     _asked = _up = _closing = _itself = NO;
     _frame = nil;
-    _frameKey = _backdropKey = nil;
+    _frameKey = _backdropKey = _translation = nil;
+    _lines = nil;
+    _line = nil;
     CGImageRelease(_backdrop);
     _backdrop = NULL;
     CVPixelBufferPoolRelease(_pool);
@@ -341,6 +352,11 @@ static UIWindow *spotifysWindow(void) {
     if (fabs(CMTimeGetSeconds(CMTimebaseGetTime(clock)) - at) > 0.1) CMTimebaseSetTime(clock, CMTimeMakeWithSeconds(at, 1000));
 }
 
+- (void)changed {
+    _changed = YES;
+    [self sync];
+}
+
 - (void)sync {
     // First: an imported file's lines are kept, and drawn, before this returns.
     if ((_up || _asked) && !self.unseen) SGKaraokeRequestLyrics(SGKaraokePlayingTrack());
@@ -389,6 +405,7 @@ static SGLyricsPiPScene *message(NSString *title, NSString *artist, NSString *no
     MPMediaItemArtwork *artwork = info[MPMediaItemPropertyArtwork];
     if (track.trackTitle && [info[MPMediaItemPropertyTitle] isEqual:track.trackTitle] && [artwork isKindOfClass:MPMediaItemArtwork.class]) {
         _cover = [artwork imageWithSize:CGSizeMake(600, 600)];
+        _changed = YES;
     }
 }
 
@@ -401,39 +418,57 @@ static SGLyricsPiPScene *message(NSString *title, NSString *artist, NSString *no
         _track = uri;
         _cover = nil;
         _songAt = CACurrentMediaTime();
+        _changed = YES;
     }
-    SGLyricsPiPBackground background = (SGLyricsPiPBackground)SGInt(SGKeyLyricsPiPBackground, SGLyricsPiPCover);
     // Spotify gives the cover a little after the song. One that has not come by then is not looked for at every picture.
     CFTimeInterval now = CACurrentMediaTime();
-    if (!_cover && background != SGLyricsPiPBlack && (now - _songAt < kCoverSoon || now - _coverAskedAt >= kCoverAgain)) {
+    if (!_cover && (now - _songAt < kCoverSoon || now - _coverAskedAt >= kCoverAgain) && SGInt(SGKeyLyricsPiPBackground, SGLyricsPiPCover) != SGLyricsPiPBlack) {
         _coverAskedAt = now;
         [self findCover:state.track];
     }
 
-    SGLyricsPiPKind kind = kindOf(state);
-    NSString *trackID = kind == SGLyricsPiPSong ? SGKaraokePlayingTrack() : nil;
-    NSArray<SGKaraokeLine *> *lines = timedLines();
-    NSTimeInterval wait = -1;
-    NSInteger ms = 0;
-    SGLyricsPiPScene *(^scene)(void);
-    NSString *key;
+    NSString *trackID = kindOf(state) == SGLyricsPiPSong ? SGKaraokePlayingTrack() : nil;
+    NSArray<SGKaraokeLine *> *kept = SGKaraokeLinesForTrack(trackID);
+    NSArray<SGKaraokeLine *> *lines = kept == _lines ? kept : timedLines();   // the ones laid out are timed
+    NSInteger position = lines ? self.position : 0, ms = lines ? MAX(position, 0) - SGKaraokeDelayMs() : 0;
     // Whole words on a hot phone and in Low Power Mode, as Sing and the lock screen's lines do with less then.
     BOOL smooth = NSProcessInfo.processInfo.thermalState < NSProcessInfoThermalStateSerious && !NSProcessInfo.processInfo.lowPowerModeEnabled;
+    BOOL same = _frame && !_changed && lines && lines == _lines && ms >= _from && ms < _until && _line.translation == _translation;
+    BOOL fresh = !same && [self layOut:lines at:ms];
+    if (fresh || (_frame.words && ms != _drawnMs)) [self show:ms smooth:smooth];
+    // A look that ends says so (follow). A lost one is asked again after a pause that tells no one.
+    if (!lines) return trackID && !kept && !SGKaraokeLooking(trackID) ? kAskLyricsAgain : -1;
+    if (position < 0) return kNoPosition;
+    NSInteger change = SGLyricsPiPMsToDraw(_until == NSIntegerMax ? -1 : _until - ms, _frame.words, ms, smooth ? kStepMs : 0);
+    // A ms on, past the truncation of the position.
+    return change > 0 ? (change + 1) / 1000.0 / self.rate : -1;
+}
+
+// Lays out what `lines` have at `ms`, or without them a message. NO when that is the picture there already.
+- (BOOL)layOut:(NSArray<SGKaraokeLine *> *)lines at:(NSInteger)ms {
+    SPTPlayerState *state = SGPlayerState();
+    SGLyricsPiPScene *(^scene)(void);
+    NSString *key;
+    _changed = NO;
+    _lines = lines;
+    _line = nil;
     if (lines) {
-        NSInteger position = self.position;
-        if (position < 0) wait = kNoPosition;
-        ms = MAX(position, 0) - SGKaraokeDelayMs();
-        NSInteger index = SGKaraokeLeadLine(lines, ms);
+        NSInteger index = SGKaraokeLeadLine(lines, ms), change = SGKaraokeMsToChange(lines, ms, -1);
         BOOL resting = index >= 0 && SGKaraokeInBreak(lines, index, ms);
         NSDictionary *look = SGLyricsLookPlist();
         SGLyricsPiPTexts texts = {.romanised = SGFlag(SGKeyLyricsRomanised, NO), .estimates = SGFlag(SGKeyLyricsSimulateWords, NO)};
         texts.replace = texts.romanised && SGFlag(SGKeyLyricsRomanisedReplace, NO);
-        if ([look[@"translation"] boolValue]) SGLyricsSyncSavedTranslationOnce(trackID, lines);
+        if ([look[@"translation"] boolValue]) SGLyricsSyncSavedTranslationOnce(SGKaraokePlayingTrack(), lines);
+        _line = index >= 0 ? lines[(NSUInteger)index] : nil;
+        _from = ms;
+        _until = change > 0 ? ms + change : NSIntegerMax;
         key = [NSString stringWithFormat:@"%p %ld %d %@%@%@ %d%d%d %@", lines, (long)index, resting, look[@"pronunciation"], look[@"translation"],
-               [look[@"order"] componentsJoinedByString:@""], texts.romanised, texts.replace, texts.estimates, index >= 0 ? lines[(NSUInteger)index].translation : nil];
+               [look[@"order"] componentsJoinedByString:@""], texts.romanised, texts.replace, texts.estimates, _line.translation];
         scene = ^{ return SGLyricsPiPSceneFor(lines, index, resting, look, texts); };
     } else {
+        SGLyricsPiPKind kind = kindOf(state);
         NSString *title = state.track.trackTitle, *artist = state.track.artistName, *note = nil;
+        NSString *trackID = kind == SGLyricsPiPSong ? SGKaraokePlayingTrack() : nil;
         if (kind == SGLyricsPiPAd) {
             title = SGL(@"Advertisement");
             artist = nil;
@@ -443,38 +478,29 @@ static SGLyricsPiPScene *message(NSString *title, NSString *artist, NSString *no
         } else if (kind == SGLyricsPiPNothing) {
             note = SGL(@"Nothing is playing");
         } else if (trackID) {
-            NSArray<SGKaraokeLine *> *kept = SGKaraokeLinesForTrack(trackID);
-            BOOL looking = SGKaraokeLooking(trackID);
-            note = kept.count ? SGL(@"These lyrics have no timing to follow") : looking ? SGL(@"Looking for lyrics") : SGL(@"No lyrics for this song");
-            // A look that ends says so (follow). A lost one is asked again after a pause that tells no one.
-            if (!kept && !looking) wait = kAskLyricsAgain;
+            BOOL plain = SGKaraokeLinesForTrack(trackID).count > 0;
+            note = plain ? SGL(@"These lyrics have no timing to follow") : SGKaraokeLooking(trackID) ? SGL(@"Looking for lyrics") : SGL(@"No lyrics for this song");
         }
-        key = [NSString stringWithFormat:@"%@ %@ %@ %@", uri, title, artist, note];
+        key = [NSString stringWithFormat:@"%@ %@ %@ %@", _track, title, artist, note];
         scene = ^{ return message(title, artist, note); };
     }
+    _translation = _line.translation;
 
+    SGLyricsPiPBackground background = (SGLyricsPiPBackground)SGInt(SGKeyLyricsPiPBackground, SGLyricsPiPCover);
     NSInteger textSize = MIN(MAX(SGInt(SGKeyLyricsPiPTextSize, 1), 0), 2);
     CGSize size = SGLyricsPiPSize((SGLyricsPiPShape)SGInt(SGKeyLyricsPiPShape, SGLyricsPiPWide), _width);
     BOOL contrast = UIAccessibilityDarkerSystemColorsEnabled();
-    NSString *backdropKey = [NSString stringWithFormat:@"%ld %@ %@", (long)background, NSStringFromCGSize(size), background == SGLyricsPiPBlack ? @"" : _cover ? uri : nil];
+    NSString *backdropKey = [NSString stringWithFormat:@"%ld %@ %@", (long)background, NSStringFromCGSize(size), background == SGLyricsPiPBlack ? @"" : _cover ? _track : nil];
     key = [NSString stringWithFormat:@"%@ %@ %ld %d", key, backdropKey, (long)textSize, contrast];
-    BOOL fresh = ![key isEqualToString:_frameKey];
-    if (fresh) {
-        if (![backdropKey isEqualToString:_backdropKey]) {
-            CGImageRelease(_backdrop);
-            _backdrop = SGLyricsPiPBackdrop(_cover.CGImage, size, background);
-            _backdropKey = backdropKey;
-        }
-        _frame = [[SGLyricsPiPFrame alloc] initWithScene:scene() size:size textScale:SGLyricsPiPTextScales[textSize] contrast:contrast backdrop:_backdrop];
-        _frameKey = key;
+    if ([key isEqualToString:_frameKey]) return NO;
+    if (![backdropKey isEqualToString:_backdropKey]) {
+        CGImageRelease(_backdrop);
+        _backdrop = SGLyricsPiPBackdrop(_cover.CGImage, size, background);
+        _backdropKey = backdropKey;
     }
-    if (fresh || (_frame.words && ms != _drawnMs)) [self show:ms smooth:smooth];
-    if (lines && wait < 0) {
-        NSInteger change = SGLyricsPiPMsToDraw(lines, _frame.words, ms, smooth ? kStepMs : 0);
-        // A ms on, past the truncation of the position.
-        if (change > 0) wait = (change + 1) / 1000.0 / self.rate;
-    }
-    return wait;
+    _frame = [[SGLyricsPiPFrame alloc] initWithScene:scene() size:size textScale:SGLyricsPiPTextScales[textSize] contrast:contrast backdrop:_backdrop];
+    _frameKey = key;
+    return YES;
 }
 
 - (void)show:(NSInteger)ms smooth:(BOOL)smooth {
@@ -592,6 +618,7 @@ static SGLyricsPiPScene *message(NSString *title, NSString *artist, NSString *no
     CGFloat width = MIN(MAX(size.width * _host.traitCollection.displayScale, kLeastWidth), kMostWidth);
     if (fabs(width - _width) < kSameWidth) return;
     _width = width;
+    _changed = YES;
     // Later: this is also called from inside enqueueSampleBuffer:, where drawing gives the next picture, and so on.
     dispatch_async(dispatch_get_main_queue(), ^{ [self sync]; });
 }
@@ -639,5 +666,5 @@ void SGLyricsPiPSettingsChanged(void) {
     // One held ready has the old shape: made again.
     if (pip->_pip && !pip->_up && !pip->_asked) [pip end];
     [pip placeHost];
-    [pip sync];
+    [pip changed];
 }

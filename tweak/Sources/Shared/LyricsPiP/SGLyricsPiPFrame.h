@@ -43,9 +43,10 @@ CGImageRef SGLyricsPiPBackdrop(CGImageRef cover, CGSize size, SGLyricsPiPBackgro
 - (void)drawAt:(NSInteger)ms smooth:(BOOL)smooth into:(void *)pixels bytesPerRow:(size_t)bytesPerRow;
 @end
 
-// The ms after `ms` at which the picture can next change, -1 for never: another line, a break, a word starting, and
-// while a word of `words` is sung every `step` ms; a step of 0 lights words whole, so nothing changes within one.
-NSInteger SGLyricsPiPMsToDraw(NSArray<SGKaraokeLine *> *lines, NSArray<SGKaraokeWord *> *words, NSInteger ms, NSInteger step);
+// The ms after `ms` at which the picture can next change, -1 for never: another line or a break, `line` ms away or
+// negative for none (SGKaraokeMsToChange), a word starting, and while a word of `words` is sung every `step` ms; a step
+// of 0 lights words whole, so nothing changes within one.
+NSInteger SGLyricsPiPMsToDraw(NSInteger line, NSArray<SGKaraokeWord *> *words, NSInteger ms, NSInteger step);
 
 // Where the window's skip button goes from `ms`: `delta` away as the button says, moved to the start of the line there,
 // so it never lands inside a line. Nil lines, or none starting between, leave it as it is; kept inside the song.

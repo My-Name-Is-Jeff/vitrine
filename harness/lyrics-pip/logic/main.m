@@ -375,6 +375,60 @@ static void held(void) {
     check(!controller(), @"switched off, it goes");
 }
 
+static void steps(void) {
+    printf("steps of a word\n");
+    sg_lyrics[@"song"] = song();
+    play(@"song");
+    toggle(YES);
+    SGKaraokeSeek(200);
+    [pip() performSelector:@selector(sync)];
+    NSInteger reads = sg_lookReads, from = sg_pictures;
+    pass(2);
+    check(sg_pictures - from > 15 && sg_lookReads - reads <= 1,
+          [NSString stringWithFormat:@"within a line, %ld pictures and the look read %ld times", (long)(sg_pictures - from), (long)(sg_lookReads - reads)]);
+    reads = sg_lookReads;
+    from = sg_pictures;
+    pass(6);
+    check(sg_lookReads - reads >= 2 && sg_lookReads - reads <= 4, [NSString stringWithFormat:@"over two lines, %ld pictures and %ld times", (long)(sg_pictures - from), (long)(sg_lookReads - reads)]);
+
+    // Each of these has to be in the picture at once, in the middle of a line.
+    id (^frame)(void) = ^{ return [pip() valueForKey:@"_frame"]; };
+    void (^changes)(NSString *, void (^)(void)) = ^(NSString *what, void (^change)(void)) {
+        SGKaraokeSeek(30200);
+        [pip() performSelector:@selector(sync)];
+        id was = frame();
+        pass(0.2);
+        BOOL steady = frame() == was;
+        change();
+        pass(0.2);
+        check(steady && frame() != was, what);
+    };
+    sg_lyrics[@"song"][10].translation = @"todas las luces";
+    changes(@"the translation switched on", ^{ sg_look[@"translation"] = @YES; post(SGLyricsDisplayDidChangeNotification); });
+    changes(@"another translation of the line", ^{ sg_lyrics[@"song"][10].translation = @"se apagan"; });
+    changes(@"other lines for the song", ^{
+        NSArray<SGKaraokeLine *> *lines = song();
+        lines[10].translation = @"las luces";
+        sg_lyrics[@"song"] = lines;
+    });
+    changes(@"the text size", ^{ set(SGKeyLyricsPiPTextSize, @2); SGLyricsPiPSettingsChanged(); });
+    changes(@"the window's size", ^{ [pip() pictureInPictureController:controller() didTransitionToRenderSize:(CMVideoDimensions){1000, 562}]; });
+    changes(@"the next line", ^{ SGKaraokeSeek(33100); [pip() performSelector:@selector(sync)]; });
+    changes(@"the line before, after a skip", ^{ SGKaraokeSeek(27100); [pip() performSelector:@selector(sync)]; });
+
+    // What a step costs besides drawing: the same moment again and again draws nothing.
+    setPaused(YES);
+    pass(0.2);
+    from = sg_pictures;
+    double before = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) / 1e3;
+    for (int i = 0; i < 5000; i++) [pip() performSelector:@selector(sync)];
+    printf("  a step without its drawing: %.1f us on this Mac's CPU, %ld lines\n", (clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) / 1e3 - before) / 5000,
+           (long)sg_lyrics[@"song"].count);
+    check(sg_pictures == from, @"which draws nothing");
+    setPaused(NO);
+    toggle(NO);
+}
+
 int main(int argc, const char **argv) {
     @autoreleasepool {
         sg_app = [HarnessApp new];
@@ -395,6 +449,7 @@ int main(int argc, const char **argv) {
         if (!part || [part isEqualToString:@"lyrics"]) lyrics();
         if (!part || [part isEqualToString:@"locks"]) locks();
         if (!part || [part isEqualToString:@"held"]) held();
+        if (!part || [part isEqualToString:@"steps"]) steps();
     }
     printf(failures ? "FAILED: %d\n" : "all passed\n", failures);
     return failures ? 1 : 0;

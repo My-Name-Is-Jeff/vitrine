@@ -15,16 +15,18 @@ that the words stand out from the background. It writes one PNG per shape and st
 a backdrop, a line's layout and one step of a word cost on this Mac's CPU at 320, 720 and 1080 wide,
 which says nothing about a phone.
 
-## When it asks and closes
+## When it asks, closes and lays out
 
 `logic/` runs the tweak's own `LyricsPiP.m` on the Mac, with a system window, a lock state, a player and lyrics of its
 own. Nothing comes on screen and nothing plays, so it needs no simulator:
 
-    logic/build.sh [lyrics | locks | held]
+    logic/build.sh [lyrics | locks | held | steps]
 
 `lyrics` counts how often a song without lyrics is asked for, and has a lost request made again. `locks` locks the
 phone over Spotify and unlocks it to Spotify or to another app, with a window started from the menu and one the system
 started. `held` counts the windows made while one is held ready over pauses, and has nothing run in a pause.
+`steps` counts how often the look is read while words fill, checks that a change of what is shown is there at once, and
+prints what a step costs on this Mac besides drawing.
 `SRC=<path to another tweak/Sources>` runs the checks against that checkout, to see one fail before its fix.
 
 ## The window
