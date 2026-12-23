@@ -196,7 +196,12 @@ static char kPlateKey;
 // A light plate lets some of the glass through; it goes where the glass has lost its effect (SGRShowGlass).
 static CGFloat plateAlpha(UIView *glass) {
     if ([glass isKindOfClass:UIVisualEffectView.class] && !((UIVisualEffectView *)glass).effect) return 0;
-    return SGRLookNow().square ? 1 : 0.82;
+    return SGRLookNow().square || SGRReduceTransparency() ? 1 : 0.82;
+}
+
+// With Reduce Transparency the redesign's glass is a plain view with a fill (Kit/SGRGlass.m).
+static BOOL isPane(UIView *view) {
+    return SGRLookIsGlass(view) || (SGRReduceTransparency() && [view.backgroundColor isEqual:SGRSolidGlassFill()]);
 }
 
 static UIImageView *plateFor(UIView *glass) {
@@ -232,7 +237,7 @@ static void plateHeader(UIView *header) {
     __block BOOL plated = NO;
     NSMutableArray<UIView *> *glyphs = [NSMutableArray array];
     SGForEachView(header, ^(UIView *view) {
-        if (SGRLookIsGlass(view) && fabs(view.bounds.size.height - 44) < 1 && view.bounds.size.width > 43) {
+        if (isPane(view) && fabs(view.bounds.size.height - 44) < 1 && view.bounds.size.width > 43) {
             UIImageView *plate = plateFor(view);
             // The glass is round and cuts what is in it, so square plates lie over it.
             UIView *content = look.square ? view.superview : SGRLookRoom(view);
