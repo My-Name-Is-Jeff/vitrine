@@ -1469,35 +1469,36 @@ under it. Nobody has listened to it over music yet (2026-12-22).
 
 ### What was tested, and what was not
 
-Run in the simulator with Spotify 9.1.90 (2026-12-22): sets of each kind, requests with Automatic (without Apple's model, which
-the simulators have switched off), the player's screen and its labels, the row in Your Library, and at which moments the voice speaks
-(nobody listened to it). The account was a Free one with Spoof Premium on. With a second simulator as the player, the DJ was
-started, sets were added, and playback was moved back.
+Vitrine DJ was run in the iOS Simulator on 2026-12-22, on a Free account with the mod's Spoof Premium switch on. This version was never run on an
+iPhone. Nobody has listened to the voice: the tests show when it speaks, and that its sound is mixed into the music.
 
-The listener's queue was tried there with one device. It came back once and in order when an album was played after the DJ. That was so after a second
-set, after the DJ was started again while it played, and after Spotify was closed and opened during the session. Songs that were removed, moved up or
-dragged in Spotify's queue page stayed removed or where they were put.
+| | Spotify 9.1.90 | Spotify 9.2.10, the version Vitrine is made for |
+|---|---|---|
+| The DJ screen, its labels, the row in Your Library, Your Top Songs | works | works |
+| Another set is added when the songs run low | works | an early version only |
+| Requests, with Song requests on Automatic | works | not run |
+| The voice | works | works |
+| The listener's queue comes back, in order and without doubles, after an album is played | works | works |
+| The same after Spotify was closed and opened with the DJ playing | works | works |
+| A song removed from the queue stays out | works | works |
+| A song moved up or dragged in the queue stays where it was put | works | not run |
+| The DJ is started on one device and plays on another | works | not run |
 
 Not run, or only in part:
 
-- **An iPhone:** the queue, the voice, Apple's model and other devices were never run on one.
-- **Spotify 9.2.10,** the version Vitrine is made for: in the simulator, the DJ screen, the labels, Your Top Songs and the voice were run (nobody
-  listened to it). The listener's queue came back once and in order after an album, and after Spotify was closed and opened during the session. A song
-  removed from the queue stayed out. Requests, another set added to a session, and other devices were not run.
 - **Keeping the listener's queue** (`SGDJKeeper.m`) with two phones, and when Spotify refuses a change of the queue: only in
   [`harness/vitrine-dj`](../harness/vitrine-dj/README.md#queuem), against a stand-in for Spotify's player.
 - **Clearing the whole queue** in Spotify's queue page during a session: not tried.
-- **Moving a session to another device** from the one that started it: tried once, between two simulators, and it failed: Spotify's
-  device list showed the other device as "Unavailable". The cause is not known. A session started while another device played could be
-  moved to the simulator that started it.
+- **Moving the DJ to another device while it plays:** it works towards the device that started the DJ. Away from that device it failed the one time it
+  was tried, between two simulators: Spotify's device list showed the other one as "Unavailable". The cause is not known.
 - **Accounts:** a Premium one, and a Free one without Spoof Premium, were not tried. Neither was signing in to another account.
 - **Your All-Time Top Songs,** a playlist beside the yearly ones: the account did not have it.
 - **An AI service:** tried with a stand-in server, never with a real key.
-- **Apple's model** never ran inside the app. The answers it gives in the harness's `requests.json` were recorded on a Mac.
-- **Playing a playlist from its top for a mood or genre request:** in the harness only.
+- **Apple's on-device model,** which reads requests that Spotify's search does not understand, never ran inside the app, because the simulators have it
+  switched off. `harness/vitrine-dj` replays answers that it gave on a Mac.
+- **Playing a playlist from its top for a mood or genre request:** in `harness/vitrine-dj` only.
 - **The voice** is meant to stay silent with VoiceOver and in the sleep timer's fade. Neither was tried.
-- **AutoMix**, Spotify's blending of one song into the next, blended nothing in the simulator, in the DJ's sets or outside them. Whether it
-  works with the DJ is not known.
+- **AutoMix,** Spotify's blending of one song into the next: not known, because it blends nothing in the simulator.
 
 ## DJ queue
 
