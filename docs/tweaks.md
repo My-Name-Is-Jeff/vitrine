@@ -138,7 +138,10 @@ Shared:
                   Spotify 9.1.90 simulator evidence and the remaining device checks are in its README.
     Privacy/      telemetry blocking and its counters, and the tracking taken off shared open.spotify.com links
                   (CleanLinks.x over the cleaner in CleanLinks.m)
-    ArtistBlock/  tracks by blocked artists skipped as they start (ArtistSkip.x), the list and the Blocked artists page under Player
+    ArtistBlock/  blocked songs and tracks by blocked artists skipped as they start (ArtistSkip.x), at most 10 in a row, then
+                  one plays; Block This Song in a song's menu (SongBlockMenu.x; the song is read off the menu's own rows,
+                  SheetSong.swift), kept by URI and by ISRC (SGSpotifyISRC in Haptics/SystemMusicHaptics.x), so the
+                  recording is blocked on every album; the lists and the Blocked artists & songs page under Player (harness/artist-block)
     Flags/        Spotify's remote-config flags: the provider hook, the generated table, the All flags page and the Labs page;
                   the provider pins 9.1.88's ios-reprise-liquid-glass-override.mode to default in both looks (after an All flags
                   override) and logs the server's own value once, as a force_disabled would take the glass off the redesign.
@@ -371,6 +374,8 @@ Shared:
     Navigation/   the page transition fix (PageTransition.x), opening a spotify: link (Links.x), and either look's
                   Add a Tab sheet (AddTabSheet.m) with the icons a tab can wear, Encore's glyphs or SF Symbols
                   (TabIcons.m). The sheet runs in the simulator in harness/addtab/
+                  Which of Spotify's own tabs a tab is comes from its label, looked up in Spotify's string tables, so
+                  a composed bar keeps its order in every language (StockTabs.m, harness/stock-tabs)
     Player/       the player's open and close announced (PlayerEvents.x), what the player is doing read through
                   one hook for every feature that wants it (PlayerState.x), the last track played for the settings
                   pages' previews to show when nothing plays (SGLastTrack.m), the lock screen widget's flags, and in the
@@ -429,13 +434,32 @@ Shared:
                   having played already when it repeats. Over the last seconds (the Live Activity page's Fade out: Off,
                   10 s, 30 s, 1 minute or 2 minutes, 30 s unless picked; at the end of a track, over the whole track
                   when it is shorter) it fades the sound 60 dB through a gain of the mod's own, applied by SpeedPitch.x's notify on the music's RemoteIO unit (never the system
-                  volume), and puts the gain back a second after the pause. Spotify's own timer, from the player's
+                  volume), and puts the gain back a second after the pause. Both timers check on a strict GCD timer, since
+                  the main run loop's are throttled with the screen off, and wait in one go for a time far off. The
+                  player's state, track or context lost for a moment is no end: the timer waits for it to come back.
+                  Spotify's own timer, from the player's
                   ⋯ menu, fades by the same choice and gain (SpotifySleepTimer.m): the core reports it in the player's
                   state (SPTPlayerState's sleepTimer: type 1 at a timestamp, 2 at the end of the track), checked four
                   times a second while Spotify plays; Spotify pauses, the gain is held down from its end until that
                   pause and back a second later, at once on a cancel or a later time. It stands aside while the mod's
                   own timer runs and while Spotify's own Fade out flag (its DuckHandlerImpl's duck) is forced on.
                   Tested on the Mac against harness/sleep-timer/, the gain in the simulator against harness/speed/
+                  Trim silence (TrimSilence.x, SGTrimSilence.m, spotifyglass.trimSilence, off until switched on; its row
+                  is under SponsorBlock on Premium, ads & privacy) leaves out part of the long pauses in podcasts and
+                  audiobooks (spotify:episode:). Spotify's own flag for it,
+                  ios-playbackcontrol-playbackspeed-impl.enable_trim_silence, does nothing on 9.1.78, 9.1.90 and 9.2.10:
+                  its value is stored in the properties object and no code reads it. The trimmer sits right after
+                  Spotify's mixer, before Karaoke's stage. 200 ms into a pause it pulls up to 2x, and when the next
+                  word turns up in what it holds, or it holds a second, it goes there in a 20 ms crossfade, so 320 ms of
+                  a pause always play and about half of a long one goes. A pause is a level near the show's own noise
+                  floor and 22 dB under its speech; one with a moving level or a tone in it (a music bed) is left alone.
+                  The chain never pulls more than 2x in all, so at the mod's 2x nothing is left out (an episode's own
+                  speed is applied before the mixer and does not count). A pull that comes up short stops the reading
+                  ahead for 1 to 10 s, and a buffering report for a minute, except in the 5 s after a seek or a new
+                  episode, which only loads then. It stands aside for Karaoke and Lossless.
+                  What is left out moves the position with no report, so SpeedPitch.x's own clock runs at 1x too while it
+                  is on, reports go to the mod's observers again (SGReportPlayerStateAgain) and the lock screen is sent its
+                  elapsed time once it is 2 s behind. Tested on the Mac against harness/trim-silence/.
     AudioEffects/ the audio effects on Spotify's sound (AudioEffects.h has the keys and the page's calls): a render
                   notify on the music's RemoteIO unit (SGPlayerMusicOutput, Shared/Player) runs each finished buffer through the mod's own engine, re-blocked to 1024 frames one block late,
                   in place (AudioEffects.x, SGDSPEngine.m), then hands it, mixed to mono, to one reader that only
@@ -445,7 +469,9 @@ Shared:
                   buffer passes untouched: one engine never runs on two threads. A flat Graphic EQ curve installs no
                   stage, the compander with every amount at 0 is not run, and a frequency a GraphicEQ text gives twice
                   keeps the gain given last (SGDSPFilters.m). The effects are the SGDSP*.m files, on Accelerate,
-                  Apple's Reverb2 unit, libbs2b and EEL2 (vendor/audio). Ambient sound (SGDSPAmbient.m) adds rain,
+                  Apple's Reverb2 unit, libbs2b and EEL2 (vendor/audio). A Liveprog script runs on the render
+                  thread with a limit on its steps for each block (SGDSPLiveprog.m); one that passes it is
+                  turned off and the page says so, as it does for an @init that never ends. Ambient sound (SGDSPAmbient.m) adds rain,
                   waves, wind or a colored noise to the music, made from random numbers as it plays, so there are no
                   sound files. It runs last, so no other effect changes it. Music Haptics
                   hears the music without it (SGAudioMusicAlone). Settings apply as they change, on a queue of
@@ -1464,7 +1490,7 @@ its translation in the line's place,
 and Spotify's like and dislike buttons' flag, locked off while the star is on) then Artwork (Off, Moving artwork, Lyrics,
 Every song or Moving artwork with lyrics, the lyrics' style (Still, Animated, Poster, Record or Chat), Translation under the line, Switch with the star, the sources and Low Data Mode; below iOS 26
 one row saying why not, or with a jailbreak Canvas for the large cover and Lyrics on the large cover, grayed out
-while the first is off). Spotify's podcast, audiobook and artwork flags stay in All flags. Player: Gestures and Blocked artists (with the count on the row), which work with either look;
+while the first is off). Spotify's podcast, audiobook and artwork flags stay in All flags. Player: Gestures and Blocked artists & songs (with the count on the row), which work with either look;
 in the native look also Now playing bar (its device button and its flags), Queue & devices, and
 Spotify's own player screen (artwork background, glass header buttons, Disable Canvas and the sheet,
 header, slider and sticky header flags, the cards under the player and the lyrics preview and player
@@ -1520,7 +1546,7 @@ four heights) and the Home flags, the parts of Home to hide including the DJ but
 playlist header, buttons and pills to hide, and the Library flags. Then Premium, ads & privacy
 (EeveeSpotify's Hide ads and Hide upsells, in the native look hiding the video carousel in Search, and
 an Ad and upsell flags page under them, every switch there forcing a flag Spotify ships on to off;
-SponsorBlock and its Categories & behavior page; Spoof Premium; Block telemetry; Clean shared links; then what the ad
+SponsorBlock and its Categories & behavior page; Trim silence and the time it saved; Spoof Premium; Block telemetry; Clean shared links; then what the ad
 blocking and the telemetry blocking have stopped) and Labs (features Spotify built and did not ship,
 AI Chat (Martini) first). Last, All flags, Spotify's remote-config flags with a search field and an
 Auto / Off / On control per flag (a text field for the number and text ones), and Mod: Updates
@@ -1558,8 +1584,8 @@ the drag handle, a tap on a tab opening the Add a Tab sheet as Edit Tab, with Sa
 Tab; Add a tab and Use Spotify's tabs; and Split tabs. On the glass bar a tap on one of Spotify's own tabs opens the same sheet with
 only a name and an icon and a Reset row: the new name shows under the tab on the bar, in the list, on the Split tabs page and in the preview (VoiceOver included), and the new icon
 replaces Spotify's glyph in both states (an SF Symbol shows its `.fill` variant when selected) and wins over Apple-style icons for that tab;
-the name and the icon apply without a restart. They are stored on the tab's entry in the list under `customTitle`, `icon` and `iconSet`, next to `id`, which stays
-Spotify's own label because that is how the bar finds the tab; an empty name brings back Spotify's name, the Use Spotify's icon row (shown once the tab has another icon) brings back its icon, Reset brings back both, and Use Spotify's tabs clears them.
+the name and the icon apply without a restart. They are stored on the tab's entry in the list under `customTitle`, `icon` and `iconSet`, next to `id`, which
+says which of Spotify's tabs it is in any language (`tab:home`, StockTabs.h); a list from when that was the tab's label is moved over at the first layout of the bar; an empty name brings back Spotify's name, the Use Spotify's icon row (shown once the tab has another icon) brings back its icon, Reset brings back both, and Use Spotify's tabs clears them.
 The capsule bar below iOS 26 keeps Spotify's names and glyphs, and there a tap on one of Spotify's tabs still shows or hides it.
 Apple-style icons is a switch on the Tab bar page (`spotifyglass.redesign.tabbar.appleIcons`, default off). On, Spotify's own tabs show
 Apple's SF Symbols in place of Spotify's tab icons: Home shows house, Search magnifyingglass, Your Library square.stack, Create plus and

@@ -9,6 +9,7 @@
 #import "Settings/SGPageStyle.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/AlbumQueue/AlbumQueue.h"
+#import "Shared/ArtistBlock/ArtistBlock.h"
 #import "Shared/LyricsTranslation/BatchTranslation.h"
 #import "ContextMenu.h"
 #import "Redesigned/Playlist/Playlist.h"
@@ -1501,6 +1502,7 @@ static void rememberPage(NSString *kind) {
     if (!table || rowCount(table) == 0) return NO;
     SGAlbumQueueInstall(self.sheet);
     SGBatchTranslationInstall(self.sheet);
+    SGSongBlockInstall(self.sheet);
     CFTimeInterval started = CACurrentMediaTime();
     [table layoutIfNeeded];
     _table = table;
@@ -2067,7 +2069,9 @@ static void openWhenUp(SGR26MenuSession *session, UIViewController *sheet, int t
 
 %hook UIViewController
 - (void)presentViewController:(UIViewController *)presented animated:(BOOL)animated completion:(void (^)(void))completion {
-    if (sg_redirecting) {
+    // UIKit's own menu is neither the sheet asked for nor the picked row's page. Taken as the page, it stayed up unseen,
+    // and nothing could be presented until a relaunch.
+    if (sg_redirecting || SGRContextMenuIsSystem(presented)) {
         %orig;
         return;
     }

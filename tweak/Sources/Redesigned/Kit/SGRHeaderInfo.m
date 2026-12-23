@@ -28,6 +28,11 @@ BOOL SGRFullBleedCovers(void) {
 
 // The text kSide in from the edges; Play at least kPlayWidth wide, the Music app's; the gaps between.
 static const CGFloat kSide = 20, kPlayWidth = 148, kRowSpacing = 16, kRowAbove = 16, kAboutAbove = 14;
+// The songs under the header are in a column this wide in the middle of an iPad's page (upright and sideways, 9.2.10).
+const CGFloat SGRHeaderColumn = 672;
+static CGFloat sideOf(CGFloat width) {
+    return kSide + MAX(0, round((width - SGRHeaderColumn) / 2));
+}
 // The artist row's round play, and the size of the symbols in it and in the "i".
 static const CGFloat kRoundPlay = 56, kRoundPlayGlyph = 24, kInfoGlyph = 20;
 
@@ -548,7 +553,7 @@ static char kInfoGlassKey, kInfoDimKey;
     if (changed) [self setNeedsLayout];
 }
 - (void)sgr_layoutSeparateControlsAtY:(CGFloat)y width:(CGFloat)width {
-    CGFloat side = SGRActionHeight, inset = [self sgr_side];
+    CGFloat side = SGRActionHeight, inset = [self sgr_sideIn:width];
     NSMutableArray<UIView *> *shown = [NSMutableArray array];
     for (UIView *button in @[_shuffle, _download, _trailing]) if (!button.hidden) [shown addObject:button];
     CGFloat controlsWidth = MAX(0, shown.count * (side + kRowSpacing) - kRowSpacing);
@@ -586,8 +591,8 @@ static char kInfoGlassKey, kInfoDimKey;
     [self setNeedsLayout];
 }
 
-- (CGFloat)sgr_side {
-    return _leading ? 0 : kSide;
+- (CGFloat)sgr_sideIn:(CGFloat)width {
+    return _leading ? 0 : sideOf(width);
 }
 
 // Where the row's Play starts in a leading row, `first` before it and `size` what the row has from Play on.
@@ -608,7 +613,7 @@ static char kInfoGlassKey, kInfoDimKey;
 
 - (CGFloat)contentHeightForWidth:(CGFloat)width {
     if (width == _measuredWidth) return _measuredHeight;
-    CGFloat text = MAX(0, width - 2 * [self sgr_side]), height = 0;
+    CGFloat text = MAX(0, width - 2 * [self sgr_sideIn:width]), height = 0;
     UILabel *previous = nil;
     for (UILabel *label in @[_title, _creator, _length]) {
         if (label.hidden) continue;
@@ -626,7 +631,7 @@ static char kInfoGlassKey, kInfoDimKey;
 
 - (void)layoutSubviews {
     [super layoutSubviews];
-    CGFloat width = self.bounds.size.width, edge = [self sgr_side], text = MAX(0, width - 2 * edge);
+    CGFloat width = self.bounds.size.width, edge = [self sgr_sideIn:width], text = MAX(0, width - 2 * edge);
     CGFloat content = [self contentHeightForWidth:width];
     CGFloat y = round(self.bounds.size.height - SGRHeaderInfoBottom - content);
     CGFloat top = self.pinnedTop;
