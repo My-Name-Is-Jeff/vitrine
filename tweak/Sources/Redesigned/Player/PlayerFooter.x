@@ -672,7 +672,11 @@ static NSString *connectName(UIView *connect) {
 // leaves Connect where Spotify put it, and `host` looks again on the next turn of the run loop.
 UIView *SGRPlayerConnectGlyphIn(UIView *host, UIView *connect) {
     if (connect) sg_connect = connect;
-    [connect layoutIfNeeded];
+    // From the host's own child down: until the view holding Connect is laid out, Connect sits half its width too far left
+    // in it, and the glyph measured there was moved that much too far right (over the DJ's Queue glyph with a long name).
+    UIView *child = connect;
+    while (child.superview && child.superview != host) child = child.superview;
+    [child layoutIfNeeded];
     UIView *glyph = connectGlyphIn(connect);
     static NSUInteger lookedAgain;   // a Connect with no glyph at all is left alone after this many
     if (glyph) lookedAgain = 0;
@@ -889,7 +893,6 @@ static char kGlyphSeenKey;
     NSValue *was = objc_getAssociatedObject(connect, &kGlyphSeenKey);
     if (was && CGRectEqualToRect(was.CGRectValue, seen)) return;
     objc_setAssociatedObject(connect, &kGlyphSeenKey, [NSValue valueWithCGRect:seen], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    if (!was) return;
     // The footer unit's view: the first ancestor a controller owns.
     for (UIView *v = connect.superview; v; v = v.superview) {
         if (!unitOf(v)) continue;
