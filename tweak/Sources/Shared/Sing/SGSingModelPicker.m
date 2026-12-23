@@ -259,6 +259,7 @@ static UIView *separator(void) {
     look.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
     look.baseForegroundColor = done ? SGGrey() : SGOnAccent();
     if (!done) look.baseBackgroundColor = SGGreen();
+    if (done) look.contentInsets = NSDirectionalEdgeInsetsZero;   // no capsule to stand in: the word ends where the rows do
     _button.configuration = look;
     _button.userInteractionEnabled = !done;
     _button.accessibilityTraits = done ? UIAccessibilityTraitStaticText : UIAccessibilityTraitButton;
