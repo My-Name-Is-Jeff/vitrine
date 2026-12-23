@@ -105,6 +105,9 @@ typedef NS_ENUM(NSUInteger, SGKaraokeAlign) {
 @property (copy) NSString *translation;
 // The translation came from a translator of the lyrics' menu (LyricsTranslation), not from the lyrics' source.
 @property (nonatomic) BOOL translationMade;
+// The line as its source gave it, where a starred word was filled in (LyricsWords.m); nil for every other line. A
+// translation saved for either text is the line's.
+@property (nonatomic, copy) NSString *givenText;
 @end
 
 BOOL SGKaraokeHasTranslations(NSArray<SGKaraokeLine *> *lines);

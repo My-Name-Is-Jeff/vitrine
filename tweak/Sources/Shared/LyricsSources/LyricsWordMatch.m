@@ -27,6 +27,7 @@ typedef struct {
     int32_t start;         // the line's, in ms, -1 when it has none
     NSRange range;         // in the row's text
     BOOL masked, leads;    // starred out; the first word of its row
+    BOOL spelled;          // letters alone, as a word that can fill a starred one is
 } SGToken;
 
 // A song as its rows, a line's backing vocals a row after the line's own, and the words in them.
@@ -143,7 +144,9 @@ static void addRow(SGWordSheet *sheet, NSString *text, NSInteger start, NSMutabl
         if (!masked) [letters removeObject:@"*"];
         NSString *bare = [letters componentsJoinedByString:@""];
         if (!bare.length) continue;
-        SGToken token = {numberOf(bare, numbers), bare.length >= 4 ? numberOf([bare substringToIndex:4], numbers) : 0, row, (int32_t)start, range, masked, leads};
+        BOOL spelled = YES;
+        for (NSString *each in letters) spelled = spelled && isLetter(each);
+        SGToken token = {numberOf(bare, numbers), bare.length >= 4 ? numberOf([bare substringToIndex:4], numbers) : 0, row, (int32_t)start, range, masked, leads, spelled};
         [sheet.tokens appendBytes:&token length:sizeof token];
         [sheet.letters addObject:letters];
         sheet.masked += masked;
@@ -172,7 +175,7 @@ NSUInteger SGLyricsMaskedWords(NSArray<NSString *> *texts) {
     return masked;
 }
 
-// Whether the word can be the starred one, both in folded letters: as many, with the ones that show where they show.
+// Whether the word, a spelled one, can be the starred one, both in folded letters: as many, with the ones that show where they show.
 // Four stars with at most two letters after them (an 's) are Apple's mark for a word of any length.
 static BOOL fits(NSArray<NSString *> *mask, NSArray<NSString *> *word) {
     NSUInteger stars = 0, count = mask.count;
@@ -182,9 +185,6 @@ static BOOL fits(NSArray<NSString *> *mask, NSArray<NSString *> *word) {
     if (any ? word.count < after + 2 : word.count != count) return NO;
     for (NSUInteger i = any ? stars : 0; i < count; i++) {
         if (![mask[i] isEqualToString:@"*"] && ![mask[i] isEqualToString:word[word.count - count + i]]) return NO;
-    }
-    for (NSString *letter in word) {
-        if (!isLetter(letter)) return NO;
     }
     return YES;
 }
@@ -212,7 +212,7 @@ static NSData *opposites(SGWordSheet *a, SGWordSheet *b) {
         row[0] = (int32_t)i * kGap;
         step[0] = kSkipOurs;
         if (ours.masked) {
-            for (NSUInteger j = 0; j < m; j++) fit[j] = !from[j].masked && fits(a.letters[i - 1], b.letters[j]);
+            for (NSUInteger j = 0; j < m; j++) fit[j] = !from[j].masked && from[j].spelled && fits(a.letters[i - 1], b.letters[j]);
         }
         for (NSUInteger j = 1; j <= m; j++) {
             const SGToken *theirs = &from[j - 1];
@@ -353,7 +353,7 @@ static NSDictionary<NSNumber *, NSDictionary<NSNumber *, NSString *> *> *letters
         if (!ours.masked || opposite[i] < 0) continue;
         SGToken theirs = from[opposite[i]];
         NSString *mask = [a.letters[i] componentsJoinedByString:@""];
-        if (theirs.masked || !fits(a.letters[i], b.letters[(NSUInteger)opposite[i]])) continue;
+        if (theirs.masked || !theirs.spelled || !fits(a.letters[i], b.letters[(NSUInteger)opposite[i]])) continue;
         BOOL letters = [mask rangeOfCharacterFromSet:NSCharacterSet.letterCharacterSet].location != NSNotFound && ![mask hasPrefix:@"****"];
         if (!samePlace(a, b, opposite, (NSInteger)i, opposite[i], letters)) continue;
         NSString *said = [b.rows[theirs.row] substringWithRange:theirs.range];
@@ -391,6 +391,7 @@ static SGKaraokeLine *filledLine(SGKaraokeLine *line, NSDictionary<NSNumber *, N
     }
     SGKaraokeLine *copy = [line copy];
     copy.words = words;
+    copy.givenText = line.givenText ?: SGKaraokeLineText(line);
     return copy;
 }
 

@@ -171,6 +171,14 @@ static void checkKept(void) {
     // Back again, and lines of another source left alone.
     NSArray *back = SGKaraokeLinesTakingWords(kept, full, given);
     CHECK([SGKaraokeLineText(back[0]) isEqualToString:@"a gr**n lamp"]);
+    // A filled line keeps the text it came with, on its copies, in a file and through a second source's words, and
+    // loses it with the words.
+    CHECK([full[0].givenText isEqualToString:@"a gr**n lamp"] && !full[1].givenText && [kept[0].givenText isEqualToString:@"a gr**n lamp"]);
+    CHECK([SGKaraokeLinesFromPlist(SGKaraokeLinesPlist(kept))[0].givenText isEqualToString:@"a gr**n lamp"]);
+    CHECK(!((SGKaraokeLine *)back[0]).givenText);
+    NSArray<SGKaraokeLine *> *half = SGLyricsFilledLines(timed(@[@"I keep a gr**n lamp and a bl** door"]), timed(@[@"I keep a green lamp and a white door"]));
+    CHECK([SGKaraokeLineText(half[0]) isEqualToString:@"I keep a green lamp and a bl** door"]);
+    CHECK([SGLyricsFilledLines(half, timed(@[@"I keep a green lamp and a blue door"]))[0].givenText isEqualToString:@"I keep a gr**n lamp and a bl** door"]);
     CHECK(!SGKaraokeLinesTakingWords(timed(@[@"a gr**n lamp", @"walk along"]), given, full));
     CHECK(!SGKaraokeOnlyWordsDiffer(given, timed(@[@"a green lamp"])));
     CHECK(!SGKaraokeOnlyWordsDiffer(given, SGKaraokeEstimatedLines(@[@1500, @4000], @[@"a green lamp", @"walk along"])));

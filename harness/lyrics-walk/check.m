@@ -619,6 +619,29 @@ int main(int argc, char **argv) {
         CHECK([shownText(fetch(@"wa").karaokeLines) isEqualToString:full] && ![sg_asked containsObject:@"netease:wa"]);
         SGLyricsChooseAutomatic(@"wa");
         CHECK([shownText(sg_shown[@"wa"]) isEqualToString:full] && [fetch(@"wa").provider isEqualToString:@"BiniLyrics"]);
+        // The switch flipped while another answer was picked: the pick made again has its words as the switch is now.
+        order(keys, NO);
+        SGLyricsFillWordsChanged();
+        SGLyricsChooseSource(@"wa", @"lrclib");
+        [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
+        CHECK([shownText(sg_shown[@"wa"]) isEqualToString:@"I keep the g***n lamp/Walk along the wall"] && [fetch(@"wa").texts[0] containsString:@"***"]);
+        SGLyricsChooseAutomatic(@"wa");
+        order(keys, YES);
+        SGLyricsFillWordsChanged();
+        SGLyricsChooseSource(@"wa", @"lrclib");
+        [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
+        CHECK([shownText(sg_shown[@"wa"]) isEqualToString:full] && [fetch(@"wa").texts[0] isEqualToString:@"I keep the green lamp"]);
+        // Filled words in the file that are not its lines' say nothing about its stars, which are looked for.
+        drain();
+        NSURL *mixed = [saved URLByAppendingPathComponent:@"w4.plist"];
+        plist = [[NSDictionary dictionaryWithContentsOfURL:mixed] mutableCopy];
+        CHECK([plist[@"starsAskAgain"] timeIntervalSinceNow] > 0);
+        plist[@"fullTexts"] = @[@"one line"];
+        CHECK([plist writeToURL:mixed error:nil]);
+        sources();
+        play(@"w4");
+        CHECK([shownText(sg_shown[@"w4"]) isEqualToString:full]);
+
         sources();
         sg_held = @"netease";
         SGLyricsFetch(@"wb", ^(SGLyricsResult *result) {

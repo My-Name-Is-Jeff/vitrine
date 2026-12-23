@@ -137,6 +137,8 @@ static void next(SGWordFill *fill) {
 
 void SGLyricsFillWords(NSString *trackID, SGLyricsResult *result, SGLyricsQuery *query, NSDictionary<NSString *, id> *answers) {
     if (!result || result.own) return;
+    // An answer kept by its source or by the player's ⋯ can have its words as the switch was before.
+    SGLyricsUseWords(trackID, result);
     if (result.starsAskAgain.timeIntervalSinceNow > 0 || sg_fills[trackID].result == result) return;
     if (!starred(result.karaokeLines, result.texts)) return;
     SGWordFill *fill = [SGWordFill new];

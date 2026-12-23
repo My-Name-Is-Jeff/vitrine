@@ -208,8 +208,6 @@ void SGLyricsChooseAutomatic(NSString *trackID) {
     SGLog(@"lyrics: pick dropped for %@, back to %@, %lu lines", trackID, automatic.credit, (unsigned long)automatic.lines.count);
     show(trackID, automatic.credit, automatic.lines);
     if (![automatic.kept isKindOfClass:SGLyricsResult.class]) return;
-    // The switch may have been flipped, or the words not all been in, when the pick was made.
-    SGLyricsUseWords(trackID, automatic.kept);
     SGLyricsFillWords(trackID, automatic.kept, SGLyricsQueryFor(trackID), nil);
 }
 

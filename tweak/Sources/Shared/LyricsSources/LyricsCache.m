@@ -122,13 +122,15 @@ static SGLyricsResult *resultFrom(id plist, NSString *trackID, NSString *order) 
     if (links.count) result.creditLinks = links;
     NSArray<SGKaraokeLine *> *fullLines = SGKaraokeLinesFromPlist(plist[@"fullLines"]);
     NSArray<NSString *> *fullTexts = arrayOf(plist[@"fullTexts"], NSString.class);
-    if ((fullLines || fullTexts) && fullLines.count == result.karaokeLines.count && fullTexts.count == result.texts.count) {
+    // Filled words of other lines than the file's (a pick made over them) say nothing about its stars.
+    BOOL filled = fullLines || fullTexts, fitting = fullLines.count == result.karaokeLines.count && fullTexts.count == result.texts.count;
+    if (filled && fitting) {
         result.givenLines = result.karaokeLines;
         result.givenTexts = result.texts;
         result.fullLines = fullLines;
         result.fullTexts = fullTexts;
     }
-    if ([plist[@"starsAskAgain"] isKindOfClass:NSDate.class]) result.starsAskAgain = plist[@"starsAskAgain"];
+    if ((!filled || fitting) && [plist[@"starsAskAgain"] isKindOfClass:NSDate.class]) result.starsAskAgain = plist[@"starsAskAgain"];
     return result;
 }
 
