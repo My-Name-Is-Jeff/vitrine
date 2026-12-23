@@ -21,8 +21,8 @@ static NSString *sSong;
 static NSData *sSamples;
 static double sRate, sSinging;
 static NSString *sLastLine;
-static SGDJTalk *sTalk;     // the sentence being said, or said over the song that still plays
-static NSTimer *sLooks;     // follows one that is said alone
+static SGDJTalk *sTalk;     // the sentence being said
+static NSTimer *sLooks;     // follows it
 
 #pragma mark - The voice
 
@@ -131,7 +131,7 @@ static void say(SPTPlayerState *state) {
     SGPlayerSpeak(sSamples, sRate, alone);
     sSong = nil;
     sSamples = nil;
-    if (!alone) return;
+    [sLooks invalidate];
     // timer: exact (the listener hears the time between the last word and the song; it ends with the sentence)
     sLooks = [NSTimer timerWithTimeInterval:0.1 repeats:YES block:^(NSTimer *timer) { look(SGPlayerState()); }];
     [NSRunLoop.mainRunLoop addTimer:sLooks forMode:NSRunLoopCommonModes];

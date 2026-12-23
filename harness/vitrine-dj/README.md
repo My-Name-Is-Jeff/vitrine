@@ -85,7 +85,7 @@ Before a set, the DJ says a sentence. When the first song's singing would start 
 `talk.m` runs this against a stand-in for Spotify's player and sound output, on a made-up clock. It uses `SGDJTalk.m`, and the code that mixes the voice into the music:
 `build.sh` copies that part out of `SpeedPitch.x`. In the stand-in, the song and the voice are two constant levels, so a check can tell from the output which of them is heard.
 
-The cases are a pause, a skip, a jump in the song, a song that loads slowly or has a gap, a song that plays on another device, and a move to the start that Spotify does not carry out. After each,
+The cases are a pause, a skip, a jump in the song, a song that loads slowly or has a gap, a song that plays on another device, a move to the start that Spotify does not carry out, and a late report of the song before, which must not end the sentence. After each,
 the music must have its sound again. All cases run twice, because an output can mark a buffer without sound or leave it unmarked.
 
 ## requests.json

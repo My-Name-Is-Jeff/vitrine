@@ -6,6 +6,7 @@ static const double kFromStart = 3;     // a song this far in goes back to its s
 static const double kNoSound = 6;       // the output has played nothing of it: another device plays, or the song does not load
 static const double kStuck = 1.5;       // the output stopped in the middle of it
 static const double kJump = 2;          // further ahead than the time that passed: the listener moved the song
+static const double kSettles = 0.5;     // from the change to the song, until a report of another song counts
 static const double kLands = 1.5;       // the longest wait for the song to be back at its start
 
 BOOL SGDJFitsIntro(double length, double position, double singing) {
@@ -36,19 +37,20 @@ BOOL SGDJFitsIntro(double length, double position, double singing) {
 }
 
 - (SGDJTalkStep)song:(NSString *)song plays:(BOOL)plays position:(double)position reported:(double)reported said:(double)said now:(double)now {
-    if (![song isEqualToString:_song]) return [self over:said < _length ? @"another song plays" : nil step:0];
-    if (!_alone) return plays ? SGDJTalkGoesOn : [self over:said < _length ? @"the song was paused" : nil step:0];
+    // The player can report the song before once more right after the change.
+    if (![song isEqualToString:_song]) return now - _began < kSettles ? SGDJTalkGoesOn : [self over:said < _length ? @"another song plays" : nil step:0];
     if (_rewound) {
         if (!plays || (reported >= _rewound && position < _back + kLands)) return [self over:nil step:0];
         return now - _rewound < kLands ? SGDJTalkGoesOn : [self over:@"the song did not go back to its start" step:0];
     }
-    // Nothing was heard of the song yet. Without a word said it may be another device's, which is left alone.
-    if (!plays) return [self over:@"the song was paused" step:said < 0 ? 0 : SGDJTalkRewind];
+    // Without a word said nothing was heard of the song, which may be another device's and is left alone.
+    if (!plays) return [self over:@"the song was paused" step:_alone && said >= 0 ? SGDJTalkRewind : 0];
     BOOL jumped = position - _position > now - _positionAt + kJump;
     _position = position;
     _positionAt = now;
     if (jumped) return [self over:@"the listener moved the song" step:0];
     if (said >= _length) {
+        if (!_alone) return [self over:nil step:0];
         _rewound = now;
         return SGDJTalkRewind;
     }

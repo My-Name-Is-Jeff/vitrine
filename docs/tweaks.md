@@ -1459,7 +1459,7 @@ First, {song} by {artist}." The other songs are not introduced. Nobody has liste
 - **Waiting for the sentence:** a set that the listener starts begins when its sentence is made, which took about 1 s after a launch and 0.2 s later in the
   simulator. What plays goes on until then. After 3 s the set starts without it. The sentence of a later set is made when the set is added.
 - **What ends it:** a pause stops the voice, and the song starts from 0 when it is played again. A skip, another start or a jump in the song stops the voice and gives the
-  music its sound. If nothing else does, the output brings the music back 2 s after the last word.
+  music its sound. In the first 0.5 s of a sentence a change of song is waited out, because once in about 40 starts the sentence was cut off there by another song's report. If nothing else does, the output brings the music back 2 s after the last word.
 - **When it is silent:** with VoiceOver, in the sleep timer's fade, and while the mod's Karaoke or Stage is on or its Lossless is switched on, since the voice was
   not tested with those three. Also when the sentence could not be made, or the song plays on another device. The log then has the line
   "a set is not announced" with the reason, or "the sentence ends" when the voice was stopped.

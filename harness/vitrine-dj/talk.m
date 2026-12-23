@@ -121,8 +121,25 @@ static void checkTalks(void) {
     run(6);
     CHECK(sSpoken > 4.7 && sSpoken < 5.1, "over an intro: %.2f s of 5 said", sSpoken);   // the music goes down in its first 0.35 s
     CHECK(!sSeeks && near(sPosition, 6), "the song goes on under it");
-    sSong = @"b"; look();
     CHECK(!sOutcome && loud(), "and is loud again after it");
+
+    for (int alone = 0; alone < 2; alone++) {
+        begin(4, 0, alone);
+        run(0.12);
+        sSong = @"before"; look();
+        sSong = @"a"; run(alone ? 5 : 4.5);
+        CHECK(sSpoken > 3.7 && !sOutcome && loud(), "one late report of the song before does not cut it off (%s)", alone ? "before the song" : "over it");
+
+        begin(4, 0, alone);
+        run(0.12);
+        sSong = @"b"; sPosition = 0; sReported = sNow; look();
+        run(1);
+        CHECK([sOutcome isEqualToString:@"another song plays"] && !sSeeks && sSpoken < 0.8 && loud(), "a skip right after the change does (%s)", alone ? "before the song" : "over it");
+    }
+
+    begin(5, 0, NO);
+    sHere = NO; run(7); sHere = YES;
+    CHECK([sOutcome isEqualToString:@"no sound on this phone"] && !sSeeks && loud(), "nothing is said over an intro on another device");
 
     begin(5, 0.1, YES);
     run(5.6);
