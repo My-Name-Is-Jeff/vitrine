@@ -61,6 +61,9 @@ static const NSTimeInterval kRefresh = 20;
 // background, where none can start, the card is ended at kEndAfter, just short of the 8 h, so it goes rather than freezes.
 static const NSTimeInterval kRenewAfter = 60 * 60;
 static const NSTimeInterval kEndAfter = 8 * 60 * 60 - 5 * 60;
+// With nothing playing for this long the card ends. Shorter, it may be the gap between two songs, and in the background
+// an ended card cannot be started again.
+static const NSTimeInterval kEmptyFor = 10;
 // Tracks up next: the queue view shows three on the lock screen and in the Dynamic Island, the
 // control menu's queue tab three.
 static const NSUInteger kUpNextQueue = 3;
@@ -102,6 +105,7 @@ static NSDate *sg_lastStart;
 // When a start was refused (activities off, or the request failed), leaving none showing.
 static NSDate *sg_refusedAt;
 static NSDate *sg_lastSent;
+static NSDate *sg_emptySince;   // when the player was first seen with no track under a card sent; nil with one
 static SGLiveActivityTab sg_tab;
 
 static void tick(void) API_AVAILABLE(ios(17.0));
@@ -337,6 +341,7 @@ static void arm(NSInteger changeMs) API_AVAILABLE(ios(17.0)) {
     if (sleepIn > 0) wait = MIN(wait, sleepIn + 0.5);
     BOOL front = UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
     if (front || awaitingCover()) wait = MIN(wait, kLooseTick);
+    if (sg_emptySince) wait = MIN(wait, MAX(0, kEmptyFor + sg_emptySince.timeIntervalSinceNow));
     // A ms on, past the truncation of the position; the line is the one wake that has to be on time.
     NSTimeInterval line = changeMs > 0 ? (changeMs + 1) / 1000.0 / speed : -1;
     BOOL exact = line > 0 && line < wait;
@@ -349,13 +354,31 @@ static void arm(NSInteger changeMs) API_AVAILABLE(ios(17.0)) {
                               (uint64_t)((exact ? 0.05 : wait / 10) * NSEC_PER_SEC));
 }
 
+// The player has no track: the card would keep the last song up. Only one sent by this launch ends: before that the
+// player's track is not in yet, and a card left from the launch before waits for it.
+static void endWhenEmpty(void) API_AVAILABLE(ios(17.0)) {
+    if (!sg_shown) return;
+    if (!sg_emptySince) sg_emptySince = [NSDate date];
+    if (-sg_emptySince.timeIntervalSinceNow < kEmptyFor) return;
+    [SGLiveActivityBridge end];
+    SGLog(@"live activity: ended, nothing playing for %.0f s", kEmptyFor);
+    sg_shown = nil;
+    sg_shownFields = nil;
+    sg_lastStart = nil;
+    sg_emptySince = nil;
+}
+
 // Answers the song ms until the lyrics' line can next change, -1 for none.
 static NSInteger update(void) API_AVAILABLE(ios(17.0)) {
     NSInteger changeMs = -1;
     id<SPTPlayer> player = SGKaraokePlayer();
     SPTPlayerState *state = player.state;
     SPTPlayerTrack *track = state.track;
-    if (!track.trackTitle.length) return changeMs;
+    if (!track.trackTitle.length) {
+        endWhenEmpty();
+        return changeMs;
+    }
+    sg_emptySince = nil;
     NSString *trackID = SGKaraokePlayingTrack();
 
     NSInteger view = SGInt(SGKeyLiveActivityView, SGLiveActivityLyrics);
@@ -611,6 +634,7 @@ void SGSetLiveActivityEnabled(BOOL on) {
         sg_shownFields = nil;
         sg_lastStart = nil;
         sg_refusedAt = nil;
+        sg_emptySince = nil;
         // A sleep timer runs on its own clock (SleepTimer.m) and stays set: the shortcut and the control set it
         // with the card off, and a card switched back on shows it from its first tick.
         if (!on) {
