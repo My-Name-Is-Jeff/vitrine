@@ -1241,18 +1241,27 @@ In a test of 101 requests (2026-12-22), a language model judged that on average 
   starts, keeps it up to date, and puts back those that were not played, in their order. It uses `addToQueue:`, since songs written with
   `setQueue:` belong to the session and are dropped with it. After Spotify was closed and opened during a session, the mod puts the
   songs back behind the DJ's. If the mod cannot read the queue for 15 s, the DJ does not start and a banner says "Spotify did not answer".
-- **A song leaves the stored list** when it was seen playing, when the listener took it out of the queue, or when Spotify has it again
-  after the session. When Spotify refuses to take it back, the mod tries again at the next song or pause. In the harness a song was lost
-  in 3 of 40,000 runs, when Spotify gave an outdated queue and was closed at the same moment.
+- **A song leaves the stored list** when it was seen playing, when the listener took it out of the queue, when Spotify has it again
+  after the session, or when another phone's session has it. When Spotify refuses to take it back, the mod tries again at the next song or
+  pause. An edit in Spotify's queue page removes a song from the list only if the mod knows that the song was in the queue just before
+  the edit.
+- **Accounts:** the list is stored for each account, under a part of a hash of its user name. Songs of one account are never put in the
+  queue of another. The DJ does not start before Spotify has said which account is signed in.
 - **Retries:** for up to a second after a session starts, Spotify's queue does not hold its songs yet. Spotify also refuses a write
   when the queue changed after the mod read it ("Conflict"). In both cases the mod reads the queue again a second later, five
   times at most. The next song or pause gives it five more tries. A command without an answer counts as failed after 15 s.
 - **When Vitrine DJ is switched off** while songs are stored, they are put back at the next launch. With none stored, nothing runs.
 - **Other devices:** the phone picks the sets, so its Spotify has to stay open. The DJ can be started while another Spotify Connect device
   plays: the songs play there, and new sets are written into that device's queue. The listener can then move playback to the phone.
-- **A second phone with Vitrine DJ:** only the phone that started a session adds its sets and stores the songs behind it. When the second
-  phone starts a session over it, the second one stores those songs, and the first one empties its list. It learns of this from the new
-  session's address, which holds the id of the first session.
+- **A second phone with Vitrine DJ:** only the phone that started a session adds its sets and keeps the songs behind it. When the second
+  phone starts a session over it, the first one forgets a song once it sees it in the second one's queue. After the second one's session
+  the first waits 20 s before it puts back what it still has, so that the second one can do so first.
+- **Known limits of the stored list:**
+  - A song that was played or taken out on another device, while Spotify was closed or suspended on this phone, comes back.
+  - So does one that was taken out just after Spotify was opened or a session started, before the mod had read the queue.
+  - When the same song was queued twice, one of the two can be lost.
+  - When Spotify adds a song more than 15 s after it was asked to, the song can come twice.
+  - Two phones that put the same songs back at the same time put them in twice.
 - **Repeat:** a device with repeat on adds the session's old songs to the queue again with the same uids. The mod removes them.
 
 ### The voice
@@ -1295,7 +1304,7 @@ Not run, or only in part:
 
 - **An iPhone:** the queue, the voice, Apple's model and other devices were never run on one.
 - **Spotify 9.2.10,** the version Vitrine is made for: the DJ screen, the labels and Your Top Songs were run in the simulator. The methods
-  the DJ calls for the queue were compared in the binary, and are the same as in 9.1.90. The voice and other devices were not tried.
+  the DJ calls for the queue and the account were compared in the binary, and are the same as in 9.1.90. The voice and other devices were not tried.
 - **The rules of `SGDJKeeper.m`** ran in the harness only, not in Spotify.
 - **Two phones with Vitrine DJ:** in the harness only.
 - **Moving a session from the phone to another device:** tried once. Spotify's device list then showed the other device as "Unavailable".

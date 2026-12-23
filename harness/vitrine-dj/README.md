@@ -35,15 +35,22 @@ played. Vitrine stores them and puts them back. `queue.m` runs that code against
 its clock. The stand-in can refuse a command, carry it out late, carry it out and never answer, or lose it. It can also be
 closed between any two steps.
 
-After some cases written by hand it makes 8,000 random runs, each of 25 steps: a start of the DJ, a skip, an album, a queued song, a fault or
-a close. It then compares the songs the listener queued with those that played or are still in the queue. The runs are the same
-each time the program is started. For the first few that fail it prints the number of the run (`seed`), the songs that were lost
+After some cases written by hand it makes 32,000 random runs, each of 25 steps. A step is a start of the DJ, a skip, an album, a song
+queued for the first or the second time, a song moved or taken out, a fault, a close of Spotify, or Spotify suspended or woken. Half of the
+runs have two devices. After a run it compares the songs the listener queued with those that played or are still in the queue. A run
+fails when a song was lost, or when one came twice with one device. The program only counts the runs in which a song that was taken
+out came back, and those in which two devices put a song back twice. [docs/tweaks.md](../../docs/tweaks.md#playing-and-the-listeners-queue)
+says when these happen, under "Known limits". A song that was queued twice does not count as lost while one of the two is there. Nor
+does one that was queued while the app was suspended, in the runs where a close drops it.
+
+The runs are the same each time the program is started. For the first few that fail it prints the number of the run (`seed`), the songs that were lost
 (`-x`) or doubled (`+x`), and the steps as numbers. The function `random_` in `queue.m` says what each number does. There is no
 command for one run alone: change the loop in `random_` for that.
 
 The stand-in copies what Spotify 9.1.90 was seen to do. Spotify may do more than was seen, so a change to `SGDJKeeper.m` also needs
-a try in Spotify. One thing was never looked at: whether songs queued by hand are still there after Spotify was closed during a
-session. In half of the random runs the stand-in keeps them, and in the other half it drops them.
+a try in Spotify. Two things were never looked at. One is whether songs queued by hand are still there after Spotify was closed during a session: in half
+of the random runs the stand-in keeps them, and in the other half it drops them. The other is whether Spotify, once opened again, gives
+new songs in the queue the same uids (its ids for the songs in a queue) as earlier ones: in half of the runs it does.
 
 ## requests.json
 
