@@ -10,7 +10,10 @@ static SGModRow *actionRow(NSString *title, NSString *place, SGTapKind kind, voi
     NSArray<NSNumber *> *choices = SGTapActionChoices(SGVitrineDJOn(), SGRedesignedUIStored());
     NSMutableArray<NSString *> *names = [NSMutableArray array];
     for (NSNumber *choice in choices) [names addObject:SGTapActionName(choice.integerValue)];
-    return SGMenuRow(title, names, ^NSString *{ return SGTapActionName(SGTapActionOf(place, kind)); }, ^(NSInteger index) {
+    return SGMenuRow(title, names, ^NSString *{
+        NSInteger picked = SGTapPickedOf(place, kind);
+        return SGTapActionName([choices containsObject:@(picked)] ? picked : 0);
+    }, ^(NSInteger index) {
         SGSetTapAction(place, kind, choices[(NSUInteger)index].integerValue);
         SGTapActionsChanged();
         changed();

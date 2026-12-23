@@ -11,6 +11,7 @@
 static const CFTimeInterval kWait = 5;
 
 BOOL SGStartPagePending;
+void (^SGStartPageOpened)(void);
 static CFTimeInterval sg_firstPlaced;
 static BOOL sg_linksReady;
 
@@ -22,7 +23,11 @@ static void openTab(void) {
     SGStartPagePending = NO;
     if (isActive(item)) return;
     SGLog(@"start page: opening %@", labelIn(item).text);
-    [UIView performWithoutAnimation:^{ forwardTap(item); }];
+    [UIView performWithoutAnimation:^{
+        // An item whose tap is not wired up yet is tried again on the bar's next pass.
+        if (!forwardTap(item)) SGStartPagePending = YES;
+        else if (SGStartPageOpened) SGStartPageOpened();
+    }];
 }
 
 void SGStartPageTabsPlaced(void) {
@@ -37,13 +42,32 @@ void SGStartPageTabsPlaced(void) {
     dispatch_async(dispatch_get_main_queue(), ^{ openTab(); });
 }
 
+static void giveUp(void) {
+    if (!SGStartPagePending) return;
+    SGStartPagePending = NO;
+    SGLog(@"start page: this launch has a page of its own");
+}
+
 %hook _TtC24MusicApp_ContainerWiring20SpotifySceneDelegate
 - (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)options {
     if (options.URLContexts.count || options.userActivities.count || options.notificationResponse
-        || options.shortcutItem || options.handoffUserActivityType) {
-        SGStartPagePending = NO;
-        SGLog(@"start page: this launch has a page of its own");
-    }
+        || options.shortcutItem || options.handoffUserActivityType) giveUp();
+    %orig;
+}
+
+// The same arriving after the scene connected and before the start page opened.
+- (void)scene:(UIScene *)scene openURLContexts:(NSSet<UIOpenURLContext *> *)contexts {
+    giveUp();
+    %orig;
+}
+
+- (void)scene:(UIScene *)scene continueUserActivity:(NSUserActivity *)activity {
+    giveUp();
+    %orig;
+}
+
+- (void)windowScene:(UIWindowScene *)scene performActionForShortcutItem:(UIApplicationShortcutItem *)item completionHandler:(void (^)(BOOL))done {
+    giveUp();
     %orig;
 }
 %end

@@ -19,8 +19,11 @@ typedef NS_ENUM(NSInteger, SGTapAction) {
     SGTapLyrics,         // the redesign's player only
 };
 
-// The action set for a place, 0 for none. A hold on Home is none: it opens Vitrine settings.
+// The action set for a place, 0 for none. A hold on Home is none: it opens Vitrine settings. So is one that does not
+// apply now: lyrics in the native look, Vitrine DJ while it is off.
 NSInteger SGTapActionOf(NSString *place, SGTapKind kind);
+// The action picked for it, whether or not it applies now.
+NSInteger SGTapPickedOf(NSString *place, SGTapKind kind);
 void SGSetTapAction(NSString *place, SGTapKind kind, NSInteger action);
 BOOL SGTapTakesHold(NSString *place);
 // Whether any place has one.
@@ -31,7 +34,8 @@ NSString *SGTapActionName(NSInteger action);
 
 // A tap on `place`. NO when no double tap is set there: the caller goes on at once. Else YES, and `single` runs once no
 // second tap has come (0.3 s), or the action does as the second one comes, and `twice` after it. A tap on another place
-// takes the wait of the first with it.
+// drops the first, but
+// a tab and the now playing bar both get theirs: the first runs at once.
 BOOL SGTapWaits(NSString *place, void (^single)(void), void (^twice)(void));
 // Does what is set for a place.
 void SGTapPerform(NSString *place, SGTapKind kind);

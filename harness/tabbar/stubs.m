@@ -111,3 +111,4 @@ UIFont *SGRLookFont(UIFont *font) { return font; }
 void SGTapPerform(NSString *place, SGTapKind kind) { SGLog(@"taps: %@ on %@", kind == SGTapDouble ? @"double tap" : @"hold", place); }
 void SGTapHeld(NSString *place) { SGTapPerform(place, SGTapHold); }
 void SGTapSpeak(UIView *view, NSString *place) {}
+BOOL SGVitrineDJOn(void) { return YES; }

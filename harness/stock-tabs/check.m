@@ -14,6 +14,10 @@ void SGLog(NSString *format, ...) {
     va_end(list);
 }
 
+static BOOL applies = YES;
+BOOL SGRedesignedUI(void) { return applies; }
+BOOL SGVitrineDJOn(void) { return applies; }
+
 static int performed;
 NSArray<NSString *> *SGGestureActionNames(void) { return @[@"Nothing", @"", @"", @"", @"", @"", @"", @"", @"Like"]; }
 void SGTapPerform(NSString *place, SGTapKind kind) { performed++; }
@@ -76,7 +80,20 @@ int main(void) {
         SGTapWaits(@"tab:search", single, nil);
         SGTapWaits(own, single, nil);
         settle(0.4);
-        expect(singles == 1 && performed == 1, @"a tap elsewhere takes the waiting one with it");
+        expect(singles == 1 && performed == 1, @"a tap on another tab drops the waiting one");
+        SGTapWaits(@"tab:search", single, nil);
+        SGTapWaits(SGTapNowPlayingBar, single, nil);
+        expect(singles == 2, @"one on the now playing bar runs it at once");
+        settle(0.4);
+        expect(singles == 2 && performed == 1, @"and only once");
+        SGSetTapAction(own, SGTapDouble, SGTapDJ);
+        SGSetTapAction(own, SGTapHold, SGTapLyrics);
+        expect(SGTapActionOf(own, SGTapDouble) == SGTapDJ && SGTapActionOf(own, SGTapHold) == SGTapLyrics, @"Vitrine DJ and lyrics are actions while they apply");
+        applies = NO;
+        expect(!SGTapWaits(own, single, nil) && !SGTapActionOf(own, SGTapHold), @"and none while they do not");
+        expect(SGTapPickedOf(own, SGTapDouble) == SGTapDJ && SGTapPickedOf(own, SGTapHold) == SGTapLyrics, @"but stay picked");
+        applies = YES;
+        for (NSNumber *kind in @[@(SGTapDouble), @(SGTapHold)]) SGSetTapAction(own, (SGTapKind)kind.integerValue, SGGestureNothing);
         for (NSNumber *kind in @[@(SGTapDouble), @(SGTapHold)]) SGSetTapAction(@"tab:search", (SGTapKind)kind.integerValue, SGGestureNothing);
         SGSetTapAction(@"tab:home", SGTapHold, SGGestureNothing);
         expect(!SGTapAnySet(), @"set back to Nothing, nothing is stored");

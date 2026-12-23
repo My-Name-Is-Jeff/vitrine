@@ -108,8 +108,8 @@ static inline BOOL fireTapRecognizers(UIView *view) {
 }
 
 // A tap on Spotify's `item`: through its tap recognizers, else the first control in it. What it holds is logged when
-// neither is there.
-static inline void forwardTap(UIView *item) {
+// neither is there. Whether the tap was sent.
+static inline BOOL forwardTap(UIView *item) {
     __block BOOL sent = NO;
     SGForEachView(item, ^(UIView *v) {
         if (!sent) sent = fireTapRecognizers(v);
@@ -119,10 +119,11 @@ static inline void forwardTap(UIView *item) {
         [(UIControl *)v sendActionsForControlEvents:UIControlEventTouchUpInside];
         sent = YES;
     });
-    if (sent) return;
+    if (sent) return YES;
     NSMutableString *out = [NSMutableString stringWithFormat:@"tab bar: nothing to tap in %@", NSStringFromClass(item.class)];
     SGForEachView(item, ^(UIView *v) {
         for (UIGestureRecognizer *r in v.gestureRecognizers) [out appendFormat:@"\n  %@ on %@", r, NSStringFromClass(v.class)];
     });
     SGLogLong(@"navbar", out);
+    return NO;
 }

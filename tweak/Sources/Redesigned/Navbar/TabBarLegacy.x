@@ -29,6 +29,7 @@
 #import "Settings/SGPage.h"
 #import "Shared/Gestures/TapActions.h"
 #import "Shared/Navigation/BarTabs.h"
+#import "Shared/Navigation/StartPage.h"
 #import "Shared/Navigation/TabItems.h"
 #import "Headers/SPTEncoreIconView.h"
 #import <objc/message.h>
@@ -1572,9 +1573,11 @@ static void alignTabContent(UITabBar *bar) {
     NSUInteger index = item ? [self.items indexOfObject:item] : NSNotFound;
     if (index == NSNotFound || index >= self.sources.count) return;
     UIView *source = self.sources[index];
-    // The finger lifting after a tab's own hold: the drag has picked that tab.
-    if (self.holding && !isHome(source, self.stockBar)) {
-        [self showOpenTab];
+    // The finger lifting after a hold: the drag has picked that tab. Never a first tap of two: by the end of that wait
+    // Home would be tapped under Mod Settings.
+    if (self.holding) {
+        if (isHome(source, self.stockBar)) [self openItem:item];
+        else [self showOpenTab];
         return;
     }
     __weak typeof(self) weakSelf = self;
@@ -3252,6 +3255,11 @@ BOOL SGRLegacyTabBarOn(void) {
 %ctor {
     if (!SGRLegacyTabBarOn()) return;
     %init(LegacyTabBar);
+    // Spotify never paints a tab of the mod's own as selected, so the pill is put on it here.
+    SGStartPageOpened = ^{
+        UIView *stockBar = sg_stockBar;
+        if (stockBar && SGRNavbarLitTab()) [(SGRLegacyTabBar *)objc_getAssociatedObject(stockBar, &kBarKey) showOpenTab];
+    };
     Class gradient = objc_getClass("_TtC23NavigationUI_TabBarImpl18TabBarGradientView");
     if (!gradient) gradient = NSClassFromString(@"NavigationUI_TabBarImpl.TabBarGradientView");
     if (gradient) %init(SGRLegacyTabBarGradient, _TtC23NavigationUI_TabBarImpl18TabBarGradientView = gradient);

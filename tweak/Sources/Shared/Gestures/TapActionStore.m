@@ -1,7 +1,9 @@
 // Which action each place has, and the wait that tells one tap from two.
 #import "Core/SGPrefs.h"
+#import "Core/SGUIMode.h"
 #import "Gestures.h"
 #import "TapActions.h"
+#import "Shared/VitrineDJ/VitrineDJ.h"
 
 NSString *const SGTapNowPlayingBar = @"nowPlayingBar";
 static const NSTimeInterval kSecondTap = 0.3;
@@ -44,12 +46,19 @@ BOOL SGTapTakesHold(NSString *place) {
     return ![place isEqualToString:@"tab:home"];
 }
 
-NSInteger SGTapActionOf(NSString *place, SGTapKind kind) {
+NSInteger SGTapPickedOf(NSString *place, SGTapKind kind) {
     if (!place || (kind == SGTapHold && !SGTapTakesHold(place))) return SGGestureNothing;
     for (NSDictionary *entry in stored()) {
         if ([entry[kPlace] isEqual:place]) return [entry[kKinds[kind]] integerValue];
     }
     return SGGestureNothing;
+}
+
+NSInteger SGTapActionOf(NSString *place, SGTapKind kind) {
+    NSInteger action = SGTapPickedOf(place, kind);
+    if (action == SGTapLyrics && !SGRedesignedUI()) return SGGestureNothing;
+    if (action == SGTapDJ && !SGVitrineDJOn()) return SGGestureNothing;
+    return action;
 }
 
 void SGSetTapAction(NSString *place, SGTapKind kind, NSInteger action) {
@@ -87,12 +96,17 @@ NSString *SGTapActionName(NSInteger action) {
 #pragma mark - one tap or two
 
 static NSString *sg_waiting;
+static void (^sg_single)(void);
 static NSUInteger sg_turn;
 
 BOOL SGTapWaits(NSString *place, void (^single)(void), void (^twice)(void)) {
     NSString *before = sg_waiting;
+    void (^waiting)(void) = sg_single;
     sg_waiting = nil;
+    sg_single = nil;
     NSUInteger turn = ++sg_turn;
+    if (before && ![before isEqualToString:place]
+        && ([before isEqualToString:SGTapNowPlayingBar] || [place isEqualToString:SGTapNowPlayingBar])) waiting();
     if (!SGTapActionOf(place, SGTapDouble)) return NO;
     if ([before isEqualToString:place]) {
         SGTapPerform(place, SGTapDouble);
@@ -100,9 +114,11 @@ BOOL SGTapWaits(NSString *place, void (^single)(void), void (^twice)(void)) {
         return YES;
     }
     sg_waiting = place;
+    sg_single = [single copy];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kSecondTap * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         if (turn != sg_turn) return;
         sg_waiting = nil;
+        sg_single = nil;
         single();
     });
     return YES;

@@ -178,7 +178,7 @@ Shared:
                   Double tap and hold (TapActions.h): an action for a double tap and a hold on each tab and on the now
                   playing bar, none by default, stored by the tab's identity (TapActionStore.m, whose wait tells one tap
                   from two and is checked in harness/stock-tabs). A single tap waits 0.3 s only where a double tap is
-                  set. The hold on Home stays Mod Settings. The now playing bar is hooked here (TapActions.x):
+                  set, and an action that does not apply (lyrics in the native look, Vitrine DJ while off) counts as none. The hold on Home stays Mod Settings. The now playing bar is hooked here (TapActions.x):
                   -didPerformTap waits, and Spotify's own hold (drag to resize) yields to ours. The tabs are each look's:
                   recognizers on Spotify's items in the native look, the bar's own selection and hold in the redesign's
                   two bars. VoiceOver gets each as an action of the element. Lyrics is offered by the redesign alone
@@ -464,7 +464,7 @@ Shared:
                   the items on the bar found by that identity (BarTabs.m), and the Start page (StartPage.x): the tab
                   Spotify starts on, tapped the way a finger does as soon as the bar has it, for a tab the user added
                   once the link dispatcher says the main screen is loaded too. Only the first page of a launch: a scene
-                  that connects with a link, a notification, a user activity or a shortcut drops it for that launch, and
+                  that connects with a link, a notification, a user activity or a shortcut, or gets one before the page opened, drops it for that launch, and
                   coming back from the background brings no scene. With Home picked its %ctor reads the setting and
                   installs nothing. A tab not on the bar within 5 s of its first pass leaves Spotify on Home
     Player/       the player's open and close announced (PlayerEvents.x), what the player is doing read through

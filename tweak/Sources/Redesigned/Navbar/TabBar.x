@@ -496,9 +496,11 @@ static void syncBarSoon(UIView *stockBar) {
     if (index == NSNotFound || index >= self.sources.count) return;
     UIView *source = self.sources[index];
     UIView *stockBar = self.stockBar;
-    // The finger lifting after a tab's own hold: the bar has picked that tab, and goes back to the open one.
-    if (self.holding && !isHome(source, stockBar)) {
-        if (stockBar) syncBar(stockBar);
+    // The finger lifting after a hold: the bar has picked that tab, and goes back to the open one. Never a first tap of
+    // two: by the end of that wait Home would be tapped under Mod Settings.
+    if (self.holding) {
+        if (isHome(source, stockBar)) [self openItem:item];
+        else if (stockBar) syncBar(stockBar);
         return;
     }
     __weak typeof(self) weakSelf = self;

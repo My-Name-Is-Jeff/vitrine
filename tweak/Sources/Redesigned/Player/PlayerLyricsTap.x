@@ -1,4 +1,5 @@
 // Lyrics as a tap action (Shared/Gestures/TapActions.h): the player opens, and its lyrics once it is up.
+// A podcast episode opens its transcript, as the player's own button does.
 #import "Core/SGCore.h"
 #import "Player.h"
 #import "Shared/Gestures/TapActions.h"
@@ -10,13 +11,14 @@ static const CFTimeInterval kOpens = 3;
 static CFTimeInterval sg_askedAt;
 
 static void showLyrics(void) {
-    if (!SGRPlayerLyricsOpen()) SGRPlayerToggleLyrics();
+    if (!SGRPlayerLyricsOpen() && !SGRPlayerOpenTranscript()) SGRPlayerToggleLyrics();
 }
 
 %ctor {
     if (!SGRedesignedUI()) return;
     SGTapSetLyricsOpener(^{
         if (SGPlayerIsOpen()) return showLyrics();
+        if (SGRPlayerOpenTranscript()) return;
         sg_askedAt = CACurrentMediaTime();
         SGOpenSpotifyURI([NSURL URLWithString:@"spotify:now-playing"]);
     });
