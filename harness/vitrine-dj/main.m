@@ -26,6 +26,26 @@ static SGDJSource *source(NSString *uri, SGDJKind kind) {
     return s;
 }
 
+// A mix Spotify lists for everyone, `known` of its `count` songs by the artist "liked".
+static SGDJSource *unproven(NSString *uri, NSUInteger known, NSUInteger count) {
+    SGDJSource *s = source(uri, SGDJKindMix);
+    s.tracks = songs(uri, (int)count);
+    NSMutableArray *artists = [NSMutableArray array];
+    for (NSUInteger i = 0; i < count; i++) [artists addObject:i < known ? @"liked" : @"other"];
+    s.artists = artists;
+    s.unproven = YES;
+    return s;
+}
+
+// Where the set of the Mix turn comes from, chance taking the first source each time, as nextSet in VitrineDJ.x goes about it.
+static NSString *mixTurn(NSMutableArray<SGDJSource *> *sources, BOOL complete, NSUInteger *looks) {
+    SGDJSource *next;
+    *looks = 0;
+    for (SGDJSource *s in sources) s.missed = NO;
+    while ((next = SGDJNextSource(sources, 4, nil, nil, ^{ return 0.0; })) && next.unproven) SGDJJudge(next, sources, complete, ++*looks);
+    return next.uri;
+}
+
 static NSData *playRequest(NSString *context, NSString *prompt) {
     NSMutableArray *fields = [NSMutableArray arrayWithObject:SGPBBytes(2, SGPBSerialize(@[SGPBString(3, context)]))];
     if (prompt) {
@@ -175,6 +195,50 @@ int main(int argc, const char **argv) {
         [all[0] setSpent:NO];
         [all[0] setMissed:YES];
         CHECK([SGDJNextSource(all, 0, nil, nil, first).uri isEqualToString:@"repeat"] && !SGDJNextSource(@[all[0]], 0, @"day", nil, first), "one that did not load is passed over");
+
+        // Mixes Spotify lists whether or not the listener likes them. The familiar songs are by "liked" and "loved".
+        SGDJSource *repeat = source(@"repeat", SGDJKindFamiliar), *dailyMix = source(@"daily", SGDJKindMix), *sixties = unproven(@"60s", 5, 50), *pop = unproven(@"pop", 30, 50);
+        repeat.artists = @[@"liked", @"loved", @"liked"];
+        NSUInteger looks = 0;
+        NSMutableArray<SGDJSource *> *some = [NSMutableArray arrayWithArray:@[repeat, sixties, pop, dailyMix]];
+        NSString *turn = mixTurn(some, YES, &looks);
+        CHECK([turn isEqualToString:@"pop"] && ![some containsObject:sixties], "a 60s mix with 5 of 50 songs by a known artist is left out, and one with 30 plays: %s", turn.UTF8String);
+        turn = mixTurn(some, YES, &looks);
+        CHECK([turn isEqualToString:@"pop"] && !looks, "which is looked at once");
+        CHECK(SGDJKnownSongs(sixties, @[repeat]) == 5 && SGDJKnownSongs(sixties, @[pop]) == 0, "only familiar sources say which artists are known");
+        some = [NSMutableArray arrayWithArray:@[repeat, unproven(@"below", SGDJKnownPercent - 1, 100), unproven(@"enough", SGDJKnownPercent, 100)]];
+        turn = mixTurn(some, YES, &looks);
+        CHECK([turn isEqualToString:@"enough"] && some.count == 2, "%d songs of 100 are enough and %d are not", SGDJKnownPercent, SGDJKnownPercent - 1);
+        turn = mixTurn([NSMutableArray arrayWithArray:@[dailyMix, pop]], YES, &looks);
+        CHECK([turn isEqualToString:@"daily"] && !looks, "a Daily Mix plays without a look");
+        // A new account, or one whose artists could not be read.
+        SGDJSource *silent = source(@"repeat", SGDJKindFamiliar);
+        some = [NSMutableArray arrayWithArray:@[silent, unproven(@"60s", 5, 50), unproven(@"pop", 30, 50), dailyMix]];
+        turn = mixTurn(some, YES, &looks);
+        CHECK([turn isEqualToString:@"daily"] && looks == 1 && some.count == 4, "no artist known: a Daily Mix plays, and the others wait: %s", turn.UTF8String);
+        silent.artists = repeat.artists;
+        turn = mixTurn(some, YES, &looks);
+        CHECK([turn isEqualToString:@"pop"], "until the artists are known: %s", turn.UTF8String);
+        some = [NSMutableArray arrayWithArray:@[repeat, unproven(@"60s", 5, 50), dailyMix]];
+        turn = mixTurn(some, NO, &looks);
+        CHECK([turn isEqualToString:@"daily"] && some.count == 3, "too few songs by some of the listener's artists leaves no mix out for good: %s", turn.UTF8String);
+        some = [NSMutableArray arrayWithArray:@[repeat, source(@"rewind", SGDJKindFamiliar), unproven(@"60s", 5, 50), dailyMix]];
+        turn = mixTurn(some, YES, &looks);
+        CHECK([turn isEqualToString:@"daily"] && some.count == 4, "nor when one familiar source could not be read: %s", turn.UTF8String);
+        turn = mixTurn([NSMutableArray arrayWithArray:@[repeat, unproven(@"pop", 30, 50), dailyMix]], NO, &looks);
+        CHECK([turn isEqualToString:@"pop"], "enough songs by some of them are enough");
+        SGDJSource *unread = unproven(@"unread", 0, 50);
+        unread.artists = nil;
+        some = [NSMutableArray arrayWithArray:@[repeat, unread, dailyMix]];
+        turn = mixTurn(some, YES, &looks);
+        CHECK([turn isEqualToString:@"daily"] && some.count == 3, "a mix whose own artists could not be read waits: %s", turn.UTF8String);
+        some = [NSMutableArray arrayWithObject:repeat];
+        for (int i = 0; i < 100; i++) [some addObject:unproven([NSString stringWithFormat:@"no%d", i], 0, 50)];
+        turn = mixTurn(some, YES, &looks);
+        CHECK([turn isEqualToString:@"repeat"] && looks == SGDJLooks && some.count == 101 - SGDJLooks, "with 100 mixes that do not fit, the turn goes to the next kind after %d: %s after %lu", SGDJLooks, turn.UTF8String, (unsigned long)looks);
+        [some addObject:dailyMix];
+        turn = mixTurn(some, YES, &looks);
+        CHECK([turn isEqualToString:@"daily"] && some.count == 102 - 2 * SGDJLooks, "or to a Daily Mix, and the next set looks at others: %s", turn.UTF8String);
 
         SGDJSource *mix = all[4];
         NSArray *set = SGDJPickSongs(mix, NSSet.set, last);

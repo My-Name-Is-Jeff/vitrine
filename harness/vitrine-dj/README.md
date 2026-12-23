@@ -13,6 +13,7 @@ to pick songs that go together.
 The program in this directory checks, on the Mac and without Spotify:
 
 - which songs are picked for a set, and from which song or artist the DJ takes a radio (`SGDJSets.m`)
+- that a mix, such as the one of a decade, plays only when enough of its songs are by artists the listener knows, and what plays when none does (`SGDJSets.m`)
 - that a set goes in the queue before the songs the listener had queued when the DJ started (`SGDJSets.m`)
 - that no song the listener queued is lost or comes back twice (`SGDJKeeper.m`, checked by `queue.m`; see below)
 - what a request is taken to mean, and what plays next when the listener skips two songs in a row, which the DJ takes

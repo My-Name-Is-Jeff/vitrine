@@ -38,6 +38,31 @@ SGDJSource *SGDJNextSource(NSArray<SGDJSource *> *sources, NSUInteger set, NSStr
     return again;
 }
 
+NSUInteger SGDJKnownSongs(SGDJSource *mix, NSArray<SGDJSource *> *sources) {
+    NSMutableSet<NSString *> *known = [NSMutableSet set];
+    for (SGDJSource *source in sources) if (source.kind == SGDJKindFamiliar) [known addObjectsFromArray:source.artists ?: @[]];
+    NSUInteger songs = 0;
+    for (NSString *artist in mix.artists) songs += [known containsObject:artist];
+    return songs;
+}
+
+void SGDJJudge(SGDJSource *mix, NSMutableArray<SGDJSource *> *sources, BOOL complete, NSUInteger looks) {
+    BOOL some = NO;
+    for (SGDJSource *source in sources) if (source.kind == SGDJKindFamiliar) {
+        some |= source.artists.count > 0;
+        complete &= source.artists.count > 0;
+    }
+    BOOL told = some && mix.artists.count;
+    if (told && SGDJKnownSongs(mix, sources) * 100 >= SGDJKnownPercent * mix.tracks.count) {
+        mix.unproven = NO;
+        return;
+    }
+    told &= complete;
+    if (told) [sources removeObject:mix];
+    if (told && looks < SGDJLooks) return;
+    for (SGDJSource *source in sources) if (source.unproven) source.missed = YES;
+}
+
 NSArray<NSString *> *SGDJPickSongs(SGDJSource *source, NSSet<NSString *> *recent, double (^random)(void)) {
     if (source.ordered) {
         NSArray *tracks = source.tracks;

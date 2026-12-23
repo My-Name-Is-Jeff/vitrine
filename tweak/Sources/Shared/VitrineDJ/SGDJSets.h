@@ -12,6 +12,11 @@ typedef NS_ENUM(NSInteger, SGDJKind) {
 };
 
 enum { SGDJSetSize = 5, SGDJSetMinimum = 3 };
+// Of a mix's songs, how many in a hundred have to be by an artist of the listener's familiar songs for it to play. At 40, two
+// songs of a set of five are, on average, and 8 sets in 100 have none (0.6 to the 5th); at 30 it would be 17 in 100. Reasoned,
+// not measured: VitrineDJ.x logs both numbers for each mix it looks at.
+enum { SGDJKnownPercent = 40 };
+enum { SGDJLooks = 3 };   // mixes left out for one set before those not looked at yet stay out of it
 
 @interface SGDJSource : NSObject
 + (instancetype)source:(NSString *)uri kind:(SGDJKind)kind;
@@ -24,6 +29,9 @@ enum { SGDJSetSize = 5, SGDJSetMinimum = 3 };
 @property (nonatomic) double share;   // its chance beside the others of its kind, 1 unless set
 @property (nonatomic) BOOL matched;   // `tracks` has the ones that go together best first (SGDJMatch.h): a set is picked from the nearest third
 @property (nonatomic) BOOL ordered;   // an album, played from its start in its order
+@property (nonatomic, copy) NSArray<NSString *> *artists;   // the main one of each of `tracks`, by address, an artist once for each song; nil until read
+@property (nonatomic) BOOL played;   // a familiar source that a set came from
+@property (nonatomic) BOOL unproven;   // a mix that Spotify lists for everyone, liked or not, and SGDJJudge has not let play yet
 @property (nonatomic) BOOL spent;   // too few songs left that were not played lately
 @property (nonatomic) BOOL missed;   // did not load for the set being picked
 @end
@@ -33,6 +41,14 @@ enum { SGDJSetSize = 5, SGDJSetMinimum = 3 };
 // kind, each point of `taste` doubling the chance. `random` answers 0 up to 1. Nil when every source is spent or missed.
 SGDJSource *SGDJNextSource(NSArray<SGDJSource *> *sources, NSUInteger set, NSString *last,
                            NSDictionary<NSString *, NSNumber *> *taste, double (^random)(void));
+// How many songs of `mix` are by an artist of the familiar ones of `sources`.
+NSUInteger SGDJKnownSongs(SGDJSource *mix, NSArray<SGDJSource *> *sources);
+// Decides on an unproven mix that SGDJNextSource gave, once its artists and those of the familiar sources were asked for. One with
+// enough known songs is unproven no more, and one with too few is taken out of `sources`. When that cannot be told, all
+// unproven mixes count as missed, so that of the mixes only the others are left for this set: no artists were read, or
+// too few songs are known but not all of the listener's artists are. `complete` is NO when a list of familiar sources did not
+// load. The same happens when `looks`, the mixes judged for this set with this one, reaches SGDJLooks.
+void SGDJJudge(SGDJSource *mix, NSMutableArray<SGDJSource *> *sources, BOOL complete, NSUInteger looks);
 // Up to SGDJSetSize of the source's songs, none of them in `recent`; empty when fewer than SGDJSetMinimum are left. Takes what
 // `first` and `ordered` ask for off the source.
 NSArray<NSString *> *SGDJPickSongs(SGDJSource *source, NSSet<NSString *> *recent, double (^random)(void));

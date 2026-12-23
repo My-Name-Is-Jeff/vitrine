@@ -30,6 +30,7 @@ static NSString *const kDaylist = @"spotify:playlist:37i9dQZF1EP6YuccBxUcC1";
 static NSString *const kSearch = @"spotify:search:";
 static NSString *const kRequest = @"vitrine:request";
 static NSString *const kMost = @"vitrine:most-played";
+static NSString *const kDailyMixes = @"0JQ5DACFo5h0jxzOyHOsIo";
 enum { kRecent = 300, kMostPlayed = 50, kGiveUpAfter = 3, kAISongs = 15, kMatchedOfList = 50, kCrossfade = 15, kTrackName = 2, kTrackArtist = 4, kArtistID = 1, kArtistName = 2 };
 
 @interface SGDJReading : NSObject   // SGDJReading.swift
@@ -75,9 +76,8 @@ static NSString *sWithout;                            // the artist the user doe
 static NSUInteger sSet, sStart;                       // sets picked since launch, and starts asked for
 static NSString *sHeard;                              // the last song of an ordinary set that played to its end, this session
 static SGDJSource *sRadio;                            // the radio made from it, from another familiar song or from an artist
-static NSCountedSet<NSString *> *sArtists;            // those of the songs the listener knows, once for each song
-static NSMutableDictionary<NSString *, NSString *> *sNames;   // of those songs and artists, by address
-static NSMutableSet<NSString *> *sRead;               // the sources whose artists are in sArtists
+static NSMutableDictionary<NSString *, NSString *> *sNames;   // of songs and artists, by address
+static NSUInteger sLooks;                             // mixes judged for the set being picked
 static NSString *sArtist;                             // whose radio came last
 static NSString *sLast;                               // the source of the last set
 static NSMutableDictionary<NSString *, NSString *> *sFrom;   // a song's source
@@ -119,11 +119,13 @@ static NSArray<NSString *> *mostPlayed(NSArray<SGPlay *> *log) {
     return [uris subarrayWithRange:NSMakeRange(0, MIN(uris.count, kMostPlayed))];
 }
 
-static void addSource(NSString *uri, SGDJKind kind, double share) {
-    if ([uri isEqualToString:SGDJPlaylistURI] || [[sSources valueForKey:@"uri"] containsObject:uri]) return;
+// Nil when it is there already.
+static SGDJSource *addSource(NSString *uri, SGDJKind kind, double share) {
+    if ([uri isEqualToString:SGDJPlaylistURI] || [[sSources valueForKey:@"uri"] containsObject:uri]) return nil;
     SGDJSource *source = [SGDJSource source:uri kind:kind];
     source.share = share;
     [sSources addObject:source];
+    return source;
 }
 
 // `ask` for each of `items` at once, then `done` with the answers there are, in the order of the items. Main queue.
@@ -158,19 +160,14 @@ static void findSources(void (^done)(void)) {
     whose = account ?: whose;
     if (!sSources) {
         sSources = [NSMutableArray array];
-        sArtists = [NSCountedSet set];
         sNames = [NSMutableDictionary dictionary];
-        sRead = [NSMutableSet set];
         addSource(kDaylist, SGDJKindNow, 1);
         addSource(@"spotify:playlist:37i9dQZF1DXcBWIGoYBM5M", SGDJKindPopular, 1);   // Today's Top Hits
         addSource(@"spotify:playlist:37i9dQZF1DXbYM3nMM0oPk", SGDJKindPopular, 1);   // Mega Hit Mix
         dispatch_group_enter(group);
         [SGListeningLog() read:^(NSArray<SGPlay *> *log) {
             NSArray *played = mostPlayed(log);
-            if (played.count >= SGDJSetMinimum) {
-                addSource(kMost, SGDJKindFamiliar, 1);
-                sSources.lastObject.tracks = played;
-            }
+            if (played.count >= SGDJSetMinimum) addSource(kMost, SGDJKindFamiliar, 1).tracks = played;
             dispatch_group_leave(group);
         }];
         // Made For You's sections are listed at /playlist/v2/genre/0JQ5DAt0tbjZptfcdMSKl3, without names, and "2026 in
@@ -178,7 +175,7 @@ static void findSources(void (^done)(void)) {
         sLists = [@{
             @"0JQ5DACFo5h0jxzOyHOsIe": @(SGDJKindFamiliar),   // On Repeat, Repeat Rewind, daylist, Spotify's DJ
             @"0JQ5DACFo5h0jxzOyHOsIf": @(SGDJKindNew),        // Discover Weekly, Release Radar
-            @"0JQ5DACFo5h0jxzOyHOsIo": @(SGDJKindMix),        // Daily Mixes
+            kDailyMixes: @(SGDJKindMix),
             @"0JQ5DACFo5h0jxzOyHOsIc": @(SGDJKindMix),        // moods
             @"0JQ5DACFo5h0jxzOyHOsI9": @(SGDJKindMix),        // genres
             @"0JQ5DACFo5h0jxzOyHOsIa": @(SGDJKindMix),        // artists
@@ -195,8 +192,10 @@ static void findSources(void (^done)(void)) {
         void (^read)(NSArray<NSString *> *, BOOL) = ^(NSArray<NSString *> *playlists, BOOL answered) {
             if (answered) [sLists removeObjectForKey:list];
             // The mixes of one section count as one together: a section of 50 would leave the six Daily Mixes no turn.
-            double share = kind.integerValue == SGDJKindMix ? 1.0 / playlists.count : 1;
-            for (NSString *uri in playlists) addSource(uri, kind.integerValue, share);
+            BOOL mix = kind.integerValue == SGDJKindMix;
+            double share = mix ? 1.0 / playlists.count : 1;
+            // Daily Mixes are made from what the listener plays. The other lists hold every decade, genre and mood there is.
+            for (NSString *uri in playlists) addSource(uri, kind.integerValue, share).unproven = mix && ![list isEqualToString:kDailyMixes];
             dispatch_group_leave(group);
         };
         if ([list hasPrefix:kSearch]) {
@@ -237,10 +236,33 @@ static void withoutArtist(NSArray<NSString *> *songs, void (^done)(NSArray<NSStr
     });
 }
 
-// Counts the artists of the songs of `known`, a source of songs the listener knows, once.
-static void readArtists(SGDJSource *known, void (^done)(void)) {
-    if ([sRead containsObject:known.uri]) { done(); return; }
-    SGSpotifyMetadata(SGMetadataRequest(known.tracks, @[@(SGMetadataTrack)]), ^(NSData *data, NSInteger status, NSError *error) {
+// Loads the source's songs, once. Without an answer it is missed, and a list that is gone or too short leaves sSources.
+static void loadSongs(SGDJSource *source, void (^done)(void)) {
+    if (source.tracks) { done(); return; }
+    SGSpotifyJSON([@"context-resolve/v1/" stringByAppendingString:source.uri], ^(id json, NSInteger status) {
+        NSArray *tracks = SGDJTracksIn(json);
+        if (tracks.count < SGDJSetMinimum) {
+            SGLog(@"vitrine dj: nothing from %@", logged(source));
+            if (json || status == 404) [sSources removeObject:source];
+            else source.missed = YES;   // it may load for a later set
+            done();
+            return;
+        }
+        source.tracks = tracks;
+        source.name = SGDJNameIn(json);
+        if (source.kind != SGDJKindRadio) { done(); return; }
+        SGDJMatch(tracks, NO, ^(NSArray<NSString *> *nearest) {
+            if (nearest) source.tracks = nearest;
+            source.matched = nearest != nil;
+            done();
+        });
+    });
+}
+
+// Reads the artists of the source's songs, once. They stay nil when Spotify does not say them.
+static void readArtists(SGDJSource *source, void (^done)(void)) {
+    if (source.artists || !source.tracks) { done(); return; }
+    SGSpotifyMetadata(SGMetadataRequest(source.tracks, @[@(SGMetadataTrack)]), ^(NSData *data, NSInteger status, NSError *error) {
         NSMutableDictionary<NSString *, NSString *> *names = [NSMutableDictionary dictionary];
         NSMutableArray<NSString *> *artists = [NSMutableArray array];
         SGMetadataEach(data, ^(NSString *uri, uint64_t kind, NSArray<SGPBField *> *track) {
@@ -252,10 +274,8 @@ static void readArtists(SGDJSource *known, void (^done)(void)) {
             [artists addObject:address];
         });
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (![sSources containsObject:known]) return;   // another account signed in
-            if (artists.count) [sRead addObject:known.uri];
             [sNames addEntriesFromDictionary:names];
-            for (NSString *artist in artists) [sArtists addObject:artist];
+            if (artists.count) source.artists = artists;
             done();
         });
     });
@@ -263,8 +283,12 @@ static void readArtists(SGDJSource *known, void (^done)(void)) {
 
 // The radio that comes after a set from `known`, of an artist or a song by chance.
 static void newRadio(SGDJSource *known) {
+    known.played = YES;
     readArtists(known, ^{
-        SGDJSource *song = SGDJRadio(known, [NSSet setWithArray:memory()[@"recent"] ?: @[]], sHeard, chance), *artist = SGDJArtistRadio(sArtists, sArtist, chance);
+        if (![sSources containsObject:known]) return;   // another account signed in
+        NSCountedSet<NSString *> *artists = [NSCountedSet set];
+        for (SGDJSource *source in sSources) if (source.played) [artists addObjectsFromArray:source.artists ?: @[]];
+        SGDJSource *song = SGDJRadio(known, [NSSet setWithArray:memory()[@"recent"] ?: @[]], sHeard, chance), *artist = SGDJArtistRadio(artists, sArtist, chance);
         SGDJSource *radio = artist && (!song || chance() < 0.5) ? artist : song;
         if (!radio) return;
         if (radio == artist) sArtist = radio.seed;
@@ -274,26 +298,35 @@ static void newRadio(SGDJSource *known) {
     });
 }
 
+// Whether a mix has enough of what the listener knows to play (SGDJJudge). The first one in a launch waits for the songs
+// and artists of all the familiar sources, asked at once.
+static void judgeMix(SGDJSource *mix, void (^done)(void)) {
+    NSArray<SGDJSource *> *familiar = [sSources filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"kind == %d", (int)SGDJKindFamiliar]];
+    each([familiar arrayByAddingObject:mix], ^(SGDJSource *source, void (^answer)(id)) {
+        loadSongs(source, ^{ readArtists(source, ^{ answer(nil); }); });
+    }, ^(NSArray *none) {
+        NSUInteger known = SGDJKnownSongs(mix, sSources);
+        SGDJJudge(mix, sSources, ![sLists.allValues containsObject:@(SGDJKindFamiliar)], ++sLooks);
+        SGLog(@"vitrine dj: mix %@ has %lu of %lu songs by known artists, %s", mix.uri, (unsigned long)known, (unsigned long)mix.tracks.count,
+              !mix.unproven ? "plays" : [sSources containsObject:mix] ? "waits, artists could not be read" : "left out");
+        done();
+    });
+}
+
 // A set from `source`, or from the next one when it has too few songs left or did not load.
 static void setFrom(SGDJSource *source, NSUInteger failures, SetDone done) {
     if (!source.tracks) {
-        SGSpotifyJSON([@"context-resolve/v1/" stringByAppendingString:source.uri], ^(id json, NSInteger status) {
-            NSArray *tracks = SGDJTracksIn(json);
-            if (tracks.count >= SGDJSetMinimum) {
-                source.tracks = tracks;
-                source.name = SGDJNameIn(json);
-                if (source.kind != SGDJKindRadio) { setFrom(source, failures, done); return; }
-                SGDJMatch(tracks, NO, ^(NSArray<NSString *> *nearest) {
-                    if (nearest) source.tracks = nearest;
-                    source.matched = nearest != nil;
-                    setFrom(source, failures, done);
-                });
-                return;
-            }
-            SGLog(@"vitrine dj: nothing from %@", logged(source));
-            if (json || status == 404) [sSources removeObject:source];
-            else source.missed = YES;   // it may load for a later set
-            nextSet(failures + 1, done);
+        loadSongs(source, ^{
+            if (source.tracks) setFrom(source, failures, done);
+            else nextSet(failures + 1, done);
+        });
+        return;
+    }
+    if (source.unproven) {
+        // A mix that is left out is no failure: the next one, or the next kind, has the turn.
+        judgeMix(source, ^{
+            if (source.unproven) nextSet(failures, done);
+            else setFrom(source, failures, done);
         });
         return;
     }
@@ -348,6 +381,7 @@ static void newSet(SetDone done) {
     // The songs of a request are known, and wait for no list.
     if (sRequest) { nextSet(0, done); return; }
     findSources(^{
+        sLooks = 0;
         NSString *without = SGLyricsFoldedText(sWithout);
         for (SGDJSource *source in sSources) source.missed = without.length && source.seedName && [SGLyricsFoldedText(source.seedName) isEqualToString:without];
         nextSet(0, done);

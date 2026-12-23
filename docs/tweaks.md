@@ -1343,11 +1343,21 @@ The code is in `Shared/VitrineDJ/`:
   - Radio: the endless list Spotify makes from one song or one artist. It has songs the listener knows and new ones.
   - New: Discover Weekly and Release Radar.
   - Mix: the Daily Mixes, and the mood, genre, artist, decade and activity mixes ("Cooking Mix") of Made For You, Spotify's page of
-    playlists made for the account. Each of these six groups is as likely as another, however many mixes it has.
+    playlists made for the account. Each of these six groups starts as likely as another, however many mixes it has, and gets less likely with each mix that is left out (see below).
   - Popular: Today's Top Hits, Mega Hit Mix, and the Top Tracks and Top Artists playlists of 2026. That year's section id is
     in `findSources` (`VitrineDJ.x`) and has to be changed by hand.
 - **Within a kind**, chance picks the source, but not evenly, and never the one of the set before if there is another. A song that is skipped before it
   counts as a play (30 s, or half of a shorter song) makes its source less likely. A song that counts makes it more likely.
+- **Which mixes fit:** Made For You has a mix for every decade, and for many genres, moods, artists and activities, whether or not the listener likes them. So a mix plays only when
+  40 of 100 of its songs are by an artist of the listener's Familiar sources. The Daily Mixes are made from what the listener plays and need no check. Requests are not checked either.
+  - Only the main artist of a song counts, by its address and not by its name.
+  - The limit is `SGDJKnownPercent` (`SGDJSets.h`). At 40, two songs of a set are by a known artist on average, and 8 sets in 100 have none. It was reasoned and not measured.
+    The device log has a line for each mix looked at: `vitrine dj: mix <address> has 12 of 50 songs by known artists, left out`.
+  - A mix is looked at when chance picks it. One with too few songs is left out until the next launch, and chance picks again. After three left out for one set, the
+    mixes not looked at yet stay out of that set. It then comes from a Daily Mix or a mix that passed before, and without one from the next kind.
+  - When no artist is known, as for a new account or when Spotify does not answer, only the Daily Mixes and the mixes that passed before play. The others are looked at again for a later set. The same goes when a mix has too few
+    known songs but some Familiar sources could not be read.
+  - The first look in a launch asks for the songs and artists of all Familiar sources that did not play yet, two requests for each source, at once. Then each mix takes two: its songs, as before, and their artists.
 - **Repeats:** the last 300 songs are not picked again. They and the sources' scores are in `spotifyglass.vitrineDJ.memory`,
   which the mod's settings export leaves out.
 - **The radio** is made anew from each Familiar set and plays in the set after it. Chance decides whether it is an artist's or a song's.
