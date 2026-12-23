@@ -52,7 +52,7 @@ static const CGFloat kSideMargin = 16, kGrid = 8;
 static CGFloat panelTop(void) {
     return SGBelowiOS26() ? 3 * kGrid : kGrid;
 }
-// The three sliders, Pitch follows speed and Keep for this song.
+// The three sliders, Pitch follows speed and Keep speed & pitch for song.
 static CGFloat panelHeight(void) {
     return 3 * kSliderBlockHeight + 2 * kSwitchRowHeight + kPanelBottom;
 }
@@ -262,7 +262,7 @@ static void placeTick(UISlider *slider) {
     _follows.accessibilityLabel = @"Pitch follows speed";
     [_follows addTarget:self action:@selector(followsChanged) forControlEvents:UIControlEventValueChanged];
     _keepsName = makeLabel(nameFont, primary());
-    _keepsName.text = SGL(@"Keep for this song");
+    _keepsName.text = SGL(@"Keep speed & pitch for song");
     _keepsName.adjustsFontSizeToFitWidth = YES;
     _keeps = [UISwitch new];
     _keeps.accessibilityLabel = _keepsName.text;
