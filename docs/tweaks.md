@@ -175,6 +175,14 @@ Shared:
                   search, on the artist page and, from 9.1.88, on track rows; AI in a song's credits). Spotify decides who
                   gets one. The redesign's artist page shows it under the name (ArtistHeader.x).
     Gestures/     the double tap zones on the player: the grid, what each cell does (Like adds to Liked Songs, never removes), the recognizer (each look hooks it on)
+                  Double tap and hold (TapActions.h): an action for a double tap and a hold on each tab and on the now
+                  playing bar, none by default, stored by the tab's identity (TapActionStore.m, whose wait tells one tap
+                  from two and is checked in harness/stock-tabs). A single tap waits 0.3 s only where a double tap is
+                  set. The hold on Home stays Mod Settings. The now playing bar is hooked here (TapActions.x):
+                  -didPerformTap waits, and Spotify's own hold (drag to resize) yields to ours. The tabs are each look's:
+                  recognizers on Spotify's items in the native look, the bar's own selection and hold in the redesign's
+                  two bars. VoiceOver gets each as an action of the element. Lyrics is offered by the redesign alone
+                  (Redesigned/Player/PlayerLyricsTap.x)
     Lyrics/       the lyrics engine for the redesign's Apple Music style lyrics and the lock screen: lines read from
                   color-lyrics and the player's clock (KaraokeSource.x), words timed by estimate inside Spotify's line
                   times (KaraokeTiming.m, which splits Thai, Lao, Khmer and Burmese at the system's dictionary words), which line to name where two voices sing at once (the one that came in first,
@@ -2029,7 +2037,7 @@ its translation in the line's place,
 Spotify's like and dislike buttons' flag, locked off while the star is on, and Video available, Spotify's label for a song or episode with a video, whose two flags are forced off once it is switched off (Player/LockScreenVideoLabel.m)) then Artwork (Off, Moving artwork, Lyrics,
 Every song or Moving artwork with lyrics, the lyrics' style (Still, Animated, Poster, Record or Chat), Translation under the line, Switch with the star, the sources and Low Data Mode; below iOS 26
 one row saying why not, or with a jailbreak Canvas for the large cover and Lyrics on the large cover, grayed out
-while the first is off). Spotify's podcast, audiobook and artwork flags stay in All flags. Player: Gestures and Blocked artists & songs (with the count on the row), which work with either look;
+while the first is off). Spotify's podcast, audiobook and artwork flags stay in All flags. Player: Gestures, Double tap and hold (on the Tab bar page too) and Blocked artists & songs (with the count on the row), which work with either look;
 in the native look also Now playing bar (its device button and its flags), Queue & devices, and
 Spotify's own player screen (artwork background, glass header buttons, Disable Canvas and the sheet,
 header, slider and sticky header flags, the cards under the player and the lyrics preview and player

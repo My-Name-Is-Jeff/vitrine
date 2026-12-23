@@ -2,6 +2,7 @@
 #import "Settings/SGPage.h"
 #import "Settings/SGPageStyle.h"
 #import "Navbar.h"
+#import "Shared/Gestures/TapActions.h"
 #import "Shared/Navigation/AddTabSheet.h"
 #import "Shared/Navigation/BarTabs.h"
 #import "Shared/Navigation/StartPage.h"
@@ -54,7 +55,7 @@ static NSMutableArray<NSMutableDictionary *> *navbarEntries(void) {
 }
 
 // The tabs the bar shows, as the shared pages list them (BarTabs.h). With Custom navbar off those are Spotify's.
-static NSArray<NSDictionary *> *shownTabs(void) {
+NSArray<NSDictionary *> *SGNavbarShownTabs(void) {
     NSMutableArray<NSDictionary *> *tabs = [NSMutableArray array];
     BOOL custom = SGEnabled(SGKeyNavbar);
     for (NSDictionary *entry in navbarEntries()) {
@@ -153,7 +154,7 @@ typedef NS_ENUM(NSInteger, SGNavbarSection) {
     SGNavbarSectionSwitch,
     SGNavbarSectionTabs,
     SGNavbarSectionAdd,
-    SGNavbarSectionSplit,   // Split tabs, Start page
+    SGNavbarSectionSplit,   // Split tabs, Start page, Double tap and hold
     SGNavbarSectionReset,
     SGNavbarSectionCount,
 };
@@ -218,7 +219,7 @@ typedef NS_ENUM(NSInteger, SGNavbarSection) {
 }
 
 - (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section {
-    if (section == SGNavbarSectionSplit) return 2;
+    if (section == SGNavbarSectionSplit) return 3;
     return section == SGNavbarSectionTabs ? (NSInteger)_entries.count : 1;
 }
 
@@ -265,7 +266,8 @@ typedef NS_ENUM(NSInteger, SGNavbarSection) {
             cell.selectionStyle = UITableViewCellSelectionStyleDefault;
             break;
         case SGNavbarSectionSplit:
-            if (path.row == 1) SGFillCell(cell, SGL(@"Start page"), SGStartPageName(shownTabs()), nil, @"house");
+            if (path.row == 1) SGFillCell(cell, SGL(@"Start page"), SGStartPageName(SGNavbarShownTabs()), nil, @"house");
+            else if (path.row == 2) SGFillCell(cell, SGL(@"Double tap and hold"), SGL(@"On the tabs and the now playing bar"), nil, @"hand.tap");
             else SGFillCell(cell, SGL(@"Split tabs"), SGL(@"Place chosen tabs apart on the right"), nil, @"rectangle.split.2x1");
             cell.accessoryView = SGSymbolView(@"chevron.right", 13, UIImageSymbolWeightSemibold, 16);
             cell.selectionStyle = UITableViewCellSelectionStyleDefault;
@@ -324,7 +326,9 @@ typedef NS_ENUM(NSInteger, SGNavbarSection) {
             [weakSelf reload];
         });
     } else if (path.section == SGNavbarSectionSplit) {
-        [self.navigationController pushViewController:path.row == 1 ? SGStartPageSettingsPage(shownTabs()) : [SGSplitTabsPage new] animated:YES];
+        [self.navigationController pushViewController:path.row == 0 ? [SGSplitTabsPage new]
+                : path.row == 1 ? SGStartPageSettingsPage(SGNavbarShownTabs())
+                : SGTapActionsSettingsPage(SGNavbarShownTabs(), ^{ SGRefreshTabBar(); }) animated:YES];
     } else if (path.section == SGNavbarSectionReset) {
         [self reset];
     }

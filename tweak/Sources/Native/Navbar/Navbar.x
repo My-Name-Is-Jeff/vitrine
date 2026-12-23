@@ -15,6 +15,7 @@
 //   at y 12.5 over an SPTEncoreLabel at y 35.
 #import "Core/SGCore.h"
 #import "Navbar.h"
+#import "Shared/Gestures/TapActions.h"
 #import "Shared/Navigation/BarTabs.h"
 #import "Shared/Navigation/Links.h"
 #import "Shared/Navigation/StartPage.h"
@@ -74,7 +75,7 @@ static UIView *iconView(NSDictionary *entry) {
     _title.textColor = itemColor();
     [self addSubview:_title];
     [self applyEntry:entry];
-    [self addTarget:self action:@selector(open) forControlEvents:UIControlEventTouchUpInside];
+    [self addTarget:self action:@selector(tapped:event:) forControlEvents:UIControlEventTouchUpInside];
     return self;
 }
 
@@ -112,6 +113,12 @@ static UIView *iconView(NSDictionary *entry) {
 - (void)setHighlighted:(BOOL)highlighted {
     [super setHighlighted:highlighted];
     self.alpha = highlighted ? 0.5 : 1;
+}
+
+// A tap the mod sends itself (forwardTap) comes with no event, and is no first of two.
+- (void)tapped:(id)sender event:(UIEvent *)event {
+    if (event && SGTapWaits(SGBarTabID(self), ^{ [self open]; }, nil)) return;
+    [self open];
 }
 
 - (void)open {

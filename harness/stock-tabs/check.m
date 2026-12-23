@@ -1,6 +1,8 @@
 // Shared/Navigation/StockTabs.m against string tables in the shape of Spotify's: build.sh's stand-ins, or a real
 // Spotify's when it is given one.
 #import <Foundation/Foundation.h>
+#import "Shared/Gestures/Gestures.h"
+#import "Shared/Gestures/TapActions.h"
 #import "Shared/Navigation/BarTabs.h"
 #import "Shared/Navigation/StockTabs.h"
 
@@ -9,6 +11,14 @@ void SGLog(NSString *format, ...) {
     va_start(list, format);
     printf("     %s\n", [[NSString alloc] initWithFormat:format arguments:list].UTF8String);
     va_end(list);
+}
+
+static int performed;
+NSArray<NSString *> *SGGestureActionNames(void) { return @[]; }
+void SGTapPerform(NSString *place, SGTapKind kind) { performed++; }
+
+static void settle(NSTimeInterval seconds) {
+    [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:seconds]];
 }
 
 static int failures;
@@ -44,6 +54,31 @@ int main(void) {
         NSArray *pages = SGBarTabsWithPage(@[@{@"id": @"tab:home"}, @{@"id": @"tab:create"}, @{@"id": own, @"uri": @"spotify:collection:tracks"},
                                              @{@"id": @"q", @"uri": @"spotify:now-playing:queue"}]);
         expect([[pages valueForKey:@"id"] isEqual:@[@"tab:home", own]], @"Spotify can start on tabs with a page, not on Create or the queue");
+        // The double taps and holds: none until set, one place at a time, and how one tap is told from two.
+        __block int singles = 0;
+        void (^single)(void) = ^{ singles++; };
+        [NSUserDefaults.standardUserDefaults removeObjectForKey:@"spotifyglass.taps"];
+        expect(!SGTapAnySet() && !SGTapWaits(@"tab:home", single, nil), @"with nothing set a tap does not wait");
+        SGSetTapAction(@"tab:search", SGTapDouble, SGTapSearch);
+        SGSetTapAction(@"tab:search", SGTapHold, SGGestureLike);
+        SGSetTapAction(@"tab:home", SGTapHold, SGGestureLike);
+        expect(SGTapActionOf(@"tab:search", SGTapDouble) == SGTapSearch && SGTapActionOf(@"tab:search", SGTapHold) == SGGestureLike, @"a place keeps both its actions");
+        expect(!SGTapActionOf(@"tab:home", SGTapHold) && !SGTapActionOf(own, SGTapDouble), @"holding Home stays Vitrine settings, and other places have none");
+        expect(!SGTapWaits(own, single, nil), @"a place with none set does not wait either");
+        expect(SGTapWaits(@"tab:search", single, nil) && !singles, @"a tap on a place with a double tap waits");
+        settle(0.4);
+        expect(singles == 1 && !performed, @"and goes through once no second one came");
+        SGTapWaits(@"tab:search", single, nil);
+        SGTapWaits(@"tab:search", single, nil);
+        settle(0.4);
+        expect(singles == 1 && performed == 1, @"two taps do the action alone");
+        SGTapWaits(@"tab:search", single, nil);
+        SGTapWaits(own, single, nil);
+        settle(0.4);
+        expect(singles == 1 && performed == 1, @"a tap elsewhere takes the waiting one with it");
+        for (NSNumber *kind in @[@(SGTapDouble), @(SGTapHold)]) SGSetTapAction(@"tab:search", (SGTapKind)kind.integerValue, SGGestureNothing);
+        SGSetTapAction(@"tab:home", SGTapHold, SGGestureNothing);
+        expect(!SGTapAnySet(), @"set back to Nothing, nothing is stored");
         [NSUserDefaults.standardUserDefaults removeObjectForKey:@"spotifyglass.tabNames"];
         printf(failures ? "%d failed\n" : "all hold\n", failures);
         return failures != 0;

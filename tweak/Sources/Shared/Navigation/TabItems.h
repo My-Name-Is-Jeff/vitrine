@@ -85,13 +85,14 @@ static inline UIView *tabBarOf(UIView *item) {
 }
 
 // NavigationUI_TabBarImpl's TabBarItemElementUI answers a tap recognizer (-handleTap), so the tap is replayed through
-// the recognizer's own target-action pairs, the same call a real touch ends in.
+// the recognizer's own target-action pairs, the same call a real touch ends in. The mod's double tap on the item (TapActions.x) is not one.
 static inline BOOL fireTapRecognizers(UIView *view) {
     Ivar targetsIvar = class_getInstanceVariable(UIGestureRecognizer.class, "_targets");
     if (!targetsIvar) return NO;
     BOOL fired = NO;
     for (UIGestureRecognizer *recognizer in view.gestureRecognizers) {
-        if (![recognizer isKindOfClass:UITapGestureRecognizer.class] || !recognizer.enabled) continue;
+        if (![recognizer isKindOfClass:UITapGestureRecognizer.class] || !recognizer.enabled
+            || ((UITapGestureRecognizer *)recognizer).numberOfTapsRequired != 1) continue;
         for (id pair in object_getIvar(recognizer, targetsIvar)) {
             Ivar targetIvar = class_getInstanceVariable([pair class], "_target");
             Ivar actionIvar = class_getInstanceVariable([pair class], "_action");
