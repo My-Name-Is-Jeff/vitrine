@@ -31,14 +31,15 @@ It prints each check, and at the end `all passed` or how many failed. Two more c
 ## queue.m
 
 When the DJ starts, the listener may have songs queued. They wait behind the DJ's, and Spotify drops them when something else is
-played. Vitrine stores them and puts them back. `queue.m` runs that code against a stand-in for Spotify's player, whose clock it
-moves itself. The stand-in can refuse a command, carry it out late, carry it out and never answer, or lose it. It can also be
+played. Vitrine stores them and puts them back. `queue.m` runs that code against a stand-in for Spotify's player, and controls
+its clock. The stand-in can refuse a command, carry it out late, carry it out and never answer, or lose it. It can also be
 closed between any two steps.
 
-After some written cases it makes 8,000 random runs, each of 25 steps: a start of the DJ, a skip, an album, a queued song, a fault or
+After some cases written by hand it makes 8,000 random runs, each of 25 steps: a start of the DJ, a skip, an album, a queued song, a fault or
 a close. It then compares the songs the listener queued with those that played or are still in the queue. The runs are the same
 each time the program is started. For the first few that fail it prints the number of the run (`seed`), the songs that were lost
-(`-x`) or doubled (`+x`), and the steps as the numbers `random_` in `queue.m` gives them.
+(`-x`) or doubled (`+x`), and the steps as numbers. The function `random_` in `queue.m` says what each number does. There is no
+command for one run alone: change the loop in `random_` for that.
 
 The stand-in copies what Spotify 9.1.90 was seen to do. Spotify may do more than was seen, so a change to `SGDJKeeper.m` also needs
 a try in Spotify. One thing was never looked at: whether songs queued by hand are still there after Spotify was closed during a
