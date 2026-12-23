@@ -463,6 +463,11 @@ static void checkBass(void) {
     vDSP_maxmgv(loud.left + loud.frames / 2, 1, &peak, loud.frames / 2);
     CHECK(20 * log10(peak) < -2.5, "10 dB, a 40 Hz tone at -6 dBFS: lifted only to %.2f dBFS peak (the knee is -3)", 20 * log10(peak));
     freeAudio(loud);
+    Audio quiet = tone(40, pow(10, -30 / 20.0), 4, kRate, false);
+    run(engine, quiet, kPattern1024);
+    freeAudio(quiet);
+    low = stepGain(engine, 40, pow(10, -30 / 20.0), kRate, NULL);
+    CHECK(fabs(low - want) < 0.2, "10 dB, quiet again for 4 s after it: 40 Hz %+.2f dB, all of the lift back", low);
     SGDSPEngineFree(engine);
 }
 
