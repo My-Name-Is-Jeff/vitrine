@@ -185,7 +185,7 @@ static id<SPTPlayer> player(void) {
     [view addSubview:_artist];
     _add = [self button:@"plus.circle" size:kAddSize label:@"Add to playlist" in:view tap:^(SGRLandscapeLyricsController *screen) {
         SGRActivate(addControl());
-        [screen readAddLater];
+        [screen readButtonsLater];
     }];
     _more = [self button:@"ellipsis" size:kMoreSize label:@"More" in:view tap:^(SGRLandscapeLyricsController *screen) {
         SGRActivate(spotifyControl(@"Context menu", &kMoreKey));
@@ -333,7 +333,7 @@ static id<SPTPlayer> player(void) {
 
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
-    [self readAddLater];
+    [self readButtonsLater];
     [self runProgress];
     [self restartRest];
 }
@@ -377,7 +377,7 @@ static id<SPTPlayer> player(void) {
         // Every artist, as Spotify's own line has them. An episode has none, and its show is its album.
         NSArray<NSString *> *artists = [SGArtistsOfTrack(state.track) valueForKey:SGArtistName];
         _artist.text = artists.count ? [artists componentsJoinedByString:@", "] : state.track.artistName.length ? state.track.artistName : state.track.metadata[@"album_title"];
-        [self readAddLater];
+        [self readButtonsLater];
     }
     [_play.glyph setSymbol:state.isPaused ? @"play.fill" : @"pause.fill" animated:YES];
     _play.accessibilityLabel = _play.largeContentTitle = state.isPaused ? @"Play" : @"Pause";
@@ -449,10 +449,14 @@ static id<SPTPlayer> player(void) {
     if (add.accessibilityLabel.length) _add.accessibilityLabel = add.accessibilityLabel;
 }
 
-- (void)readAddLater {
+- (void)readButtonsLater {
     [self readAdd];
     __weak SGRLandscapeLyricsController *weakSelf = self;
-    SGRRepeatViewPass(self.view, @[@0.4, @1.2, @2.5], ^(UIView *view) { [weakSelf readAdd]; });
+    // Shuffle and repeat too: a player opened from an app on its side has Spotify's own only then, and a paused song reports nothing.
+    SGRRepeatViewPass(self.view, @[@0.4, @1.2, @2.5], ^(UIView *view) {
+        [weakSelf readAdd];
+        [weakSelf showModes];
+    });
 }
 
 - (void)showRoute {
