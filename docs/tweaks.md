@@ -609,21 +609,27 @@ Shared:
                   unless Ignore heat warnings is on, and runs again at Fair. The
                   stage (SGSingStage.m the sound, StageSettings.m and SGStageView.m the page) places each part the model
                   tells apart around the listener, in a venue; the engine runs while Karaoke or the stage is on
-                  (SGSingRuns), Karaoke's levels only while Karaoke is. Each part has a home where it plays exactly as
-                  the song has it, so with all of them home, Venue off, the width at 100% and Head tracking off nothing is
-                  done to the song and the model rests. Moved, a part's middle is panned at equal power, the far ear up to 0.65 ms
-                  late and low-passed, louder near and quieter far; under 150 Hz all but the voice stays in the
-                  middle. The Light and Best quality models give the voice alone, so the rest is one part, the band. The
-                  venues (Voice only, Studio, Club, Concert hall, Open air; stored by number) are early reflections and a
-                  feedback delay network of Vitrine's own. Head tracking turns the whole stage off HeadGestures' yaw and a front
-                  that follows the head (Recenter, 5 s unless set), and stands down for iOS's own spatial
-                  audio, which the line under the drawing then says. The drawing (SGStageArt.m the floor, the parts
-                  and the venues, all paths) lights each part by its own loudness, read with SGStageReadLoudness 10 times
-                  a second (the engine's worker has measured it, so a read is a few atomic loads), only while the page is
-                  in a window, the stage is on, a song plays and Spotify is in front. In Low Power Mode and under Reduce
-                  Motion nothing is read and the lights stand still, as they do while the model rests. The stage took over Spatial voice, whose switch, distance, room, front and width keys it keeps:
-                  at launch Sing.x's takeOverSpatialVoice stores what that had on by default for a user who had it on
-                  (or switches the stage off where Karaoke was off, as it was not heard then).
+                  (SGSingRuns), Karaoke's levels only while Karaoke is. Each part has a home where it plays exactly as the
+                  song has it, so with all of them home, Venue off, the width at 100% and no head to follow nothing is done
+                  to the song and the model rests. Head tracking counts only while motion comes (readHead): on the speaker,
+                  without Motion & Fitness or with iOS's own spatial audio the model rests all the same. Stage is a switch
+                  of its own, apart from the Karaoke mic, also for a user carried over from Spatial voice. Moved, a part's
+                  middle is panned at equal power, the far ear up to 0.65 ms late and low-passed, louder near and quieter
+                  far; under 150 Hz all but the voice stays in the middle. The Light and Best quality models give the voice
+                  alone, so the rest is one part, the band. The venues (Voice only, Studio, Club, Concert hall, Open air;
+                  stored by number) are early reflections and a feedback delay network of Vitrine's own. Head tracking turns
+                  the whole stage off HeadGestures' yaw and a front that follows the head (Recenter, 5 s unless set), and
+                  stands down for iOS's own spatial audio, which the line under the drawing then says, as it does with
+                  Motion & Fitness off. While the page is on screen with Stage on the engine separates whatever is on the
+                  stage (SGStageShown), as it does for the Karaoke page's lines, so the first part dragged is heard at once;
+                  until then the Status row says what it waits for. The drawing (SGStageArt.m the floor, the parts and the
+                  venues, all paths) lights each part by its own loudness, read with SGStageReadLoudness 10 times a second
+                  (the engine's worker has measured it, so a read is a few atomic loads), only while the page is in a
+                  window, the parts are heard apart (SGStageSounds) and Spotify is not in the background. Paused, too slow,
+                  held or failed, in Low Power Mode and under Reduce Motion nothing is read, and the lights fade to their
+                  rest. The stage took over Spatial voice, whose switch, distance, room, front and width keys it keeps: at
+                  launch Sing.x's takeOverSpatialVoice stores what that had on by default for a user who had it on (or
+                  switches the stage off where Karaoke was off, as it was not heard then).
                   The mic is on the redesign's lyrics (Redesigned/Lyrics/SGRSingButton.m). Tested on the Mac
                   against harness/sing/ (the lead, its cap, a slow decoder, a track boundary, the stage and its front without the model: `build/sing spatial`, or `check.sh` for the same checks side by side; who sings when: `parts/run.sh`; the
                   model as both copies with `ane`, as the CPU's alone with `cpu`), the download against its download/
@@ -1161,9 +1167,11 @@ Documents/Lossless folder (Files app › Spotify › Lossless) plays in place of
   from that frame at the gain that matches Spotify's loudness (`SGLosslessEngine.m`).
 - **Playback:** a static 2^19-frame ring that a worker thread fills ahead of where Spotify plays. A block the
   ring does not hold yet keeps Spotify's sound. The swap is in Shared/Player's source selector, before Sing.
-- **Data:** Spotify still downloads and decodes its own copy, and it downloads a song as it starts. So while
-  the next song in its queue has a file, at 1x with Karaoke off, Spotify's quality is set to low, and the user's value comes back
-  afterwards, also at the next launch (`LosslessQuality.x`).
+- **Data:** Spotify still downloads and decodes its own copy, and it downloads a song as it starts. So while the
+  next song in its queue has a file, at 1x with Karaoke and Stage off, Spotify's quality is set to low, and the
+  user's value comes back afterwards, also at the next launch (`LosslessQuality.x`).
+- **Stage:** on and changing nothing, a file plays (`SGSingChangesSound`). The first part moved, or the Stage page
+  opened, brings Spotify's sound back in mid-song, so Spotify's quality is not lowered while Stage is on.
 - **Not yet:** Karaoke and speeds other than 1 keep Spotify's sound; the first 4 s after each start, seek or
   resume are Spotify's; a silent block drops the anchor until the next try. Sources that download files are a
   design only: [Lossless sources](lossless-sources.md), [addons](lossless-addons.md),
