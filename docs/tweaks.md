@@ -180,7 +180,9 @@ Shared:
                   times (KaraokeTiming.m, which splits Thai, Lao, Khmer and Burmese at the system's dictionary words), which line to name where two voices sing at once (the one that came in first,
                   for the lock screen and the Live Activity), a line in another alphabet in Latin letters, offline by Apple's
                   transforms, kanji read the Japanese way in a song with kana (Romanise.m; checked on the simulator by
-                  harness/lyrics' -romanise), the search for the words that rhyme, which the redesign's lyrics view colors when the
+                  harness/lyrics' -romanise), how a Japanese song's kanji read, for Furigana (Furigana.m; checked on the Mac by
+                  harness/lyrics-furigana/), kanji that a source writes with a look-alike radical's code point put as the ordinary
+                  ones as a word is made (SGKaraokeWord), the search for the words that rhyme, which the redesign's lyrics view colors when the
                   Lyrics page's Highlight rhymes is on (Rhymes.m: English lyrics, on the phone, from the table Rhymes.bin that
                   scripts/make-rhymes.py makes; checked on the Mac by harness/rhymes/), and the Lyrics page's parts. Lines are kept in time order
                   whatever order a source lists them in. The Lyrics page's Delay (Timing, 0 to 1000 ms, either look)
@@ -619,7 +621,10 @@ Shared:
                   separator-light.mlmodelc, 31 MB, more of the voice left in and the music dipping under it; Instruments is
                   SCNet, MIT, exported in float16 by harness/sing/export_stems.py: separator-stems.mlmodelc, 22 MB, which finds
                   the drums and the bass besides the vocals, so the page shows a level for each and for the rest of the song
-                  (SGSingSeparator tells from the name of a model's output which kind it is and which STFT it takes); all three from the same Hugging Face repo, each with its own pins, staging folder, resume data and paused
+                  (SGSingSeparator tells from the name of a model's output which kind it is and which STFT it takes); Combined has no files of its own and
+                  runs two of them for each window, Best quality and then Instruments on what that leaves, so it has Instruments' levels,
+                  needs both downloads (232 MB, only the missing one fetched) and counts both models' time as the window's; the three from
+                  the same Hugging Face repo, each with its own pins, staging folder, resume data and paused
                   bytes; on a FLEX build a copy of the chosen one in Sing/dev/<its folder> comes first; a switch
                   stops a running download, keeping what came in, and Sing.x loads the chosen model at once, no
                   restart, or lets the old one go if the chosen one is not downloaded) downloaded and checked file by
@@ -630,7 +635,7 @@ Shared:
                   (SGSingRemoveOldModel, which logs the space freed), Sing moving to the new one at its next load;
                   loaded only while Spotify
                   is active (SGSingLoader.m), on any iPhone with iOS 18, a CPU copy first and warmed, only with 1 GB left to the
-                  process (0.4 GB for Light and Instruments, and 1.6 or 0.65 GB beside a load still out; no floor on the iPhone's memory: both copies warm add 0.1 GB of footprint), then on Automatic, where the iPhone has a
+                  process (0.4 GB for Light and Instruments, and 1.6 or 0.65 GB beside a load still out, Combined wanting both its models' room; no floor on the iPhone's memory: both copies warm add 0.1 GB of footprint), then on Automatic, where the iPhone has a
                   Neural Engine, a Neural Engine copy of the same model beside it, which takes every window once it is
                   in, in the background too, each load with a deadline and kept a minute after the mic goes off; the
                   Neural Engine copy loads only with 0.5 GB left to the process (0.25 GB for Light and Instruments), its first load after every install
@@ -693,7 +698,7 @@ Shared:
                   of its own, apart from the Karaoke mic, also for a user carried over from Spatial voice. Moved, a part's
                   middle is panned at equal power, the far ear up to 0.65 ms late and low-passed, louder near and quieter
                   far; under 150 Hz all but the voice stays in the middle. The Light and Best quality models give the voice
-                  alone, so the rest is one part, the band. The venues (Voice only, Studio, Club, Concert hall, Open air;
+                  alone, so the rest is one part, the band; Instruments and Combined give every part. The venues (Voice only, Studio, Club, Concert hall, Open air;
                   stored by number) are early reflections and a feedback delay network of Vitrine's own. Head tracking turns
                   the whole stage off HeadGestures' yaw and a front that follows the head (Recenter, 5 s unless set), and
                   stands down for iOS's own spatial audio, which the line under the drawing then says, as it does with
@@ -1033,6 +1038,15 @@ Redesigned:
                   Objective-C and knows only Spotify's lines, and these can come from another source. With the Lyrics page's Romanized lyrics on, a line in another alphabet has the same
                   again in Latin letters right under its words (the source's own pronunciation where it is hidden, none
                   where it shows), before the translation, at the pronunciation's size, lit with its line but never swept.
+                  With the Lyrics page's Furigana on (`spotifyglass.lyricsFurigana`, off by default), small hiragana sit
+                  over the kanji of a Japanese song: over the kanji alone, never over okurigana. A song counts as Japanese when
+                  at least a fifth of its kana and kanji are kana, so a Chinese song has none. The reading is
+                  taken from the source's own pronunciation where the line has one that fits, else from the
+                  system's tokenizer, off the main thread before the lines are measured, and kept on each line.
+                  Only a row with a reading is taller. A reading belongs to its word's view, so it dims, lights,
+                  rises and waves with it. It is squeezed where it would run into the next one, so words and row breaks
+                  stay as they are without it. VoiceOver leaves it out. Share cards, Picture in Picture, the lock
+                  screen and the Live Activity do not show it.
                   With the Lyrics page's Highlight rhymes on (`spotifyglass.lyricsRhymes`, off by default), words of
                   English lyrics that rhyme share one of six colors, each on a chip of it: the ends of lines at most
                   four apart, or two where they only nearly rhyme (time, line), and the words inside those lines that
@@ -2025,8 +2039,8 @@ the redesign's Home, Search, Library, Albums and Artists as it is flipped. Tab b
 its own list of tabs. Lyrics, on the main page of its own: in the redesign a live preview of the lyrics first, with the presets of their look
 under it and their sliders in a sheet (Text size, Line spacing, Blur, Glow, Wave), applying at once; then Karaoke, then the ordered list of lyrics sources,
 lyrics for every track, naming the source in the redesign, the lock screen, and glass lyrics in the native look; in
-the redesign also which of the lyrics, their pronunciation and their translation is set largest, Romanized lyrics
-and Highlight rhymes (both applied at once), and the translation's language. Karaoke, under either look, on the main page and as the first row of Lyrics, the row reading out On,
+the redesign also which of the lyrics, their pronunciation and their translation is set largest, Romanized lyrics,
+Furigana and Highlight rhymes (all applied at once), and the translation's language. Karaoke, under either look, on the main page and as the first row of Lyrics, the row reading out On,
 Off or how far the voice model's download has come, kept up to date while the page shows: Karaoke's switch, which turns
 the mic on and off at once, a card at its top (SGSingCard.m: the song, what Karaoke is doing, a tap saying more, the vocals
 and the rest traced live from the engine's loudness, Karaoke running on the playing song while they show even at As sung, still under Reduce Motion, play and pause, and a tall Vocals slider
@@ -2036,11 +2050,11 @@ venue chosen, each part drawn and named in its own light and dragged to where it
 double-tapped back, moved by VoiceOver in steps, the listener (You) turning with AirPods; no name may cover a drawing or another name; under it one line, Put every part back once a part was moved; then its
 switch, a Status row only where something is wrong, Venue as pictures, Echo, Stereo width, Head tracking and
 Recenter where the iPhone reads headphone motion, the same Voice model card, and a link to Karaoke), a Voice model section (Shared/Sing/SGSingModelPicker.m on Shared/ModelDownload's card: Best quality,
-Light and Instruments on a segmented control over one card for the chosen one, with what it is for, how clean it takes the
+Light, Instruments and Combined on a segmented control over one card for the chosen one, with what it is for, how clean it takes the
 voice out in three steps (no speed, which is not measured on an iPhone), its size, a button that reads Download, Pause,
 Use cellular, Resume, Update or Downloaded, its removal, and Remove the other models, with their size, while one not
 chosen, or the old model with the full one, is on the iPhone), With the lyrics (Your part: All vocals, First singer or Second singer;
-Keep backing vocals; Rest in long breaks), with Instruments chosen a slider each for the drums, the bass and Other, Toggle from lyrics (the redesign's mic, on until switched off, issue #12),
+Keep backing vocals; Rest in long breaks), with Instruments or Combined chosen a slider each for the drums, the bass and Other, Toggle from lyrics (the redesign's mic, on until switched off, issue #12),
 Ignore heat warnings, and under Advanced Runs on (Automatic: the Neural Engine
 beside the CPU; CPU only) and Prepare after updates, all applying straight away. Lock screen, on the main
 page under either look, opens the lock screen widget's page, titled Lock screen: Widget (the line in place of the artist, Artist in the title, which makes the title "Song · Artist" while a line is in the artist's row,
