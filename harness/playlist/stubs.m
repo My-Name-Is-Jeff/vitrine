@@ -51,3 +51,7 @@ NSString *SGTabIconSymbolName(UIView *icon) { return nil; }
 void MSHookMessageEx(Class cls, SEL sel, IMP replacement, IMP *original) {}
 // The id check of SGRPhotoPick.m, asked only for an artist's photo, which the harness shows none of.
 NSString *SGRPlainID(NSString *identifier) { return nil; }
+
+// Kit/SGRPlainCheck.x: Plain checkmark is off, as it is by default.
+BOOL SGRPlainCheckOn(void) { return NO; }
+void SGRBounceCheck(UIImageView *check) {}
