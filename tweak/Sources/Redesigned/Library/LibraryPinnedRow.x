@@ -38,13 +38,20 @@ static NSCollectionLayoutSection *rowOf(NSCollectionLayoutSection *pins, id<NSCo
     return row;
 }
 
+// Spotify's pins, told from any other first section by what only theirs has (9.1.90 and 9.2.10): rows eight points apart
+// with eight under the last, a heading, and insets that leave the safe area alone.
+static BOOL isPins(NSCollectionLayoutSection *made) {
+    return made.contentInsetsReference != UIContentInsetsReferenceSafeArea && made.interGroupSpacing > 0
+        && made.contentInsets.bottom > 0 && made.boundarySupplementaryItems.count > 0;
+}
+
 #pragma mark - the card
 
 static char kCardKey;   // on a cell
 
 // An artist's picture comes already cut to a circle: it is clear just inside its corner, where a cover with the corners
 // of a row's (4 of 64) is not. The tile says nothing else of its kind.
-static BOOL isRound(UIImage *image) {
+BOOL SGRPictureIsRound(UIImage *image) {
     if (!image.CGImage) return NO;
     uint8_t alpha = 0;
     CGContextRef pixel = CGBitmapContextCreate(&alpha, 1, 1, 8, 1, NULL, (CGBitmapInfo)kCGImageAlphaOnly);
@@ -94,7 +101,7 @@ static BOOL isRound(UIImage *image) {
 - (void)show:(UIImage *)image {
     if (image == _cover.image) return;
     _cover.image = image;
-    BOOL round = isRound(image);
+    BOOL round = SGRPictureIsRound(image);
     if (round == _round) return;
     _round = round;
     _holder.layer.cornerRadius = 0;
@@ -195,18 +202,40 @@ static void dressPin(UICollectionViewCell *cell) {
 - (id)initWithSectionProvider:(UICollectionViewCompositionalLayoutSectionProvider)provider configuration:(id)configuration {
     return %orig(^NSCollectionLayoutSection *(NSInteger section, id<NSCollectionLayoutEnvironment> environment) {
         NSCollectionLayoutSection *made = provider(section, environment);
-        if (section > 0 || made.contentInsetsReference == UIContentInsetsReferenceSafeArea) return made;
+        if (section > 0 || !isPins(made)) return made;
         return rowOf(made, environment);
     }, configuration);
 }
 %end
 
-// The layout last picked with that button, kept for each account and read as Library opens, back to the tiles.
-static void pickTiles(void) {
+// The layout last picked with that button, kept for each account and read as Library opens: the tiles while the row is
+// on. What it was waits beside it, under a name of ours, until the row is off again.
+static NSString *const kAsideSuffix = @".vitrine.aside";
+// Not one of the mod's own names: Reset all settings takes those away, and it is then that the layout has to come back.
+static NSString *const kKeptKey = @"vitrine.library.pinLayoutAside";
+
+static void eachPinLayout(NSString *suffix, void (^take)(NSUserDefaults *defaults, NSString *key)) {
     NSArray *keys = CFBridgingRelease(CFPreferencesCopyKeyList(kCFPreferencesCurrentApplication, kCFPreferencesCurrentUser, kCFPreferencesAnyHost));
-    for (NSString *key in keys) if ([key hasPrefix:@"ios-feature-yourlibraryx-"] && [key hasSuffix:@"-pinsViewMode"]) {
-        [NSUserDefaults.standardUserDefaults setObject:@"compactGrid" forKey:key];
-    }
+    for (NSString *key in keys) if ([key hasPrefix:@"ios-feature-yourlibraryx-"] && [key hasSuffix:suffix]) take(NSUserDefaults.standardUserDefaults, key);
+}
+
+static void pickTiles(void) {
+    eachPinLayout(@"-pinsViewMode", ^(NSUserDefaults *defaults, NSString *key) {
+        id layout = [defaults objectForKey:key];
+        if (!layout || [layout isEqual:@"compactGrid"]) return;
+        [defaults setObject:layout forKey:[key stringByAppendingString:kAsideSuffix]];
+        [defaults setObject:@"compactGrid" forKey:key];
+        SGSetEnabled(kKeptKey, YES);
+    });
+}
+
+static void giveLayoutBack(void) {
+    if (!SGFlag(kKeptKey, NO)) return;
+    eachPinLayout([@"-pinsViewMode" stringByAppendingString:kAsideSuffix], ^(NSUserDefaults *defaults, NSString *key) {
+        [defaults setObject:[defaults objectForKey:key] forKey:[key substringToIndex:key.length - kAsideSuffix.length]];
+        [defaults removeObjectForKey:key];
+    });
+    SGSetEnabled(kKeptKey, NO);
 }
 
 BOOL SGRLibraryPinnedRowAvailable(void) {
@@ -217,6 +246,7 @@ BOOL SGRLibraryPinnedRowAvailable(void) {
 
 %ctor {
     if (SGHidden(SGRKeyLibraryPinnedRow) && SGRLibraryPinnedRowAvailable()) SGRedesignForceFlags(@"library pinned row", @{@"ios-feature-yourlibaryx.pinned_grid_style": @"always"});
+    if (!SGRedesignedUI() || !SGHidden(SGRKeyLibraryPinnedRow)) giveLayoutBack();
     if (!SGRedesignedUI() || !SGHidden(SGRKeyLibraryPinnedRow) || !SGRLibraryPinnedRowAvailable()) return;
     pickTiles();
     %init;

@@ -37,3 +37,5 @@ UIViewController *SGRLibrarySettingsPage(void);
 #define SGRKeyLibraryPinnedRow @"spotifyglass.redesign.library.pinnedRow"
 // Whether this Spotify draws its pins in the section the row is made of: from 9.1.90. Older ones have the flag, over another layout.
 BOOL SGRLibraryPinnedRowAvailable(void);
+// An artist's picture comes already cut to a circle.
+BOOL SGRPictureIsRound(UIImage *image);
