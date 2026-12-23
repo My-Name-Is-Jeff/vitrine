@@ -154,7 +154,7 @@ static NSMutableArray<UIView *> *controlsIn(UIView *header, NSArray<NSString *> 
 // Puts the controls at the header's trailing edge, the last of them flush against it and each keeping the width
 // it has, and answers where the leading edge of the first of them fell.
 static CGFloat placeTrailing(UIView *header, NSArray<UIView *> *controls) {
-    CGFloat right = header.bounds.size.width - kRowInset;
+    CGFloat right = header.bounds.size.width - kRowInset - SGRSideInsets(header).right;
     for (UIView *control in controls.reverseObjectEnumerator) {
         CGFloat width = control.bounds.size.width;
         // The center is where Auto Layout put the control, whatever transform is on it; its frame is not.
@@ -276,7 +276,7 @@ static NSArray<UIView *> *placeRoot(UIView *header) {
     }
 
     CGRect row = SGFrameIn(trailing.firstObject, header);
-    layoutTitle(header, spotifyTitle, SGRSideMargin, leading, CGRectGetMidY(row));
+    layoutTitle(header, spotifyTitle, SGRSideMargin + SGRSideInsets(header).left, leading, CGRectGetMidY(row));
     for (UIView *control in trailing) watchRow(control.superview, header, placeRoot);
     return trailing;
 }
@@ -294,7 +294,7 @@ static NSArray<UIView *> *placeFolder(UIView *header) {
     ], keys, NO);
     if (!placed.count && !back) return placed;
 
-    CGFloat trailingEdge = placed.count ? placeTrailing(header, placed) : header.bounds.size.width - kRowInset;
+    CGFloat trailingEdge = placed.count ? placeTrailing(header, placed) : header.bounds.size.width - kRowInset - SGRSideInsets(header).right;
     if (SGBelowiOS26() && back.bounds.size.width >= 1) SGRGlassInside(back, &kRoundGlassKey, 44);
     UIView *more = SGRFindByIdentifier(header, @"YourLibraryFolderHeader.contextMenu", &kMenuKey);
     UIView *plus = SGRFindByIdentifier(header, @"YourLibraryFolderHeader.plus", &kFolderPlusKey);
@@ -314,7 +314,7 @@ static NSArray<UIView *> *placeFolder(UIView *header) {
 
     if (back) [placed insertObject:back atIndex:0];
     CGRect rowFrame = SGFrameIn(placed.firstObject, header);
-    CGFloat leading = back ? CGRectGetMaxX(rowFrame) + SGRGrid : SGRSideMargin;
+    CGFloat leading = back ? CGRectGetMaxX(rowFrame) + SGRGrid : SGRSideMargin + SGRSideInsets(header).left;
     layoutTitle(header, spotifyTitle, leading, trailingEdge, CGRectGetMidY(rowFrame));
     for (UIView *control in placed) watchRow(control.superview, header, placeFolder);
     return placed;

@@ -25,15 +25,32 @@
 static const CGFloat kWashHeight = 480;
 
 @interface SGRSearchWash : UIView
+@property (nonatomic, readonly) CAGradientLayer *gradient;
 @end
 @implementation SGRSearchWash
-+ (Class)layerClass {
-    return CAGradientLayer.class;
+- (instancetype)initWithFrame:(CGRect)frame {
+    if ((self = [super initWithFrame:frame])) {
+        _gradient = [CAGradientLayer layer];
+        [self.layer addSublayer:_gradient];
+    }
+    return self;
 }
 - (void)layoutSubviews {
     [super layoutSubviews];
-    CGFloat height = self.bounds.size.height;
-    ((CAGradientLayer *)self.layer).endPoint = CGPointMake(0.5, height > 0 ? MIN(1, kWashHeight / height) : 1);
+    CGRect frame = self.bounds;
+    CGFloat height = frame.size.height;
+    // On a phone on its side Spotify's results start beside the notch, and the color goes on to the edge of the screen.
+    if (SGRAppTurns()) {
+        BOOL sideways = SGRSideways(self.window);
+        CGRect screen = [self convertRect:self.window.bounds fromView:nil];
+        if (sideways) frame = CGRectMake(CGRectGetMinX(screen), 0, screen.size.width, height);
+        self.superview.clipsToBounds = !sideways;
+    }
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    _gradient.frame = frame;
+    _gradient.endPoint = CGPointMake(0.5, height > 0 ? MIN(1, kWashHeight / height) : 1);
+    [CATransaction commit];
 }
 @end
 
@@ -45,12 +62,11 @@ static void paint(UICollectionView *list, UIColor *color) {
         if (!color) return;
         wash = [SGRSearchWash new];
         wash.userInteractionEnabled = NO;
-        CAGradientLayer *layer = (CAGradientLayer *)wash.layer;
-        layer.startPoint = CGPointMake(0.5, 0);
+        wash.gradient.startPoint = CGPointMake(0.5, 0);
         objc_setAssociatedObject(list, &kWashKey, wash, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         list.backgroundView = wash;
     }
-    CAGradientLayer *layer = (CAGradientLayer *)wash.layer;
+    CAGradientLayer *layer = wash.gradient;
     UIColor *top = color ?: UIColor.blackColor;
     NSArray *colors = @[(id)top.CGColor, (id)[top colorWithAlphaComponent:0].CGColor];
     if ([layer.colors isEqualToArray:colors]) return;

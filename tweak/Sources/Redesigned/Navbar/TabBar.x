@@ -14,6 +14,7 @@
 #import "Core/SGCore.h"
 #import "Navbar.h"
 #import "TabBarGeometry.h"
+#import "Redesigned/Kit/SGRSideways.h"
 #import "Redesigned/Kit/SGRTokens.h"
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
 #import "Shared/Player/PlayerEvents.h"
@@ -934,6 +935,9 @@ static void syncBarCore(UIView *stockBar, NSArray<UIView *> *sources, UIView *ac
     if (!sources.count) return;
     BOOL hideLabels = SGHidden(SGRKeyNavbarHideLabels);
     BOOL input = search && inputOwnsBar(active);
+    // One row with the card while the app is on its side (TabBarMinimize.x), from the bar's first pass there.
+    static BOOL wasSideways;
+    if (SGRSideways(stockBar.window) != wasSideways) sg_minimized = sg_minimizedTarget = wasSideways = !wasSideways;
     if (input) sg_minimized = sg_minimizedTarget = NO;
     if (SGHidden(SGRKeyBottomSearch) && active && !SGRIsSearchTab(active)) sg_lastNonSearchTab = active;
 
@@ -1699,9 +1703,18 @@ static CGRect platterEdges(UIView *stockBar, UIView *host) {
     return CGRectInset([stockBar convertRect:stockBar.bounds toView:host], kPlatterInset, 0);
 }
 
+void SGRTabBarTurned(void) {
+    SGRSystemTabBar *bar = sg_stockBar ? objc_getAssociatedObject(sg_stockBar, &kBarKey) : nil;
+    for (UITabBarItem *item in bar.items) {
+        NSString *title = item.title;
+        item.title = nil;
+        item.title = title;
+    }
+}
+
 BOOL SGRTabBarKeepsMinimized(void) {
     // At an iPad's width Spotify's own transition runs (followTransition in PlayerMorph.x).
-    return !SGRLegacyTabBarOn() && SGEnabled(SGRKeyNavbarKeepMinimized) && !SGRReduceMotion() &&
+    return !SGRLegacyTabBarOn() && ((SGEnabled(SGRKeyNavbarKeepMinimized) && !SGRReduceMotion()) || SGRSideways(sg_stockBar.window)) &&
            sg_stockBar.window.traitCollection.horizontalSizeClass != UIUserInterfaceSizeClassRegular;
 }
 
@@ -1726,7 +1739,9 @@ CGRect SGRTabBarInlineSlot(UIView *host, CGFloat height) {
     CGFloat right = hasApart
         ? CGRectGetMaxX(trail) - inset - apartItemW - gap
         : CGRectGetMaxX([stockBar convertRect:stockBar.bounds toView:host]) - inset;
-    CGFloat middle = CGRectGetMinY(lead) + kApartItemWidth / 2.0;
+    // On a phone on its side the bar has two heights, 83 as upright and 69, and UIKit's circle is as tall as what is over the inset.
+    CGFloat circle = SGRSideways(host.window) ? lead.size.height - kPlatterInset : kApartItemWidth;
+    CGFloat middle = CGRectGetMinY(lead) + circle / 2.0;
     if (sg_searchMode) {
         CGRect search = [bar.superview convertRect:systemSearchSlot(bar.superview) toView:host];
         left = CGRectGetMinX(search);
