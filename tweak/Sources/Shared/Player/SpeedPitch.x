@@ -70,6 +70,7 @@
 #import "Core/SGCore.h"
 #import "Core/SGRebind.h"
 #import "Headers/SPTPlayer.h"
+#import "NowPlayingExtras.h"
 #import "PlayerState.h"
 #import "SpeedPitch.h"
 #import "SGMixerLimit.h"
@@ -93,7 +94,8 @@ static float sg_speed = 1, sg_semitones;     // main thread
 static BOOL sg_speedWaits;                   // for a connected mixer, to play at wantedSpeed()
 // The speed and pitch of every song without its own (SpeedPitch.h), and what they were as the song playing began.
 static float sg_generalSpeed = 1, sg_generalSemitones, sg_speedBefore = 1, sg_semitonesBefore;
-static NSString *sg_song;                    // the track playing
+static BOOL sg_generalHeard;                 // a song played at them since the launch, or they were chosen since
+static NSString *sg_song, *sg_nextSong;      // the track heard, and the last one reported, which Sing may still hold back
 static BOOL sg_held;                         // SGPlayerHoldSpeed
 static const NSUInteger kKeptSongs = 300;
 static NSString *const kSavedSpeed = @"spotifyglass.speed.savedRate";
@@ -1199,7 +1201,7 @@ static void apply(void) {
 }
 
 static float wantedSpeed(void);
-static void setSpeed(double speed);
+static void noteHeard(void), takeUp(float speed);
 
 // A speed or pitch chosen before the output started, or kept across a new format or another output, applies
 // now: apply() makes the unit again when the rate or the channels changed, and puts it back in, reset, after
@@ -1208,7 +1210,8 @@ static void applyToFormat(void) {
     dispatch_async(dispatch_get_main_queue(), ^{
         // Do not change Spotify's playback clock until the mixer can really
         // apply the saved rate. The ordinary setter arms the clock correctly.
-        if (sg_speedWaits && tapped()) setSpeed(wantedSpeed());
+        noteHeard();
+        if (sg_speedWaits && tapped()) takeUp(wantedSpeed());
         else if (sg_speed != 1 || sg_semitones != 0) apply();
     });
 }
@@ -1328,16 +1331,18 @@ static void rearmClock(CFAbsoluteTime from) {
 
 // Starts the own clock from Spotify's, which is right until the speed leaves 1x or the first silence is left out, so
 // before either. The position is read as Spotify counts it: Sing's -position, outside this file's, takes its lead off
-// what this one returns.
+// what this one returns. While another device plays it starts silent, as no sound comes to count.
 static void startClock(void) {
     SPTPlayerState *state = SGPlayerState();
     sg_spotifyPosition = -1;
     [state position];
     double position = sg_spotifyPosition, lead = leadOfState(state), held = heldLeadNow();
+    BOOL elsewhere = playsElsewhere(state);
     os_unfair_lock_lock(&sg_clockLock);
     if (!sg_clock.on && !sg_clock.armed && state && position >= 0) {
         sg_clock = (typeof(sg_clock)){.on = YES, .position = position - lead, .heard = heardSeconds(), .speed = sourceSpeed(state), .lead = held,
-                                      .played = playedSeconds(), .playedAt = CFAbsoluteTimeGetCurrent()};
+                                      .played = playedSeconds(), .playedAt = CFAbsoluteTimeGetCurrent(),
+                                      .silent = elsewhere ? state.timestamp.timeIntervalSinceReferenceDate : 0};
         sg_clockTrack = trackOf(state);
     }
     os_unfair_lock_unlock(&sg_clockLock);
@@ -1447,12 +1452,25 @@ static float wantedSemitones(void) {
     return within(ownValues()[@"pitch"], sg_generalSemitones, -12, 12);
 }
 
+static void noteHeard(void) {
+    if (sg_song && tapped() && !ownValues()) sg_generalHeard = YES;
+}
+
+// A speed Spotify has no word of: what waits for the song's next line or draws its time is told, and the system's bar.
+static void takeUp(float speed) {
+    setSpeed(speed);
+    SGReportPlayerStateAgain();
+    double rate = SGPlayerState().playbackSpeed;
+    if (rate > 0) SGNowPlayingSetRate(rate);
+}
+
 static void playWanted(void) {
+    noteHeard();
     float speed = wantedSpeed(), semitones = wantedSemitones();
     if (semitones != sg_semitones) setPitch(semitones);
     if (sg_held) return;
     if (!tapped()) sg_speedWaits = speed != sg_speed;
-    else if (speed != sg_speed) setSpeed(speed);
+    else if (speed != sg_speed) takeUp(speed);
 }
 
 static void keepOwn(float speed, float semitones) {
@@ -1460,12 +1478,13 @@ static void keepOwn(float speed, float semitones) {
 }
 
 static void songBegan(NSString *song) {
-    if (!song || [song isEqualToString:sg_song]) return;
-    sg_song = song;
-    sg_speedBefore = sg_generalSpeed;
-    sg_semitonesBefore = sg_generalSemitones;
+    if (!song || [song isEqualToString:sg_nextSong]) return;
+    sg_nextSong = song;
     dispatch_block_t play = ^{
-        if (![song isEqualToString:sg_song]) return;
+        if (![song isEqualToString:sg_nextSong]) return;
+        sg_song = song;
+        sg_speedBefore = sg_generalSpeed;
+        sg_semitonesBefore = sg_generalSemitones;
         playWanted();
         [NSNotificationCenter.defaultCenter postNotificationName:SGPlayerSongSpeedDidChangeNotification object:nil];
     };
@@ -1509,7 +1528,10 @@ void SGPlayerHoldSpeed(double speed) {
 
 void SGSetPlayerSpeed(double speed) {
     if (!tapped()) return;
-    if (!SGPlayerSongKeepsSpeed()) sg_generalSpeed = (float)speed;
+    if (!SGPlayerSongKeepsSpeed()) {
+        sg_generalSpeed = (float)speed;
+        sg_generalHeard = YES;
+    }
     setSpeed(speed);
 }
 
@@ -1536,10 +1558,11 @@ void SGPlayerRememberSpeedPitchChanged(BOOL on) {
         saveValue(kSavedSpeed, sg_generalSpeed);
         saveValue(kSavedPitch, sg_generalSemitones);
     } else {
-        // The last launch's, which no song has played at yet.
-        if (sg_speedWaits && !SGPlayerSongKeepsSpeed()) {
-            sg_generalSpeed = sg_speed;
-            sg_speedWaits = NO;
+        // The last launch's, which no song has played at yet. A song without its own has the pitch already.
+        if (!sg_generalHeard) {
+            sg_generalSpeed = sg_speedBefore = 1;
+            if (SGPlayerSongKeepsSpeed()) sg_generalSemitones = sg_semitonesBefore = 0;
+            sg_speedWaits = !tapped() && wantedSpeed() != sg_speed;
         }
         SGPrefsWriteUnmemoized(^{
             [NSUserDefaults.standardUserDefaults removeObjectForKey:kSavedSpeed];

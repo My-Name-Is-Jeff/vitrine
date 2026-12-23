@@ -55,6 +55,10 @@ static SPTPlayerTrack *sg_track;
 static SPTPlayerState *sg_state;
 SPTPlayerState *SGPlayerState(void) { return sg_state; }
 void SGAddPlayerStateObserver(id observer) {}
+static int sg_reportedAgain;
+static double sg_infoRate;
+void SGReportPlayerStateAgain(void) { sg_reportedAgain++; }
+void SGNowPlayingSetRate(double rate) { sg_infoRate = rate; }
 static double sg_ownSpeed = 1;      // the episode's, applied before the mixer
 static void reportAt(double position, BOOL paused) {
     sg_state = [SPTPlayerState new];
@@ -304,6 +308,81 @@ static void expectSpeed(NSString *what, double speed, float pitch) {
     if (!right) sg_failed++;
 }
 
+static void check(NSString *what, BOOL right) {
+    printf("  %s%s\n", what.UTF8String, right ? "" : "   FAILED");
+    if (!right) sg_failed++;
+}
+
+static double sg_leadHeld;
+static double heldLead(void) { return sg_leadHeld; }
+static double noLead(SPTPlayerState *state) { return 0; }
+
+// Karaoke holds the end of the song before when the next one is reported.
+static void testHeldSong(void) {
+    puts("a change made while Karaoke still plays the song before");
+    NSString *first = @"spotify:track:first", *second = @"spotify:track:second";
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeySpeedSongs];
+    begin(first);
+    SGPlayerSetLeadReaders(heldLead, noLead);
+    sg_leadHeld = 0.3;
+    begin(second);
+    SGPlayerSetSongKeepsSpeed(YES);
+    SGSetPlayerSpeed(1.5);
+    SGRememberPlayerSpeed();
+    check(@"goes to the song heard", SGKeptFor(SGKeySpeedSongs, first) && !SGKeptFor(SGKeySpeedSongs, second));
+    int reported = sg_reportedAgain;
+    CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.4, false);
+    expectSpeed(@"and the next song plays at the general speed", 1, 0);
+    check(@"which the state's observers and the system's info are told", sg_reportedAgain == reported + 1 && sg_infoRate == 1);
+    SGPlayerSetLeadReaders(NULL, NULL);
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeySpeedSongs];
+}
+
+// The slider moved while another device plays: Spotify's clock shows on, at Spotify's speed.
+static void testSetElsewhere(void) {
+    puts("a speed set while another device plays");
+    sg_clock = (typeof(sg_clock)){0};
+    memset(&sg_lastReport, 0, sizeof sg_lastReport);
+    sg_now += 100;
+    reportAt(30, NO);
+    sg_now += 3;
+    (void)sg_state.playbackSpeed;
+    SGSetPlayerSpeed(1.5);
+    double worst = 0;
+    for (int i = 0; i < 50; i++, sg_now += 0.1) worst = MAX(worst, fabs(sg_state.position - (30 + sg_now - sg_state.stamp.timeIntervalSinceReferenceDate)));
+    expect(@"the position for the next 5 s", worst, 0.002);
+    sg_at = 0;
+    if (atomic_load(&sg_trim)) SGTrimSilenceReset(atomic_load(&sg_trim));
+    sg_place = 40;
+    sg_from = 0;
+    reportAt(40, NO);
+    playFor(1, NULL);
+    expect(@"played here again", playFor(20, NULL), 0.002);
+    SGSetPlayerSpeed(1);
+}
+
+// Remember is turned off before anything played, on a song with its own speed.
+static void testForgotten(void) {
+    puts("Remember turned off after a launch");
+    NSString *own = @"spotify:track:own", *other = @"spotify:track:other";
+    SGKeepFor(SGKeySpeedSongs, own, @{@"speed": @1.5, @"pitch": @2}, kKeptSongs);
+    sg_generalSpeed = sg_speedBefore = 1.25;
+    sg_generalSemitones = sg_semitonesBefore = sg_semitones = 3;
+    sg_generalHeard = NO;
+    sg_speedWaits = YES;
+    sg_reachable = YES;     // the output is, as at every launch; the mixer is not connected yet
+    atomic_store(&sg_music, NULL);
+    begin(own);
+    SGPlayerRememberSpeedPitchChanged(NO);
+    atomic_store(&sg_music, sg_output);
+    applyToFormat();
+    CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.02, false);
+    expectSpeed(@"the song has its own", 1.5, 2);
+    begin(other);
+    expectSpeed(@"the next one none of the last launch's", 1, 0);
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeySpeedSongs];
+}
+
 static void testSongs(void) {
     puts("a song with its own speed and pitch");
     NSString *own = @"spotify:track:own", *other = @"spotify:track:other", *third = @"spotify:track:third";
@@ -387,6 +466,9 @@ int main(void) {
         testLateReports(0);
         testLateReports(0.5);
         testSongs();
+        testHeldSong();
+        testSetElsewhere();
+        testForgotten();
         puts(sg_failed ? "FAILED" : "all passed");
     }
     return sg_failed ? 1 : 0;

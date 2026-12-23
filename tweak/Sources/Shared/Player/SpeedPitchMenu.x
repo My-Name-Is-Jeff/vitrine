@@ -132,6 +132,7 @@ static char kBlockKey, kDecidedKey, kWatchedKey, kShownAtKey, kRowsInKey;
     float _shownSpeed, _shownPitch, _shownReverb;
     NSTimeInterval _speedSentAt;
     BOOL _speedPending;
+    NSSet<UISlider *> *_dropped;   // under a finger since before the song changed: moved for that one, not this
 }
 
 static UIImage *symbol(NSString *name, CGFloat size, UIImageSymbolWeight weight) {
@@ -269,7 +270,7 @@ static void placeTick(UISlider *slider) {
     [_keeps addTarget:self action:@selector(keepsChanged) forControlEvents:UIControlEventValueChanged];
     for (UIView *view in @[_speedName, _speedValue, _speed, _pitchName, _pitchValue, _pitch, _reverbName, _reverbValue, _reverb,
                            _followsName, _follows, _keepsName, _keeps]) [_panel addSubview:view];
-    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refresh) name:SGPlayerSongSpeedDidChangeNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(songChanged) name:SGPlayerSongSpeedDidChangeNotification object:nil];
 
     if (SGPlayerMenuOffersAnimatedArtwork()) {
         _animatedRow = [UIView new];
@@ -411,11 +412,21 @@ static NSString *pitchText(float pitch) {
     return [NSString stringWithFormat:@"%@%.0f", pitch > 0 ? @"+" : @"−", fabsf(pitch)];
 }
 
+- (BOOL)holds:(UISlider *)slider {
+    return slider.tracking && ![_dropped containsObject:slider];
+}
+
+- (void)songChanged {
+    _speedPending = NO;
+    _dropped = [NSSet setWithArray:[@[_speed, _pitch] filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"tracking == YES"]]];
+    [self refresh];
+}
+
 // What the player and the pitch say now, onto the controls (not while a finger is on one).
 - (void)refresh {
     BOOL speedAllowed = SGPlayerSpeedAllowed(), pitchAvailable = SGPlayerPitchAvailable();
-    if (!_speed.tracking) _shownSpeed = snappedSpeed(SGPlayerSpeed());
-    if (!_pitch.tracking) _shownPitch = SGPlayerPitch();
+    if (![self holds:_speed]) _shownSpeed = snappedSpeed(SGPlayerSpeed());
+    if (![self holds:_pitch]) _shownPitch = SGPlayerPitch();
     if (!_reverb.tracking) _shownReverb = SGPlayerReverb();
     _reverb.value = _shownReverb;
     _speed.value = _shownSpeed;
@@ -517,6 +528,10 @@ static NSString *pitchText(float pitch) {
 }
 
 - (void)sliderMoved:(UISlider *)slider {
+    if ([_dropped containsObject:slider]) {
+        slider.value = slider == _speed ? _shownSpeed : _shownPitch;
+        return;
+    }
     if (slider == _speed) {
         float speed = snappedSpeed(slider.value);
         if (speed == _shownSpeed) return;
@@ -550,6 +565,12 @@ static NSString *pitchText(float pitch) {
 }
 
 - (void)sliderReleased:(UISlider *)slider {
+    if ([_dropped containsObject:slider]) {
+        NSMutableSet *left = [_dropped mutableCopy];
+        [left removeObject:slider];
+        _dropped = left;
+        return;
+    }
     if (slider == _speed) {
         slider.value = _shownSpeed;
         if (_speedPending || snappedSpeed(SGPlayerSpeed()) != _shownSpeed) [self sendSpeed];

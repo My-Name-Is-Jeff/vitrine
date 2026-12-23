@@ -494,7 +494,10 @@ Shared:
                   them alone while it plays. The general speed and pitch, which every other song plays at, go back to what
                   they were as the song began. Off forgets the song's. SpeedPitch.x changes over on the player's report of
                   the new song, after what Karaoke holds ahead has played (songBegan), through the setter the slider uses,
-                  so the clock, the bucket's limit and the trimmer follow. In a Mix crossfade both songs come out of the one
+                  so the clock, the bucket's limit and the trimmer follow. Until then the switch and the sliders mean the song still
+                  heard, and a slider under a finger as the songs change lets go. Spotify reports nothing of the new
+                  speed, so its last state goes to the observers again and the now playing info is sent with the new rate
+                  (takeUp), for the lyrics that sleep until the next line and the system's bar. In a Mix crossfade both songs come out of the one
                   mixer, so the old one's end plays at the new one's speed. The hold on the cover is no choice of a speed
                   (SGPlayerHoldSpeed): lifted, it goes to the speed of the song playing by then. A new
                   format on either side of the output while it runs (a route to another rate, Spotify handing it
