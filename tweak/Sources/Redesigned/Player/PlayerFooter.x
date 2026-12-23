@@ -672,7 +672,11 @@ static NSString *connectName(UIView *connect) {
 // leaves Connect where Spotify put it, and `host` looks again on the next turn of the run loop.
 UIView *SGRPlayerConnectGlyphIn(UIView *host, UIView *connect) {
     if (connect) sg_connect = connect;
-    [connect layoutIfNeeded];
+    // From the host's own child down: until the view holding Connect is laid out, Connect sits half its width too far left
+    // in it, and the glyph measured there was moved that much too far right (over the DJ's Queue glyph with a long name).
+    UIView *child = connect;
+    while (child.superview && child.superview != host) child = child.superview;
+    [child layoutIfNeeded];
     UIView *glyph = connectGlyphIn(connect);
     static NSUInteger lookedAgain;   // a Connect with no glyph at all is left alone after this many
     if (glyph) lookedAgain = 0;
@@ -814,6 +818,74 @@ void SGRPlayerLowerRow(UIView *row) {
     });
 }
 
+#pragma mark - shuffle and repeat on the queue button
+
+static __weak UIView *sg_badgedQueue;
+
+// A light disc with `symbol` cut out of it.
+static UIImage *cutDisc(NSString *symbol) {
+    UIImage *glyph = [UIImage systemImageNamed:symbol withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:10 weight:UIImageSymbolWeightBold]];
+    return [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(21, 21)] imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        [[UIColor colorWithWhite:1 alpha:SGRIncreaseContrast() ? 1 : 0.62] setFill];
+        [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(0, 0, 21, 21)] fill];
+        CGSize size = glyph.size;
+        [glyph drawInRect:CGRectMake((21 - size.width) / 2, (21 - size.height) / 2, size.width, size.height)
+                blendMode:kCGBlendModeDestinationOut alpha:1];
+    }];
+}
+
+// Shuffle and repeat hidden under Hide on the player leave nothing to say they are on: the queue button says it
+// for the hidden one, with a disc over its glyph's top right and a VoiceOver value.
+static void keepQueueBadge(SPTPlayerState *state) {
+    static char kBadgeViewKey, kShownKey, kContrastKey;
+    UIView *queue = sg_badgedQueue;
+    if (!queue) return;
+    SPTPlayerOptions *options = [state respondsToSelector:@selector(options)] ? state.options : nil;
+    NSMutableArray<NSString *> *on = [NSMutableArray array];
+    NSString *symbol = nil;
+    if (SGHidden(SGRKeyPlayerHideShuffle) && options.shufflingContext) {
+        symbol = @"shuffle";
+        [on addObject:SGL(@"Shuffle on")];
+    }
+    if (SGHidden(SGRKeyPlayerHideRepeat) && (options.repeatingTrack || options.repeatingContext)) {
+        symbol = symbol ?: options.repeatingTrack ? @"repeat.1" : @"repeat";
+        [on addObject:options.repeatingTrack ? SGL(@"Repeat one on") : SGL(@"Repeat on")];
+    }
+    NSString *value = on.count ? [on componentsJoinedByString:@", "] : nil;
+    UIImageView *badge = objc_getAssociatedObject(queue, &kBadgeViewKey);
+    NSString *shown = objc_getAssociatedObject(queue, &kShownKey);
+    // A button that never had a badge keeps whatever value Spotify gave it.
+    if (!value && !shown) return;
+    if (!badge) {
+        badge = [[UIImageView alloc] initWithFrame:CGRectMake(0, 0, 21, 21)];
+        objc_setAssociatedObject(queue, &kBadgeViewKey, badge, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        queue.clipsToBounds = NO;
+    }
+    if (badge.superview != queue) [queue addSubview:badge];
+    badge.center = CGPointMake(CGRectGetMidX(queue.bounds) + 20.5, CGRectGetMidY(queue.bounds) - 17.5);
+    if (![queue.accessibilityValue isEqualToString:value] && (value || queue.accessibilityValue)) queue.accessibilityValue = value;
+    // The disc is a picture, so it is drawn again when Increase Contrast changes too.
+    NSNumber *contrast = @(SGRIncreaseContrast());
+    if ((value == shown || [value isEqualToString:shown]) && [contrast isEqual:objc_getAssociatedObject(queue, &kContrastKey)]) return;
+    objc_setAssociatedObject(queue, &kShownKey, value, OBJC_ASSOCIATION_COPY_NONATOMIC);
+    objc_setAssociatedObject(queue, &kContrastKey, contrast, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    // The last disc stays in the view as it fades out.
+    if (symbol) badge.image = cutDisc(symbol);
+    void (^change)(void) = ^{ badge.alpha = symbol ? 1 : 0; };
+    if (!shown) badge.alpha = 0;
+    if (queue.window) SGRAnimate(SGRMotionRespond, change, nil);
+    else change();
+}
+
+// Repeat alone changing is a report, not a change (PlayerState.h), so every report is looked at.
+@interface SGRQueueBadgeWatcher : NSObject <SGPlayerStateObserver>
+@end
+@implementation SGRQueueBadgeWatcher
+- (void)playerStateDidReport:(SPTPlayerState *)state { keepQueueBadge(state); }
+- (void)playerStateDidChange:(SPTPlayerState *)state {}
+@end
+static SGRQueueBadgeWatcher *sg_badgeWatcher;
+
 %hook _TtC20NowPlaying_ModesImpl18FooterElementsUnit
 - (void)viewDidLayoutSubviews {
     %orig;
@@ -856,6 +928,9 @@ void SGRPlayerLowerRow(UIView *row) {
     lyrics.center = CGPointMake(round(width * (rtl ? kTrailing : kLeading)), rowY);
     SGRPlayerLyricsChanged();
 
+    sg_badgedQueue = queue;
+    keepQueueBadge(SGPlayerState());
+
     SGRPlayerLowerRow(host);
     SGRPlayerCoverConnect(arrangedAround(connect, host), glyph);
 
@@ -889,7 +964,6 @@ static char kGlyphSeenKey;
     NSValue *was = objc_getAssociatedObject(connect, &kGlyphSeenKey);
     if (was && CGRectEqualToRect(was.CGRectValue, seen)) return;
     objc_setAssociatedObject(connect, &kGlyphSeenKey, [NSValue valueWithCGRect:seen], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    if (!was) return;
     // The footer unit's view: the first ancestor a controller owns.
     for (UIView *v = connect.superview; v; v = v.superview) {
         if (!unitOf(v)) continue;
@@ -968,6 +1042,10 @@ static char kGlyphSeenKey;
 %ctor {
     if (!SGRedesignedUI()) return;
     %init;
+    if (SGHidden(SGRKeyPlayerHideShuffle) || SGHidden(SGRKeyPlayerHideRepeat)) {
+        sg_badgeWatcher = [SGRQueueBadgeWatcher new];
+        SGAddPlayerStateObserver(sg_badgeWatcher);
+    }
     if (SGRPlayerVolumeOn()) {
         %init(VolumeSlider);
         if (NSClassFromString(@"_TtC20Connect_VolumeUXImpl27RemoteVolumePopupController")) {

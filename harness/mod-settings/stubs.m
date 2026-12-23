@@ -7,6 +7,7 @@
 #import "Redesigned/Lyrics/LyricsLook.h"
 #import "App/ModSearchPage.h"
 #import "App/Pages.h"
+#import "Settings/SGPageStyle.h"
 #import "Redesigned/Library/Library.h"
 #import "Redesigned/Navbar/Navbar.h"
 #import "Redesigned/Search/Search.h"
@@ -35,6 +36,9 @@ UIViewController *SGRLyricsSettingsPage(NSString *title, NSString *intro, NSArra
 
 #define ROW(name) SGModRow *name(void) { return SGPageRow(@#name, ^UIViewController *{ return nil; }); }
 NSArray<SGModRow *> *SGAITranslatorRows(void) { return @[SGPageRow(@"SGAITranslatorRows", ^UIViewController *{ return nil; })]; }
+NSArray<SGModSection *> *SGAIKeySections(BOOL translators) { return @[SGSection(@"AI", @[SGPageRow(@"SGAIKeySections", ^UIViewController *{ return nil; })])]; }
+SGModRow *SGAITimeoutRow(void) { return SGPageRow(@"SGAITimeoutRow", ^UIViewController *{ return nil; }); }
+SGModRow *SGSpicyLyricsKeyRow(void) { return SGPageRow(@"SGSpicyLyricsKeyRow", ^UIViewController *{ return nil; }); }
 ROW(SGAppIconRow) ROW(SGGlassLyricsRow) ROW(SGLockScreenLyricsRow) ROW(SGLyricsMeaningsRow)
 ROW(SGLyricsTranslationLanguageRow) ROW(SGLyricsWordTimingRow) ROW(SGRLyricsTextSizesRow) ROW(SGLyricsDelayRow)
 ROW(SGSavedTranslationsRow) ROW(SGTranslateEverySongRow)
@@ -49,18 +53,23 @@ NSArray<SGModSection *> *SGNativePlayerScreenSections(void) { return @[]; }
 NSArray<NSDictionary *> *SGBlockedArtists(void) { return @[]; }
 NSArray<NSDictionary *> *SGBlockedSongs(void) { return @[]; }
 
-NSString *SGDSPSummary(void) { return @"Off"; }
-NSString *SGAutoMixSummary(void) { return @"Off"; }
-NSString *SGSingSummary(void) { return @"Off"; }
+// How often the values beside the chevrons were asked for (main.m's `ticks`).
+NSUInteger SGHarnessReads;
+NSString *SGDSPSummary(void) { SGHarnessReads++; return @"Off"; }
+NSString *SGAutoMixSummary(void) { SGHarnessReads++; return @"Off"; }
+NSString *SGSingSummary(void) { SGHarnessReads++; return @"Off"; }
 // An iPhone that reads headphone motion, with Spatial voice off.
 BOOL SGSingSpatialAvailable(void) { return YES; }
 BOOL SGSingSpatial(void) { return NO; }
-NSString *SGVibrationsSummary(void) { return @"Off"; }
+NSString *SGVibrationsSummary(void) { SGHarnessReads++; return @"Off"; }
 SGRPlayerBackgroundKind SGRPlayerBackground(void) { return SGRPlayerBackgroundStill; }
 NSArray<NSString *> *SGRPlayerBackgroundNames(void) { return @[@"Still"]; }
-NSString *SGRLyricsLookSummary(void) { return @"Apple Music"; }
+NSString *SGRLyricsLookSummary(void) { SGHarnessReads++; return @"Apple Music"; }
 
 void SGCheckForUpdate(BOOL force) {}
+NSString *SGUpdateVersion(void) { return nil; }
+NSString *SGUpdateStatus(void) { return @"up to date"; }
+NSString *const SGUpdateCheckedNotification = @"harness.update.checked";
 void SGWatchForUpdates(void) {}
 // Signing.m is the real one: its row stays away while the harness's own signature is sound, and its
 // "Signed until" row shows once the .app holds an embedded.mobileprovision (README).
@@ -93,6 +102,13 @@ void SGHapticAddonShareSoon(void) {}
 BOOL SGHapticEverywhereOffered(void) { return NO; }
 BOOL SGHapticRelayAvailable(void) { return NO; }
 void SGHapticRelaySendLockArt(void) {}
-// The root page without its pull-to-search (ModSearchPage.m).
-@implementation SGModSearchPage
-@end
+// What the Kit's glass asks the rest of the redesign for.
+UIColor *SGRAccentColor(void) { return SGGreen(); }
+void SGRHoldClear(UIView *view) {}
+void SGRSetSheetPaintRoot(UIView *root) {}
+BOOL SGRSetTemporaryAlphaGuard(UIView *view, BOOL (^guard)(void)) { return NO; }
+BOOL SGRWatchLayout(UIView *view, void (^laidOut)(UIView *view)) { return NO; }
+
+// No Encore glyphs here: the settings row takes its system arrow.
+UIView *SGTabIconView(NSString *name, BOOL symbol, UIColor *color) { return nil; }
+NSString *SGTabIconSymbolName(UIView *icon) { return nil; }
