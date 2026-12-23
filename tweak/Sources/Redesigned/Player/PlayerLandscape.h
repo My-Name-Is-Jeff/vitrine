@@ -1,15 +1,11 @@
 // The landscape player's own parts (PlayerLandscape.x). Threading: main thread only.
 #import <UIKit/UIKit.h>
 
-// The picture of the playing track along the screen's leading edge, from the top to the bottom, dissolving into
+// The picture of the playing track along the screen's leading edge, from the top to the bottom, fading into
 // what is behind it at its trailing end (PlayerLandscapeCover.m): the animated artwork's clip while the player has
 // one, else the cover.
 @interface SGRLandscapeCover : UIView
-// How wide the picture is drawn. It reaches SGRLandscapeCoverReach of this as it dissolves, which is how wide the
-// view is to be.
-@property (nonatomic) CGFloat pictureWidth;
 @end
-extern const CGFloat SGRLandscapeCoverReach;
 
 // A progress bar with the time played and the time left under it (PlayerScrubber.m). A finger anywhere on it moves
 // it by as much as the finger moves, from where it was, as the volume row does.

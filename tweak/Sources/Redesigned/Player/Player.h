@@ -23,7 +23,7 @@
 //     PlayerVisualiser.m the Visualizer background: a calm spectrum of the song in the cover's colors, read
 //                        through SGRSpectrum.m from the audio effects' tap on Spotify's output
 //     PlayerLandscape.x  the player turned sideways with the phone, on a screen of its own, with PlayerLandscapeCover.m
-//                        (the cover melting into the background) and PlayerScrubber.m (its progress bar)
+//                        (the cover fading into the background) and PlayerScrubber.m (its progress bar)
 //     PlayerMenu.m       the more button's system menu: Share, Add to playlist and Add to queue on top, then
 //                        speed, pitch and reverb, the backgrounds it can switch to, and Spotify's other rows
 //                        under More (Redesigned/ContextMenu)
