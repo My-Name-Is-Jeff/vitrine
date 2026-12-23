@@ -17,30 +17,18 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGROrientation.h"
 #import "Redesigned/Navbar/Navbar.h"
+#import "Redesigned/Playlist/Playlist.h"
 #import "Shared/Player/PlayerEvents.h"
-
-// Its SPTEntityHeaderViewController, which follows the list.
-@protocol SGPlaylistHeaderScroll
-- (void)forceLayoutUpdate;
-@end
-
-// What SPTFreeTierPlaylistEncoreHeaderViewController keeps of its header's height (9.2.10).
-@protocol SGPlaylistHeaderHeights
-@property (nonatomic) double fullHeaderHeight;
-@property (nonatomic, readonly) double topAccessoryViewHeight;
-@property (nonatomic, readonly) NSLayoutConstraint *layoutGuideHeightConstraint;
-@property (nonatomic, weak, readonly) UIScrollView *parentScrollView;
-@property (nonatomic, weak, readonly) id<SGPlaylistHeaderScroll> entityHeaderViewController;
-- (void)update;
-@end
 
 static __weak UIViewController *sg_root;
 
 // Of what is presented over the app: Spotify's own sheets (a menu, a picker), the system's menus, which close when the app
-// turns, alerts, and the mod's pages.
+// turns, the system's alerts and share sheet, and the mod's pages with their popovers. Not the alert of the redesign's own
+// below iOS 26 (SGRAlertScreen), which nobody has seen on its side.
 static BOOL turns(UIViewController *presented) {
     if (SGClassNamed(presented.class, @"NavigationUI_SheetImpl") || SGClassNamed(presented.class, @"_UIContextMenu")) return YES;
     if ([presented isKindOfClass:UIAlertController.class] || [presented isKindOfClass:UIActivityViewController.class]) return YES;
+    if (presented.modalPresentationStyle == UIModalPresentationPopover) return YES;
     return [presented isKindOfClass:UINavigationController.class] && [((UINavigationController *)presented).topViewController isKindOfClass:SGPage.class];
 }
 

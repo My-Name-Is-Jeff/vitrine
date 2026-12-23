@@ -943,7 +943,8 @@ static void syncBarCore(UIView *stockBar, NSArray<UIView *> *sources, UIView *ac
     BOOL input = search && inputOwnsBar(active);
     // One row with the card while the app is on its side (TabBarMinimize.x), from the bar's first pass there.
     static BOOL wasSideways;
-    if (SGRSideways(stockBar.window) != wasSideways) sg_minimized = sg_minimizedTarget = wasSideways = !wasSideways;
+    BOOL sideways = SGRSideways(stockBar.window);
+    if (sideways != wasSideways) sg_minimized = sg_minimizedTarget = wasSideways = sideways;
     if (input) sg_minimized = sg_minimizedTarget = NO;
     if (SGHidden(SGRKeyBottomSearch) && active && !SGRIsSearchTab(active)) sg_lastNonSearchTab = active;
 

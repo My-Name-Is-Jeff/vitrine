@@ -76,7 +76,11 @@ static void paint(UICollectionView *list, UIColor *color) {
         fade.duration = SGRCrossfade;
         [layer addAnimation:fade forKey:@"colors"];
     }
+    // Without its own quarter second, which would take the fade's place.
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
     layer.colors = colors;
+    [CATransaction commit];
 }
 
 // The cover in the cell: the picture of 40pt or more (the row draws it at 48pt; its other image views are small

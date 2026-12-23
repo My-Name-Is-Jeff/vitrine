@@ -583,6 +583,12 @@ static char kInfoGlassKey, kInfoDimKey;
     }
 }
 
+- (void)setPinnedTop:(CGFloat)top {
+    if (_pinnedTop == top) return;
+    _pinnedTop = top;
+    [self setNeedsLayout];
+}
+
 - (void)setLeading:(BOOL)leading {
     if (_leading == leading) return;
     _leading = leading;

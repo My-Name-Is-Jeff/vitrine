@@ -17,7 +17,8 @@
 // Spotify's iPhone Info.plist allows portrait only, and UIKit asks the app delegate's
 // -application:supportedInterfaceOrientationsForWindow: in its place where there is one. So the delegate
 // answers landscape for this screen's own window and portrait for every other, and the scene is asked to
-// turn while the window is up. Spotify's own windows never turn.
+// turn while the window is up. With Landscape app on it answers for every window (Pages/AppLandscape.x), and what turns
+// is each root controller's to say.
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
@@ -61,10 +62,14 @@ static BOOL isPad(void) {
     return UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad;
 }
 
-// What the scene goes back to. An iPad's Spotify turns by itself, and an app that turns with the phone is on its side already
-// when the player closes onto it (Pages/AppLandscape.x).
+// Whether the player has closed onto an app that turns with the phone, which is on its side already (Pages/AppLandscape.x).
+static BOOL closedOntoTurningApp(void) {
+    return SGRAppTurns() && !SGPlayerIsOpen();
+}
+
+// What the scene goes back to. An iPad's Spotify turns by itself.
 static UIInterfaceOrientationMask wayBack(void) {
-    if (SGRAppTurns() && !SGPlayerIsOpen()) return UIInterfaceOrientationMaskAllButUpsideDown;
+    if (closedOntoTurningApp()) return UIInterfaceOrientationMaskAllButUpsideDown;
     return isPad() ? UIInterfaceOrientationMaskAll : UIInterfaceOrientationMaskPortrait;
 }
 
@@ -664,9 +669,9 @@ static id<SPTPlayer> player(void) {
 
 #pragma mark - turning
 
-// Spotify's windows keep the answer they had.
 static void answerForOrientations(void) {
     static dispatch_once_t once;
+    if (SGRAppTurns()) return;   // every window may turn by then
     dispatch_once(&once, ^{
         SGRAnswerOrientations(^UIInterfaceOrientationMask(UIWindow *window) { return window && window == sg_window ? UIInterfaceOrientationMaskLandscape : 0; });
     });
@@ -756,7 +761,7 @@ void SGRPlayerShowLandscape(BOOL show) {
         [window.rootViewController setNeedsUpdateOfSupportedInterfaceOrientations];
         requestOrientations(scene, wayBack());
         // Spotify's window turns as it becomes key. Onto an app on its side that has to be under this one, not after it.
-        if (SGRAppTurns() && !SGPlayerIsOpen()) [giveKeyBack(scene, window) layoutIfNeeded];
+        if (closedOntoTurningApp()) [giveKeyBack(scene, window) layoutIfNeeded];
         // Faded out as the scene turns back; the player is key again once it is gone, unless the screen
         // came back meanwhile.
         SGRAnimate(SGRMotionFade, ^{ window.alpha = 0; }, ^(BOOL finished) {
@@ -782,7 +787,7 @@ static BOOL belongs(void) {
 // still with nothing over it.
 static void followPlayer(void) {
     if (sg_window) {
-        if (!belongs() || (SGRAppTurns() && !SGPlayerIsOpen())) SGRPlayerShowLandscape(NO);
+        if (!belongs() || closedOntoTurningApp()) SGRPlayerShowLandscape(NO);
     } else if (UIDeviceOrientationIsLandscape(UIDevice.currentDevice.orientation) && !sg_shut && SGEnabled(SGRKeyLyricsLandscape) && belongs()
                && SGPlayerIsOpen() && (SGRAppTurns() || !SGRPlayerIsTransitioning()) && !SGRPlayerCoveredBySheet()) {
         SGRPlayerShowLandscape(YES);
@@ -825,7 +830,7 @@ static void orientationChanged(void) {
         }];
         // The phone may have turned while the player was on its way up.
         [center addObserverForName:SGPlayerTransitionEndedNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
-            if (SGRAppTurns() && !SGPlayerIsOpen()) sg_shut = NO;
+            if (closedOntoTurningApp()) sg_shut = NO;
             dispatch_async(dispatch_get_main_queue(), ^{ followPlayer(); });
         }];
         // From an app on its side it comes up at once, over Spotify's opening of an upright player.

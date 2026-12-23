@@ -31,7 +31,7 @@
 // kWidestCard is for the iPad: 60% of its page is a card taller than the screen when it is held sideways.
 static const CGFloat kCardShare = 0.6, kWidestCard = 320, kFooter = 76, kSmallest = 80, kHeading = 40;
 // A card this wide or wider is one drawn large: Spotify's widest is 153.
-static const CGFloat kLargeCard = 200, kSidewaysPage = 500;
+static const CGFloat kLargeCard = 200;
 static const CGFloat kFooterTop = 12, kFooterGap = 2;
 // How far under the page's title the large shelf's cards sit, once its heading has gone.
 // The reference's cards start 2pt above the feed's top (110pt on a 393pt phone against the feed's 112).
@@ -61,7 +61,7 @@ static BOOL sg_showHeading;
 
 static CGFloat targetWidth(void) {
     // On a phone on its side a share of the page is a card taller than the screen.
-    if (SGRAppTurns() && sg_containerWidth > kSidewaysPage) return kLargeCard;
+    if (SGRSidewaysWidth(sg_containerWidth)) return kLargeCard;
     return MIN(round(sg_containerWidth * kCardShare), kWidestCard);
 }
 

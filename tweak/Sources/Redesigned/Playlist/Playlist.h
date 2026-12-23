@@ -51,6 +51,22 @@ void SGRPlaylistFindDidReturn(UIView *page);
 // The playlist page `view` is on, or nil: SPTFreeTierPlaylistEncoreHeaderViewController's own view, the one
 // the tree names PL.Header, for anything under the header, and FTPViewController's view for the list.
 UIViewController *SGRPlaylistHeaderOf(UIView *view);
+
+// Its SPTEntityHeaderViewController, which follows the list.
+@protocol SGPlaylistHeaderScroll
+- (void)forceLayoutUpdate;
+@end
+
+// What SPTFreeTierPlaylistEncoreHeaderViewController keeps of its header's height (9.2.10).
+@protocol SGPlaylistHeaderHeights
+@property (nonatomic) double fullHeaderHeight;
+@property (nonatomic, readonly) double topAccessoryViewHeight;
+@property (nonatomic, readonly) NSLayoutConstraint *layoutGuideHeightConstraint;
+@property (nonatomic, weak, readonly) UIScrollView *parentScrollView;
+@property (nonatomic, weak, readonly) id<SGPlaylistHeaderScroll> entityHeaderViewController;
+- (void)update;
+@end
+
 NSString *SGRPlaylistFormatListType(UIViewController *headerVC);
 BOOL SGRPlaylistIsLikedSongs(UIViewController *headerVC);
 // The page `view` is on -- FTPViewController's own view, the one the field and the pinned ⋯ belong to --

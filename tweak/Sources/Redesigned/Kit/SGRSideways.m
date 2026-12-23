@@ -9,8 +9,8 @@ static const CGFloat kSidewaysWidth = 500;
 // The cover, level with the back button, and what is left under it before the first song: with 20pt, a playlist's bar
 // began to show its title before the page was scrolled (from a header of 247pt down, 9.2.10, 2026-12-22).
 static const CGFloat kCover = 200, kCoverBelow = 24, kCoverGap = 28;
-// Spotify's column of songs is at most this wide, centered, with its text this far in (9.2.10, 2026-12-22).
-static const CGFloat kColumn = 672, kColumnInset = 16;
+// How far in the text of Spotify's column of songs is (9.2.10, 2026-12-22).
+static const CGFloat kColumnInset = 16;
 const CGFloat SGRSidewaysCornerTop = 24;
 
 BOOL SGRAppTurns(void) {
@@ -20,8 +20,12 @@ BOOL SGRAppTurns(void) {
     return on;
 }
 
+BOOL SGRSidewaysWidth(CGFloat width) {
+    return SGRAppTurns() && width > kSidewaysWidth;
+}
+
 BOOL SGRSideways(UIView *view) {
-    return SGRAppTurns() && view.bounds.size.width > kSidewaysWidth;
+    return SGRSidewaysWidth(view.bounds.size.width);
 }
 
 UIEdgeInsets SGRSideInsets(UIView *view) {
@@ -46,7 +50,7 @@ CGFloat SGRSidewaysHeaderHeight(void) {
 SGRSidewaysHeader SGRSidewaysHeaderIn(UIView *header) {
     CGFloat width = header.bounds.size.width, side = coverSide();
     UIEdgeInsets safe = (header.window ?: header).safeAreaInsets;
-    CGFloat edge = (width - MIN(kColumn, width - safe.left - safe.right)) / 2 + kColumnInset;
+    CGFloat edge = (width - MIN(SGRHeaderColumn, width - safe.left - safe.right)) / 2 + kColumnInset;
     // In line with the songs, or past the back button where the column starts under it.
     CGFloat corner = SGRSidewaysCornerSide(header) + SGRGlassCircleSize + kColumnInset;
     CGRect cover = CGRectMake(round(MAX(edge, corner)), SGRSidewaysCornerTop, side, side);
@@ -57,6 +61,10 @@ SGRSidewaysHeader SGRSidewaysHeaderIn(UIView *header) {
         text.origin.x = width - CGRectGetMaxX(text);
     }
     return (SGRSidewaysHeader){cover, text};
+}
+
+CGRect SGRSidewaysCoverIn(UIView *header) {
+    return SGRSideways(header) ? SGRSidewaysHeaderIn(header).cover : CGRectZero;
 }
 
 void SGRForgetSideways(UIView *header, void (^forget)(void)) {
@@ -77,19 +85,4 @@ void SGRForgetSideways(UIView *header, void (^forget)(void)) {
     dispatch_async(dispatch_get_main_queue(), again);
     // An album's header has its height back only late in the turn.
     [header.window.rootViewController.transitionCoordinator animateAlongsideTransition:nil completion:^(id<UIViewControllerTransitionCoordinatorContext> context) { again(); }];
-}
-
-void SGRHoldConstant(NSLayoutConstraint *constraint, CGFloat constant) {
-    static char kOwnKey, kOursKey;
-    if (!constraint) return;
-    NSNumber *ours = objc_getAssociatedObject(constraint, &kOursKey);
-    if (!ours && isnan(constant)) return;
-    // Spotify's own, and its new one when it has written it since.
-    if (!ours || fabs(ours.doubleValue - constraint.constant) > 0.5) {
-        objc_setAssociatedObject(constraint, &kOwnKey, @(constraint.constant), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
-    if (isnan(constant)) constant = [objc_getAssociatedObject(constraint, &kOwnKey) doubleValue], ours = nil;
-    else ours = @(constant);
-    objc_setAssociatedObject(constraint, &kOursKey, ours, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    if (fabs(constraint.constant - constant) > 0.5) constraint.constant = constant;
 }

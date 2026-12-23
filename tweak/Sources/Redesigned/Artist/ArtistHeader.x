@@ -243,13 +243,9 @@ static NSString *artistIDOf(UIView *header) {
 // edge stays where the Kit puts it, so nothing new covers the list. Placed in one write: the Kit's frame then ours
 // would be two frame changes, and a hero taller than its rest height is placed on every step of the scroll.
 - (void)sgr_placeForPull:(CGFloat)pull {
-    if (!CGRectIsEmpty(self.sidewaysFrame)) {
-        [super sgr_placeForPull:pull];
-        return;
-    }
     UIView *host = self.superview;
     CGFloat overhang = self.window ? MIN(36, MAX(0, self.window.safeAreaInsets.top)) : 0;
-    if (overhang < 1 || !host || self.restHeight < 1 || host.bounds.size.width < 1) {
+    if (self.sideways || overhang < 1 || !host || self.restHeight < 1 || host.bounds.size.width < 1) {
         [super sgr_placeForPull:pull];
         return;
     }
@@ -398,7 +394,8 @@ static void applyHeader(UIView *header, BOOL full) {
     if (!full) full = !last || last.CGSizeValue.width != size.width || last.CGSizeValue.height == size.height;
     UIView *container = containerOf(header);
     UIView *artwork = SGRFindByIdentifier(header, @"Components.Header.UI.ArtworkImage", &kArtworkKey);
-    if (!container || !artwork || !SGRArtistPageOf(container)) return;
+    UIView *page = SGRArtistPageOf(container);
+    if (!container || !artwork || !page) return;
     objc_setAssociatedObject(header, &kSizeKey, [NSValue valueWithCGSize:size], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 
     UIView *bar = keepBar(header);
@@ -485,7 +482,7 @@ static void applyHeader(UIView *header, BOOL full) {
     // outside the header and has nothing to pass over.
     CGFloat alpha = MAX(0, MIN(1, (header.bounds.size.height - (sideways ? kSidewaysBar : kBar)) / (sideways ? kSidewaysFade : kFade)));
     if (fabs(info.alpha - alpha) > 0.01) info.alpha = alpha;
-    if (sideways) [info fadeUnderBarOf:SGRArtistPageOf(container)];
+    if (sideways && alpha > 0) [info fadeUnderBarOf:page];
 
     // The picture reaches to where the content's top is at rest, plus the name. The container keeps its
     // height as the header collapses, and only ever grows as the page loads. Not while the page is pulled down
@@ -498,10 +495,11 @@ static void applyHeader(UIView *header, BOOL full) {
         objc_setAssociatedObject(container, &kContainerHeightKey, @(rest), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     CGFloat bottom = rest - SGRHeaderInfoBottom - [info contentHeightForWidth:container.bounds.size.width] + SGRHeaderInfoTitleRise;
-    applyHero(container, artwork, bottom, sideways ? SGRSidewaysHeaderIn(container).cover : CGRectZero);
+    applyHero(container, artwork, bottom, SGRSidewaysCoverIn(container));
     // The cover beside the text goes with it.
     hero = objc_getAssociatedObject(container, &kHeroKey);
-    if (hero && SGRAppTurns()) hero.alpha = sideways ? alpha : 1;
+    CGFloat shown = sideways ? alpha : 1;
+    if (SGRAppTurns() && hero.alpha != shown) hero.alpha = shown;
 }
 
 // What the header shows besides its text: the logo, the buttons, More, and the watch on the buttons' row.
@@ -611,10 +609,9 @@ static void clearNavigationBar(UIView *header) {
     if (!SGRedesignedUI()) return;
     %init;
     if (SGRAppTurns()) {
-        NSString *name = @"_TtC32CreativeWorkPlatform_TemplateKitP33_07D2BCE376DED6F379FF5AAB5402E56315HeaderContainer";
-        SGRequireClasses(@[name]);
-        Class container = NSClassFromString(name);
+        Class container = SGRPrivateSwiftClass(@"CreativeWorkPlatform_TemplateKit", @"HeaderContainer");
         if (container) %init(SGRArtistSideways, SGHeaderContainer = container);
+        else SGLog(@"redesign artist: no HeaderContainer, so the header does not collapse on a phone on its side");
     }
     SGRequireClasses(@[
         @"_TtC35CreativeWorkPlatform_ImageHeaderKit15ImageHeaderView",

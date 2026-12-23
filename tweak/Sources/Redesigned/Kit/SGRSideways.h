@@ -18,6 +18,7 @@ BOOL SGRAppTurns(void);   // read once, at launch
 // Whether `view` is a page, a bar or a window of the app on its side. By its own width, which is what its layout goes by:
 // in the middle of a turn a view and its window do not agree.
 BOOL SGRSideways(UIView *view);
+BOOL SGRSidewaysWidth(CGFloat width);
 // The sides of its safe area sideways, the Dynamic Island's and the one opposite; zero upright.
 UIEdgeInsets SGRSideInsets(UIView *view);
 
@@ -25,12 +26,9 @@ UIEdgeInsets SGRSideInsets(UIView *view);
 // of text and buttons (SGRHeaderInfo with `leading`), both ending on the same line.
 typedef struct { CGRect cover, text; } SGRSidewaysHeader;
 SGRSidewaysHeader SGRSidewaysHeaderIn(UIView *header);
+CGRect SGRSidewaysCoverIn(UIView *header);   // zero upright
 // How tall such a header is, on this phone.
 CGFloat SGRSidewaysHeaderHeight(void);
-
-// Keeps one of Spotify's constraints at `constant` while the page is on its side, and gives it back what Spotify last set
-// for NAN. Called on every pass, since Spotify may write it again.
-void SGRHoldConstant(NSLayoutConstraint *constraint, CGFloat constant);
 
 // What a header measured of itself on its side is wrong upright, and its first pass after the turn back can still find
 // Spotify's views as they were. Called on every pass: at that first one `forget` drops what was measured, and once more on

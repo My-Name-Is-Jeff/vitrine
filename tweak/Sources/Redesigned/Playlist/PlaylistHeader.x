@@ -336,12 +336,7 @@ static void applyHero(UIView *layout, UIView *cover, UIImage *art, UIView *plane
     if (!SGRFullBleedCovers() && [cover.accessibilityIdentifier isEqualToString:@"Components.Header.UI.ArtworkImage"]) {
         hero.hidden = YES;
         // Concealed while the page was on its side.
-        if (SGRAppTurns() && cover.layer.hidden) {
-            cover.layer.hidden = NO;
-            cover.layer.mask = nil;
-            cover.userInteractionEnabled = YES;
-            cover.accessibilityElementsHidden = NO;
-        }
+        if (SGRAppTurns() && cover.layer.hidden) SGRReveal(cover);
         return;
     }
     conceal(cover);
@@ -534,7 +529,7 @@ static SGRHeaderInfo *applyInfo(UIView *block, UIView *headerRoot, UIViewControl
     info.leading = SGRSideways(headerRoot);
     if (info.leading) {
         // The find bar of Liked Songs is part of the header, over the screen until the page is pulled down.
-        CGFloat findBar = SGRFindByIdentifier(SGRPlaylistPageOf(headerRoot), @"_topAccessoryViewContainer", &kAccessoryKey).bounds.size.height;
+        CGFloat findBar = ((id<SGPlaylistHeaderHeights>)headerVC).topAccessoryViewHeight;
         frame = [block convertRect:CGRectOffset(SGRSidewaysHeaderIn(headerRoot).text, 0, findBar) fromView:headerRoot];
     }
     if (!CGRectEqualToRect(info.frame, frame)) info.frame = frame;

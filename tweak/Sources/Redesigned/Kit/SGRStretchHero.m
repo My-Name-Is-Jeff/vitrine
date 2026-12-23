@@ -62,14 +62,18 @@ static void setFrame(UIView *view, CGRect frame) {
     [self sgr_applyMask];
 }
 
+- (BOOL)sideways {
+    return !CGRectIsEmpty(_sidewaysFrame);
+}
+
 - (void)sgr_applyMask {
-    _content.layer.mask = _dissolves && CGRectIsEmpty(_sidewaysFrame) ? _mask : nil;
+    _content.layer.mask = _dissolves && !self.sideways ? _mask : nil;
 }
 
 - (void)setSidewaysFrame:(CGRect)frame {
     if (CGRectEqualToRect(_sidewaysFrame, frame)) return;
     _sidewaysFrame = frame;
-    BOOL sideways = !CGRectIsEmpty(frame);
+    BOOL sideways = self.sideways;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     self.layer.cornerRadius = sideways ? SGRRadiusCover : 0;
@@ -88,7 +92,7 @@ static void setFrame(UIView *view, CGRect frame) {
 }
 
 - (CGFloat)stretch {
-    return _restHeight < 1 || !CGRectIsEmpty(_sidewaysFrame) ? 0 : MAX(0, self.bounds.size.height - _restHeight);
+    return _restHeight < 1 || self.sideways ? 0 : MAX(0, self.bounds.size.height - _restHeight);
 }
 
 // A pull is a change of the hero's height, so the frame write in -sgr_place is what lays this out again.
@@ -122,7 +126,7 @@ static void setFrame(UIView *view, CGRect frame) {
 }
 
 - (void)sgr_placeForPull:(CGFloat)pull {
-    if (!CGRectIsEmpty(_sidewaysFrame)) {
+    if (self.sideways) {
         setFrame(self, _sidewaysFrame);
         return;
     }

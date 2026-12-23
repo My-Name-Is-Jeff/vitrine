@@ -86,8 +86,8 @@ static void scrolled(UIScrollView *scrollView, CGFloat before) {
     BOOL squishOn = allowMinimize && squishSwitch;
     CGFloat progress = (squishOn && scrollView.isTracking) ? SGRMinimizeProgress(&sg_track, offset, top, bottom) : 0;
     BOOL minimized = SGRMinimizeStepEx(&sg_track, offset, top, bottom, expandsOnUp);
-    if (minimized == currentMinimized || (minimized && !allowMinimize) || (!minimized && sideways)) {
-        if (minimized != currentMinimized) sg_track.minimized = currentMinimized;
+    if (minimized == currentMinimized || (minimized ? !allowMinimize : sideways)) {
+        sg_track.minimized = currentMinimized;
         if (squishSwitch) {
             if (SGRTabBarMinimized() == SGRTabBarMinimizedTarget()) {
                 sg_answering = YES;
