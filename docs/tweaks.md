@@ -272,6 +272,23 @@ Shared:
                   size and deletes them all; the count, the size and the pruning see the plists alone. The last
                   row of Lyrics Source, Fetch Lyrics Again, deletes the song's saved file, drops its pick and
                   what is kept in memory for it, and asks every source.
+                  Fill in censored words (SGKeyLyricsFillWords, on): sources star out words (BiniLyrics, Unison, NetEase,
+                  QQ Music, KuGou and PetitLyrics did in songs checked in December 2026; Musixmatch and LRCLIB did not).
+                  When the lyrics that won have one, they show as they are, and LyricsWords.m then asks the other sources
+                  that are on, in order and one at a time, until every word is filled; answers the walk or Lyrics Source
+                  already has are used first. LyricsWordMatch.m lays the two songs side by side word by word and takes a
+                  word only when it fits the letters that show and their number (**** alone stands for any length) and
+                  the words around it are the same, within 8 s; a word no source has stays starred. Only the stars
+                  change: timing, backing vocals, translation and credit stay. The words are put in the kept answer
+                  and in the lines shown (SGKaraokeTakeWords, copies as for translations), so the lock screen, the Live
+                  Activity and sharing have them too. Spotify reads the text of its own page once, for
+                  the page and for the line under the cover (both looks), so while a word of that text is being looked for the
+                  answer to its request waits, at most until 2 s after the server's reply (kWordsWait in LyricsHook.x; the
+                  player gives the lyrics card 5 s). The mod's own lyrics view never waits. Words that come later are on
+                  Spotify's page from the next time it asks for the song's lyrics. The saved file holds both versions, so the switch works both ways without asking
+                  a source, and a date before which no source is asked about the song's stars again: 30 days, or one day when
+                  a request failed. Imported files are never changed. Checked on the Mac by harness/lyrics-words/,
+                  harness/lyrics-walk/ and harness/lyrics-reply/ (the wait).
     LyricsTranslation/ a song's lines translated from the lyrics' corner menu, for the lines no source translated, three
                   ways, each its own item: on the iPhone by Apple's Translate (iOS 26, the song's language told by
                   NaturalLanguage, both languages downloaded: a missing pair brings up Apple's download sheet, and if they are
@@ -984,7 +1001,7 @@ Redesigned:
                   in points of a 440 wide screen. Every drawing is made in code, once, off the main thread
                   (SkinTextures.m). What moves is Core Animation at 15 to 30 frames a second, and stops when the song is paused,
                   the player hidden, opening or closing, the phone hot, or with Low Power Mode or Reduce Motion. While a style shows, the
-                  field, the clip and the visualizer under it stop, and the cover does not fly between the bar and the player. With
+                  field, the clip and the visualizer under it stop, the cover does not fly between the bar and the player, and the lyrics page fades in and out in place (PlayerLyrics.x). With
                   Standard no hook of PlayerSkin.x is installed
                   App looks (AppLook.h lists their files), picked on the Appearance page and read at launch: Home, Library, the
                   tab bar and the now playing bar drawn as something else, with every other screen as it is. A look is one SGRLook
@@ -1981,7 +1998,7 @@ and registered again at each launch, each weight taken as the family's nearest f
 the files are gone. Swiping the row deletes the family. An import from before families (one file under
 spotifyglass.font.file) moves to spotifyglass.font.files and the family name on first use. Then come the App icon and AI badges. Everything else on the page applies after a restart. Redesigned UI, the main page's
 first row, is the one switch between the two looks (see Layers): it glows (Settings/SGGlowSwitch), its ⓘ says what
-it changes, and flipping it offers to restart Spotify. The pages show only what the stored look has: a page opened
+it changes, and flipping it counts in the restart bar. The pages show only what the stored look has: a page opened
 after flipping the switch already shows what the restart will bring, and the main page swaps Home & Library for
 the redesign's Home, Search, Library, Albums and Artists as it is flipped. Tab bar: the tab editor of the stored look, each with
 its own list of tabs. Lyrics, on the main page of its own: in the redesign a live preview of the lyrics first, with the presets of their look
@@ -2126,7 +2143,7 @@ stored the page shows Automatic (picking Automatic removes the key), which follo
 and English when there is no translation for that language. A regional form uses its language's translation
 (`fr-CA` uses `fr`), except Chinese, where only `zh-Hans` matches and every other form gets English, as there is no table in the
 traditional script. The language is read once, at the first text
-drawn, so a change needs a restart of Spotify, which the page offers.
+drawn, so a change needs a restart of Spotify and counts in the restart bar.
 
 The text in the code is English. There are eleven translations: `zh-Hans`, `nl`, `fr`, `de`, `it`, `ja`, `ko`,
 `pt-BR`, `es`, `ru` and `vi`. Each is a table compiled into the tweak, `Core/Languages/<code>.m` (with `_` for `-`
@@ -2139,7 +2156,7 @@ no line for it. The lookup is by the exact English text. These places call it:
 - SGModPage (Settings/SGModPage.m), for everything a row built from Settings/SGModPage.h shows: its title,
   subtitle, ⓘ text, value, choices and menu, and the page's title and section footers.
 - `SGNote` (the gray note above or below a page) and `SGSectionHeader`, both in Settings/SGPageStyle.m.
-- `SGOfferRestart`, the restart alert, and `Settings/SGRestartBar.m`, the restart bar.
+- `SGOfferRestart`, the alert behind the restart bar's button, and `Settings/SGRestartBar.m`, the restart bar.
 - Settings search (App/ModSearchPage.m), which finds a row by its English text and by the text shown.
 
 So a page built from those rows is translated with no code of its own. Code that draws its own text must call
