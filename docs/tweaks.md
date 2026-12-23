@@ -765,7 +765,7 @@ Shared:
 
     VitrineDJ/    a DJ made on the phone, played in Spotify's DJ screen in place of Spotify's own: the picker
                   (SGDJSets.m), what a request means (SGDJRequest.m, SGDJReading.swift), the sentences and the voice
-                  that says them (SGDJLines.m, SGDJVoice.m), Spotify's two messages it answers (SGDJMessages.m), the
+                  that says them (SGDJLines.m, SGDJVoice.m, SGDJTalk.m), Spotify's two messages it answers (SGDJMessages.m), the
                   sessions and hooks (VitrineDJ.x), the heading and greeting (DJLabels.x), and the region dialog closed
                   (RegionDialog.x); see Vitrine DJ below. Checked by harness/vitrine-dj/
 
@@ -1290,7 +1290,7 @@ else is played.
 |---|---|---|
 | Vitrine DJ | `spotifyglass.vitrineDJ` | off until switched on; read at launch |
 | Song requests | `spotifyglass.vitrineDJ.requests` | who picks the songs for a request: Automatic (the default), or an AI service whose key is on Vitrine settings › API keys |
-| DJ voice | `spotifyglass.vitrineDJ.voice` | a spoken sentence when a set starts; off until switched on |
+| DJ voice | `spotifyglass.vitrineDJ.voice` | a spoken sentence at the start of a set, which says what the set is and names its first song; off until switched on |
 
 A **source** is a list the DJ picks from, such as a playlist. A **set** is the five songs it picks at
 once. A **session** is everything from the DJ's start until something else plays, and holds many sets. To Spotify it is
@@ -1306,12 +1306,13 @@ The code is in `Shared/VitrineDJ/`:
 | `PlayerQueue.x` | gives `SGDJKeeper.m` Spotify's queue, and checks at launch that this Spotify has the methods the DJ calls; if not, the DJ stays off, and a banner says so when it is started |
 | `SGDJRequest.m` | works out what a request means and what fits it |
 | `SGDJReading.swift` | has Apple's on-device model read a request |
-| `SGDJLines.m`, `SGDJVoice.m` | pick the spoken sentence, and say it |
+| `SGDJLines.m`, `SGDJVoice.m` | pick the spoken sentence, and make its sound |
+| `SGDJTalk.m` | decides whether the sentence is said over the song or before it, and when it ends |
 | `SGDJMessages.m` | reads and writes Spotify's messages for starting its DJ and listing Your Library |
 | `DJLabels.x` | writes the player's heading and the greeting on the DJ button's sheet |
 | `RegionDialog.x` | closes Spotify's "DJ is not available in your country" |
 
-`harness/vitrine-dj/` checks picking, the queue's order, requests, sentences and messages on the Mac.
+`harness/vitrine-dj/` checks picking, the queue's order, requests, sentences, when the voice starts and stops, and messages on the Mac.
 
 ### Which songs play
 
@@ -1439,15 +1440,22 @@ Special cases:
 
 ### The voice
 
-With DJ voice on, the DJ says a sentence over the first seconds of a set, such as "This is {song} by {artist}." The music is 13 dB lower
-under it. Nobody has listened to it over music yet (2026-12-22).
+With DJ voice on, the DJ introduces each set: it says what the set is, then which song starts it, such as "Here are a few songs you already know.
+First, {song} by {artist}." The other songs are not introduced. Nobody has listened to it over music yet (2026-12-23).
 
-- **When it is silent:** when the sentence would run into the singing, by the times in Spotify's lyrics. That is often: of 39 songs with
-  timed lyrics, 17 sang within 5 s. Without timed lyrics it says only sentences under 5 s. It is also silent with VoiceOver, in the
-  sleep timer's fade, and while the mod's Karaoke or Stage is on or its Lossless is switched on, since the voice was not tested with those three. A
-  pause or a skip ends it.
-- **The sentences:** there are 25, translated into each language of the mod. One is used only when it is true: "one of your most played
-  songs" only for a set from Listening stats. None comes twice in a row.
+- **Over the song or before it:** when the sentence ends before the singing starts, by the times in Spotify's lyrics, it is said over the first bars, with
+  the music 13 dB lower. Else it is said before the song: Spotify plays the song without sound, and when the sentence is over the mod moves the song back to
+  its start and gives it its sound. Many songs need this: of 39 with timed lyrics, 17 sang within 5 s. Without timed lyrics, only a sentence under 5 s is
+  said over the song. While the song has no sound, its position on the lock screen and in the lyrics runs on, then goes back to 0.
+- **Waiting for the sentence:** a set that the listener starts begins when its sentence is made, which took about 1 s after a launch and 0.2 s later in the
+  simulator. What plays goes on until then. After 3 s the set starts without it. The sentence of a later set is made when the set is added.
+- **What ends it:** a pause stops the voice, and the song starts from 0 when it is played again. A skip, another start or a jump in the song stops the voice and gives the
+  music its sound. If nothing else does, the output brings the music back 2 s after the last word.
+- **When it is silent:** with VoiceOver, in the sleep timer's fade, and while the mod's Karaoke or Stage is on or its Lossless is switched on, since the voice was
+  not tested with those three. Also when the sentence could not be made, or the song plays on another device. The log then has the line
+  "a set is not announced" with the reason, or "the sentence ends" when the voice was stopped.
+- **The sentences:** there are 16, translated into each language of the mod. One is used only when it is true: "some of your most played
+  songs" only for a set from Listening stats. "Here's a new set" is only for a set of which nothing is known, such as a song's radio. None comes twice in a row.
 - **The sound:** Apple's speech synthesis speaks with the best installed voice of the language: premium, then enhanced, then the
   language's default. Of two equally good ones the male voice is used. A title or an artist in
   another script gets a voice of that language. `SGPlayerSpeak` (`SpeedPitch.x`) mixes the voice into Spotify's output, so the mod's mute
@@ -1469,15 +1477,19 @@ under it. Nobody has listened to it over music yet (2026-12-22).
 
 ### What was tested, and what was not
 
-Vitrine DJ was run in the iOS Simulator on 2026-12-22, on a Free account with the mod's Spoof Premium switch on. The current code was never run on an
-iPhone. "Works" means that it was seen in the app, its log or Spotify's queue. Nobody has listened to the voice.
+Vitrine DJ was run in the iOS Simulator on 2026-12-22, on a Free account with the mod's Spoof Premium switch on. "Works" means that it was seen in the app, its log or Spotify's queue. The simulator was muted,
+so nobody has listened to the voice.
+
+An earlier version (7c89cb56) was used on an iPhone 15 Pro with Spotify 9.2.10 on 2026-12-22. The listener's queue worked and came back after Spotify
+was closed. The voice was not heard, because that version left the sentence out when the singing began too soon. The current voice was not run on an iPhone.
 
 | | Spotify 9.1.90 | Spotify 9.2.10, the version Vitrine is made for |
 |---|---|---|
 | The DJ screen, its labels, the row in Your Library, Your Top Songs | works | works |
-| The DJ adds its next five songs when few are left | works | not run with the current code |
+| The DJ adds its next five songs when few are left | works | works |
 | Requests, with Song requests on Automatic | works | not run |
-| The voice speaks before the singing starts, or not at all | works, not heard | works, not heard |
+| The voice introduces a set, over the first bars or before the song | not run with the current code | works, not heard |
+| A pause, a skip, a new start or a jump in the song ends the voice, and the music is back | not run | works |
 | The listener's queue comes back, in order and with no song twice, when an album is played after the DJ | works | works |
 | The listener's queue comes back when Spotify was closed and opened while the DJ played | works | works |
 | A song removed from the queue stays out | works | works |
@@ -1497,7 +1509,8 @@ Not run, or only in part:
 - **Apple's on-device model,** which reads requests that Spotify's search does not understand, never ran inside the app, because the simulators have it
   switched off. `harness/vitrine-dj` replays answers that it gave on a Mac.
 - **Playing a playlist from its top for a mood or genre request:** in `harness/vitrine-dj` only.
-- **The voice** is meant to stay silent with VoiceOver and in the sleep timer's fade. Neither was tried.
+- **The voice** is meant to stay silent with VoiceOver and in the sleep timer's fade, and to stop at a phone call. None of these was tried. Neither was a set that
+  plays on another device, outside the harness.
 - **AutoMix,** Spotify's blending of one song into the next: not known, because it blends nothing in the simulator.
 
 ## DJ queue

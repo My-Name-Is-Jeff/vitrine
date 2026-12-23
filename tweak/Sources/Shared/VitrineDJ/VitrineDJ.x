@@ -321,7 +321,7 @@ static NSArray<SPTPlayerTrack *> *tracksFor(NSArray<NSString *> *songs, NSString
 }
 
 // The sentence for a set, of what is known to be true of it.
-static void announce(NSArray<NSString *> *songs, SGDJSource *source) {
+static void announce(NSArray<NSString *> *songs, SGDJSource *source, void (^ready)(void)) {
     BOOL request = source == sRequest, playlist = [source.uri hasPrefix:@"spotify:playlist:"];
     SGDJFacts facts = request && source.name ? SGDJFactAsked : 0;
     if (!request && source.kind == SGDJKindFamiliar) facts |= SGDJFactKnown;
@@ -329,7 +329,37 @@ static void announce(NSArray<NSString *> *songs, SGDJSource *source) {
     if (playlist && source.kind == SGDJKindNew) facts |= SGDJFactNew;   // a radio plays known songs too
     if (playlist && source.kind == SGDJKindPopular) facts |= SGDJFactPopular;
     if (playlist && source.name) facts |= SGDJFactListed;
-    SGDJAnnounce(songs[0], facts, source.name ? @{request ? @"request" : @"playlist": source.name} : @{});
+    SGDJAnnounce(songs[0], facts, source.name ? @{request ? @"request" : @"playlist": source.name} : @{}, ready);
+}
+
+// A session that plays `songs` first.
+static void begin(NSUInteger start, NSArray<NSString *> *songs, NSString *title, NSString *detail) {
+    if (start != sStart) return;
+    id<SGVitrineDJPlayer> player = SGPlayer();
+    [SGDJQueueKeeper() start:songs.count play:^(NSString *address) {
+        if (start != sStart) return;
+        if (!address) {
+            SGLog(@"vitrine dj: does not start, %s", SGDJAccount() ? "the queue could not be read" : "Spotify has not said which account is signed in");
+            notice(@"Spotify did not answer");
+            return;
+        }
+        SPTPlayerContextPage *page = [NSClassFromString(@"SPTPlayerContextPage") new];
+        page.tracks = tracksFor(songs, address);
+        SPTPlayerContext *context = [NSClassFromString(@"SPTPlayerContext") new];
+        context.URI = [NSURL URLWithString:address];
+        context.pages = @[page];
+        context.metadata = @{@"context_description": SGDJName};
+        // Repeat would play these five songs over and over, and no set would follow.
+        SPTPlayerOptionOverrides *plain = [NSClassFromString(@"SPTPlayerOptionOverrides") new];
+        plain.repeatingContext = plain.repeatingTrack = plain.shufflingContext = @NO;
+        SPTPlayOptions *options = [NSClassFromString(@"SPTPlayOptions") new];
+        options.playerOptionsOverride = plain;
+        sPlaying = nil;   // the song a new set cuts off was not skipped
+        sSkips = 0;
+        // Not when nothing of the kind asked for was left, and the set is another kind's.
+        if (title && (sRequest || sKind || sWithout)) [SGAlbumQueueNotice showIn:nil title:title detail:detail symbol:@"sparkles"];
+        [player playContext:context options:options];
+    }];
 }
 
 // The session of start number `start`, unless another one was asked for since. `title` and `detail` say what was
@@ -337,33 +367,9 @@ static void announce(NSArray<NSString *> *songs, SGDJSource *source) {
 static void play(NSUInteger start, NSString *title, NSString *detail) {
     newSet(^(NSArray<NSString *> *songs, SGDJSource *source) {
         if (start != sStart) return;
-        id<SGVitrineDJPlayer> player = SGPlayer();
-        if (!songs || !player) { notice(@"Vitrine DJ found no songs. Try again."); return; }
-        [SGDJQueueKeeper() start:songs.count play:^(NSString *address) {
-            if (start != sStart) return;
-            if (!address) {
-                SGLog(@"vitrine dj: does not start, %s", SGDJAccount() ? "the queue could not be read" : "Spotify has not said which account is signed in");
-                notice(@"Spotify did not answer");
-                return;
-            }
-            SPTPlayerContextPage *page = [NSClassFromString(@"SPTPlayerContextPage") new];
-            page.tracks = tracksFor(songs, address);
-            SPTPlayerContext *context = [NSClassFromString(@"SPTPlayerContext") new];
-            context.URI = [NSURL URLWithString:address];
-            context.pages = @[page];
-            context.metadata = @{@"context_description": SGDJName};
-            // Repeat would play these five songs over and over, and no set would follow.
-            SPTPlayerOptionOverrides *plain = [NSClassFromString(@"SPTPlayerOptionOverrides") new];
-            plain.repeatingContext = plain.repeatingTrack = plain.shufflingContext = @NO;
-            SPTPlayOptions *options = [NSClassFromString(@"SPTPlayOptions") new];
-            options.playerOptionsOverride = plain;
-            sPlaying = nil;   // the song a new set cuts off was not skipped
-            sSkips = 0;
-            announce(songs, source);
-            // Not when nothing of the kind asked for was left, and the set is another kind's.
-            if (title && (sRequest || sKind || sWithout)) [SGAlbumQueueNotice showIn:nil title:title detail:detail symbol:@"sparkles"];
-            [player playContext:context options:options];
-        }];
+        if (!songs || !SGPlayer()) { notice(@"Vitrine DJ found no songs. Try again."); return; }
+        // With the voice on, what plays goes on until the sentence is made.
+        announce(songs, source, ^{ begin(start, songs, title, detail); });
     });
 }
 
@@ -612,7 +618,7 @@ static void addSet(NSString *context) {
             if (!songs) { sAdding = NO; return; }
             NSArray<SPTPlayerTrack *> *tracks = tracksFor(songs, context);
             for (SPTPlayerTrack *track in tracks) track.provider = @"context";
-            announce(songs, source);
+            announce(songs, source, nil);
             [SGDJQueueKeeper() add:tracks to:context done:^(BOOL added) { sAdding = NO; }];
         });
     }];
@@ -648,7 +654,9 @@ static void judge(SPTPlayerState *left) {
 @implementation SGVitrineDJ
 // A song's first state says 0 until it is left: Spotify makes it before the sound runs.
 - (void)playerStateDidReport:(SPTPlayerState *)state {
-    if (sPlaying && [SGURIString(sPlaying.track.URI) isEqualToString:SGURIString(state.track.URI)]) sPlaying = state;
+    if (!sPlaying || ![SGURIString(sPlaying.track.URI) isEqualToString:SGURIString(state.track.URI)]) return;
+    sPlaying = state;
+    SGDJVoiceFollow(state);   // at once when the song is back at its start
 }
 - (void)playerStateDidChange:(SPTPlayerState *)state {
     SPTPlayerState *before = sPlaying;
@@ -745,7 +753,7 @@ SGModSection *SGVitrineDJSettingsSection(void) {
         if (problem) SGShowNotice(nil, SGAIProviderName(provider), problem);
     });
     requests.subtitle = @"Who picks songs for what you ask the DJ";
-    SGModRow *voice = SGOptionRow(@"DJ voice", @"The DJ says which song starts a set", SGKeyVitrineDJVoice);
+    SGModRow *voice = SGOptionRow(@"DJ voice", @"The DJ introduces each set and its first song", SGKeyVitrineDJVoice);
     start.waitsOn = requests.waitsOn = voice.waitsOn = SGKeyVitrineDJ;
     return SGNotedSection(SGDJName, @[
         SGNeedsRestart(SGOptionRow(SGDJName, @"A DJ made on your phone, in place of Spotify's", SGKeyVitrineDJ)), requests, voice, start,

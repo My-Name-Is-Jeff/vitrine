@@ -1,4 +1,5 @@
-// What Vitrine DJ says before a set: one of its ready-made sentences, with the names filled in. A sentence is used only
+// What Vitrine DJ says before a set: what the set is and which song starts it, in one of its ready-made sentences with
+// the names filled in. A sentence is used only
 // when what it says is known to be true. Foundation only: harness/vitrine-dj checks it on the Mac.
 #import <Foundation/Foundation.h>
 

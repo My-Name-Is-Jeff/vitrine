@@ -16,10 +16,11 @@ The program in this directory checks, on the Mac and without Spotify:
 - what a request is taken to mean, and what plays next when the listener skips two songs in a row, which the DJ takes
   as a wrong guess (`SGDJRequest.m`)
 - which sentence the DJ says, and how titles and names go into it (`SGDJLines.m`)
+- when the DJ speaks over a song and when before it, and that the music always gets its sound back (`SGDJTalk.m`, checked by `talk.m`; see below)
 - that Vitrine recognises the two messages with which Spotify's app starts its DJ and lists Your Library, and answers
   them itself (`SGDJMessages.m`)
 
-Playback and the sound of the voice are not checked; they need Spotify. With Xcode installed, run from this directory:
+Spotify's own playback and how the voice sounds are not checked; they need Spotify. With Xcode installed, run from this directory:
 
     ./build.sh && ./build/vitrine-dj
 
@@ -77,6 +78,15 @@ The `seed` is the run's number. The songs have letters for names: `-w` means tha
 
 For a longer test, change 4000 to 40000 in the last lines of `queue.m`. Of those 160,000 runs, 6 fail (2026-12-22), each with a song that
 was queued more than once. More than 6 means that a change made it worse.
+
+## talk.m
+
+Before a set, the DJ says a sentence. When the first song's singing would start too soon, the song plays without sound under the sentence and then starts over.
+`talk.m` runs this against a stand-in for Spotify's player and sound output, on a made-up clock. It uses `SGDJTalk.m`, and the code that mixes the voice into the music:
+`build.sh` copies that part out of `SpeedPitch.x`. In the stand-in, the song and the voice are two constant levels, so a check can tell from the output which of them is heard.
+
+The cases are a pause, a skip, a jump in the song, a song that loads slowly or has a gap, a song that plays on another device, and a move to the start that Spotify does not carry out. After each,
+the music must have its sound again. All cases run twice, because an output can mark a buffer without sound or leave it unmarked.
 
 ## requests.json
 

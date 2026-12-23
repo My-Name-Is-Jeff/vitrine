@@ -1,6 +1,7 @@
 // Checks what Vitrine DJ picks (SGDJSets.m) and the Spotify messages it reads and edits (SGDJMessages.m).
 #import "Shared/AdBlock/Protobuf.h"
 #import "queue.h"
+#import "talk.h"
 #import "Shared/VitrineDJ/SGDJMessages.h"
 #import "Shared/VitrineDJ/SGDJRequest.h"
 #import "Shared/VitrineDJ/SGDJLines.h"
@@ -9,7 +10,7 @@
 // SongMatch.m's ranking of catalog songs, which nothing here calls, asks for it.
 NSString *SGLyricsLeadArtist(NSString *artist) { return artist; }
 
-static int sFailed;   // with those of queue.m
+static int sFailed;   // with those of queue.m and talk.m
 #define CHECK(ok, ...) do { BOOL ok_ = (ok); if (!ok_) sFailed++; printf("%s  ", ok_ ? "ok  " : "FAIL"); printf(__VA_ARGS__); printf("\n"); } while (0)
 
 static NSArray<NSString *> *songs(NSString *name, int count) {
@@ -205,7 +206,8 @@ int main(int argc, const char **argv) {
         // What the DJ says.
         NSArray *lines = SGDJLines(), *asks = [lines filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF CONTAINS '{request}'"]];
         NSArray *listed = [lines filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF CONTAINS '{playlist}'"]];
-        BOOL named = YES, repeats = NO, untrue = NO;
+        BOOL named = YES, repeats = NO, untrue = NO, plain = NO;
+        NSArray *anySet = @[@"Let's start this set with {song} by {artist}.", @"Here's a new set. First, {song} by {artist}.", @"Time for a new set. We start with {song} by {artist}."];
         for (NSString *line in lines) named &= [line containsString:@"{song}"] && [line containsString:@"{artist}"];
         NSString *said = nil;
         for (int i = 0; i < 400; i++) {
@@ -213,10 +215,12 @@ int main(int argc, const char **argv) {
             NSString *line = SGDJLine(facts, said, ^{ return (i * 37 % 100) / 100.0; });
             repeats |= !line || [line isEqualToString:said];
             untrue |= (BOOL)(facts & SGDJFactAsked) != [asks containsObject:line] || ([listed containsObject:line] && !(facts & SGDJFactListed)) ||
-                      ([line containsString:@"most played"] && !(facts & SGDJFactMostPlayed)) || ([line containsString:@"know"] && !(facts & SGDJFactKnown));
+                      (([line containsString:@"most played"] || [line containsString:@"play a lot"]) && !(facts & SGDJFactMostPlayed)) || ([line containsString:@"know"] && !(facts & SGDJFactKnown));
+            plain |= [anySet containsObject:line] != !facts;
             said = line;
         }
         CHECK(named, "every sentence names the song and its artist");
+        CHECK(!plain, "what is known of a set is said, and only then");
         CHECK(!repeats, "no sentence twice in a row");
         CHECK(!untrue, "a sentence is used only when it is true");
         NSArray *pieces = SGDJPieces(@"Next up, {song} by {artist}.", @{@"song": @"Déjà Vu", @"artist": @"Björk"}, @"en");
@@ -338,6 +342,7 @@ int main(int argc, const char **argv) {
         }
         CHECK(others && !again, "after two skips %lu of them have something else that fits, never what was skipped", (unsigned long)others);
         CHECK(requests.count && right == requests.count, "%lu of %lu requests are understood", (unsigned long)right, (unsigned long)requests.count);
+        sFailed += DJTalkChecks();
         sFailed += DJQueueChecks();
         printf(sFailed ? "%d FAILED\n" : "all passed\n", sFailed);
     }

@@ -2,31 +2,24 @@
 #import <NaturalLanguage/NaturalLanguage.h>
 
 typedef struct { SGDJFacts needs; __unsafe_unretained NSString *text; } Line;
+// Each says what the set is, then which song starts it. Those that need nothing are for a set of which nothing is known.
+// Every fact has two or more, so that none comes twice in a row.
 static const Line kLines[] = {
-    {0, @"Next up, {song} by {artist}."},
-    {0, @"Here's {artist} with {song}."},
     {0, @"Let's start this set with {song} by {artist}."},
-    {0, @"This one's called {song}, by {artist}."},
-    {0, @"Coming up, {song} by {artist}."},
-    {0, @"Now, {artist}. The song is {song}."},
+    {0, @"Here's a new set. First, {song} by {artist}."},
+    {0, @"Time for a new set. We start with {song} by {artist}."},
     {SGDJFactAsked, @"You asked for {request}, so let's start with {song} by {artist}."},
-    {SGDJFactAsked, @"{request}, you said. Here's {artist} with {song}."},
-    {SGDJFactAsked, @"For {request}, this is {song} by {artist}."},
     {SGDJFactAsked, @"Here's what I found for {request}. First, {song} by {artist}."},
     {SGDJFactKnown, @"Here are a few songs you already know. First, {song} by {artist}."},
-    {SGDJFactKnown, @"Back to something familiar. This is {song} by {artist}."},
-    {SGDJFactKnown, @"You know this one. {song} by {artist}."},
-    {SGDJFactKnown, @"You've heard this one before: {song} by {artist}."},
-    {SGDJFactMostPlayed, @"One of your most played songs: {song} by {artist}."},
-    {SGDJFactMostPlayed, @"You play this one a lot. {song} by {artist}."},
-    {SGDJFactNew, @"Time for something new. This is {song} by {artist}."},
-    {SGDJFactNew, @"Something you may not have heard yet: {song} by {artist}."},
+    {SGDJFactKnown, @"Back to something familiar. We start with {song} by {artist}."},
+    {SGDJFactMostPlayed, @"Here are some of your most played songs. First, {song} by {artist}."},
+    {SGDJFactMostPlayed, @"Let's hear the songs you play a lot. We start with {song} by {artist}."},
+    {SGDJFactNew, @"Time for something new. We start with {song} by {artist}."},
+    {SGDJFactNew, @"Here are some songs you may not have heard yet. First, {song} by {artist}."},
     {SGDJFactNew, @"Let's find something new. First up, {artist} with {song}."},
-    {SGDJFactPopular, @"Here's what a lot of people are playing. {song} by {artist}."},
-    {SGDJFactPopular, @"On to something popular. This is {song} by {artist}."},
-    {SGDJFactPopular, @"This one's a hit. {song} by {artist}."},
+    {SGDJFactPopular, @"Here's what a lot of people are playing. First, {song} by {artist}."},
+    {SGDJFactPopular, @"On to something popular. We start with {song} by {artist}."},
     {SGDJFactListed, @"This set comes from {playlist}. First, {song} by {artist}."},
-    {SGDJFactListed, @"From {playlist}, this is {song} by {artist}."},
     {SGDJFactListed, @"Let's hear some of {playlist}. We start with {song} by {artist}."},
 };
 enum { kLineCount = sizeof kLines / sizeof kLines[0] };
@@ -40,7 +33,8 @@ NSArray<NSString *> *SGDJLines(void) {
 NSString *SGDJLine(SGDJFacts facts, NSString *last, double (^random)(void)) {
     NSMutableArray<NSString *> *able = [NSMutableArray array];
     for (NSUInteger i = 0; i < kLineCount; i++) {
-        BOOL fits = facts & SGDJFactAsked ? kLines[i].needs == SGDJFactAsked : (kLines[i].needs & facts) == kLines[i].needs;
+        SGDJFacts needs = kLines[i].needs;
+        BOOL fits = facts & SGDJFactAsked ? needs == SGDJFactAsked : needs ? (needs & facts) != 0 : !facts;
         if (fits && ![kLines[i].text isEqualToString:last]) [able addObject:kLines[i].text];
     }
     return able[MIN((NSUInteger)(random() * able.count), able.count - 1)];

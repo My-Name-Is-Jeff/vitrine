@@ -9,10 +9,11 @@
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/Sing/Sing.h"
 #import "Shared/SpotifyMetadata/SpotifyMetadata.h"
+#import "SGDJTalk.h"
 #import "VitrineDJ.h"
 
-static const double kLatestEnd = 15;    // seconds into the song by which a sentence must be over
-static const double kLongestBlind = 5;  // the longest sentence where nothing says when the singing starts
+static const double kLongestMade = 3;    // seconds a start waits for its sentence
+static const double kLatestStart = 3;    // seconds into the song after which one that comes late is not said alone any more
 enum { kTrackName = 2, kTrackArtist = 4, kArtistName = 2 };
 
 // The song a sentence is made for, until it is said or left out, and the sentence once it is ready.
@@ -20,7 +21,8 @@ static NSString *sSong;
 static NSData *sSamples;
 static double sRate, sSinging;
 static NSString *sLastLine;
-static NSString *sSaying;   // the song over which the last sentence was said, until that song is left
+static SGDJTalk *sTalk;     // the sentence being said, or said over the song that still plays
+static NSTimer *sLooks;     // follows one that is said alone
 
 #pragma mark - The voice
 
@@ -88,35 +90,83 @@ static void render(NSArray<NSArray<NSString *> *> *pieces, NSUInteger index, NSS
 
 #pragma mark - When it speaks
 
-// Karaoke, Stage and Lossless put sound of their own in the output, which the voice was not tested with.
-static BOOL wanted(void) {
-    return SGFlag(SGKeyVitrineDJVoice, NO) && !UIAccessibilityIsVoiceOverRunning() && !SGSingRuns() && !SGFlag(SGKeyLossless, NO);
+// Why the voice is silent now, nil when it is not. Karaoke, Stage and Lossless put sound of their own in the output,
+// which the voice was not tested with.
+static NSString *silence(void) {
+    if (UIAccessibilityIsVoiceOverRunning()) return @"VoiceOver is on";
+    if (SGSingRuns()) return @"Karaoke or Stage is on";
+    if (SGFlag(SGKeyLossless, NO)) return @"Lossless is on";
+    if (SGPlayerFades()) return @"the sleep timer fades the sound";
+    return SGFlag(SGKeyVitrineDJVoice, NO) ? nil : @"DJ voice was switched off";
 }
 
-void SGDJVoiceFollow(SPTPlayerState *state) {
-    if (!sSong && !sSaying) return;
-    NSString *song = state.isPlaying ? SGURIString(state.track.URI) : nil;
-    if (sSaying && ![song isEqualToString:sSaying]) {
-        sSaying = nil;
-        SGPlayerSpeak(nil, 0);
-    }
-    if (!sSamples || ![song isEqualToString:sSong]) return;
-    double length = sSamples.length / sizeof(float) / sRate, over = state.position + length;
-    BOOL fits = over <= kLatestEnd && (sSinging < 0 ? length < kLongestBlind : over <= sSinging) && !SGPlayerFades() && wanted();
-    SGLog(@"vitrine dj: the sentence %@ at %.1f s, singing from %.1f s", fits ? @"is said" : @"is left out", state.position, sSinging);
-    if (fits) {
-        sSaying = sSong;
-        SGPlayerSpeak(sSamples, sRate);
-    }
+// The set that starts with sSong is not announced.
+static void leaveOut(NSString *why) {
+    if (!sSong) return;
+    SGLog(@"vitrine dj: a set is not announced, %@", why);
     sSong = nil;
     sSamples = nil;
 }
 
-void SGDJAnnounce(NSString *song, SGDJFacts facts, NSDictionary<NSString *, NSString *> *names) {
-    if (!wanted()) return;
-    sSong = song;
+static void look(SPTPlayerState *state) {
+    BOOL alone = sTalk.alone;
+    SGDJTalkStep step = [sTalk song:SGURIString(state.track.URI) plays:state.isPlaying && !state.isPaused position:state.position
+                           reported:state.timestamp.timeIntervalSinceReferenceDate said:SGPlayerSaid() now:CFAbsoluteTimeGetCurrent()];
+    if (step & SGDJTalkRewind) [(id<SPTPlayer>)SGPlayer() seekTo:sTalk.back];
+    if (!(step & SGDJTalkStop)) return;
+    SGPlayerSpeak(nil, 0, NO);
+    if (sTalk.outcome) SGLog(@"vitrine dj: the sentence ends after %.1f s, %@", SGPlayerSaid(), sTalk.outcome);
+    else if (alone) SGLog(@"vitrine dj: the song starts at %.1f s after the sentence", state.position);
+    sTalk = nil;
+    [sLooks invalidate];
+    sLooks = nil;
+}
+
+// Says the sentence that waits, over the first bars of its song when it is over before the singing starts, else alone.
+static void say(SPTPlayerState *state) {
+    double length = sSamples.length / sizeof(float) / sRate, position = state.position;
+    BOOL alone = !SGDJFitsIntro(length, position, sSinging);
+    SGLog(@"vitrine dj: the sentence is said %@ at %.1f s, singing from %.1f s", alone ? @"before the song" : @"over the song", position, sSinging);
+    sTalk = [[SGDJTalk alloc] initWithSong:sSong length:length alone:alone position:position now:CFAbsoluteTimeGetCurrent()];
+    SGPlayerSpeak(sSamples, sRate, alone);
+    sSong = nil;
     sSamples = nil;
+    if (!alone) return;
+    // timer: exact (the listener hears the time between the last word and the song; it ends with the sentence)
+    sLooks = [NSTimer timerWithTimeInterval:0.1 repeats:YES block:^(NSTimer *timer) { look(SGPlayerState()); }];
+    [NSRunLoop.mainRunLoop addTimer:sLooks forMode:NSRunLoopCommonModes];
+}
+
+void SGDJVoiceFollow(SPTPlayerState *state) {
+    if (sTalk) look(state);
+    if (!sSamples || !state.isPlaying || state.isPaused || ![SGURIString(state.track.URI) isEqualToString:sSong]) return;
+    NSString *why = silence();
+    if (why) leaveOut(why);
+    else say(state);
+}
+
+void SGDJAnnounce(NSString *song, SGDJFacts facts, NSDictionary<NSString *, NSString *> *names, void (^ready)(void)) {
+    if (!SGFlag(SGKeyVitrineDJVoice, NO)) { if (ready) ready(); return; }
+    leaveOut(@"another set came before it was said");
+    sSong = song;
     sSinging = -1;
+    NSString *why = silence();
+    if (why) { leaveOut(why); if (ready) ready(); return; }
+    static NSUInteger asks;
+    NSUInteger ask = ++asks;
+    __block void (^waiting)(void) = ready;
+    void (^start)(void) = ^{
+        void (^go)(void) = waiting;
+        waiting = nil;
+        if (go) go();
+    };
+    void (^fail)(NSString *) = ^(NSString *why) {
+        if (ask == asks) leaveOut(why);
+        start();
+    };
+    if (ready) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kLongestMade * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (waiting) fail(@"its sentence took too long to make");
+    });
     NSMutableDictionary<NSString *, NSString *> *all = [NSMutableDictionary dictionaryWithDictionary:names];
     CFAbsoluteTime asked = CFAbsoluteTimeGetCurrent();
     dispatch_group_t group = dispatch_group_create();
@@ -131,20 +181,27 @@ void SGDJAnnounce(NSString *song, SGDJFacts facts, NSDictionary<NSString *, NSSt
     dispatch_group_enter(group);
     NSString *lyrics = [NSString stringWithFormat:@"color-lyrics/v2/track/%@?format=json&vocalRemoval=false&market=from_token", [song componentsSeparatedByString:@":"].lastObject];
     SGSpotifyJSON(lyrics, ^(id json, NSInteger status) {
-        if ([sSong isEqualToString:song]) sSinging = SGDJSingingStart(json);
+        if (ask == asks) sSinging = SGDJSingingStart(json);
         dispatch_group_leave(group);
     });
     dispatch_group_notify(group, dispatch_get_main_queue(), ^{
-        if (![sSong isEqualToString:song] || !all[@"song"] || !all[@"artist"]) return;
+        if (ask != asks || !sSong) return;
+        if (!all[@"song"] || !all[@"artist"]) { fail(@"Spotify did not name its song"); return; }
         NSString *line = SGDJLine(facts, sLastLine, ^{ return arc4random_uniform(1u << 30) / (double)(1u << 30); });
         NSString *language = SGLanguageInUse();
         render(SGDJPieces(SGL(line), all, language), 0, language, [NSMutableData data], 0, ^(NSData *samples, double rate) {
-            if (![sSong isEqualToString:song] || !samples) return;
+            if (ask != asks || !sSong) return;
+            if (!samples) { fail(@"the phone could not speak its sentence"); return; }
             SGLog(@"vitrine dj: a sentence of %.1f s was ready after %.1f s", samples.length / sizeof(float) / rate, CFAbsoluteTimeGetCurrent() - asked);
             sLastLine = line;
             sSamples = samples;
             sRate = rate;
-            SGDJVoiceFollow(SGPlayerState());
+            if (ready) { start(); return; }
+            // Of a later set, whose song can play already when the listener skips on.
+            SPTPlayerState *state = SGPlayerState();
+            if ([SGURIString(state.track.URI) isEqualToString:song] && state.position > kLatestStart &&
+                !SGDJFitsIntro(samples.length / sizeof(float) / rate, state.position, sSinging)) leaveOut(@"its song had begun");
+            else SGDJVoiceFollow(state);
         });
     });
 }
