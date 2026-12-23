@@ -52,6 +52,9 @@
 // counts. Whatever else writes such a setting (a menu row's block, a page of its own) calls SGRestartWillChange itself.
 @property (nonatomic) BOOL needsRestart;
 @property (nonatomic) BOOL appliesAtOnce;
+// Runs just before a switch row or a choice row stores a pick, for a setting that applies at once but for a part of it
+// read at launch: it calls SGRestartWillChange with that part, so only a change to that part counts.
+@property (nonatomic, copy) void (^willChange)(void);
 // A choice row's: a line under each name in its list, in the same order, and what runs once one is stored.
 @property (nonatomic, copy) NSArray<NSString *> *choiceNotes;
 @property (nonatomic, copy) NSString *choiceFooter;   // under a choice row's list
@@ -66,6 +69,8 @@
 @property (nonatomic, copy) NSNumber *neutral;
 // A menu row's (SGMenuRow): the names its pull-down menu offers, the current one being whichever `value` reads.
 @property (nonatomic, copy) NSArray<NSString *> *menu;
+// The picture beside each of a menu row's names, where the row has them. Asked for each time the menu opens.
+@property (nonatomic, copy) UIImage *(^menuPicture)(NSInteger index);
 // A drawing at the leading edge of a switch, choice or menu row, in place of its symbol.
 @property (nonatomic, copy) UIImage *(^thumbnail)(CGSize size);
 // A picture row's (SGPictureRow), with `segments`, `segmentIndex` and `setSegmentIndex`: the drawing on each card.
@@ -127,7 +132,8 @@
 - (CGFloat)layOutHeaderForWidth:(CGFloat)width;
 @end
 
-// The intro of every page whose switches the hooks read at launch.
+// Given as the intro of a page, or the footer of a section, whose switches the hooks read at launch: every row in it
+// counts in the restart bar. It is a mark and is not shown.
 extern NSString *const SGRestartNote;
 
 SGModRow *SGSwitchRow(NSString *title, NSString *subtitle, NSString *key);   // on until switched off

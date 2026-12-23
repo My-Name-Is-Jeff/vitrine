@@ -101,6 +101,7 @@ SGModRow *SGIndexedPageRow(NSString *title, UIViewController *(^page)(void)) {
 - (instancetype)initWithTitle:(NSString *)title key:(NSString *)key choices:(NSArray<NSString *> *)choices notes:(NSArray<NSString *> *)notes
                        footer:(NSString *)footer fallback:(NSInteger)fallback chosen:(void (^)(NSInteger index))chosen;
 @property (nonatomic) BOOL needsRestart;
+@property (nonatomic, copy) void (^willChange)(void);
 @end
 
 @implementation SGChoicePage {
@@ -167,6 +168,7 @@ SGModRow *SGIndexedPageRow(NSString *title, UIViewController *(^page)(void)) {
     NSString *key = _key;
     NSInteger fallback = _fallback;
     if (self.needsRestart) SGRestartWillChange(key, ^id { return @(SGInt(key, fallback)); });
+    if (self.willChange) self.willChange();
     SGSetInt(_key, path.row);
     if (_chosen) _chosen(path.row);
     [table reloadData];
@@ -191,6 +193,7 @@ SGModRow *SGChoiceRow(NSString *title, NSString *subtitle, NSString *key, NSArra
     row.page = ^UIViewController *{
         SGChoicePage *page = [[SGChoicePage alloc] initWithTitle:title key:key choices:choices notes:weakRow.choiceNotes footer:weakRow.choiceFooter fallback:fallback chosen:weakRow.chosen];
         page.needsRestart = weakRow.needsRestart;
+        page.willChange = weakRow.willChange;
         return page;
     };
     return row;
@@ -847,11 +850,12 @@ static const CGFloat kLeadMost = 0.56;
 
 #pragma mark - the page
 
-// The rows whose page or section says they wait for a restart.
+// The rows whose page or section is marked as waiting for a restart. The mark is not shown: the restart bar says it.
 static void markRestartRows(NSArray<SGModSection *> *sections, BOOL page) {
     for (SGModSection *section in sections) {
         if (!page && ![section.footer isEqualToString:SGRestartNote]) continue;
         for (SGModRow *row in section.rows) if (!row.appliesAtOnce) row.needsRestart = YES;
+        if ([section.footer isEqualToString:SGRestartNote]) section.footer = nil;
     }
 }
 
@@ -877,9 +881,10 @@ static void markRestartRows(NSArray<SGModSection *> *sections, BOOL page) {
     if (!(self = [super initWithStyle:UITableViewStyleInsetGrouped])) return nil;
     self.title = SGL(title);
     _sections = sections;
-    markRestartRows(sections, [intro isEqualToString:SGRestartNote]);
+    BOOL marked = [intro isEqualToString:SGRestartNote];
+    markRestartRows(sections, marked);
     _shown = [self rowsToShow];
-    _intro = intro ? SGNote(intro) : nil;
+    _intro = intro && !marked ? SGNote(intro) : nil;
     _footer = footer ? SGNote(footer) : nil;
     // Any row with a value, a test of when it shows, a number or a menu keeps a ticker running: a page row's
     // value can move while the page shows (a download's percentage beside the chevron), a row can come or go
@@ -1550,16 +1555,19 @@ BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections) {
 // A pick runs the row's block and every row is read again, the ones that follow from it with it.
 - (UIButton *)menuButtonFor:(SGModRow *)row {
     NSString *current = row.value();
-    NSMutableArray<UIAction *> *items = [NSMutableArray array];
     __weak typeof(self) weakSelf = self;
-    [row.menu enumerateObjectsUsingBlock:^(NSString *name, NSUInteger i, BOOL *stop) {
-        UIAction *item = [UIAction actionWithTitle:SGL(name) image:nil identifier:nil handler:^(UIAction *action) {
-            if (row.chosen) row.chosen((NSInteger)i);
-            [weakSelf.tableView reloadData];
+    NSMutableArray<UIAction *> *(^actions)(void) = ^{
+        NSMutableArray<UIAction *> *items = [NSMutableArray array];
+        [row.menu enumerateObjectsUsingBlock:^(NSString *name, NSUInteger i, BOOL *stop) {
+            UIAction *item = [UIAction actionWithTitle:SGL(name) image:row.menuPicture ? row.menuPicture((NSInteger)i) : nil identifier:nil handler:^(UIAction *action) {
+                if (row.chosen) row.chosen((NSInteger)i);
+                [weakSelf.tableView reloadData];
+            }];
+            item.state = [name isEqualToString:current] ? UIMenuElementStateOn : UIMenuElementStateOff;
+            [items addObject:item];
         }];
-        item.state = [name isEqualToString:current] ? UIMenuElementStateOn : UIMenuElementStateOff;
-        [items addObject:item];
-    }];
+        return items;
+    };
     UIButtonConfiguration *look = [UIButtonConfiguration plainButtonConfiguration];
     NSString *shown = SGAccessibilityTextSize() ? nil : SGL(current);   // under the title instead
     look.attributedTitle = shown ? [[NSAttributedString alloc] initWithString:shown attributes:@{NSFontAttributeName: SGTitleFont()}] : nil;
@@ -1569,7 +1577,8 @@ BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections) {
     look.baseForegroundColor = SGGrey();
     look.contentInsets = NSDirectionalEdgeInsetsMake(14, 12, 14, 0);
     UIButton *button = [UIButton buttonWithConfiguration:look primaryAction:nil];
-    button.menu = [UIMenu menuWithChildren:items];
+    // Pictures are read when the menu opens, not each time the row is drawn.
+    button.menu = [UIMenu menuWithChildren:row.menuPicture ? @[[UIDeferredMenuElement elementWithUncachedProvider:^(void (^done)(NSArray<UIMenuElement *> *)) { done(actions()); }]] : actions()];
     button.showsMenuAsPrimaryAction = YES;
     button.accessibilityLabel = SGL(row.title);
     button.accessibilityValue = SGL(current);
@@ -1680,6 +1689,7 @@ static const NSTimeInterval kGlassSwitchSettle = 0.95;
     NSString *key = row.key;
     BOOL fallback = row.defaultOn;
     if (row.needsRestart && !row.flag) SGRestartWillChange(key, ^id { return @(SGFlag(key, fallback)); });
+    if (row.willChange) row.willChange();
     if (row.flag) SGSetFlagOverride(row.key, on ? @(!row.forceOff) : nil);
     else SGSetEnabled(row.key, on != row.inverted);
     if (row.changed) row.changed(on);

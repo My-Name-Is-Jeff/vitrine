@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the spotifyglass tweak and injects it (plus FLEX) into a decrypted Spotify IPA.
 #
-#   scripts/pipeline.sh <decrypted.ipa> [-o out.ipa] [--no-flex] [--install] [--name N] [--icon P.png] [--keep-watch] [--pixie]
+#   scripts/pipeline.sh <decrypted.ipa> [-o out.ipa] [--no-flex] [--install] [--name N] [--icon P.png] [--keep-watch] [--pixie] [--clover] [--eevee-icons]
 #   (or: make build / make install)
 #
 # --keep-watch keeps Spotify's Apple Watch app, untested. Only its arm64 build is decrypted in an IPA dumped on an
@@ -10,7 +10,7 @@
 # it and the Watch app's ids to the signing App ID, and sign the Watch app with a profile of its own that covers
 # the Watch.
 #
-# Every icons/NAME.png becomes an alternate icon (icons/README.md).
+# Every icons/NAME.png becomes an alternate icon (icons/README.md). --eevee-icons adds EeveeSpotify's (docs/eevee-icons.md).
 #
 # --install hands the result to install.sh (sign with your certificate, push to the plugged-in iPhone).
 #
@@ -33,7 +33,7 @@ FLEX_DEB="$ROOT/vendor/com.hopeless.autoflex_0.0.1_iphoneos-arm.deb"
 BUNDLE_ID="${BUNDLE_ID:-}"
 mkdir -p "$ROOT/out"
 
-IN="" OUT="" WITH_FLEX=1 INSTALL=0 NAME="" ICON="" KEEP_WATCH="" PIXIE=0
+IN="" OUT="" WITH_FLEX=1 INSTALL=0 NAME="" ICON="" KEEP_WATCH="" PIXIE=0 CLOVER=0 EEVEE_ICONS=""
 while [ $# -gt 0 ]; do
   case "$1" in
     -o) OUT="$2"; shift 2 ;;
@@ -42,6 +42,8 @@ while [ $# -gt 0 ]; do
     --no-flex) WITH_FLEX=0; shift ;;
     --install) INSTALL=1; shift ;;
     --pixie) PIXIE=1; shift ;;
+    --clover) CLOVER=1; shift ;;
+    --eevee-icons) EEVEE_ICONS="$ROOT/out/.eevee-icons"; shift ;;
     --keep-watch) KEEP_WATCH=1; shift ;;
     -h|--help) sed -n '2,11p' "$0"; exit 0 ;;
     *) IN="$1"; shift ;;
@@ -100,6 +102,16 @@ if [ "$PIXIE" = 1 ]; then
   fi
 fi
 
+if [ "$CLOVER" = 1 ]; then
+  # Also before the long build: Rust may be missing, or a declaration Clover uses may have changed.
+  echo "==> building Clover"
+  CLOVER_DYLIB="$ROOT/out/Shaders.dylib"
+  "$ROOT/vendor/clover/build.sh" "$CLOVER_DYLIB"
+fi
+
+# Before the long build too, since it needs the network.
+[ -z "$EEVEE_ICONS" ] || "$ROOT/scripts/eevee-icons.sh" "$EEVEE_ICONS"
+
 # The flag table is generated rather than committed, so it always matches the IPA being built: again whenever
 # the Spotify it was read from (its first line) is not this one.
 FLAG_LIST="$ROOT/tweak/Sources/Shared/Flags/SGFlagList.m"
@@ -124,6 +136,10 @@ echo "    $TWEAK_DEB"
 
 FILES=("$TWEAK_DEB")
 [ "$WITH_FLEX" = 1 ] && FILES+=("$FLEX_DEB")
+if [ "$CLOVER" = 1 ]; then
+  "$ROOT/scripts/check-clover.py" "$ROOT/tweak/.theos/obj/spotifyglass.dylib"
+  FILES+=("$CLOVER_DYLIB")
+fi
 
 # The Live Activity (Shared/LiveActivity) draws in a widget extension of its own.
 if xcrun --sdk iphoneos --find swiftc >/dev/null 2>&1; then
@@ -211,7 +227,7 @@ rm -rf "$PATCH"
 if ls "$ROOT"/icons/*.png >/dev/null 2>&1; then
   PATCH="$(mktemp -d)"
   unzip -q "$OUT" "${APP_DIR}Info.plist" -d "$PATCH"
-  "$ROOT/scripts/add-icons.sh" "$PATCH/$APP_DIR"
+  "$ROOT/scripts/add-icons.sh" "$PATCH/$APP_DIR" ${EEVEE_ICONS:+"$EEVEE_ICONS"}
   OUT_ABS="$(cd "$(dirname "$OUT")" && pwd)/$(basename "$OUT")"
   (cd "$PATCH" && zip -q -r "$OUT_ABS" "$APP_DIR")
   rm -rf "$PATCH"
