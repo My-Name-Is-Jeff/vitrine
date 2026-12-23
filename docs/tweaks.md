@@ -14,12 +14,13 @@
                                 on one nudging that switch, an ⓘ on some switches' rows that shows two
                                 drawings of Spotify, with the setting off and with it on, a tap on one choosing it
                                 (SGModRow.looks), a preview pinned over the rows), SGPageStyle (the system
-                                Settings look), SGRestartBar (the bar that counts what waits for a restart), SGGlowSwitch,
+                                Settings look), SGRestartBar (the bar that counts what waits for a restart), SGGlowSwitch
+                                (and SGGlowRing, its rainbow, for other views),
                                 SGMarquee (a title that glides side to side when it is too long, for every layer)
     tweak/Sources/Shared/       what works the same with either look, see Layers below
     tweak/Sources/Native/       tweaks on Spotify's own screens, running only while Redesigned UI is off
     tweak/Sources/Redesigned/   the redesign, running only while Redesigned UI is on
-    tweak/Sources/App/          what brings the layers together: Mod Settings' root and composed pages, the Mod page,
+    tweak/Sources/App/          what brings the layers together: Mod Settings' root and composed pages, the About page,
                                 backup and signing, the welcome tour
     tweak/Sources/Diagnostics/  screen dumps, the tree server, the phone driver and the main thread hang sampler of FLEX builds
     extension/LiveActivity/     the Live Activity widget, a WidgetKit extension of its own
@@ -66,7 +67,7 @@ screens works under both. So the sources are four layers, each a directory of fe
     Shared/       works the same with either look
     Native/       Spotify's own screens tweaked; every %ctor starts with `if (!SGNativeUI()) return;`
     Redesigned/   the redesign; every %ctor starts with `if (!SGRedesignedUI()) return;`
-    App/          Mod Settings' root and the pages that combine the layers, the Mod page, the tour
+    App/          Mod Settings' root and the pages that combine the layers, the About page, the tour
 
 One exception: the Redesigned %ctors that register forced flags call `SGRedesignForceFlags` before the gate,
 because the settings rows need that list whichever look is on (Redesigned/Kit/SGRedesign.h). check-layers.sh
@@ -424,7 +425,8 @@ Shared:
                   sheet as the system menu (Redesigned/ContextMenu), whose own items stand in for the block, so the
                   block stays out of it unless the sheet itself is shown (SGPlayerMenuReplaced). Switch to video,
                   the chip over the title of a song with a music video, is hidden under either look on request
-                  (VideoSwitch.x, spotifyglass.hide.videoSwitch), by its identifier in FloatingElementsUnit.
+                  (VideoSwitch.x, spotifyglass.hide.videoSwitch), by its identifier in FloatingElementsUnit: the view around
+                  it is made clear, since Spotify sets the chip's own alpha back at a change of track.
                   Picture in Picture (VideoPiP.x, spotifyglass.pictureInPicture, on until switched off) is Spotify's own:
                   the switch only answers whether the player's video surface allows it, which Spotify leaves to a server
                   flag on the iPhone and refuses for music videos on the iPad. It applies from the next video.
@@ -620,8 +622,8 @@ Shared:
                   (`update` for the old model kept until it, `dev` for the dev folder), the pages in the simulator against harness/spatial-page/
     Haptics/      Vibrations (Haptics.h lists its files): a tap of UIKit's feedback generators for the player's and the now
                   playing bar's controls, the scrubber's tenths and ends, the ends of the redesigned player's volume slider
-                  (Redesigned/Player/PlayerVolume.m), the redesign's landscape lyrics screen's play, previous and next,
-                  which carry no identifier of Spotify's and play their own (PlayerLandscape.x), cover swipes, gestures and the lyrics page's tap to
+                  (Redesigned/Player/PlayerVolume.m), the redesign's landscape player's play, previous, next and progress bar,
+                  which carry no identifier of Spotify's and play their own (PlayerLandscape.x, PlayerScrubber.m), cover swipes, gestures and the lyrics page's tap to
                   seek, at the strength set for them (ControlHaptics.x, SGFeedback.m); and Music Haptics, Core Haptics
                   playing along with the song: the music's RemoteIO output unit (SGPlayerMusicOutput, Shared/Player)
                   gets a render notify, the samples, in the unit's output format (the hardware's), go through a drum
@@ -819,7 +821,8 @@ Redesigned:
                   (PlayerFooter.x). Hide on the player's Shuffle and Repeat (spotifyglass.redesign.player.hideShuffle,
                   .hideRepeat, read at launch) take those buttons off the controls by alpha in their slots, as the
                   Music app keeps them off its own (PlayerControls.x); with both off, previous and next are translated
-                  out to a quarter of the row either side of play, the Music app's spacing (issue #162). A Free account gets it too: Spotify's Reinvented Free player mode, whose units none of
+                  out to a quarter of the row either side of play, the Music app's spacing (issue #162). While a hidden one is on, a small disc
+                  on the footer's queue button and its VoiceOver value say so (PlayerFooter.x). A Free account gets it too: Spotify's Reinvented Free player mode, whose units none of
                   the hooks reach, declines while the redesign runs, so the track falls to Spotify's other Free mode,
                   built from the units the redesign styles (PlayerFree.x, read from the binary, not yet seen on a Free
                   account). Animated artwork (PlayerMotion.x)
@@ -850,7 +853,28 @@ Redesigned:
                   with Reduce Motion, where the bands ease over seconds) draws them while the player is on screen,
                   Spotify is in front, the player is not opening or closing and Low Power Mode is off, and stops once
                   a paused song's hills have settled. The spectrum is checked on the Mac against harness/visualiser/,
-                  the view in the simulator against harness/player/ (`visualiser`)
+                  the view in the simulator against harness/player/ (`visualiser`).
+                  The player turns sideways with the phone onto a screen of its own (PlayerLandscape.x). That screen
+                  is a separate window above Spotify's, and only it allows landscape, so Spotify's own windows stay
+                  upright. The cover or its clip is on the leading side from edge to edge and fades into the field
+                  toward the controls (PlayerLandscapeCover.m, one gradient mask, no blur). Beside it are
+                  the title, the progress bar (PlayerScrubber.m), the controls and the volume, or the lyrics in their
+                  place. It opens as the phone turns with the player open, or as the player opens on a phone already
+                  on its side; not under a sheet, nor over Spotify's music video unless the lyrics are open, and on an
+                  iPad, where Spotify turns by itself, only for the lyrics. Whether the lyrics are open is the
+                  portrait player's state, and add, shuffle, repeat, Connect, the queue and the ⋯ fire Spotify's
+                  buttons there. A sheet of Spotify's turns the screen back, and so does its music video while the
+                  lyrics are closed; the screen returns once that has gone if the phone is still on its side. For
+                  Sleep timer the ⋯ menu opens Spotify's sheet out of sight to read its rows, and that one turns
+                  nothing (SGRSystemMenuHolds). A sheet the menu shows in its own window (Show Spotify Code) comes up
+                  over the screen, still sideways (SGRSystemMenuShowsSheet). Exit Full Screen in the ⋯ menu turns it
+                  back until the phone has stood upright again. Once it covers the portrait player, that one's field,
+                  clip, visualizer and lines hold still (SGRSetCoveringWindow). The landscape screen's progress timer
+                  runs only while its bar shows and the song plays. Its clip does not play while the song is paused,
+                  under Reduce Motion or in Low Power Mode. The Lyrics page's Landscape player switch
+                  (`spotifyglass.redesign.lyrics.landscape`, on by default) was Landscape lyrics and kept its key, so
+                  whoever had that off has no player that turns. The layout is michaelmelita1's (PR 199). Checked
+                  against harness/player/ (`landscape`)
     Lyrics/       the full screen lyrics page on glass with Apple Music style lyrics over it, always on (SGRKaraokeView,
                   which the player shows in itself too, Player/PlayerLyrics.x, where with Hide the controls set to
                   Everything, everything else -- the header row, the thumbnail, the title row and the controls --
@@ -981,7 +1005,8 @@ Redesigned:
                   opens the system menu, as every other redesigned page's does. Its download button is the plain one, not the Granular one, so its state is read from its
                   owner's `currentStatus`, whose cases are its own (none, waiting, downloading, downloaded); it keeps no
                   progress while it downloads, so the ring turns (Kit/SGRDownload.m). When Spotify supplies Add and an
-                  enabled Download button for a playlist, mix or album, each gets its own glass control. Play sits on the
+                  enabled Download button for a playlist, mix or album, each gets its own circle. The header's circles beside Play
+                  are flat gray, not glass, and lighter while shuffle is on or the item is added (`SGRKeepFlatCircle`). Play sits on the
                   right and the other controls, to Play's left, scroll when they don't fit the header's width. This
                   multi-control row is derived from [Vitrine-Pixie](https://github.com/Glongq/Vitrine-Pixie);
                   each control fires Spotify's own action. Both pages use `SGRHeaderDownloadControl` in
@@ -1052,7 +1077,7 @@ Redesigned:
                   its frame: a held frame makes UIKit lay the cell out without end during a sheet's animation, and the
                   app hangs. The header's buttons were laid out on the Mac against
                   harness/album/, the rest on the simulator
-    Artist/       the artist page on the same field and header (Artist.h lists its files), whose one row is a glass "i"
+    Artist/       the artist page on the same field and header (Artist.h lists its files), whose one row is an "i"
                   that opens About (Spotify's own spotify:artist:<id>:about link), a round white Play drawn play or
                   pause by the player's context (the artist's own, or its popular tracks' list, which ends in artist_<id>; not its radio), and Follow, no shuffle; its Music / Video / Merch
                   strip gone so the Music list is the page, and off that list its videos (on until switched off) and,
@@ -1086,8 +1111,8 @@ App:
                    the changelog of every release newer than the build, a line per commit), betas counted only
                    while Mod > Include betas is on (unset, on for a beta build), and the sheet a newer
                    release brings up on its own a few seconds after Spotify opens, once per release; backup, the
-                   signing warning, the date the provisioning profile runs out (on the Mod page, and at the top of
-                   Mod Settings for a free Apple ID's week) and the Mod page with the reset
+                   signing warning, the date the provisioning profile runs out (on the About page, and at the top of
+                   Mod Settings for a free Apple ID's week) and the About page with the reset
     Onboarding/    the welcome page over Home on the first launch, opening on the logo in glass, with Redesigned UI,
                    a No ads switch that sets Hide ads, Hide upsells and Spoof Premium together (off leaves each as it is;
                    on, like a changed look, ends the tour in a restart, as all are read at launch), a SponsorBlock switch
@@ -1111,7 +1136,7 @@ App:
                    effects) is offered for deleting once, and stays a row there until it goes. Laid out on the simulator by harness/onboarding/
 
 Every key a feature stores starts with `spotifyglass.`, whatever it holds: Reset all settings on
-the Mod page removes by that prefix and has no list to keep up to date. It leaves `SGKeyStock` behind,
+the About page removes by that prefix and has no list to keep up to date. It leaves `SGKeyStock` behind,
 which makes every unset switch read off, so a reset is stock Spotify whatever switches exist. The API keys
 (each translator's, the OpenAI-compatible server, Spicy Lyrics') live in the Keychain, which a reset leaves
 alone; Clear Keychain beside it deletes each by its own service and keeps the settings.
@@ -1386,7 +1411,8 @@ the simulator by harness/driver/.
 ## Mod Settings
 
 Mod Settings, opened by holding Home on the tab bar or from the first row of the side drawer and the
-last row of Spotify's Settings, looks like the system Settings app in its dark appearance under either look:
+row above Account in Spotify's Settings (both called Vitrine settings; the drawer's is a pill in line with the profile card,
+with a softer, still ring of Redesigned UI's rainbow, and a New version badge while GitHub has a newer release), looks like the system Settings app in its dark appearance under either look:
 cards of #1C1C1E on black, 17pt rows that follow Dynamic Type up to xxxLarge and the app font, each part of
 Spotify behind a symbol on a tile of its own color, gray chevrons and footnote headers. It has no account
 page. It sorts every
@@ -1492,7 +1518,7 @@ Ignore heat warnings, and under Advanced Runs on (Automatic: the Neural Engine
 beside the CPU; CPU only) and Prepare after updates, all applying straight away. Lock screen, on the main
 page under either look, opens the lock screen widget's page, titled Lock screen: Widget (the line in place of the artist, Artist in the title, which makes the title "Song · Artist" while a line is in the artist's row,
 its translation in the line's place,
-and Spotify's like and dislike buttons' flag, locked off while the star is on) then Artwork (Off, Moving artwork, Lyrics,
+Spotify's like and dislike buttons' flag, locked off while the star is on, and Video available, Spotify's label for a song or episode with a video, whose two flags are forced off once it is switched off (Player/LockScreenVideoLabel.m)) then Artwork (Off, Moving artwork, Lyrics,
 Every song or Moving artwork with lyrics, the lyrics' style (Still, Animated, Poster, Record or Chat), Translation under the line, Switch with the star, the sources and Low Data Mode; below iOS 26
 one row saying why not, or with a jailbreak Canvas for the large cover and Lyrics on the large cover, grayed out
 while the first is off). Spotify's podcast, audiobook and artwork flags stay in All flags. Player: Gestures and Blocked artists & songs (with the count on the row), which work with either look;
@@ -1504,7 +1530,7 @@ PlayerSettings.m): the background chosen edge to edge, and over its foot the cov
 for Animated while the player has no clip, the card looks the playing track's up itself while it is on screen
 (SGMotionClipFor, the player's sources, size and Low Data Mode, into the store the player reads), Fluid until it
 is in, then the clip over it, poster first (harness/player/ `preview`);
-under it a segmented control of the seven backgrounds (Still, Colors, Fluid, Animated, Visualizer, Black, Photo, changing the card at once; Black is plain #000000 with no color read from the cover, no backdrop and no display link, in the player and in the landscape lyrics, SGRArtworkField's solidBlack; Photo is a picture picked from the photo library through the system picker with the Choose photo row, scaled down to what aspect-fills the screen in pixels (at most twice the screen's longer side, so a panorama stays small), stored as Application Support/Vitrine/Player/Photo.jpg (a new pick replaces the file, and of two quick picks the newer wins) and drawn with nothing moving, aspect-fill over the screen's part of the field under a 50 % black veil over black, read from its file off the main thread when the player first opens, the `photo` property of SGRArtworkField in Redesigned/Kit/SGRField.h; the player and the card are plain black while no picture is stored or the file cannot be read; like Still, Colors and Black, choosing Photo changes the player at the next launch of Spotify)
+under it a segmented control of the seven backgrounds (Still, Colors, Fluid, Animated, Visualizer, Black, Photo, changing the card at once; Black is plain #000000 with no color read from the cover, no backdrop and no display link, in the player and in the landscape one, SGRArtworkField's solidBlack; Photo is a picture picked from the photo library through the system picker with the Choose photo row, scaled down to what aspect-fills the screen in pixels (at most twice the screen's longer side, so a panorama stays small), stored as Application Support/Vitrine/Player/Photo.jpg (a new pick replaces the file, and of two quick picks the newer wins) and drawn with nothing moving, aspect-fill over the screen's part of the field under a 50 % black veil over black, read from its file off the main thread when the player first opens, the `photo` property of SGRArtworkField in Redesigned/Kit/SGRField.h; the player and the card are plain black while no picture is stored or the file cannot be read; like Still, Colors and Black, choosing Photo changes the player at the next launch of Spotify)
 with a note on what the one picked does, Artwork sources and Download in Low Data Mode while Animated is chosen,
 while Fluid is chosen its five sliders and a red Reset (Redesigned/Kit/SGRFluid.h, spotifyglass.redesign.fluid.*):
 Speed (25-300 %, how fast the four blurred copies turn, picked up from the angle each is at), Warp (0-100 %, how
@@ -1559,7 +1585,8 @@ Auto / Off / On control per flag (a text field for the number and text ones), an
 (the row reads out where the build stands and opens the changelog of everything newer than it, read
 from the releases Release Please cuts, with Check now, the release to get, all the releases and Tell
 me when one is out, the sheet a newer release brings up a few seconds after Spotify opens), the
-build and Spotify's version, the site and the repo, What's New and the welcome tour again, Clear Keychain and Reset all
+build and Spotify's version (the build's with its commit, plus a time when it had uncommitted changes, from
+`scripts/build-stamp.sh`; empty without a git checkout), the site and the repo, What's New and the welcome tour again, Clear Keychain and Reset all
 settings. A flag switch on a page forces that one flag and off leaves Spotify's own value, so the All
 flags page is where a flag goes back to Auto. Spotify ships its newer design behind several flags at
 once, and the redesign is built on it (the glass navigation bar, the new player slider, the sheet style
