@@ -4,8 +4,11 @@
 //
 // Measured on 2026-12-23 over 26 explicit songs: Apple's lyrics (BiniLyrics, Unison) star some words on half of them,
 // NetEase, QQ Music and KuGou on most, PetitLyrics on a few, Musixmatch and LRCLIB on none; 97 % of BiniLyrics' could
-// be filled. Known words starred out on purpose came back as another word in 0 of 1065 with letters showing and in
-// 4 % with none, nearly all of those the same word spelled another way.
+// be filled. Known words starred out on purpose, over three rounds, came back as another word in 1 of 3186 with letters
+// showing and in 118 of 3159 (4 %) with none, most of those the same word spelled another way.
+//
+// A **** stays when the word right beside it is written another way in the other source, though the rest of the line
+// agrees (samePlace). Taking the word there too filled 20 more of the known ones, 5 of them with another word.
 //
 // Words are measured and cut in letters as they are read (letterAt), never in unichars, so an accent written apart
 // from its letter, ß or a ligature is one letter in both. Two words with another number of them do not fit.
