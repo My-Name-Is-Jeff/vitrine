@@ -1506,8 +1506,11 @@ First, {song} by {artist}." The other songs are not introduced. Nobody has liste
   the music 13 dB lower. Else it is said before the song: Spotify plays the song without sound, and when the sentence is over the mod moves the song back to
   its start and gives it its sound. Many songs need this: of 39 with timed lyrics, 17 sang within 5 s. Without timed lyrics, only a sentence under 5 s is
   said over the song. While the song has no sound, its position on the lock screen and in the lyrics runs on, then goes back to 0.
-- **Waiting for the sentence:** a set that the listener starts begins when its sentence is made, which took about 1 s after a launch and 0.2 s later in the
-  simulator. What plays goes on until then. After 3 s the set starts without it. The sentence of a later set is made when the set is added.
+- **Waiting for the sentence:** a set that the listener starts begins when its sentence is made, and what plays goes on until then. After 3 s the
+  set starts anyway. A sentence that is ready before the song is 3 s in is still said, and a later one only when it ends before the singing starts.
+  The sentence of a later set is made when the set is added.
+- **Starting the speech engine:** the first sentence after a launch took 0.6 to 1.7 s in the simulator, and 1.9 s on an iPhone, because Apple's speech engine has to start first. With the engine running it
+  took 0.2 s. So the mod starts the engine once a launch, when Your Library is opened (the DJ's row is there) or when the DJ is started, whichever comes first.
 - **What ends it:** a pause stops the voice, and the song starts from 0 when it is played again. A skip, another start or a jump in the song stops the voice and gives the
   music its sound. In the first 0.5 s of a sentence a change of song is waited out, because once in about 40 starts the sentence was cut off there by another song's report. If nothing else does, the output brings the music back 2 s after the last word.
 - **When it is silent:** with VoiceOver, in the sleep timer's fade, and while the mod's Karaoke or Stage is on or its Lossless is switched on, since the voice was

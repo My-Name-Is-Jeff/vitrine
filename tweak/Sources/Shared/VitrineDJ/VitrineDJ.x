@@ -636,6 +636,7 @@ void SGVitrineDJStart(NSString *said) {
     sMisses = 0;
     said = [said stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     sSaid = said;
+    SGDJVoiceWake();
     SGDJRequest *request = SGDJRead(said ?: @"");
     if (!request.words && !request.title && !request.playing && !request.kind) {
         sRequest = nil;
@@ -791,6 +792,8 @@ static void judge(SPTPlayerState *left) {
     static NSMutableSet<NSData *> *holding;
     static dispatch_once_t once;
     dispatch_once(&once, ^{ holding = [NSMutableSet set]; });
+    // Your Library is opened, and the DJ is mostly started from its row there.
+    if (part == SGDJLibraryFirst) dispatch_async(dispatch_get_main_queue(), ^{ SGDJVoiceWake(); });
     NSData *list = SGDJLibraryList(payload);
     if (part == SGDJLibraryLater) {
         @synchronized (holding) { if ([holding containsObject:list]) return %orig; }

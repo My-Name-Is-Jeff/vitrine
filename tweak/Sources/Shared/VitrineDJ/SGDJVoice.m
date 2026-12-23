@@ -9,10 +9,11 @@
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/Sing/Sing.h"
 #import "Shared/SpotifyMetadata/SpotifyMetadata.h"
+#import "SGDJMessages.h"
 #import "SGDJTalk.h"
 #import "VitrineDJ.h"
 
-static const double kLongestMade = 3;    // seconds a start waits for its sentence
+static const double kLongestMade = 3;    // seconds a start waits for its sentence, which can still be said after that
 static const double kLatestStart = 3;    // seconds into the song after which one that comes late is not said alone any more
 enum { kTrackName = 2, kTrackArtist = 4, kArtistName = 2 };
 
@@ -145,6 +146,16 @@ void SGDJVoiceFollow(SPTPlayerState *state) {
     else say(state);
 }
 
+void SGDJVoiceWake(void) {
+    static BOOL woken;
+    if (woken || silence()) return;
+    woken = YES;
+    NSString *language = SGLanguageInUse();
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        render(@[@[SGDJName]], 0, language, [NSMutableData data], 0, ^(NSData *samples, double rate) {});
+    });
+}
+
 void SGDJAnnounce(NSString *song, SGDJFacts facts, NSDictionary<NSString *, NSString *> *names, void (^ready)(void)) {
     if (!SGFlag(SGKeyVitrineDJVoice, NO)) { if (ready) ready(); return; }
     leaveOut(@"another set came before it was said");
@@ -165,7 +176,8 @@ void SGDJAnnounce(NSString *song, SGDJFacts facts, NSDictionary<NSString *, NSSt
         start();
     };
     if (ready) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kLongestMade * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        if (waiting) fail(@"its sentence took too long to make");
+        if (waiting) SGLog(@"vitrine dj: the first song does not wait longer for its sentence");
+        start();
     });
     NSMutableDictionary<NSString *, NSString *> *all = [NSMutableDictionary dictionaryWithDictionary:names];
     CFAbsoluteTime asked = CFAbsoluteTimeGetCurrent();
@@ -196,8 +208,8 @@ void SGDJAnnounce(NSString *song, SGDJFacts facts, NSDictionary<NSString *, NSSt
             sLastLine = line;
             sSamples = samples;
             sRate = rate;
-            if (ready) { start(); return; }
-            // Of a later set, whose song can play already when the listener skips on.
+            if (waiting) { start(); return; }
+            // The song can play already: that of a first set did not wait longer, and the listener can skip on to a later set.
             SPTPlayerState *state = SGPlayerState();
             if ([SGURIString(state.track.URI) isEqualToString:song] && state.position > kLatestStart &&
                 !SGDJFitsIntro(samples.length / sizeof(float) / rate, state.position, sSinging)) leaveOut(@"its song had begun");
