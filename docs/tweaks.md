@@ -1406,7 +1406,13 @@ Spotify dropped. This stored list is called the **saved queue** below. `SGDJKeep
 - **More sets:** when under three of the DJ's songs are left, the mod adds the next set to the queue with the player's `setQueue:`.
 - **Whose song it is:** each song in Spotify's queue has an id, the uid, by which the mod tells the DJ's songs from the listener's. The mod makes the uids of the DJ's songs, and each begins with the
   session's address. Songs that it puts back during a session get a uid that begins with `vitrine-`. All other uids come from Spotify.
-- **After the session** the mod adds the songs of the saved queue that were not played, in their order, with the player's `addToQueue:`.
+- **After the session** the mod adds the songs of the saved queue that were not played, in their order, with the player's `addToQueue:`. It also takes
+  the DJ's songs out, because Spotify keeps the songs of a later set in the queue when something else starts.
+- **The mod waits until the queue is complete.** After something else starts, Spotify first reports three songs of the queue at most, and the rest up to about
+  1 s later (9.2.10, 2026-12-23). A change made from the short list removes only those three: DJ songs behind them stayed, and the listener's songs behind
+  them were added a second time. So the mod reads the queue 1 s after its last change. When it still has exactly three songs, it waits until 4 s after the start.
+- **A tap on a song in the queue** plays it and drops the DJ's songs before it. The next set is then added at once, so a tap on one of the listener's own songs
+  also changes the set.
 - **When Spotify is closed and opened during a session,** Spotify brings the session back,
   paused, but the songs queued before it are gone. The mod then puts them back behind the DJ's songs, and they stay in the
   saved queue. Spotify keeps the songs queued during the session (seen in 9.1.90). If they are gone, the mod puts them back too.
@@ -1420,15 +1426,16 @@ Special cases:
 - **Accounts:** each account has its own saved queue, so songs of one are never put in the queue of another. In the setting, each
   saved queue is stored under a part of a hash of the user name, not under the name. After a log-out the mod leaves the queue alone until Spotify says who is signed in.
   The scores of the sources and the list of the last 300 songs (see "Which songs play") are shared by all accounts on the phone.
-- **When the DJ does not start:** the saved queue has to be stored before the DJ plays, so the mod first needs the account and Spotify's queue. If it
+- **When the DJ does not start:** the saved queue has to be stored before the DJ plays, so the mod first needs the account and Spotify's complete queue. While the
+  queue keeps changing, it waits up to 10 s and then takes what it has. If it
   does not get both within 15 s, the DJ does not start, and a banner says "Spotify did not answer". The log says which of the two was missing.
 - **Retries:** Spotify puts a new session's songs in its queue in parts, within about a second. The mod puts the queue in order when all of
   them are there. Spotify adds the later parts at the end, behind the listener's songs. Spotify also refuses a write when the queue changed after the mod read it (its error is "Conflict"). When the songs are not all there or the write was refused, the mod reads the queue
   and tries again every second, five times at most. At the next song or pause it starts over with five more. Until
   it succeeds the listener's songs can play before the DJ's, and they stay in the saved queue. A command that Spotify does not
   answer counts as failed after 15 s.
-- **When Vitrine DJ is switched off** while songs are in the saved queue, they are put back at the next launch. When Vitrine DJ is off and the saved queue is empty, no code of the DJ's
-  queue runs.
+- **When Vitrine DJ is switched off** during a session, the songs of the saved queue are put back at the next launch, and the DJ's songs are taken out once
+  something else plays. When Vitrine DJ is off and no session was left open, no code of the DJ's queue runs.
 - **Other devices:** the phone picks the sets, so its Spotify has to stay open. The DJ can be started while another Spotify Connect device
   plays: the songs play there, and new sets are written into that device's queue. The listener can then move playback to the phone.
   Moving a session from the phone to another device may not work, see "What was tested, and what was not".
@@ -1486,7 +1493,7 @@ First, {song} by {artist}." The other songs are not introduced. Nobody has liste
 
 ### What was tested, and what was not
 
-Vitrine DJ was run in the iOS Simulator on 2026-12-22, on a Free account with the mod's Spoof Premium switch on. "Works" means that it was seen in the app, its log or Spotify's queue. The simulator was muted,
+Vitrine DJ was run in the iOS Simulator on 2026-12-22 and 2026-12-23, on a Free account with the mod's Spoof Premium switch on. "Works" means that it was seen in the app, its log or Spotify's queue. The simulator was muted,
 so nobody has listened to the voice.
 
 An earlier version (7c89cb56) was used on an iPhone 15 Pro with Spotify 9.2.10 on 2026-12-22. The listener's queue worked and came back after Spotify
@@ -1501,6 +1508,7 @@ was closed. The voice was not heard, because that version left the sentence out 
 | A pause, a skip, a new start or a jump in the song ends the voice, and the music is back | not run | works |
 | The listener's queue comes back, in order and with no song twice, when an album is played after the DJ | works | works |
 | The listener's queue comes back when Spotify was closed and opened while the DJ played | works | works |
+| After a tap on a queued song and then another song from Search, none of the DJ's songs is left in the queue, also when Spotify is closed right after | not run | works |
 | A song removed from the queue stays out | works | works |
 | A song moved up or dragged in the queue stays where it was put | works | not run |
 | The DJ is started on one device while another device is the player | works | not run |

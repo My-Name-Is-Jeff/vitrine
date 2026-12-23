@@ -1,8 +1,10 @@
 # Vitrine DJ
 
 Vitrine is a mod for the Spotify iOS app. Spotify has a DJ that picks songs and talks between them, but its server
-refuses it to Free accounts. Vitrine DJ takes its place, on Free and Premium accounts alike, once it is switched on in Vitrine settings › DJ: it picks songs on the phone, in sets of five, and shows them in
-the screen Spotify made for its DJ. It can say a sentence when a set starts. The listener starts it from a row in Your
+refuses it to Free accounts. Vitrine DJ is a replacement that runs on the phone. It is switched on in Vitrine settings › DJ, and
+then plays instead of Spotify's DJ on every account, a Premium one too. It picks songs in sets of five, from the account's playlists, Spotify's
+charts and radios, and shows them in the screen Spotify made for its DJ. With the setting "DJ voice" on, it says a sentence before each set: what the set
+is, then its first song. The listener starts the DJ from a row in Your
 Library, and can type a request such as "music for work" or "songs like Radiohead". Requests are looked up in Spotify's search; where
 the iPhone has it, Apple's language model reads them first.
 [docs/tweaks.md](../../docs/tweaks.md#vitrine-dj) describes the feature; the code is in `tweak/Sources/Shared/VitrineDJ/`.
@@ -16,7 +18,7 @@ The program in this directory checks, on the Mac and without Spotify:
 - what a request is taken to mean, and what plays next when the listener skips two songs in a row, which the DJ takes
   as a wrong guess (`SGDJRequest.m`)
 - which sentence the DJ says, and how titles and names go into it (`SGDJLines.m`)
-- when the DJ speaks over a song and when before it, and that the music always gets its sound back (`SGDJTalk.m`, checked by `talk.m`; see below)
+- whether the DJ says its sentence over the first bars of a song or before the song starts, and that the music always gets its sound back (`SGDJTalk.m`, checked by `talk.m`; see below)
 - that Vitrine recognises the two messages with which Spotify's app starts its DJ and lists Your Library, and answers
   them itself (`SGDJMessages.m`)
 
@@ -34,35 +36,37 @@ It prints each check, and at the end `all passed` or how many failed. Two more c
 ## queue.m
 
 When the DJ starts, the listener may have songs queued. They wait behind the DJ's songs, and Spotify drops them when the
-listener starts something else, such as an album. `SGDJKeeper.m` stores them and those queued later, and puts them back once something else plays, or when Spotify was closed and opened
-during the DJ's session. `queue.m` runs that file against a stand-in for Spotify's player, on a
-made-up clock, so that waits of many seconds take no time. The stand-in can refuse a command, carry it out late, carry it out and
-never answer, or lose it. Spotify can also be closed at any moment.
+listener starts something else, such as an album. `SGDJKeeper.m` stores those songs, and the ones the listener queues while the DJ plays. It puts them back once
+something else plays, or when Spotify was closed and opened during the DJ's session. It also takes the DJ's own songs out of the queue when something else plays.
+`queue.m` runs that file against a stand-in for Spotify's player, on a made-up clock, so that waits of many seconds take no time.
 
-The stand-in copies what was seen in Spotify 9.1.90
-([docs/tweaks.md](../../docs/tweaks.md#playing-and-the-listeners-queue)). Spotify may do more than was seen, so a change to
-`SGDJKeeper.m` also needs a try in Spotify. When Spotify 9.1.90 is closed and opened during a
-session, the songs that were queued by hand since the DJ started are still in its queue. Another version may drop them, so the stand-in can keep or drop them.
+The stand-in copies what was seen in Spotify 9.1.90 (2026-12-22) and 9.2.10 (2026-12-23), which
+[docs/tweaks.md](../../docs/tweaks.md#playing-and-the-listeners-queue) describes. It can refuse a command, carry it out late, carry it out and
+never answer, or lose it. For a moment after something else starts, it reports three songs of the queue at most. When it is closed during a session, it keeps the songs queued
+since the DJ started, as both versions do, or drops them, as another version may. Spotify may do more than was seen, so a change to
+`SGDJKeeper.m` also needs a try in Spotify.
 
 The program first runs cases written by hand, each a short story such as "the DJ starts, Spotify is closed, an album plays". Then it makes
 16,000 random runs, 4,000 in each of four groups: one or two devices, with a Spotify that keeps the songs queued by hand when it is closed or one that drops them. Two devices
 stand for two phones with Vitrine DJ on one account. They share Spotify's queue, and each stores the listener's songs for itself.
 
-A run has 25 steps. In a step the listener starts the DJ, skips, plays an album, or queues, moves or removes a song; or the stand-in
-refuses or loses a command; or Spotify is closed, suspended (it hears of no change to the queue) or woken. At the end the program
-compares the songs the listener queued with those that played or are in the queue. It prints a line for each of the four groups, such as:
+A run has 25 steps. In a step the listener starts the DJ, skips, plays an album, taps a song in the queue, or queues, moves or removes a song; or the stand-in
+refuses or loses a command; or Spotify is closed, suspended (it hears of no change to the queue) or woken. At the end an album plays, and the program
+compares the songs the listener queued with those that played or are in the queue. It should print these lines (2026-12-23):
 
-    ok    4000 sessions at random (one device, closing keeps what was queued by hand; in 265 a removed song came back, in 0 a song came twice, in 460 one of several copies was lost)
+    ok    4000 sessions at random (one device, closing keeps what was queued by hand; in 228 a removed song came back, in 0 a song came twice, in 354 one of several copies was lost)
+    ok    4000 sessions at random (one device, closing drops all that waits; in 250 a removed song came back, in 0 a song came twice, in 465 one of several copies was lost)
+    ok    4000 sessions at random (two devices, closing keeps what was queued by hand; in 303 a removed song came back, in 25 a song came twice, in 396 one of several copies was lost)
+    ok    4000 sessions at random (two devices, closing drops all that waits; in 286 a removed song came back, in 27 a song came twice, in 471 one of several copies was lost)
 
-- **All four lines should say `ok`.** A line says `FAIL` when a song was lost. With one device it also says `FAIL` when a song came twice. A song that was
-  queued more than once counts as lost when no copy of it is left. A case written by hand prints `FAIL`, what it got and what it should have got.
+- **`FAIL` instead of `ok`** means that in some run a song of the listener's was lost, or a song of the DJ's was left in the queue. With one device it also means that a song
+  came twice. A case written by hand that fails prints what it got and what it should have got.
   The program makes the same runs every time, so a failure comes from a change to the code.
-- **The three numbers at the end of a line** count known limits. A removed song comes back mostly when it was removed while Spotify was suspended, so
-  that `SGDJKeeper.m` did not hear of it. With two devices a song can come twice, because both put it back at the same time.
+- **The three numbers at the end of a line** count known limits, which do not fail. A change to `SGDJKeeper.m` should not raise them. A removed song comes back mostly when it was
+  removed while Spotify was suspended, so that `SGDJKeeper.m` did not hear of it. With two devices a song can come twice, because both put it back at the same time.
   A song that was queued more than once can lose some of its copies.
-  Note the numbers before a change to `SGDJKeeper.m`: the change should not raise them.
-- **One loss does not count as a failure:** a song that was queued while Spotify was suspended is lost when Spotify is then closed and drops it. The code
-  cannot know about it.
+- **Two losses are left out of the count,** because the code cannot prevent them. A song is lost when it was queued while Spotify was suspended, or
+  before Spotify had reported the whole queue, and Spotify then drops it on closing. The last copy of a song queued several times is gone when the listener removes it after the others were lost.
 
 [docs/tweaks.md](../../docs/tweaks.md#playing-and-the-listeners-queue) has all known limits.
 
@@ -76,23 +80,33 @@ The `seed` is the run's number. The songs have letters for names: `-w` means tha
 `random_` in `queue.m` shows what each does. To run one seed alone, change the first loop in `random_` to
 `for (int seed = 29177; seed < 29178; seed++)`, build again, and change it back afterwards. It then runs once in each group.
 
-For a longer test, change 4000 to 40000 in the last lines of `queue.m`. Of those 160,000 runs, 6 fail (2026-12-22), each with a song that
-was queued more than once. More than 6 means that a change made it worse.
+For a longer test, change 4000 to 40000 in the last lines of `queue.m`. All of those 160,000 runs pass (2026-12-23). They take about 10 minutes.
 
 ## talk.m
 
-Before a set, the DJ says a sentence. When the first song's singing would start too soon, the song plays without sound under the sentence and then starts over.
-`talk.m` runs this against a stand-in for Spotify's player and sound output, on a made-up clock. It uses `SGDJTalk.m`, and the code that mixes the voice into the music:
-`build.sh` copies that part out of `SpeedPitch.x`. In the stand-in, the song and the voice are two constant levels, so a check can tell from the output which of them is heard.
+Before a set, the DJ says a sentence. When the singing starts after the sentence is over, it is said over the first bars of the song, with the music turned down. Else
+it is said before the song: the song plays without sound under the sentence, and then goes back to its start. When the start of the singing is not known, only a
+sentence shorter than 5 s is said over the song.
 
-The cases are a pause, a skip, a jump in the song, a song that loads slowly or has a gap, a song that plays on another device, a move to the start that Spotify does not carry out, and a late report of the song before, which must not end the sentence. After each,
-the music must have its sound again. All cases run twice, because an output can mark a buffer without sound or leave it unmarked.
+`talk.m` runs both ways against a stand-in for Spotify's player and sound output, on a made-up clock. It uses `SGDJTalk.m`, and the code that mixes the voice into the music, which
+`build.sh` copies out of `tweak/Sources/Shared/Player/SpeedPitch.x`. In the stand-in, the song and the voice are two constant levels, so a check can tell from the output which of them is heard.
+
+After each case the music must have its sound again. The cases are:
+
+- the listener pauses, skips, or jumps to another place in the song
+- the song loads slowly, or stops for a moment
+- the song plays on another device
+- the mod asks Spotify to go back to the start of the song, and Spotify does not do it
+- Spotify reports the song before once more, after the new song has begun. That report must not end the sentence.
+
+Each check prints `ok` or `FAIL` and what it is about. All cases run twice. iOS takes sound in short pieces, and Spotify can label a piece as silence.
+In one of the two runs the stand-in sets that label on silent pieces, in the other it does not, and the voice has to be heard in both.
 
 ## requests.json
 
 The requests for the check of what a request is taken to mean. Each has the meaning it should get and what Spotify's search answered to it on 2026-12-22. The Spotify ids
 in it are made up, but keep the beginning Spotify gives them: `37i9dQZF1` for its own playlists, with an `E` after it for those it
-makes for one listener. The program uses at most one playlist with that `E` for a request. An entry, shortened:
+makes for one listener. An entry, shortened:
 
     {"ask": "play some Drake", "want": "artist Drake",
      "found": [{"uri": "spotify:artist:20", "name": "Drake"},
@@ -102,9 +116,10 @@ makes for one listener. The program uses at most one playlist with that `E` for 
 - `ask` is what the listener types.
 - `want` is the meaning it should get, one of these:
   - `artist`, `song` or `album` and its name, `like` and the name of what the songs should resemble, or `without` and what to leave out
-  - `playlists` and a regular expression, which has to match the name or a tag of each picked playlist
+  - `playlists` and a regular expression, which has to match the name or a tag of each picked playlist (`tags`, below).
+    The DJ picks up to three, and at most one of those made for one listener
   - `kind 1` for songs the listener knows, `kind 2` for new ones, `kind 4` for popular ones. The numbers are those of `SGDJKind` in
-    `SGDJSets.h`
+    `SGDJSets.h`; no request asks for the other kinds
   - `anything` for a request that leaves the choice to the DJ, and `nothing` for one that nothing fits
 - `found` is what the search answered to the request's words (`Drake`), and `mixes` what it answered to them with "mix" after them (`drake mix`), which finds
   playlists Spotify makes for the listener. In a result, `count` is a
@@ -112,7 +127,8 @@ makes for one listener. The program uses at most one playlist with that `E` for 
   is about, and `artist` and `artists` are those of a song or an album.
 - Some entries also hold what Apple's language model read in the request, recorded on a Mac, since this program does not run
   the model: `names` are the artists and songs it named, and `searched` are the searches it suggested, each with its
-  answers. `artists` holds the search's answers for `names`.
+  answers. `artists` holds the search's answers for `names`. For "Afternoon energy boost with ROSÉ", for example, `names` is
+  `["ROSÉ"]`, `searched` starts with the search "Afternoon Boost", and `artists` has what the search gave for "ROSÉ".
 
 To add a request, copy an entry whose `want` starts with the word you need and change it. Write a few results by hand: the one that should be picked, and some that should not. The program reads
 the file when it runs, so it need not be built again.

@@ -34,11 +34,11 @@
 @interface SGDJKeeper : NSObject
 // `mark` is how the address of each session starts. `kept` is what `save` was last given, nil at first.
 - (instancetype)initWithPlayer:(id<SGDJPlayer>)player mark:(NSString *)mark kept:(NSDictionary *)kept save:(void (^)(NSDictionary *kept))save;
-// Whether `kept` has songs of any account.
-+ (BOOL)holdsSongs:(NSDictionary *)kept;
-// Vitrine DJ was switched off: what is stored is put back, whatever plays.
+// Whether `kept` has songs of any account, or a session whose songs can still be in the queue.
++ (BOOL)isNeeded:(NSDictionary *)kept;
+// Vitrine DJ was switched off: what is stored is put back, whatever plays, and the sessions' songs go once something else does.
 @property (nonatomic) BOOL off;
-@property (nonatomic, readonly, getter=isDone) BOOL done;   // off, and nothing of this account's is stored
+@property (nonatomic, readonly, getter=isDone) BOOL done;   // off, and nothing of this account's is left to do
 // Gives the address for a new session of `count` songs, once the queue was read and the listener's songs in it are stored; nil
 // when it could not be read for 15 s.
 - (void)start:(NSUInteger)count play:(void (^)(NSString *address))play;

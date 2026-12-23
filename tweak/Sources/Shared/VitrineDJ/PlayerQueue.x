@@ -1,5 +1,5 @@
-// The player behind SGDJKeeper, on Spotify's classes. With Vitrine DJ off this does nothing, unless songs of the listener's
-// are still stored from before it was switched off: those are put back once.
+// The player behind SGDJKeeper, on Spotify's classes. With Vitrine DJ off this does nothing, unless a session
+// was not over when it was switched off: the listener's songs are put back then, and the DJ's taken out.
 #import <CommonCrypto/CommonDigest.h>
 #import "Core/SGCore.h"
 #import "Shared/Player/PlayerState.h"
@@ -219,7 +219,7 @@ static void signedIn(NSString *name) {
 %ctor {
     NSDictionary *kept = [NSUserDefaults.standardUserDefaults dictionaryForKey:SGKeyVitrineDJQueues];
     BOOL on = SGHidden(SGKeyVitrineDJ);
-    if ((!on && ![SGDJKeeper holdsSongs:kept]) || !SGDJSpotifyFits()) return;
+    if ((!on && ![SGDJKeeper isNeeded:kept]) || !SGDJSpotifyFits()) return;
     %init(Account);
     if (on) { %init(Edits); }
     sPlayerQueue = [SGDJPlayerQueue new];

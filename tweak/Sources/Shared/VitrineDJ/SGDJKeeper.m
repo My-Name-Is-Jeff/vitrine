@@ -9,7 +9,7 @@ static NSString *const kSongs = @"queue";         // [address, uid, how many cop
 static NSString *const kLater = @"later";         // they were in another device's session, which puts them back first
 static NSString *const kSessions = @"sessions";   // the one that plays and the newest, which may not play yet
 static NSString *const kPut = @"vitrine-";        // how the uid starts of a song that was put in after a launch
-enum { kTries = 5, kLimit = 15, kStale = 5, kNothing = 2, kOthers = 20, kTurn = 5 };
+enum { kTries = 5, kLimit = 15, kStale = 5, kNothing = 2, kOthers = 20, kTurn = 5, kWhole = 1, kFirst = 3, kNew = 4, kStill = 10 };
 
 static NSString *address(id<SGDJQueued> song) {
     return [song.URI isKindOfClass:NSURL.class] ? [(NSURL *)song.URI absoluteString] : song.URI;
@@ -45,6 +45,9 @@ static NSSet<NSString *> *keys(NSArray<id<SGDJQueued>> *songs) {
     void (^_addedDone)(BOOL);
     NSUInteger _tries;
     BOOL _asking, _again, _due;
+    NSUInteger _changes;
+    BOOL _changing;            // what plays or the queue changed less than kWhole ago: a report can lack songs that are in it
+    BOOL _new;                 // the context began less than kNew ago, and no more than kFirst songs were to come in it so far
     NSCountedSet<NSString *> *_old;   // revisions that were replaced: a read soon after it can still give that queue
     NSString *_starting;       // the session that was asked for and does not play yet
     SGDJQueueNow *_last;       // the newest queue that was reported or read
@@ -67,12 +70,12 @@ static NSSet<NSString *> *keys(NSArray<id<SGDJQueued>> *songs) {
     return self;
 }
 
-+ (BOOL)holdsSongs:(NSDictionary *)kept {
-    for (NSDictionary *account in [kept[kAccounts] allValues]) if ([account[kSongs] count]) return YES;
++ (BOOL)isNeeded:(NSDictionary *)kept {
+    for (NSDictionary *account in [kept[kAccounts] allValues]) if ([account[kSongs] count] || [account[kSessions] count]) return YES;
     return NO;
 }
 
-- (BOOL)isDone { return _off && _account && !_songs.count; }
+- (BOOL)isDone { return _off && _account && !_songs.count && !_sessions.count; }
 
 // Each account has its own songs. NO until Spotify has said which one is signed in.
 - (BOOL)knowsAccount {
@@ -177,9 +180,9 @@ static BOOL arrived(NSArray *song, NSCountedSet<NSString *> *queued) {
     return songs;
 }
 
-// The listener's songs in the queue, in its order, and behind them the stored ones that are not in it. Before a session is
-// `filled`, only a song queued by hand is known to be the listener's.
-- (NSArray<NSArray *> *)songsWith:(SGDJQueueNow *)now filled:(BOOL)filled {
+// The listener's songs in the queue, in its order, and behind them the stored ones that are not in it. In a session
+// everything but the DJ's songs is the listener's; elsewhere only what is queued by hand is known to be.
+- (NSArray<NSArray *> *)songsWith:(SGDJQueueNow *)now {
     if ([self isLeft:now.context]) return _songs;
     NSMutableArray *songs = [NSMutableArray array];
     NSSet *stored = [self storedKeys], *played = keys(now.before);
@@ -188,7 +191,7 @@ static BOOL arrived(NSArray *song, NSCountedSet<NSString *> *queued) {
         if (![self isListeners:song]) continue;
         if ([song.provider isEqualToString:@"queue"]) [behind removeObject:address(song)];
         NSString *known = key(address(song), song.UID);
-        if (![played containsObject:known] && (filled || [song.provider isEqualToString:@"queue"] || [stored containsObject:known])) {
+        if (![played containsObject:known] && ([now.context hasPrefix:_mark] || [song.provider isEqualToString:@"queue"] || [stored containsObject:known])) {
             [songs addObject:@[address(song), song.UID, @([copies countForObject:address(song)] + [behind countForObject:address(song)])]];
             [copies addObject:address(song)];
         }
@@ -223,8 +226,12 @@ static BOOL arrived(NSArray *song, NSCountedSet<NSString *> *queued) {
 }
 
 - (void)newest:(SGDJQueueNow *)now {
-    if (_last.revision && ![_last.revision isEqualToString:now.revision]) [self replaced:_last.revision];
+    if (![now.revision isEqualToString:_last.revision]) {
+        [self replaced:_last.revision];
+        [self changed];
+    }
     while (now.revision && [_old containsObject:now.revision]) [_old removeObject:now.revision];
+    if (now.next.count > kFirst && [now.context isEqualToString:_context]) _new = NO;
     _last = now;
     _lastAccount = _player.account;
 }
@@ -235,14 +242,30 @@ static BOOL arrived(NSArray *song, NSCountedSet<NSString *> *queued) {
     [_player after:kStale do:^{ [self->_old removeObject:revision]; }];
 }
 
+// After a start Spotify first reports kFirst songs of the queue at most, and the others half a second later, or 2 s when the
+// device is busy. A write made from that takes only those out, and the listener's songs behind them would be put back a
+// second time.
+- (void)changed {
+    NSUInteger change = ++_changes;
+    _changing = YES;
+    [_player after:kWhole do:^{
+        if (change != self->_changes) return;
+        self->_changing = NO;
+        if (self->_again) [self look];
+    }];
+}
+
+- (BOOL)mayLack:(SGDJQueueNow *)now { return _changing || (_new && now.next.count == kFirst); }
+
 - (void)look {
-    if (_asking || _edited || _starting || (_held && ![self owns:_context] && ![self isOthers:_context])) { _again = YES; return; }
+    if (_asking || _changing || _edited || _starting || (_held && ![self owns:_context] && ![self isOthers:_context])) { _again = YES; return; }
     _again = NO;
     [self ask:^(void (^answer)(id)) { [self->_player readQueue:answer]; } then:^(SGDJQueueNow *now) {
         // An edit made during the read is looked at when it has settled, and a start when it plays.
         if (self->_edited || self->_starting) { self->_again = YES; return; }
         if (![self isNow:now]) { [self retry]; return; }
         [self newest:now];
+        if ([self mayLack:now]) { self->_again = YES; return; }
         if ([self owns:now.context]) [self session:now];
         else [self other:now];
     }];
@@ -295,6 +318,13 @@ static BOOL arrived(NSArray *song, NSCountedSet<NSString *> *queued) {
         _waiting = nil;
         _edited = NO;
         [self addEnds:NO];
+        [self changed];
+        _new = YES;
+        [_player after:kNew do:^{
+            if (![context isEqualToString:self->_context]) return;
+            self->_new = NO;
+            if (self->_again) [self look];
+        }];
         // The first of two starts in a row can be the one that plays.
         if (_started[context] && ![_sessions containsObject:context]) {
             _sessions = @[context, _sessions.lastObject];
@@ -311,9 +341,18 @@ static BOOL arrived(NSArray *song, NSCountedSet<NSString *> *queued) {
 - (void)queueIs:(SGDJQueueNow *)now {
     [self newest:now];
     if (!_account || ![self isNow:now]) return;
-    if ([self owns:_context]) [self keep:[self songsWith:now filled:_filled]];
+    if ([self owns:_context]) [self keep:[self songsWith:now]];
     else if ([self isOthers:_context]) [self theyHave:now];
-    else if (_later) [self keep:[self missingIn:now]];   // the other device put them back, and the listener can take them out again
+    else {
+        if (_later) [self keep:[self missingIn:now]];   // the other device put them back, and the listener can take them out again
+        if ([self hasOurs:now]) { _settled = NO; _tries = kTries; [self look]; }
+    }
+}
+
+// Whether songs of a session are to come although something else plays.
+- (BOOL)hasOurs:(SGDJQueueNow *)now {
+    for (id<SGDJQueued> song in now.next) if ([song.UID hasPrefix:_mark]) return YES;
+    return NO;
 }
 
 - (BOOL)isOthers:(NSString *)context { return !_off && [context hasPrefix:_mark] && ![self owns:context]; }
@@ -323,7 +362,7 @@ static BOOL arrived(NSArray *song, NSCountedSet<NSString *> *queued) {
 - (void)theyHave:(SGDJQueueNow *)now {
     if (_starting || [self isLeft:now.context]) return;
     _filled |= SGDJLeft(now.next, now.context, now.played) > 0;
-    NSArray<NSArray *> *gone = [self goneIn:now], *all = [self songsWith:now filled:_filled];
+    NSArray<NSArray *> *gone = [self goneIn:now], *all = [self songsWith:now];
     _theirs = [all subarrayWithRange:NSMakeRange(0, all.count - gone.count)];
     [self keep:gone];
 }
@@ -359,7 +398,8 @@ static BOOL arrived(NSArray *song, NSCountedSet<NSString *> *queued) {
         BOOL known = [self knowsAccount];
         BOOL nothing = now && !now.context && waited >= kNothing;   // right after a launch Spotify may still bring something back
         if (![self isNow:now] && !nothing) now = [self isNow:self->_last] ? self->_last : nil;
-        if (known && now) play([self addressAfter:now count:count]);
+        BOOL whole = ![self mayLack:now] || waited >= kStill;
+        if (known && now && whole) play([self addressAfter:now count:count]);
         else if (waited >= kLimit) play(nil);
         else [self->_player after:0.5 do:^{ [self start:count play:play waited:waited + 0.5]; }];
     };
@@ -379,7 +419,7 @@ static BOOL arrived(NSArray *song, NSCountedSet<NSString *> *queued) {
     _later = NO;
     _sessions = [self owns:now.context] ? @[now.context, address] : @[address];
     _theirs = @[];
-    _songs = [self songsWith:now filled:[now.context hasPrefix:_mark]];
+    _songs = [self songsWith:now];
     [self store];
     // Until it plays the list stays as it is: the queue that these songs are in goes with what plays now.
     _starting = address;
@@ -402,13 +442,12 @@ static BOOL arrived(NSArray *song, NSCountedSet<NSString *> *queued) {
 
 - (void)session:(SGDJQueueNow *)now {
     NSArray<id<SGDJQueued>> *next = now.next;
+    [self keep:[self songsWith:now]];
     if (!_filled && _tries && ![self isWhole:now]) {
-        [self keep:[self songsWith:now filled:NO]];
         [self retry];
         return;
     }
     _filled = YES;
-    [self keep:[self songsWith:now filled:YES]];
 
     BOOL started = _started[now.context] != nil;
     NSMutableArray<id<SGDJQueued>> *whole = [next mutableCopy];
@@ -470,6 +509,10 @@ static BOOL arrived(NSArray *song, NSCountedSet<NSString *> *queued) {
     [self keep:songs];
     if (gone.count < songs.count && _tries) { [self retry]; return; }
     _settled = !songs.count;
+    if (_off && _sessions.count && ![self hasOurs:now]) {
+        _sessions = @[];
+        [self store];
+    }
     [self putBack:gone copies:copies in:now.context];
 }
 
@@ -539,7 +582,7 @@ static BOOL arrived(NSArray *song, NSCountedSet<NSString *> *queued) {
 #pragma mark - Sets
 
 - (void)left:(void (^)(NSUInteger))done {
-    if ([self owns:_context] && (_asking || _edited || _due)) {   // each of them ends
+    if ([self owns:_context] && (_asking || _changing || _edited || _due)) {   // each of them ends
         [_player after:0.5 do:^{ [self left:done]; }];
         return;
     }

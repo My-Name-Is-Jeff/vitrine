@@ -7,6 +7,7 @@
 static NSString *const kMark = @"dj:";
 static int sFailed;
 static BOOL sQuiet;
+static const NSUInteger kCut = 3;   // songs to come in the first report after a start
 
 @interface Song : NSObject <SGDJQueued>
 @property (nonatomic, copy) NSString *UID, *provider;
@@ -58,7 +59,10 @@ typedef NS_ENUM(NSInteger, Fault) { Works, Refuses, Slow, Silent, Lost };   // S
 @property (nonatomic, strong) Song *current;
 @property (nonatomic, copy) NSString *context, *account;
 @property (nonatomic, strong) Read *old;   // what a read gives until staleUntil
-@property (nonatomic) double now, staleUntil, noneUntil, fills;
+@property (nonatomic) double now, staleUntil, noneUntil, fills, cuts;
+@property (nonatomic) NSUInteger starts;
+@property (nonatomic) BOOL cut, jumped;   // until the whole queue is known: the first three songs only, or those queued by hand missing
+@property (nonatomic) BOOL keepsWaiting;   // after a tap on a song that waits, the ones behind it are not marked as queued by hand
 @property (nonatomic) NSUInteger revision, numbers, uids, handUids;
 @property (nonatomic) BOOL dropsHand;   // closing drops hand-queued songs of a session too: 9.1.90 keeps them
 @property (nonatomic, strong) NSMutableArray<NSNumber *> *writes, *adds;   // the faults of the next ones
@@ -76,6 +80,7 @@ typedef NS_ENUM(NSInteger, Fault) { Works, Refuses, Slow, Silent, Lost };   // S
     _adds = [NSMutableArray array];
     _heard = [NSMutableArray array];
     _fills = 1;
+    _cuts = 0.4;
     _account = @"one";
     return self;
 }
@@ -104,7 +109,8 @@ typedef NS_ENUM(NSInteger, Fault) { Works, Refuses, Slow, Silent, Lost };   // S
 }
 - (Read *)reading {
     Read *read = [Read new];
-    read.next = self.next;
+    NSArray *next = self.jumped ? [self.next subarrayWithRange:NSMakeRange([self hand], self.next.count - [self hand])] : self.next;
+    read.next = [next subarrayWithRange:NSMakeRange(0, MIN(next.count, self.cut ? kCut : next.count))];
     read.revision = @(self.revision).stringValue;
     read.context = self.context;
     read.before = self.current ? [self.before arrayByAddingObject:self.current] : self.before;
@@ -135,7 +141,11 @@ typedef NS_ENUM(NSInteger, Fault) { Works, Refuses, Slow, Silent, Lost };   // S
         if (self.current) [self.before addObject:self.current];
         self.context = context;
         [self be:songs[0]];
+        self.cut = YES;
+        self.jumped = NO;
     } stale:0];
+    NSUInteger start = ++self.starts;
+    [self after:self.cuts for:nil do:^{ if (start == self.starts) [self change:^{ self.cut = NO; } stale:0]; }];
     // The second song comes first, and the others 0.2 s later at the end, as in Spotify.
     [self after:self.fills for:nil do:^{
         if (![self.context isEqualToString:context]) return;
@@ -159,6 +169,28 @@ typedef NS_ENUM(NSInteger, Fault) { Works, Refuses, Slow, Silent, Lost };   // S
         [self be:self.next[0]];
         [self.next removeObjectAtIndex:0];
     } stale:0];
+    [self tell];
+}
+// The listener taps a song to come. Those before it are passed over. A tap on what waits behind the DJ's songs marks the rest of
+// it as queued by hand, and a tap further on leaves those queued by hand in front.
+- (void)tap:(Song *)song {
+    NSUInteger at = [self.next indexOfObjectIdenticalTo:song], hand = [self hand];
+    if (at == NSNotFound) return;
+    BOOL waits = ![song.provider isEqualToString:@"queue"] && ![song.UID hasPrefix:kMark] && ![song.UID hasPrefix:@"album"] && !SGDJIsAutoplay(song);
+    NSRange passed = at < hand || waits ? NSMakeRange(0, at) : NSMakeRange(hand, at - hand);
+    [self change:^{
+        [self.before addObject:self.current];
+        for (Song *other in [self.next subarrayWithRange:passed]) {
+            [self.before addObject:other];
+            if (![other.UID hasPrefix:kMark] && ![other.UID hasPrefix:@"album"] && !SGDJIsAutoplay(other)) [self.heard addObject:other.URI];
+        }
+        [self.next removeObjectsInRange:passed];
+        [self.next removeObjectIdenticalTo:song];
+        if (waits) for (Song *other in self.next) if ([other.provider isEqualToString:@"context"] && ![other.UID hasPrefix:kMark]) other.provider = self.keepsWaiting ? @"written" : @"queue";
+        [self be:song];
+        self.jumped = !waits;
+    } stale:0];
+    [self after:0.1 for:nil do:^{ if (self.jumped) [self change:^{ self.jumped = NO; } stale:0]; }];
     [self tell];
 }
 - (void)queue:(NSString *)uri {   // by the listener
@@ -204,8 +236,11 @@ static Fault pop(NSMutableArray<NSNumber *> *faults) {
 - (void)write:(NSArray<Song *> *)next revision:(NSString *)revision for:(id)owner done:(void (^)(NSError *))done {
     [self command:pop(self.writes) for:owner work:^{
         if (![revision isEqualToString:@(self.revision).stringValue]) return NO;
+        // Songs that the report did not have stay behind the written ones, and those queued by hand in front.
+        NSArray *hidden = self.jumped ? [self.next subarrayWithRange:NSMakeRange(0, [self hand])] : @[];
+        NSArray *rest = self.cut && self.next.count > hidden.count + kCut ? [self.next subarrayWithRange:NSMakeRange(hidden.count + kCut, self.next.count - hidden.count - kCut)] : @[];
         [self change:^{
-            self.next = [NSMutableArray array];
+            self.next = hidden.mutableCopy;
             BOOL behind = NO;
             for (Song *song in next) {
                 BOOL ours = [song.UID hasPrefix:kMark];
@@ -213,6 +248,7 @@ static Fault pop(NSMutableArray<NSNumber *> *faults) {
                 NSString *from = ours ? @"written" : behind || [song.provider isEqualToString:@"context"] ? @"context" : song.provider;
                 [self.next addObject:SGDJIsAutoplay(song) ? song : [Song song:song.URI uid:song.UID from:from]];
             }
+            [self.next addObjectsFromArray:rest];
         } stale:0.5];
         return YES;
     } done:done];
@@ -228,6 +264,7 @@ static Fault pop(NSMutableArray<NSNumber *> *faults) {
     [self.devices removeAllObjects];
     [self.events removeAllObjects];
     self.staleUntil = self.noneUntil = 0;
+    self.cut = self.jumped = NO;
     [self.asleep removeAllObjects];
     if ([self.context hasPrefix:kMark]) [self.next filterUsingPredicate:[NSPredicate predicateWithFormat:@"UID BEGINSWITH %@ OR (provider == 'queue' AND %d == 0)", kMark, self.dropsHand]];
     self.noneUntil = self.now + 0.5;
@@ -278,7 +315,7 @@ id<DJ> DJOpen(Core *core, NSMutableDictionary *store, BOOL off) {
     device.keeper = [[SGDJKeeper alloc] initWithPlayer:device mark:kMark kept:store save:^(NSDictionary *kept) { [store setDictionary:kept]; }];
     device.keeper.off = off;
     device.account = core.account;
-    if (off && ![SGDJKeeper holdsSongs:store]) return nil;
+    if (off && ![SGDJKeeper isNeeded:store]) return nil;
     [core.devices addObject:device];
     [core tell];
     return device;
@@ -446,6 +483,110 @@ static void restarts(void) {
     [core arrange:without(core, @"album")];   // before the DJ hears that something else plays
     [core run:20];
     is(shown(core), @"w x y z", @"an edit of the queue of what plays next is not one of the session's");
+}
+
+static Song *coming(Core *core, NSString *uri) {
+    for (Song *song in core.next) if ([song.URI isEqual:uri] && ![song.UID hasPrefix:kMark]) return song;
+    return nil;
+}
+
+// The listener taps a song of theirs behind the DJ's, by which the DJ adds a set, and then plays something else: more than
+// three songs are in the queue then, and the first report has three.
+static void taps(void) {
+    for (int keeps = 0; keeps < 2; keeps++) {
+        NSString *how = keeps ? @" (the rest not marked as queued)" : @"";
+        NSMutableDictionary *store = [NSMutableDictionary dictionary], *other = [NSMutableDictionary dictionary];
+        __block id<DJ> dj = nil;
+        Core *(^tapped)(void) = ^{
+            id<DJ> started = nil;
+            Core *core = withDJ(store, &started);
+            dj = started;
+            core.keepsWaiting = keeps;
+            [core tap:coming(core, @"x")];
+            [core run:5];
+            [dj set:set()];
+            [core run:12];
+            return core;
+        };
+        Core *core = tapped();
+        is(shown(core), @"- - - - - y z", [@"a tap on a waiting song: the next set goes before the rest" stringByAppendingString:how]);
+        [core album];
+        [core run:20];
+        is(shown(core), @"y z", [@"and something else then leaves none of the DJ's songs, and the listener's once" stringByAppendingString:how]);
+
+        [store removeAllObjects];
+        core = tapped();
+        core.cuts = 2.5;
+        [core album];
+        [core run:20];
+        is(shown(core), @"y z", [@"also when the whole queue is reported late" stringByAppendingString:how]);
+
+        [store removeAllObjects];
+        core = tapped();
+        [core close];
+        dj = DJOpen(core, store, NO);
+        [core run:12];
+        [core album];
+        [core run:20];
+        is(shown(core), @"y z", [@"also when Spotify was closed in between" stringByAppendingString:how]);
+
+        [store removeAllObjects];
+        core = tapped();
+        [core album];
+        [core run:0.2];
+        [core close];
+        DJOpen(core, store, NO);
+        [core run:20];
+        is(shown(core), @"y z", [@"and when it is closed right after" stringByAppendingString:how]);
+
+        [store removeAllObjects];
+        core = tapped();
+        DJOpen(core, other, NO);
+        [core run:12];
+        [core leave:dj];
+        [core album];
+        [core run:60];
+        is(shown(core), @"y z", [@"and when the music has moved to another device" stringByAppendingString:how]);
+    }
+
+    // The DJ picked a song that the listener queued too.
+    NSMutableDictionary *store = [NSMutableDictionary dictionary];
+    id<DJ> dj = nil;
+    Core *core = withDJ(store, &dj);
+    [core queue:@"d"];
+    [core run:3];
+    [core album];
+    [core run:20];
+    is(shown(core), @"d w x y z", @"a song queued by the listener stays when the DJ picked it too");
+
+    // A song's jump hides those queued by hand for a moment.
+    core = withDJ(store = [NSMutableDictionary dictionary], &dj);
+    [core.adds addObjectsFromArray:@[@(Works), @(Works), @(Refuses)]];
+    [core album];
+    [core run:12];
+    [core tap:core.next.lastObject];
+    [core run:20];
+    is(shown(core), @"w x y z", @"a jump in the album while songs still come back doubles none");
+
+    // Vitrine DJ is switched off during a session, and nothing of the listener's was queued.
+    core = withSongs(@[]);
+    dj = DJOpen(core, store = [NSMutableDictionary dictionary], NO);
+    [core run:3];
+    [dj start:set()];
+    [core run:12];
+    [core skip];
+    [core skip];
+    [core run:12];
+    [dj set:set()];
+    [core run:12];
+    [core close];
+    DJOpen(core, store, YES);
+    [core run:12];
+    [core album];
+    [core run:20];
+    is(shown(core), @"", @"switched off during a session, none of its songs stay when something else plays");
+    [core close];
+    is(DJOpen(core, store, YES) ? @"runs" : @"nothing", @"nothing", @"and after that nothing runs");
 }
 
 static void devices(void) {
@@ -812,6 +953,7 @@ static void cases(void) {
     [core run:40];
     is([[[shown(core) componentsSeparatedByString:@" "] sortedArrayUsingSelector:@selector(compare:)] componentsJoinedByString:@" "], @"w w x y z", @"also when one was queued during the session and moved behind the other");
     restarts();
+    taps();
     devices();
 }
 
@@ -821,13 +963,15 @@ static void cases(void) {
 typedef NS_OPTIONS(NSInteger, How) { DropsHand = 1, TwoDevices = 2 };
 
 static void random_(int rounds, How how) {
-    int lost = 0, fewer = 0, twice = 0, back = 0, shownRuns = 0, count = how & TwoDevices ? 2 : 1;
+    int lost = 0, fewer = 0, twice = 0, back = 0, stranded = 0, shownRuns = 0, count = how & TwoDevices ? 2 : 1;
     for (int seed = 0; seed < rounds; seed++) {
         srandom((unsigned)seed + 1);
         NSMutableArray *owed = @[@"w", @"x", @"y", @"z"].mutableCopy, *story = [NSMutableArray array];
         NSMutableSet *out = [NSMutableSet set], *doubled = [NSMutableSet set], *unseen = [NSMutableSet set];
         Core *core = withSongs(owed);
         core.dropsHand = how & DropsHand;
+        core.keepsWaiting = random() % 2;
+        core.cuts = random() % 4 ? 0.4 : 2.5;
         NSMutableArray<NSMutableDictionary *> *stores = [NSMutableArray array];
         NSMutableArray<id<DJ>> *djs = [NSMutableArray array];
         for (int i = 0; i < count; i++) {
@@ -836,7 +980,7 @@ static void random_(int rounds, How how) {
         }
         BOOL off = NO;
         for (int i = 0; i < 25; i++) {
-            long what = random() % 15, which = random() % count;
+            long what = random() % 16, which = random() % count;
             id<DJ> dj = djs[which];
             BOOL awake = ![core.asleep containsObject:dj];
             [story addObject:which ? [NSString stringWithFormat:@"%ldb", what] : @(what)];
@@ -847,7 +991,7 @@ static void random_(int rounds, How how) {
             else if (what == 2) [core album];
             else if (what == 3) [core skip];
             else if (what == 4) { if (!off && awake) [dj set:set()]; }
-            else if (what == 5) { NSString *song = [NSString stringWithFormat:@"n%d", i]; [owed addObject:song]; if (core.asleep.count) [unseen addObject:song]; [core queue:song]; [core run:2]; }
+            else if (what == 5) { NSString *song = [NSString stringWithFormat:@"n%d", i]; [owed addObject:song]; [core queue:song]; [core run:3]; if (core.asleep.count || core.cut) [unseen addObject:song]; }   // not in what the app was told so far
             else if (what == 6) [core.writes addObject:@(fault)];
             else if (what == 7) [core.adds addObject:@(fault)];
             else if (what == 8) {
@@ -871,12 +1015,13 @@ static void random_(int rounds, How how) {
             else if (what == 12) { NSString *song = owed.firstObject; if (song) { [owed addObject:song]; [doubled addObject:song]; [core queue:song]; } }
             else if (what == 13) { if (awake) [core sleep:dj]; else [core wake:dj]; }
             else if (what == 14 && !off) { [core leave:dj]; djs[which] = DJOpen(core, stores[which], NO); }
+            else if (what == 15 && core.next.count) [core tap:core.next[(NSUInteger)random() % core.next.count]];
             for (long steps = random() % 40; steps > 0; steps--) if (![core step]) break;
         }
         [core.writes removeAllObjects];
         [core.adds removeAllObjects];
         for (id<DJ> dj in djs) [core wake:dj];
-        [core run:5];
+        [core run:20];   // longer than a start waits for the queue
         [core album];
         [core run:60];
         [core tell];
@@ -886,19 +1031,24 @@ static void random_(int rounds, How how) {
         BOOL gone = NO, less = NO, more = NO, again = NO;
         for (NSString *song in [NSSet setWithArray:[owed arrayByAddingObjectsFromArray:out.allObjects]]) {
             NSUInteger has = [there countForObject:song], should = [wanted countForObject:song];
-            if (!has && should && (should > 1 || ![doubled containsObject:song]) && !(core.dropsHand && [unseen containsObject:song])) { gone = YES; [bad addObject:[@"-" stringByAppendingString:song]]; }
+            // Of a song queued twice a copy can be lost, and the listener can take out the one that is left.
+            BOOL lastTaken = [doubled containsObject:song] && (should == 1 || [out containsObject:song]);
+            if (!has && should && !lastTaken && !(core.dropsHand && [unseen containsObject:song])) { gone = YES; [bad addObject:[@"-" stringByAppendingString:song]]; }
             else if (has < should && !(core.dropsHand && [unseen containsObject:song])) less = YES;
             else if (has > should && [out containsObject:song]) { again = YES; }
             else if (has > should) { more = YES; [bad addObject:[@"+" stringByAppendingString:song]]; }
         }
+        BOOL strands = [[shown(core) componentsSeparatedByString:@" "] containsObject:@"-"];
+        if (strands) [bad addObject:@"a DJ song left"];
+        stranded += strands;
         lost += gone;
         fewer += less;
         twice += more;
         back += again;
-        if ((gone || (more && count == 1)) && shownRuns++ < 3) printf("      seed %d: %s after %s\n", seed, [bad componentsJoinedByString:@" "].UTF8String, [story componentsJoinedByString:@" "].UTF8String);
+        if ((gone || strands || (more && count == 1)) && shownRuns++ < 3) printf("      seed %d: %s after %s\n", seed, [bad componentsJoinedByString:@" "].UTF8String, [story componentsJoinedByString:@" "].UTF8String);
     }
     NSString *kind = [NSString stringWithFormat:@"%s, closing %s", how & TwoDevices ? "two devices" : "one device", how & DropsHand ? "drops all that waits" : "keeps what was queued by hand"];
-    is([NSString stringWithFormat:@"%d lost, %d twice", lost, count == 1 ? twice : 0], @"0 lost, 0 twice", [NSString stringWithFormat:@"%d sessions at random (%@; in %d a removed song came back, in %d a song came twice, in %d one of several copies was lost)", rounds, kind, back, twice, fewer]);
+    is([NSString stringWithFormat:@"%d lost, %d twice, %d with the DJ's", lost, count == 1 ? twice : 0, stranded], @"0 lost, 0 twice, 0 with the DJ's", [NSString stringWithFormat:@"%d sessions at random (%@; in %d a removed song came back, in %d a song came twice, in %d one of several copies was lost)", rounds, kind, back, twice, fewer]);
 }
 
 int DJQueueChecks(void) {
