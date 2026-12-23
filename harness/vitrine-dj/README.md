@@ -3,7 +3,8 @@
 Vitrine is a mod for the Spotify iOS app. Spotify has a DJ that picks songs and talks between them, but its server
 refuses it to Free accounts. Vitrine DJ takes its place: it picks songs on the phone, in sets of five, and shows them in
 the screen Spotify made for its DJ. It can say a sentence when a set starts. The listener starts it from a row in Your
-Library, and can type a request such as "music for work" or "songs like Radiohead".
+Library, and can type a request such as "music for work" or "songs like Radiohead". Requests are looked up in Spotify's search; where
+the iPhone has it, Apple's language model reads them first.
 [docs/tweaks.md](../../docs/tweaks.md#vitrine-dj) describes the feature; the code is in `tweak/Sources/Shared/VitrineDJ/`.
 
 The program in this directory checks, on the Mac and without Spotify:
@@ -12,7 +13,8 @@ The program in this directory checks, on the Mac and without Spotify:
   song (`SGDJSets.m`)
 - that a set goes in the queue before the songs the listener had queued when the DJ started (`SGDJSets.m`)
 - that no song the listener queued is lost or comes back twice (`SGDJKeeper.m`, checked by `queue.m`; see below)
-- what a request is taken to mean, and what plays next when the listener skips two songs of a request (`SGDJRequest.m`)
+- what a request is taken to mean, and what plays next when the listener skips two songs in a row, which the DJ takes
+  as a wrong guess (`SGDJRequest.m`)
 - which sentence the DJ says, and how titles and names go into it (`SGDJLines.m`)
 - that Vitrine recognises the two messages with which Spotify's app starts its DJ and lists Your Library, and answers
   them itself (`SGDJMessages.m`)
@@ -37,27 +39,32 @@ never answer, or lose it. It can also be closed at any moment.
 
 The stand-in copies what was seen in Spotify 9.1.90
 ([docs/tweaks.md](../../docs/tweaks.md#playing-and-the-listeners-queue)). Spotify may do more than was seen, so a change to
-`SGDJKeeper.m` also needs a try in Spotify. Two things were never looked at. The random runs described
-below try each answer to one with each answer to the other:
+`SGDJKeeper.m` also needs a try in Spotify. Two things about Spotify are not known:
 
-- whether songs queued by hand since the DJ started are still there after Spotify was closed (those queued before are not)
-- whether Spotify, opened again, gives new songs uids (its ids for the songs in a queue) that earlier ones had
+- Are songs that were queued by hand since the DJ started still in Spotify's queue after it was closed and opened? Those queued before the DJ
+  started are gone.
+- Does Spotify, opened again, give new songs uids (its ids for the songs in a queue) that earlier songs had?
 
-After some cases written by hand the program makes 32,000 random runs, half of them with two devices. A run has 25 steps. In a step the
-listener starts the DJ, skips, plays an album, queues a song or moves or removes one, or Spotify has a fault, is closed, suspended or woken.
-Then the program compares the songs the listener queued with those that played or are in the queue:
+The program first runs cases written by hand, each a short story such as "the DJ starts, Spotify is closed, an album plays". Then it makes
+32,000 random runs: 4,000 for each combination of the possible answers to these two questions and one or two devices. Two devices
+stand for two phones with Vitrine DJ on one account. They share Spotify's queue, and each keeps a list of its own.
 
-- **The run fails** when a song was lost, or when one came twice in a run with one device, apart from the cases below.
-- **It is only counted** when a removed song came back, or when two devices put a song back twice.
-- **It is ignored** when one of two copies of a song was lost, or when a song queued while the app was suspended was lost because
-  Spotify was then closed.
+A run has 25 steps. In a step the listener starts the DJ, skips, plays an album, or queues, moves or removes a song; or the stand-in
+refuses or loses a command; or Spotify is closed, suspended or woken. At the end the program compares the songs the listener queued
+with those that played or are in the queue:
 
-What is counted or ignored is under "Known limits" in docs/tweaks.md. A command that is carried out after more than 15 s can also double a song. The random runs have no such command, only
-the cases written by hand do.
+- **A failure,** and the program ends with "failed": a song was lost, or came twice in a run with one device.
+- **A known limit that is counted.** The line for each combination says in how many runs a removed song came back, and in how many a song
+  came twice, which with two devices is no failure. A change to `SGDJKeeper.m` should not raise these numbers.
+- **A known limit that is not reported:** a song was queued more than once, and some of its copies were lost but not all, or a song that was queued while the app was suspended was lost
+  because Spotify was then closed.
+
+[docs/tweaks.md](../../docs/tweaks.md#playing-and-the-listeners-queue) lists these limits for the listener, under "Known limits".
 
 Each run has a number, its `seed`, and is the same every time the program is started. For the first few that fail, the program prints the
 seed, the songs that were lost (`-x` for the song named x) or doubled (`+x`), and the steps as numbers. The function `random_` in `queue.m` says what
-each number does. To run one seed alone, change the first loop in `random_`: `for (int seed = 19; seed < 20; seed++)`.
+each number does. To run one seed alone, change the first loop in `random_` to `for (int seed = 19; seed < 20; seed++)`, build again, and
+change it back afterwards.
 
 ## requests.json
 
@@ -72,9 +79,9 @@ makes for one listener. The program tells the two apart by it. An entry, shorten
 
 - `ask` is what the listener types.
 - `want` is the meaning it should get, one of these:
-  - `artist`, `like`, `song`, `album` or `without`, and a name
+  - `artist`, `song` or `album` and its name, `like` and the name of what the songs should resemble, or `without` and what to leave out
   - `playlists` and a regular expression, which has to match the name or a tag of each picked playlist
-  - `kind 1` for songs the listener knows, `kind 2` for new ones, `kind 4` for popular ones
+  - `kind 1` for songs the listener knows, `kind 2` for new ones, `kind 4` for popular ones (`kind 3`, the listener's mixes, has no request)
   - `anything` for a request that leaves the choice to the DJ, and `nothing` for one that nothing fits
 - `found` is what the search answered to the words, and `mixes` to the words with "mix" after them. In a result, `count` is a
   playlist's number of songs, `made` marks a playlist of Spotify's own, `tags` says what one of Spotify's playlists
@@ -83,6 +90,6 @@ makes for one listener. The program tells the two apart by it. An entry, shorten
   the model: `names` are the artists and songs it named, and `searched` are the searches it suggested, each with its
   answers. `artists` holds the search's answers for `names`.
 
-To add a request, copy an entry with the same kind of `want` and change it. The repository has no tool that records
+To add a request, copy an entry whose `want` starts with the same word and change it. The repository has no tool that records
 Spotify's answers. Write a few results by hand: the one that should be picked, and some that should not. The program reads
 the file when it runs, so it need not be built again.
