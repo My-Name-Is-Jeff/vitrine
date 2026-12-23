@@ -15,6 +15,7 @@
 #import "Navbar.h"
 #import "TabBarGeometry.h"
 #import "Redesigned/Kit/SGRSideways.h"
+#import "Redesigned/Theme/AppLook.h"
 #import "Redesigned/Kit/SGRTokens.h"
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
 #import "Shared/Player/PlayerEvents.h"
@@ -477,6 +478,7 @@ static UIView *platterIn(UIView *bar) {
             if (!compactFull) objc_setAssociatedObject(platter, &kPlatterTouchedKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
     }
+    SGRLookDressTabBar(self, platter, self.selectedItem ?: self.shown);
     self.layingOut = NO;
 }
 
@@ -617,7 +619,7 @@ static const CGFloat kFadeAbove = 88;
 
 static void placeFade(UIView *stockBar, CGRect glass, BOOL minimized) {
     SGRBarFade *fade = objc_getAssociatedObject(stockBar, &kFadeKey);
-    if (!SGEnabled(SGRKeyTabBarFade)) {
+    if (!SGEnabled(SGRKeyTabBarFade) || SGRLookNow()) {
         [fade removeFromSuperview];
         return;
     }
