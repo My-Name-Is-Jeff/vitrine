@@ -54,6 +54,7 @@ static void check(BOOL ok, NSString *what) {
 
 static State *sg_state;
 static __weak id<SGPlayerStateObserver> sg_observer;
+static NSInteger sg_told;       // how often it was told to pause or play
 static NSInteger sg_from;       // the position at sg_since, in ms
 static CFTimeInterval sg_since;
 
@@ -75,6 +76,7 @@ static void report(void) {
 - (id)pause:(id)options { [self setPaused:YES]; return nil; }
 - (id)resume:(id)options { [self setPaused:NO]; return nil; }
 - (void)setPaused:(BOOL)paused {
+    sg_told++;
     event(paused ? @"the player pauses" : @"the player resumes");
     SGKaraokeSeek(SGKaraokePositionMs());
     sg_state.isPaused = paused;
@@ -242,6 +244,19 @@ static void watchCalls(void) {
     }
 }
 
+// A stop of the window's own is told to AVKit as one by its close button, by the reason it is given: AVKit then says
+// setPlaying:NO too. Only the order differs: with the button pressed by hand (`stay`) WillStop comes after it.
+static BOOL sg_asCloseButton;
+static void watchReason(void) {
+    SEL selector = NSSelectorFromString(@"pictureInPictureProxy:willStopPictureInPictureWithAnimationType:reason:");
+    Method method = class_getInstanceMethod(NSClassFromString(@"AVPictureInPicturePlatformAdapter"), selector);
+    void (*before)(id, SEL, id, NSInteger, NSInteger) = (void (*)(id, SEL, id, NSInteger, NSInteger))method_getImplementation(method);
+    method_setImplementation(method, imp_implementationWithBlock(^(id self, id proxy, NSInteger animation, NSInteger reason) {
+        event([NSString stringWithFormat:@"the window stops, reason %ld", (long)reason]);
+        before(self, selector, proxy, animation, sg_asCloseButton ? 1 : reason);
+    }));
+}
+
 #pragma mark - the steps, off the main thread
 
 static void onMain(void (^block)(void)) { dispatch_sync(dispatch_get_main_queue(), block); }
@@ -291,11 +306,9 @@ static AVAudioPlayer *silence(void) {
     return [player play] ? player : nil;
 }
 
-static void run(void) {
-    until(20, ^{ return (BOOL)(UIApplication.sharedApplication.applicationState == UIApplicationStateActive); });
+static void pictures(void) {
     say(@"start, on a song timed by the word");
     toggle(YES, @"the window comes up");
-    if ([NSProcessInfo.processInfo.arguments containsObject:@"stay"]) return;
     rate(@"timed by the word", 11, 17);
 
     say(@"pause and resume");
@@ -330,9 +343,47 @@ static void run(void) {
     check(after - before <= 6, [NSString stringWithFormat:@"%ld pictures until its size stands", (long)(after - before)]);
     rate(@"paused", 0, 0);
     toggle(NO, @"the window goes");
-
     // The size is the last picture's as it fits the window: followed to the pixel, the two chase each other.
     check(sg_sizes < 40, [NSString stringWithFormat:@"%ld sizes reported over three windows", (long)sg_sizes]);
+}
+
+static void buttons(void) {
+    say(@"the close button");
+    for (NSNumber *paused in @[@NO, @YES]) {
+        onMain(^{ play(@"words"); if (paused.boolValue) [SGPlayer() pause:nil]; });
+        toggle(YES, @"the window comes up");
+        [NSThread sleepForTimeInterval:2];
+        __block NSInteger told = 0;
+        onMain(^{ told = sg_told; sg_asCloseButton = YES; });
+        toggle(NO, @"the window goes");
+        [NSThread sleepForTimeInterval:2];
+        onMain(^{
+            sg_asCloseButton = NO;
+            check(sg_state.isPaused == paused.boolValue && sg_told == told, paused.boolValue ? @"a paused song stays paused" : @"the song plays on, the player told nothing");
+        });
+    }
+    say(@"the pause button");
+    onMain(^{ play(@"words"); });
+    toggle(YES, @"the window comes up");
+    for (NSNumber *plays in @[@NO, @YES]) {
+        CFTimeInterval pressed = CACurrentMediaTime();
+        onMain(^{
+            id window = [NSClassFromString(@"SGLyricsPiP") valueForKey:@"shared"];
+            [window pictureInPictureController:[window valueForKey:@"_pip"] setPlaying:plays.boolValue];
+        });
+        BOOL done = until(1, ^{ return (BOOL)(sg_state.isPaused != plays.boolValue); });
+        check(done, [NSString stringWithFormat:@"%@ within %.0f ms", plays.boolValue ? @"plays" : @"pauses", (CACurrentMediaTime() - pressed) * 1000]);
+        [NSThread sleepForTimeInterval:2];
+    }
+    toggle(NO, @"the window goes");
+}
+
+static void run(void) {
+    until(20, ^{ return (BOOL)(UIApplication.sharedApplication.applicationState == UIApplicationStateActive); });
+    NSString *part = NSProcessInfo.processInfo.arguments.lastObject;
+    if ([part isEqualToString:@"stay"]) return toggle(YES, @"the window comes up and stays");
+    if ([part isEqualToString:@"buttons"]) buttons();
+    else pictures();
     if (sg_ways.count) say([NSString stringWithFormat:@"ways back into the drawing:\n    %@", [sg_ways.array componentsJoinedByString:@"\n    "]]);
     say(failures ? [NSString stringWithFormat:@"%d failed", failures] : @"all passed");
     exit(failures ? 1 : 0);
@@ -354,6 +405,7 @@ static void run(void) {
     check(_silence != nil, @"silence plays");
     watchPictures();
     watchCalls();
+    watchReason();
     for (NSString *name in @[@"sync", @"draw", @"end", @"settle"]) watch(name);
     play(@"words");
     [NSThread detachNewThreadWithBlock:^{ run(); }];

@@ -20,13 +20,17 @@ a backdrop, a line's layout and one step of a word cost on this Mac's CPU, which
 player, lyrics and settings of its own. It plays silence. An iPhone simulator has no Picture in Picture, so give it
 the UDID of a booted iPad simulator:
 
-    window/build.sh <udid>
+    window/build.sh <udid> [pictures | buttons | stay]
 
-It takes about 75 seconds. It starts and stops the window, pauses, changes to songs without lyrics, timed by the line
-and timed by the word, and counts the pictures given to the display layer: about 14 a second while a word fills, none
-while paused. It prints the sizes and calls that AVKit makes, and the ways in which AVKit calls back into the drawing
-from inside one of the window's own calls. A picture given from inside giving a picture fails at once: that recursion
+`pictures`, the default, takes about 75 seconds. It starts and stops the window, pauses, changes to songs without
+lyrics, timed by the line and timed by the word, and counts the pictures given to the display layer: about 14 a second
+while a word fills, none while paused. A picture given from inside giving a picture fails at once: that recursion
 crashed Spotify on 2026-12-22.
 
-With `stay` after the UDID, the window comes up and stays, for its buttons to be pressed by hand. The log then shows
-what each one calls.
+`buttons` closes the window as its close button does, over a song that plays and one that is paused, and presses pause
+and play. Closing must leave the song as it was.
+
+`stay` leaves the window up for its buttons to be pressed by hand.
+
+Every run prints the sizes and calls that AVKit makes and what the player is told, each with the time since the one
+before, and the ways in which AVKit calls back into the drawing from inside one of the window's own calls.

@@ -1,6 +1,7 @@
 #!/bin/sh
-# build.sh <udid> [stay]: builds main.m against this checkout's LyricsPiP.m for the simulator and runs it in that booted one,
-# which has to be an iPad: an iPhone simulator has no Picture in Picture.
+# build.sh <udid> [pictures|buttons|stay]: builds main.m against this checkout's LyricsPiP.m for the
+# simulator and runs that part (README.md) in the booted one named, which has to be an iPad: an iPhone simulator has no
+# Picture in Picture.
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 SRC=${SRC:-$(cd "$HERE/../../../tweak/Sources" && pwd)}

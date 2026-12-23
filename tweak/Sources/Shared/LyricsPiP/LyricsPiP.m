@@ -55,6 +55,7 @@ typedef NS_ENUM(NSInteger, SGLyricsPiPKind) { SGLyricsPiPNothing, SGLyricsPiPAd,
     dispatch_source_t _timer;
     BOOL _asked, _up;        // a start was asked for and has not come yet; the window is up
     BOOL _byItself;          // it came by leaving Spotify
+    BOOL _closing;           // the window is going
     BOOL _behind;            // Spotify is in the background
     CGFloat _width;
 
@@ -176,7 +177,7 @@ static NSArray<SGKaraokeLine *> *timedLines(void) {
     pip.contentSource = nil;
     [_host removeFromSuperview];
     _host = nil;
-    _asked = _up = _byItself = NO;
+    _asked = _up = _byItself = _closing = NO;
     _frame = nil;
     _frameKey = _backdropKey = nil;
     CGImageRelease(_backdrop);
@@ -467,6 +468,10 @@ static SGLyricsPiPScene *message(NSString *title, NSString *artist, NSString *no
     if (pip == _pip) [self failed:error];
 }
 
+- (void)pictureInPictureControllerWillStopPictureInPicture:(AVPictureInPictureController *)pip {
+    if (pip == _pip) _closing = YES;
+}
+
 - (void)pictureInPictureControllerDidStopPictureInPicture:(AVPictureInPictureController *)pip {
     if (pip != _pip) return;
     SGLog(@"lyrics pip: closed");
@@ -481,14 +486,23 @@ static SGLyricsPiPScene *message(NSString *title, NSString *artist, NSString *no
 
 #pragma mark - AVPictureInPictureSampleBufferPlaybackDelegate
 
+// The window's close button is a pause as well, and says that the window goes only after it, in the same turn of the
+// main queue. So the player is told on the next one, and not when the window is going: the song plays on.
 - (void)pictureInPictureController:(AVPictureInPictureController *)pip setPlaying:(BOOL)playing {
-    if (pip != _pip) return;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (pip == self->_pip && !self->_closing) [self tellPlaying:playing];
+    });
+}
+
+- (void)tellPlaying:(BOOL)playing {
     if (playing != self.paused) return;
     id<SPTPlayer> player = SGPlayer();
     _toldPlaying = @(playing);
     _toldAt = CFAbsoluteTimeGetCurrent();
     if (playing) [player resume:nil];
     else [player pause:nil];
+    AVPictureInPictureController *pip = _pip;
+    [pip invalidatePlaybackState];
     [self sync];
     // Should the player not do it, the button goes back to what is so.
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((kTold + 0.1) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{

@@ -328,7 +328,8 @@ Shared:
                   in the background, and only when the picture changes: at a line, a break, a word, or 15 times a second
                   while a word fills (whole words in Low Power Mode and on a hot phone). The strict timer stands still
                   while the song is paused, has no timed lyrics, or the window is stowed away or the phone locked. Play
-                  and pause go to Spotify's player, a skip goes about as far as its button says, to the start of the
+                  and pause go to Spotify's player, a turn of the main queue late: the close button says pause too, and the song
+                  is to play on. A skip goes about as far as its button says, to the start of the
                   line there. It touches neither the audio session nor the now playing info. A music video has the
                   window first: it closes this one while Spotify is in front (SGPlayerVideoShowing, VideoPiP.x). An ad,
                   an episode, a song without lyrics and one without timing each say so. What a line shows with it is the
