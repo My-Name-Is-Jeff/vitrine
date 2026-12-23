@@ -924,6 +924,8 @@ const char *const SGLanguage_nl[] = {
     "Release countdown", "Afteltimer voor release",
     "Remember %@ for this output", "Onthoud %@ voor deze uitvoer",
     "Remember Speed & Pitch", "Onthoud snelheid en toonhoogte",
+    "Keep for this song", "Bewaren voor dit nummer",
+    "The song starts with this speed and pitch each time. Other songs keep theirs.", "Het nummer begint elke keer met deze snelheid en toonhoogte. Andere nummers houden die van hen.",
     "Remembered outputs", "Onthouden uitvoer",
     "Remote config", "Configuratie op afstand",
     "Remove", "Verwijder",

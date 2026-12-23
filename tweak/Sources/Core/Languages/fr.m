@@ -924,6 +924,8 @@ const char *const SGLanguage_fr[] = {
     "Release countdown", "Compte à rebours de sortie",
     "Remember %@ for this output", "Mémoriser %@ pour cette sortie",
     "Remember Speed & Pitch", "Mémoriser vitesse et hauteur",
+    "Keep for this song", "Garder pour ce titre",
+    "The song starts with this speed and pitch each time. Other songs keep theirs.", "Le titre commence chaque fois avec cette vitesse et cette hauteur. Les autres titres gardent les leurs.",
     "Remembered outputs", "Sorties mémorisées",
     "Remote config", "Config à distance",
     "Remove", "Retirer",

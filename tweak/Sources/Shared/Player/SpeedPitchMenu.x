@@ -52,6 +52,10 @@ static const CGFloat kSideMargin = 16, kGrid = 8;
 static CGFloat panelTop(void) {
     return SGBelowiOS26() ? 3 * kGrid : kGrid;
 }
+// The three sliders, Pitch follows speed and Keep for this song.
+static CGFloat panelHeight(void) {
+    return 3 * kSliderBlockHeight + 2 * kSwitchRowHeight + kPanelBottom;
+}
 static const NSTimeInterval kOpenDuration = 0.45;
 
 static UIColor *primary(void) {
@@ -117,8 +121,8 @@ static char kBlockKey, kDecidedKey, kWatchedKey, kShownAtKey, kRowsInKey;
     UILabel *_speedName, *_pitchName, *_reverbName;
     UIButton *_speedValue, *_pitchValue, *_reverbValue;
     UISlider *_speed, *_pitch, *_reverb;
-    UILabel *_followsName;
-    UISwitch *_follows;
+    UILabel *_followsName, *_keepsName;
+    UISwitch *_follows, *_keeps;
     UIView *_animatedRow;
     UIImageView *_animatedIcon;
     UILabel *_animatedName;
@@ -256,8 +260,16 @@ static void placeTick(UISlider *slider) {
     _follows = [UISwitch new];
     _follows.accessibilityLabel = @"Pitch follows speed";
     [_follows addTarget:self action:@selector(followsChanged) forControlEvents:UIControlEventValueChanged];
+    _keepsName = makeLabel(nameFont, primary());
+    _keepsName.text = SGL(@"Keep for this song");
+    _keepsName.adjustsFontSizeToFitWidth = YES;
+    _keeps = [UISwitch new];
+    _keeps.accessibilityLabel = _keepsName.text;
+    _keeps.accessibilityHint = SGL(@"The song starts with this speed and pitch each time. Other songs keep theirs.");
+    [_keeps addTarget:self action:@selector(keepsChanged) forControlEvents:UIControlEventValueChanged];
     for (UIView *view in @[_speedName, _speedValue, _speed, _pitchName, _pitchValue, _pitch, _reverbName, _reverbValue, _reverb,
-                           _followsName, _follows]) [_panel addSubview:view];
+                           _followsName, _follows, _keepsName, _keeps]) [_panel addSubview:view];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refresh) name:SGPlayerSongSpeedDidChangeNotification object:nil];
 
     if (SGPlayerMenuOffersAnimatedArtwork()) {
         _animatedRow = [UIView new];
@@ -312,7 +324,7 @@ static void placeTick(UISlider *slider) {
 }
 
 + (CGFloat)heightOpen:(BOOL)open {
-    return kRowHeight + (open ? 3 * kSliderBlockHeight + kSwitchRowHeight + kPanelBottom : 0)
+    return kRowHeight + (open ? panelHeight() : 0)
          + (SGPlayerMenuOffersAnimatedArtwork() ? kRowHeight : 0)
          + (SGSponsorBlockContributeAvailable() ? kRowHeight : 0) + (sg_offersPiP ? kRowHeight : 0);
 }
@@ -339,7 +351,7 @@ static void placeTick(UISlider *slider) {
     _row.hidden = self.panelOnly;
     _animatedRow.hidden = _pipRow.hidden = self.panelOnly;
     _sponsorBlock.hidden = self.panelOnly;
-    _panel.frame = CGRectMake(0, self.panelOnly ? panelTop() : kRowHeight, width, 3 * kSliderBlockHeight + kSwitchRowHeight + kPanelBottom);
+    _panel.frame = CGRectMake(0, self.panelOnly ? panelTop() : kRowHeight, width, panelHeight());
     CGFloat y = 0;
     for (NSArray<UIView *> *line in @[@[_speedName, _speedValue, _speed], @[_pitchName, _pitchValue, _pitch],
                                        @[_reverbName, _reverbValue, _reverb]]) {
@@ -353,8 +365,11 @@ static void placeTick(UISlider *slider) {
         y += kSliderBlockHeight;
     }
     CGSize toggle = [_follows sizeThatFits:CGSizeZero];
-    _follows.frame = CGRectMake(width - side - toggle.width, y + (kSwitchRowHeight - toggle.height) / 2, toggle.width, toggle.height);
-    _followsName.frame = CGRectMake(side, y, CGRectGetMinX(_follows.frame) - side - kGrid, kSwitchRowHeight);
+    for (NSArray<UIView *> *line in @[@[_followsName, _follows], @[_keepsName, _keeps]]) {
+        line[1].frame = CGRectMake(width - side - toggle.width, y + (kSwitchRowHeight - toggle.height) / 2, toggle.width, toggle.height);
+        line[0].frame = CGRectMake(side, y, CGRectGetMinX(line[1].frame) - side - kGrid, kSwitchRowHeight);
+        y += kSwitchRowHeight;
+    }
 
     CGFloat below = sg_open ? CGRectGetMaxY(_panel.frame) : kRowHeight;
     _animatedRow.frame = CGRectMake(0, below, width, kRowHeight);
@@ -412,6 +427,10 @@ static NSString *pitchText(float pitch) {
     _follows.on = SGPlayerPitchFollowsSpeed();
     _follows.enabled = speedAllowed;
     _follows.alpha = _followsName.alpha = speedAllowed ? 1 : 0.4;
+    BOOL canKeep = SGPlayerSongCanKeepSpeed();
+    _keeps.on = canKeep && SGPlayerSongKeepsSpeed();
+    _keeps.enabled = canKeep;
+    _keeps.alpha = _keepsName.alpha = canKeep ? 1 : 0.4;
     _animated.on = SGPlayerMenuAnimatedArtwork();
     [self showValues];
 }
@@ -566,6 +585,12 @@ static NSString *pitchText(float pitch) {
     [self refresh];
 }
 
+- (void)keepsChanged {
+    SGPlayerSetSongKeepsSpeed(_keeps.on);
+    SGPlayFeedback(SGFeedbackDetent);
+    [self refresh];
+}
+
 - (void)resetSpeed {
     _shownSpeed = 1;
     [self sendSpeed];
@@ -612,7 +637,7 @@ static NSString *pitchText(float pitch) {
 
 UIViewController *SGPlayerSpeedPitchPanelController(void) {
     SGSpeedPitchPanel *panel = [SGSpeedPitchPanel new];
-    panel.preferredContentSize = CGSizeMake(320, panelTop() + 3 * kSliderBlockHeight + kSwitchRowHeight + kPanelBottom);
+    panel.preferredContentSize = CGSizeMake(320, panelTop() + panelHeight());
     return panel;
 }
 

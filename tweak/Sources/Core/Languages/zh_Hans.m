@@ -924,6 +924,8 @@ const char *const SGLanguage_zh_Hans[] = {
     "Release countdown", "发行倒计时",
     "Remember %@ for this output", "为此输出记住 %@",
     "Remember Speed & Pitch", "记住速度和音高",
+    "Keep for this song", "为这首歌保留",
+    "The song starts with this speed and pitch each time. Other songs keep theirs.", "这首歌每次都以此速度和音高开始。其他歌曲保持不变。",
     "Remembered outputs", "已记住的输出",
     "Remote config", "远程配置",
     "Remove", "移除",

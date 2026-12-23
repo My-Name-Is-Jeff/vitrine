@@ -23,8 +23,9 @@ static OSStatus render(AudioUnit unit, AudioUnitRenderActionFlags *flags, const 
     return noErr;
 }
 
+static NSString *sg_uri = @"spotify:episode:test";
 @implementation SPTPlayerTrack
-- (id)URI { return @"spotify:episode:test"; }
+- (id)URI { return sg_uri; }
 @end
 
 @interface SPTPlayerState ()
@@ -286,6 +287,73 @@ static void testChoice(void) {
     if (!right) sg_failed++;
 }
 
+// The next song starts, as Spotify's report and the observers after it say.
+static void begin(NSString *uri) {
+    size_t held = (size_t)llround(SGTrimSilenceHeld(atomic_load(&sg_trim)) * kRate);
+    sg_uri = uri;
+    sg_place = 0;
+    sg_from = sg_at - held;
+    reportAt(0, NO);
+    [[SGSpeedObserver new] playerStateDidChange:sg_state];
+    CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.02, false);
+}
+
+static void expectSpeed(NSString *what, double speed, float pitch) {
+    BOOL right = fabs(SGPlayerSpeed() - speed) < 0.001 && SGPlayerPitch() == pitch;
+    printf("  %-62s %.2fx %+.0f st%s\n", what.UTF8String, SGPlayerSpeed(), SGPlayerPitch(), right ? "" : "   FAILED");
+    if (!right) sg_failed++;
+}
+
+static void testSongs(void) {
+    puts("a song with its own speed and pitch");
+    NSString *own = @"spotify:track:own", *other = @"spotify:track:other", *third = @"spotify:track:third";
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeySpeedSongs];
+    sg_clock = (typeof(sg_clock)){0};
+    if (atomic_load(&sg_trim)) SGTrimSilenceReset(atomic_load(&sg_trim));
+    memset(&sg_lastReport, 0, sizeof sg_lastReport);
+    sg_at = 0;
+    sg_ownSpeed = 1;
+    sg_now += 100;
+    begin(own);
+    SGSetPlayerSpeed(1.5);
+    SGRememberPlayerSpeed();
+    SGSetPlayerPitch(2);
+    SGRememberPlayerPitch();
+    SGPlayerSetSongKeepsSpeed(YES);
+    expectSpeed(@"it plays on as set", 1.5, 2);
+    expect(@"its position", playFor(20, NULL), 0.002);
+    begin(other);
+    expectSpeed(@"the next song at the general speed", 1, 0);
+    expect(@"its position", playFor(20, NULL), 0.002);
+    SGSetPlayerSpeed(1.25);
+    SGRememberPlayerSpeed();
+    begin(own);
+    expectSpeed(@"the song again", 1.5, 2);
+    expect(@"its position", playFor(20, NULL), 0.002);
+    SGSetPlayerSpeed(0.8);
+    SGRememberPlayerSpeed();
+    SGPlayerHoldSpeed(2);
+    begin(third);
+    expectSpeed(@"the next song under a finger that holds the cover", 2, 0);
+    SGPlayerHoldSpeed(0);
+    expectSpeed(@"the finger lifted", 1.25, 0);
+    begin(own);
+    expectSpeed(@"the song at the speed it was changed to", 0.8, 2);
+    SGPlayerSetSongKeepsSpeed(NO);
+    expectSpeed(@"forgotten", 1.25, 0);
+    begin(other);
+    begin(own);
+    expectSpeed(@"and it stays so", 1.25, 0);
+    SGSetPlayerSpeed(1);
+    SGRememberPlayerSpeed();
+
+    for (NSString *song in @[@"a", @"b", @"a", @"c"]) SGKeepFor(SGKeySpeedSongs, song, @{@"speed": @1}, 2);
+    BOOL right = SGKeptFor(SGKeySpeedSongs, @"a") && SGKeptFor(SGKeySpeedSongs, @"c") && !SGKeptFor(SGKeySpeedSongs, @"b");
+    printf("  past the limit the oldest song goes%s\n", right ? "" : "   FAILED");
+    if (!right) sg_failed++;
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeySpeedSongs];
+}
+
 int main(void) {
     @autoreleasepool {
         sg_track = [SPTPlayerTrack new];
@@ -318,6 +386,7 @@ int main(void) {
         testStall();
         testLateReports(0);
         testLateReports(0.5);
+        testSongs();
         puts(sg_failed ? "FAILED" : "all passed");
     }
     return sg_failed ? 1 : 0;

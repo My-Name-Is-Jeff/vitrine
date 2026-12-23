@@ -484,7 +484,15 @@ Shared:
                   Pitch follows speed (on until switched off,
                   spotifyglass.speed.pitchFollows) plays the speed through Apple's Varispeed instead, faster and higher
                   together like a record; Varispeed also carries 1x while it is on, so a return to normal speed changes
-                  nothing, and the stretch is left for pitch alone at 1x, the two swapped only through a reset. A new
+                  nothing, and the stretch is left for pitch alone at 1x, the two swapped only through a reset. Under it, Keep
+                  for this song gives the song playing its own speed and pitch (spotifyglass.speed.songs, the last 300
+                  songs; not the reverb, and not for an episode): it starts with them each time, and the sliders change
+                  them alone while it plays. The general speed and pitch, which every other song plays at, go back to what
+                  they were as the song began. Off forgets the song's. SpeedPitch.x changes over on the player's report of
+                  the new song, after what Karaoke holds ahead has played (songBegan), through the setter the slider uses,
+                  so the clock, the bucket's limit and the trimmer follow. In a Mix crossfade both songs come out of the one
+                  mixer, so the old one's end plays at the new one's speed. The hold on the cover is no choice of a speed
+                  (SGPlayerHoldSpeed): lifted, it goes to the speed of the song playing by then. A new
                   format on either side of the output while it runs (a route to another rate, Spotify handing it
                   another one) makes the unit again for it, and until then the sound passes as it is. harness/speed's
                   `two` runs a 44.1 and a 48 kHz chain at once. Under the

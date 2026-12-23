@@ -924,6 +924,8 @@ const char *const SGLanguage_ja[] = {
     "Release countdown", "リリースのカウントダウン",
     "Remember %@ for this output", "この出力で%@を覚えておく",
     "Remember Speed & Pitch", "速度とピッチを覚えておく",
+    "Keep for this song", "この曲で保持",
+    "The song starts with this speed and pitch each time. Other songs keep theirs.", "この曲は毎回この速度とピッチで始まります。ほかの曲はそのままです。",
     "Remembered outputs", "記憶した出力",
     "Remote config", "リモート設定",
     "Remove", "削除",

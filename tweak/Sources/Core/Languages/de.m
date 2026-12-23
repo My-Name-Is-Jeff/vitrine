@@ -924,6 +924,8 @@ const char *const SGLanguage_de[] = {
     "Release countdown", "Release-Countdown",
     "Remember %@ for this output", "%@ für diese Ausgabe merken",
     "Remember Speed & Pitch", "Tempo & Tonhöhe merken",
+    "Keep for this song", "Für diesen Song behalten",
+    "The song starts with this speed and pitch each time. Other songs keep theirs.", "Der Song startet jedes Mal mit diesem Tempo und dieser Tonhöhe. Andere Songs behalten ihre.",
     "Remembered outputs", "Gemerkte Ausgaben",
     "Remote config", "Remote-Config",
     "Remove", "Entfernen",

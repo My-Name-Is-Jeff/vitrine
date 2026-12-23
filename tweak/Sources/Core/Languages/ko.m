@@ -924,6 +924,8 @@ const char *const SGLanguage_ko[] = {
     "Release countdown", "릴리스 카운트다운",
     "Remember %@ for this output", "이 출력에 %@ 기억",
     "Remember Speed & Pitch", "속도 및 피치 기억",
+    "Keep for this song", "이 곡에 유지",
+    "The song starts with this speed and pitch each time. Other songs keep theirs.", "이 곡은 매번 이 속도와 피치로 시작해요. 다른 곡은 그대로예요.",
     "Remembered outputs", "기억된 출력",
     "Remote config", "원격 구성",
     "Remove", "제거",

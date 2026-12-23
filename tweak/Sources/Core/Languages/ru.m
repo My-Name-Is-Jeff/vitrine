@@ -925,6 +925,8 @@ const char *const SGLanguage_ru[] = {
     "Release countdown", "Обратный отсчёт до релиза",
     "Remember %@ for this output", "Запомнить %@ для этого устройства",
     "Remember Speed & Pitch", "Запоминать скорость и тон",
+    "Keep for this song", "Сохранить для этого трека",
+    "The song starts with this speed and pitch each time. Other songs keep theirs.", "Трек каждый раз начинается с этой скорости и этого тона. У других треков всё остаётся как было.",
     "Remembered outputs", "Сохранённые устройства",
     "Remote config", "Удалённая конфигурация",
     "Remove", "Удалить",

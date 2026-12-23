@@ -924,6 +924,8 @@ const char *const SGLanguage_vi[] = {
     "Release countdown", "Đếm ngược phát hành",
     "Remember %@ for this output", "Nhớ %@ cho đầu ra này",
     "Remember Speed & Pitch", "Nhớ Tốc độ & Cao độ",
+    "Keep for this song", "Giữ cho bài hát này",
+    "The song starts with this speed and pitch each time. Other songs keep theirs.", "Bài hát luôn bắt đầu với tốc độ và cao độ này. Các bài khác giữ nguyên.",
     "Remembered outputs", "Đầu ra đã nhớ",
     "Remote config", "Cấu hình từ xa",
     "Remove", "Xóa",
