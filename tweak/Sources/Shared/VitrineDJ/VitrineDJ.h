@@ -6,7 +6,7 @@
 @class SGModSection;
 
 #define SGKeyVitrineDJ @"spotifyglass.vitrineDJ"
-// {recent: the songs played lately, oldest first; taste: a score by playlist URI}
+// {recent: the songs played lately, oldest first; taste: a score by playlist URI; queue, sessions: SGDJKeeper.h}
 #define SGKeyVitrineDJMemory @"spotifyglass.vitrineDJ.memory"
 // Who picks the songs for a request in words: an AI provider's id (SGAIListProviders in LyricsTranslation.h), on the
 // listener's own key. Unset: Spotify's search. Read at each request.
@@ -14,6 +14,9 @@
 
 // The voice, off until switched on.
 #define SGKeyVitrineDJVoice @"spotifyglass.vitrineDJ.voice"
+
+// Puts `values` in that memory. Main queue.
+void SGDJRemember(NSDictionary<NSString *, id> *values);
 
 // Plays a set, in place of whatever plays: songs for `request` (what the user asked the DJ for), or the DJ's own pick.
 // Main queue.

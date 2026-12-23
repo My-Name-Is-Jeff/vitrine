@@ -18,17 +18,16 @@
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/SpotifyMetadata/SpotifyMetadata.h"
+#import "PlayerQueue.h"
 #import "SGDJMessages.h"
 #import "SGDJRequest.h"
 #import "SGDJSets.h"
 #import "SGDJVoice.h"
 #import "VitrineDJ.h"
 
-static NSString *const kContext = @"spotify:internal:vitrine-dj:";
 static NSString *const kDaylist = @"spotify:playlist:37i9dQZF1EP6YuccBxUcC1";
 static NSString *const kSearch = @"spotify:search:";
 static NSString *const kRequest = @"vitrine:request";
-static NSString *const kQueue = @"queue";             // in the memory
 static NSString *const kMost = @"vitrine:most-played";
 enum { kRecent = 300, kMostPlayed = 50, kGiveUpAfter = 3, kAISongs = 15, kCrossfade = 15, kTrackArtist = 4, kArtistName = 2 };
 
@@ -37,10 +36,6 @@ enum { kRecent = 300, kMostPlayed = 50, kGiveUpAfter = 3, kAISongs = 15, kCrossf
 @property (nonatomic, copy) NSArray<NSString *> *names, *avoid, *searches;
 @end
 
-@interface SPTPlayerTrack (SGVitrineDJ)
-+ (instancetype)trackWithURI:(NSURL *)uri andUID:(NSString *)uid;
-@property (nonatomic, copy) NSString *provider;
-@end
 @interface SPTPlayerContextPage : NSObject
 @property (nonatomic, copy) NSArray *tracks;
 @end
@@ -55,19 +50,8 @@ enum { kRecent = 300, kMostPlayed = 50, kGiveUpAfter = 3, kAISongs = 15, kCrossf
 @interface SPTPlayOptions : NSObject
 @property (nonatomic, copy) SPTPlayerOptionOverrides *playerOptionsOverride;
 @end
-@interface SPTPlayerQueueImplementation : NSObject <NSCopying>
-@property (nonatomic, readonly) SPTPlayerTrack *track;
-@property (nonatomic, copy) NSArray *nextTracks;
-@end
-@interface SPTask : NSObject
-- (id)addErrorCallback:(void (^)(NSError *error))callback;
-- (id)addFinallyCallback:(void (^)(void))callback;
-@end
 @protocol SGVitrineDJPlayer <SPTPlayer>
 - (id)playContext:(SPTPlayerContext *)context options:(SPTPlayOptions *)options;
-- (void)getQueueWithCallback:(void (^)(SPTPlayerQueueImplementation *queue))callback;
-- (SPTask *)setQueue:(SPTPlayerQueueImplementation *)queue;
-- (SPTask *)addToQueue:(SPTPlayerTrack *)track;
 @end
 @interface SPTEsperantoLifetimeImpl : NSObject
 - (instancetype)initWithCancelBlock:(void (^)(void))block;
@@ -93,27 +77,21 @@ static SGDJSource *sRadio;                            // the radio made from it 
 static NSString *sLast;                               // the source of the last set
 static NSMutableDictionary<NSString *, NSString *> *sFrom;   // a song's source
 static SPTPlayerState *sPlaying;                      // the last state of a session of ours
-static const NSUInteger kTries = 5;                   // at a refused write, or a session not filled in yet
-static NSString *sContext;                            // what played at the last change, ours or not
 static BOOL sAdding;
-static BOOL sFilled;                                  // the core has the session's songs in the queue
-static BOOL sWriting;                                 // a write is under way, and a read can still give the queue before it
-static BOOL sRestored;                                // the queue was looked at once since the launch
-static NSSet<NSString *> *sWaiting;                   // what the listener had queued when the DJ started, by uid
 
 static double chance(void) { return arc4random_uniform(1u << 30) / (double)(1u << 30); }
 
-static BOOL isOurs(SPTPlayerState *state) { return [SGURIString(state.contextURI) hasPrefix:kContext]; }
+static BOOL isOurs(SPTPlayerState *state) { return [SGURIString(state.contextURI) hasPrefix:SGDJMark]; }
 
 static NSDictionary *memory(void) { return [NSUserDefaults.standardUserDefaults dictionaryForKey:SGKeyVitrineDJMemory] ?: @{}; }
 
-static void store(NSString *key, id value) {
+void SGDJRemember(NSDictionary<NSString *, id> *values) {
     NSMutableDictionary *kept = [memory() mutableCopy];
-    kept[key] = value;
+    [kept addEntriesFromDictionary:values];
     SGPrefsWriteUnmemoized(^{ [NSUserDefaults.standardUserDefaults setObject:kept forKey:SGKeyVitrineDJMemory]; });
 }
 static void remember(NSArray *recent) {
-    store(@"recent", recent.count > kRecent ? [recent subarrayWithRange:NSMakeRange(recent.count - kRecent, kRecent)] : recent);
+    SGDJRemember(@{@"recent": recent.count > kRecent ? [recent subarrayWithRange:NSMakeRange(recent.count - kRecent, kRecent)] : recent});
 }
 
 static void notice(NSString *title) {
@@ -298,7 +276,7 @@ static void newSet(SetDone done) {
 
 #pragma mark - Playing
 
-// Songs of the session at `context`. Each uid starts with that address, by which sortQueue knows them, and is new
+// Songs of the session at `context`. Each uid starts with that address, by which the queue's keeper knows them, and is new
 // each time: a session goes on after a relaunch, and the core tells songs apart by it.
 static NSArray<SPTPlayerTrack *> *tracksFor(NSArray<NSString *> *songs, NSString *context) {
     NSMutableArray *tracks = [NSMutableArray array];
@@ -321,26 +299,6 @@ static void announce(NSArray<NSString *> *songs, SGDJSource *source) {
     SGDJAnnounce(songs[0], facts, source.name ? @{request ? @"request" : @"playlist": source.name} : @{});
 }
 
-// The uids of the song that plays and those before it.
-static NSSet<NSString *> *played(void) {
-    SPTPlayerState *state = SGPlayerState();
-    NSMutableSet *uids = [NSMutableSet setWithArray:[state.reverse valueForKey:@"UID"] ?: @[]];
-    if (state.track.UID) [uids addObject:state.track.UID];
-    return uids;
-}
-
-// The queue and the address of the context that plays. Main queue. The queue is nil when the core has none yet, right after
-// the launch, or still the one of an earlier song.
-static void queueNow(void (^use)(SPTPlayerQueueImplementation *queue, NSString *context)) {
-    id<SGVitrineDJPlayer> player = SGPlayer();
-    [player getQueueWithCallback:^(SPTPlayerQueueImplementation *queue) {
-        dispatch_async(dispatch_get_main_queue(), ^{
-            NSString *uid = player.state.track.UID;
-            use(uid && [queue.track.UID isEqualToString:uid] ? queue : nil, SGURIString(player.state.contextURI));
-        });
-    }];
-}
-
 // The session of start number `start`, unless another one was asked for since. `title` and `detail` say what was
 // understood of a request.
 static void play(NSUInteger start, NSString *title, NSString *detail) {
@@ -348,13 +306,6 @@ static void play(NSUInteger start, NSString *title, NSString *detail) {
         if (start != sStart) return;
         id<SGVitrineDJPlayer> player = SGPlayer();
         if (!songs || !player) { notice(@"Vitrine DJ found no songs. Try again."); return; }
-        NSString *address = [kContext stringByAppendingString:NSUUID.UUID.UUIDString];
-        SPTPlayerContextPage *page = [NSClassFromString(@"SPTPlayerContextPage") new];
-        page.tracks = tracksFor(songs, address);
-        SPTPlayerContext *context = [NSClassFromString(@"SPTPlayerContext") new];
-        context.URI = [NSURL URLWithString:address];
-        context.pages = @[page];
-        context.metadata = @{@"context_description": SGDJName};
         sPlaying = nil;   // the song a new set cuts off was not skipped
         // Repeat would play these five songs over and over, and no set would follow.
         SPTPlayerOptionOverrides *plain = [NSClassFromString(@"SPTPlayerOptionOverrides") new];
@@ -365,16 +316,16 @@ static void play(NSUInteger start, NSString *title, NSString *detail) {
         announce(songs, source);
         // Not when nothing of the kind asked for was left, and the set is another kind's.
         if (title && (sRequest || sKind || sWithout)) [SGAlbumQueueNotice showIn:nil title:title detail:detail symbol:@"sparkles"];
-        queueNow(^(SPTPlayerQueueImplementation *queue, NSString *playing) {
+        [SGDJQueueKeeper() start:^(NSString *address) {
             if (start != sStart) return;
-            sWaiting = queue ? SGDJWaiting(queue.nextTracks, kContext) : nil;
-            // What waits behind an earlier session goes with it (SGDJDropped), so the new one brings it along.
-            if (queue && [playing hasPrefix:kContext]) {
-                NSPredicate *dropped = [NSPredicate predicateWithFormat:@"provider == 'context' AND UID IN %@", sWaiting];
-                page.tracks = [page.tracks arrayByAddingObjectsFromArray:[queue.nextTracks filteredArrayUsingPredicate:dropped]];
-            }
+            SPTPlayerContextPage *page = [NSClassFromString(@"SPTPlayerContextPage") new];
+            page.tracks = tracksFor(songs, address);
+            SPTPlayerContext *context = [NSClassFromString(@"SPTPlayerContext") new];
+            context.URI = [NSURL URLWithString:address];
+            context.pages = @[page];
+            context.metadata = @{@"context_description": SGDJName};
             [player playContext:context options:options];
-        });
+        }];
     });
 }
 
@@ -580,7 +531,11 @@ static void start(SGDJRequest *request, NSString *said, NSUInteger number) {
 }
 
 void SGVitrineDJStart(NSString *said) {
-    if (!sDJ) { notice(@"Restart Spotify to turn on Vitrine DJ."); return; }
+    if (!sDJ) {
+        BOOL lacks = SGHidden(SGKeyVitrineDJ) && !SGDJSpotifyFits();
+        notice(lacks ? @"Vitrine DJ does not work with this version of Spotify." : @"Restart Spotify to turn on Vitrine DJ.");
+        return;
+    }
     NSUInteger number = ++sStart;
     sTried = [NSMutableSet set];
     sNext = nil;
@@ -626,98 +581,20 @@ void SGVitrineDJStart(NSString *said) {
     });
 }
 
-// The listener's songs that wait behind the DJ's, by address and uid. Stored, as Spotify may be closed, or another device be
-// playing, when the session ends.
-static void keepQueue(NSArray<SPTPlayerTrack *> *next) {
-    NSMutableArray *songs = [NSMutableArray array];
-    for (SPTPlayerTrack *track in next) {
-        NSString *uri = SGURIString(track.URI);
-        if (uri && track.UID && ![track.UID hasPrefix:kContext]) [songs addObject:@[uri, track.UID]];
-    }
-    if (![songs isEqualToArray:memory()[kQueue] ?: @[]]) store(kQueue, songs);
-}
-static NSArray<SPTPlayerTrack *> *keptQueue(void) {
-    NSMutableArray *tracks = [NSMutableArray array];
-    for (NSArray<NSString *> *song in memory()[kQueue]) [tracks addObject:[NSClassFromString(@"SPTPlayerTrack") trackWithURI:[NSURL URLWithString:song[0]] andUID:song[1]]];
-    return tracks;
-}
-
-// The songs at the end of the hand-made queue, one after the other: together they land in any order.
-static void addToQueue(NSArray<SPTPlayerTrack *> *tracks) {
-    if (!tracks.count) return;
-    SPTPlayerTrack *track = [NSClassFromString(@"SPTPlayerTrack") trackWithURI:tracks[0].URI andUID:nil];
-    [[(id<SGVitrineDJPlayer>)SGPlayer() addToQueue:track] addFinallyCallback:^{ addToQueue([tracks subarrayWithRange:NSMakeRange(1, tracks.count - 1)]); }];
-}
-
-// Puts the DJ's songs before the listener's queue while the DJ plays, `added` behind those that are in it, and takes them
-// out when something else does. It tries again a second later while the core has no queue yet or has not filled a new
-// session in, and when the queue changed between the read and the write, which the core then refuses.
-static void sortQueue(NSArray<SPTPlayerTrack *> *added, NSUInteger tries) {
-    void (^again)(void) = ^{
-        if (added) sAdding = YES;
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{ sortQueue(added, tries - 1); });
-    };
-    queueNow(^(SPTPlayerQueueImplementation *queue, NSString *context) {
-        if (added) sAdding = NO;
-        if (!queue || sWriting) {
-            if (tries) again();
-            else sContext = nil;   // at the next change
-            return;
-        }
-        NSString *ours = [context hasPrefix:kContext] ? context : nil;
-        NSArray *next = queue.nextTracks ?: @[];
-        if (ours && !sFilled && tries && ![[next valueForKey:@"UID"] filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF BEGINSWITH %@", ours]].count) { again(); return; }
-        sFilled = YES;
-        // A session that a launch restores comes without the listener's songs.
-        if (ours && !sRestored) {
-            NSArray<SPTPlayerTrack *> *lost = SGDJDropped((NSArray<id<SGDJQueued>> *)keptQueue(), next, played());
-            for (SPTPlayerTrack *track in lost) track.provider = @"context";
-            next = [next arrayByAddingObjectsFromArray:lost];
-        }
-        sRestored = YES;
-        if (!sWaiting) sWaiting = SGDJWaiting(next, kContext);
-        if (added && ![added[0].UID hasPrefix:context ?: @""]) return;   // another session started
-        id<SGVitrineDJPlayer> player = SGPlayer();
-        NSArray *sorted = SGDJQueue(next, added, kContext, ours, sWaiting, played());
-        if (![sorted isEqualToArray:queue.nextTracks ?: @[]]) {
-            SGLog(@"vitrine dj: the queue goes from %lu to %lu songs", (unsigned long)queue.nextTracks.count, (unsigned long)sorted.count);
-            SPTPlayerQueueImplementation *changed = [queue copy];
-            changed.nextTracks = sorted;
-            sWriting = YES;
-            SPTask *written = [player setQueue:changed];
-            [written addFinallyCallback:^{ sWriting = NO; }];
-            [written addErrorCallback:^(NSError *error) {
-                SGLog(@"vitrine dj: the queue stays as it is: %@", error.localizedDescription);
-                if (tries) again();
-            }];
-        }
-        if (ours) { keepQueue(sorted); return; }
-        NSArray *dropped = SGDJDropped((NSArray<id<SGDJQueued>> *)keptQueue(), next, played());
-        keepQueue(nil);
-        if (!dropped.count) return;
-        SGLog(@"vitrine dj: %lu of the listener's songs go back in the queue", (unsigned long)dropped.count);
-        addToQueue(dropped);
-    });
-}
-
-static NSUInteger left(NSArray<SPTPlayerTrack *> *tracks, NSString *context) {
-    return SGDJLeft((NSArray<id<SGDJQueued>> *)tracks, context, played());
-}
-
 // The next set, once few songs are left. The state's future is only a first look: it holds two songs at most when the
 // DJ queue switch is off (DJQueue.x), so the queue itself decides.
-static void addSet(void) {
+static void addSet(NSString *context) {
     sAdding = YES;
-    queueNow(^(SPTPlayerQueueImplementation *before, NSString *context) {
-        if (!before || ![context hasPrefix:kContext] || left(before.nextTracks, context) >= SGDJSetMinimum) { sAdding = NO; return; }
+    [SGDJQueueKeeper() left:^(NSUInteger left) {
+        if (left == NSNotFound || left >= SGDJSetMinimum) { sAdding = NO; return; }
         newSet(^(NSArray<NSString *> *songs, SGDJSource *source) {
             if (!songs) { sAdding = NO; return; }
             NSArray<SPTPlayerTrack *> *tracks = tracksFor(songs, context);
             for (SPTPlayerTrack *track in tracks) track.provider = @"context";
             announce(songs, source);
-            sortQueue(tracks, kTries);
+            [SGDJQueueKeeper() add:tracks to:context done:^(BOOL added) { sAdding = NO; }];
         });
-    });
+    }];
 }
 
 static void learn(SPTPlayerState *left) {
@@ -732,7 +609,7 @@ static void learn(SPTPlayerState *left) {
     NSMutableDictionary *taste = [NSMutableDictionary dictionaryWithDictionary:kept[@"taste"]];
     // Heard as Listening stats counts a play.
     taste[source] = @(SGDJTasteAfter([taste[source] doubleValue], !SGPlayCounts(left.position, left.duration)));
-    store(@"taste", taste);
+    SGDJRemember(@{@"taste": taste});
 }
 
 // A song of what was asked for was left. Two skips in a row mean it was understood wrong: the next thing that fits
@@ -753,19 +630,13 @@ static void judge(SPTPlayerState *left) {
     if ([SGURIString(sPlaying.track.URI) isEqualToString:SGURIString(state.track.URI)]) sPlaying = state;
 }
 - (void)playerStateDidChange:(SPTPlayerState *)state {
-    NSString *context = SGURIString(state.contextURI);
-    if (context && ![context isEqualToString:sContext]) {
-        sContext = context;
-        sFilled = NO;
-        sortQueue(nil, kTries);
-    }
     SPTPlayerState *before = sPlaying;
     sPlaying = isOurs(state) ? state : nil;
     SGDJVoiceFollow(sPlaying);
     if (!sPlaying) return;
-    queueNow(^(SPTPlayerQueueImplementation *queue, NSString *now) { if (sRestored && !sWriting && queue && [now hasPrefix:kContext]) keepQueue(queue.nextTracks); });
     if (before && ![SGURIString(before.track.URI) isEqualToString:SGURIString(state.track.URI)]) { learn(before); judge(before); }
-    if (!sAdding && sFilled && state.isPlaying && left(state.future, context) < SGDJSetMinimum) addSet();
+    NSString *context = SGURIString(state.contextURI);
+    if (!sAdding && state.isPlaying && [SGDJQueueKeeper() owns:context] && SGDJLeft(state.future, context, SGDJPlayed()) < SGDJSetMinimum) addSet(context);
 }
 @end
 
@@ -860,11 +731,8 @@ SGModSection *SGVitrineDJSettingsSection(void) {
 }
 
 %ctor {
-    if (!SGHidden(SGKeyVitrineDJ)) return;
+    if (!SGHidden(SGKeyVitrineDJ) || !SGDJSpotifyFits()) return;
     %init;
-    SGRequireClasses(@[@"SPTPlayerState", @"_TtC16Endless_AIDJImpl18AIDJPredicatesImpl",
-                       @"_TtC16Endless_AIDJImpl17CompositeJumpable", @"SPTEsperantoCosmosTransport", @"SPTEsperantoLifetimeImpl",
-                       @"SPTPlayerContext", @"SPTPlayerContextPage", @"SPTPlayOptions", @"SPTPlayerOptionOverrides"]);
     sFrom = [NSMutableDictionary dictionary];
     sDJ = [SGVitrineDJ new];
     SGAddPlayerStateObserver(sDJ);

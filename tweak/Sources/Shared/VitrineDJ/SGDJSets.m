@@ -94,32 +94,36 @@ static void addURIs(NSArray *items, NSString *prefix, NSMutableArray *to) {
     }
 }
 
-NSSet<NSString *> *SGDJWaiting(NSArray<id<SGDJQueued>> *next, NSString *mark) {
-    NSMutableSet *all = [NSMutableSet set], *behind = nil;
-    for (id<SGDJQueued> song in next) {
-        if ([song.UID hasPrefix:mark]) behind = behind ?: [NSMutableSet set];
-        else if (song.UID) [behind ?: all addObject:song.UID];
-    }
-    return behind ?: all;
+BOOL SGDJIsAutoplay(id<SGDJQueued> song) {
+    return [song.provider isEqualToString:@"autoplay"] || [[song.metadata[@"autoplay.is_autoplay"] description] isEqualToString:@"true"];
 }
 
-NSArray *SGDJQueue(NSArray<id<SGDJQueued>> *next, NSArray *added, NSString *mark, NSString *context, NSSet<NSString *> *waiting, NSSet<NSString *> *played) {
-    NSMutableArray *front = [NSMutableArray array], *back = [NSMutableArray array];
+NSSet<NSString *> *SGDJWaiting(NSArray<id<SGDJQueued>> *next, NSString *mark, NSSet<NSString *> *played) {
+    NSMutableSet *behind = [NSMutableSet set], *seen = [NSMutableSet setWithSet:played];
+    for (id<SGDJQueued> song in next) {
+        if (!song.UID || SGDJIsAutoplay(song)) continue;
+        if (![song.UID hasPrefix:mark]) [behind addObject:song.UID];
+        else if (![seen containsObject:song.UID]) {
+            [seen addObject:song.UID];
+            [behind removeAllObjects];
+        }
+    }
+    return behind;
+}
+
+NSArray *SGDJQueue(NSArray<id<SGDJQueued>> *next, NSArray<id<SGDJQueued>> *added, NSString *mark, NSString *context, NSSet<NSString *> *waiting, NSSet<NSString *> *played) {
+    NSMutableArray *front = [NSMutableArray array], *back = [NSMutableArray array], *last = [NSMutableArray array];
     NSMutableSet *seen = [NSMutableSet setWithSet:played];
     for (id<SGDJQueued> song in next) {
         BOOL ours = [song.UID hasPrefix:mark];
         if (ours && (!context || ![song.UID hasPrefix:context] || [seen containsObject:song.UID])) continue;
         if (ours) [seen addObject:song.UID];
-        [ours || ![waiting containsObject:song.UID] ? front : back addObject:song];
+        [!context || ours ? front : SGDJIsAutoplay(song) ? last : [waiting containsObject:song.UID] ? back : front addObject:song];
     }
-    [front addObjectsFromArray:added ?: @[]];
+    for (id<SGDJQueued> song in added) if (![seen containsObject:song.UID]) [front addObject:song];
     [front addObjectsFromArray:back];
+    [front addObjectsFromArray:last];
     return front;
-}
-
-NSArray *SGDJDropped(NSArray<id<SGDJQueued>> *kept, NSArray<id<SGDJQueued>> *next, NSSet<NSString *> *played) {
-    NSSet *there = [played setByAddingObjectsFromArray:[next valueForKey:@"UID"]];
-    return [kept filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"NOT UID IN %@", there]];
 }
 
 NSUInteger SGDJLeft(NSArray<id<SGDJQueued>> *next, NSString *context, NSSet<NSString *> *played) {

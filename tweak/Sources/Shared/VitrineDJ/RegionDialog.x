@@ -56,6 +56,12 @@ static NSSet<NSString *> *regionTitles(void) {
 
 %ctor {
     if (!SGHidden(SGKeyVitrineDJ)) return;
+    // Without these the dialog stays: hidden and not dismissed, it would hold back the next one.
+    Class presenter = objc_getClass("SPTEncorePopUpPresenter");
+    if (![presenter respondsToSelector:NSSelectorFromString(@"shared")] || ![presenter instancesRespondToSelector:@selector(dismissPopupWithAnimate:clearQueue:completion:)]) {
+        SGLog(@"vitrine dj: Spotify's pop-up presenter is another one, so its region dialog stays");
+        return;
+    }
     %init(PopUpContainer = objc_getClass("_TtC29EncoreConsumerMobile_Wrappers25PopUpPresentableContainer"));
     SGRequireClasses(@[@"_TtC29EncoreConsumerMobile_Wrappers25PopUpPresentableContainer"]);
 }

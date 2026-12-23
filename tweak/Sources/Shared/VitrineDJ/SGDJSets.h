@@ -45,19 +45,22 @@ double SGDJTasteAfter(double taste, BOOL skipped);
 // objects with a UID. The DJ's songs have a uid that starts with `mark`; those of the session `context` stay and those of
 // an earlier one go. A song that is not in `waiting` (SGDJWaiting) was queued since and stays where Spotify put it. A nil
 // `context` (something else plays) takes all of the DJ's songs out. Another device that plays the session fills it up with
-// its own songs again, under the same uids: only the first of each stays, and none in `played`.
+// its own songs again, under the same uids: only the first of each stays, and none in `played`. Songs of `added` that are in
+// `next` already are not put in again, and what Spotify added by itself stays last.
 @protocol SGDJQueued <NSObject>
 @property (nonatomic, readonly, copy) NSString *UID;
+@property (nonatomic, readonly) id URI;   // NSURL or NSString
+@property (nonatomic, readonly, copy) NSString *provider;
+@property (nonatomic, readonly) NSDictionary<NSString *, NSString *> *metadata;
 @end
-// The uids of the listener's songs behind the first of the DJ's, or of all when none is the DJ's: what was queued when the DJ
-// started, since a song queued later goes to the front. Read then, and again after a relaunch in the middle of a session.
-NSSet<NSString *> *SGDJWaiting(NSArray<id<SGDJQueued>> *next, NSString *mark);
+// A song that Spotify added by itself behind what was queued.
+BOOL SGDJIsAutoplay(id<SGDJQueued> song);
+// The uids of the listener's songs behind the last of the DJ's, or of all when none is the DJ's. A song the listener queued
+// since, or moved up, is before it.
+NSSet<NSString *> *SGDJWaiting(NSArray<id<SGDJQueued>> *next, NSString *mark, NSSet<NSString *> *played);
 NSArray *SGDJQueue(NSArray<id<SGDJQueued>> *next, NSArray *added, NSString *mark, NSString *context, NSSet<NSString *> *waiting, NSSet<NSString *> *played);
 // How many songs of the session `context` are to come, repeats and `played` left out as above.
 NSUInteger SGDJLeft(NSArray<id<SGDJQueued>> *next, NSString *context, NSSet<NSString *> *played);
-// Spotify counts what is behind the DJ's songs as part of the session, and drops it when something else starts. The
-// songs of `kept`, the listener's that waited in the session, that are neither in `next` nor `played`.
-NSArray *SGDJDropped(NSArray<id<SGDJQueued>> *kept, NSArray<id<SGDJQueued>> *next, NSSet<NSString *> *played);
 // The name of a context-resolve answer's playlist, nil when it has none.
 NSString *SGDJNameIn(id json);
 // The songs of a context-resolve answer, in its order, each once.

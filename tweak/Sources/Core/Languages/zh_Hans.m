@@ -1714,6 +1714,7 @@ const char *const SGLanguage_zh_Hans[] = {
     "Start Vitrine DJ", "启动 Vitrine DJ",
     "Plays a set now", "立即播放一组歌曲",
     "Vitrine DJ plays sets of five songs in Spotify's DJ screen. Sets take turns between songs you know, new ones, your mixes and the charts, and favor the mixes you skip less. It has a row in Your Library, and the DJ button in the player starts another set or takes a request. Ask for an artist, a song, a mood, a genre or a decade, for songs like another one, or for what to leave out. On an iPhone with Apple Intelligence, the phone works out what you mean by itself. An AI can pick the songs instead: it gets the words of your request, on your own key from API keys. Its voice is one of your iPhone's own. For a better one, open the Settings app, then Accessibility, then Read & Speak or Spoken Content, then Voices, and download an Enhanced or Premium voice for this language.", "Vitrine DJ 在 Spotify 的 DJ 界面中播放每组五首的歌曲。各组歌曲在你熟悉的歌、新歌、你的合辑和排行榜之间轮换，并优先选择你较少跳过的合辑。它在音乐库中有一行，播放器中的 DJ 按钮可以开始下一组或接受点歌。你可以点艺人、歌曲、心情、曲风或年代，也可以要与某首歌相似的歌，或说明不想听哪位艺人。在支持 Apple 智能的 iPhone 上，手机会自行理解你的意思。也可以让 AI 选歌：它会通过“API 密钥”中你自己的密钥收到你点歌时说的话。它使用 iPhone 自带的声音。如需更好的声音，请打开“设置”App，依次进入“无障碍”、“阅读与朗读”或“朗读内容”、“声音”，下载此语言的优化音质或高音质声音。",
+    "Vitrine DJ does not work with this version of Spotify.", "Vitrine DJ 不支持此版本的 Spotify。",
     "Restart Spotify to turn on Vitrine DJ.", "重新启动 Spotify 以开启 Vitrine DJ。",
     "Vitrine DJ found no songs. Try again.", "Vitrine DJ 没有找到歌曲。请重试。",
     "Your DJ here. What can I play for you?", "我是你的 DJ。想听点什么？",

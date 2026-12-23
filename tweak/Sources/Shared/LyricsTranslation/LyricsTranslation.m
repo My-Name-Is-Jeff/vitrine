@@ -998,7 +998,8 @@ void SGAIAskForList(NSString *tag, NSString *prompt, NSUInteger count, NSString 
         NSMutableArray<NSString *> *list = [NSMutableArray array];
         for (id item in problem ? nil : linesIn(p->answer(reply, speaker(p), &stopped))) if (string(item).length && list.count < count) [list addObject:item];
         if (!problem && !list.count) problem = [NSString stringWithFormat:@"%@ named no %@. Try other words.", speaker(p), things];
-        SGLog(@"ai: %@ named %lu %@%@", p->tag, (unsigned long)list.count, things, problem ? [@": " stringByAppendingString:problem] : @"");
+        // Not `problem`: it can hold the server's own words, which can repeat what was asked.
+        SGLog(@"ai: %@ named %lu %@, status %ld", p->tag, (unsigned long)list.count, things, (long)status);
         dispatch_async(dispatch_get_main_queue(), ^{ done(problem ? nil : list, problem); });
     });
 }

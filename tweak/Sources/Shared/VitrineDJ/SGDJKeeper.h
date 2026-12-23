@@ -1,0 +1,52 @@
+// Keeps the listener's own queue through a session of Vitrine DJ. Spotify drops the songs that wait behind the DJ's when
+// something else plays, and when it is closed, so they are stored here and put back.
+//
+// A stored song is forgotten only when it was seen playing, when the listener took it out, or when Spotify has it in its
+// queue again. A refused or unanswered command, or Spotify closed between two steps, leaves it stored.
+//
+// Foundation only, and Spotify's player behind a protocol: harness/vitrine-dj runs it against a player that refuses,
+// delays, never answers and is closed at any step. Main queue.
+#import <Foundation/Foundation.h>
+#import "SGDJSets.h"
+
+// The queue as it was read.
+@interface SGDJQueueNow : NSObject
+@property (nonatomic, strong) id queue;               // Spotify's own
+@property (nonatomic, copy) NSString *revision;       // new with each change of the queue
+@property (nonatomic, copy) NSString *context;        // the address of what plays
+@property (nonatomic, copy) NSArray<id<SGDJQueued>> *next;
+@property (nonatomic, copy) NSArray<id<SGDJQueued>> *before;    // the song that plays, and those played before it
+@property (nonatomic, readonly) NSSet<NSString *> *played;      // their uids
+@end
+
+@protocol SGDJPlayer <NSObject>
+// Nil while Spotify has no queue yet, or still the one of an earlier song.
+- (void)readQueue:(void (^)(SGDJQueueNow *now))done;
+// These answer nil, or why Spotify refused.
+- (void)write:(NSArray *)next in:(SGDJQueueNow *)now done:(void (^)(NSError *error))done;
+- (void)queueSong:(NSString *)uri done:(void (^)(NSError *error))done;
+- (id<SGDJQueued>)song:(NSString *)uri uid:(NSString *)uid;   // as a song of the session
+- (void)after:(double)seconds do:(dispatch_block_t)block;
+@end
+
+@interface SGDJKeeper : NSObject
+// `mark` is how the address of each session starts. `kept` is what `save` was last given, nil at first.
+- (instancetype)initWithPlayer:(id<SGDJPlayer>)player mark:(NSString *)mark kept:(NSDictionary *)kept save:(void (^)(NSDictionary *kept))save;
+// Vitrine DJ was switched off: what is stored is put back, whatever plays.
+@property (nonatomic) BOOL off;
+@property (nonatomic, readonly) NSUInteger count;   // of the stored songs
+// Gives the address for a new session, once the listener's songs that are in the queue are stored.
+- (void)start:(void (^)(NSString *address))play;
+// Whether this device started the session at `context`: only that one adds sets to it and keeps its queue.
+- (BOOL)owns:(NSString *)context;
+// At each change of the player's state.
+- (void)plays:(NSString *)context playing:(BOOL)playing;
+// At each change of the queue.
+- (void)queueIs:(SGDJQueueNow *)now;
+// The listener rearranged the queue in Spotify, to these uids.
+- (void)listenerSet:(NSArray<NSString *> *)uids;
+// How many of the session's songs are to come; NSNotFound while that is not known.
+- (void)left:(void (^)(NSUInteger left))done;
+// Puts a set behind the session's songs. Answers once: whether it is in the queue.
+- (void)add:(NSArray<id<SGDJQueued>> *)songs to:(NSString *)context done:(void (^)(BOOL added))done;
+@end

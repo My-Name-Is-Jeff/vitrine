@@ -1,5 +1,6 @@
 // Checks what Vitrine DJ picks (SGDJSets.m) and the Spotify messages it reads and edits (SGDJMessages.m).
 #import "Shared/AdBlock/Protobuf.h"
+#import "queue.h"
 #import "Shared/VitrineDJ/SGDJMessages.h"
 #import "Shared/VitrineDJ/SGDJRequest.h"
 #import "Shared/VitrineDJ/SGDJLines.h"
@@ -8,7 +9,7 @@
 // SongMatch.m's ranking of catalog songs, which nothing here calls, asks for it.
 NSString *SGLyricsLeadArtist(NSString *artist) { return artist; }
 
-static int sFailed;
+static int sFailed;   // with those of queue.m
 #define CHECK(ok, ...) do { BOOL ok_ = (ok); if (!ok_) sFailed++; printf("%s  ", ok_ ? "ok  " : "FAIL"); printf(__VA_ARGS__); printf("\n"); } while (0)
 
 static NSArray<NSString *> *songs(NSString *name, int count) {
@@ -123,7 +124,9 @@ static NSString *heard(NSDictionary *one, SGDJRequest *request) {
 }
 
 @interface Queued : NSObject <SGDJQueued>
-@property (nonatomic, copy) NSString *UID;
+@property (nonatomic, copy) NSString *UID, *provider;
+@property (nonatomic, strong) id URI;
+@property (nonatomic, strong) NSDictionary *metadata;
 @end
 @implementation Queued
 @end
@@ -189,16 +192,14 @@ int main(int argc, const char **argv) {
         NSString *(^after)(NSString *, NSString *, NSString *, NSString *) = ^(NSString *next, NSString *added, NSString *context, NSString *waiting) {
             return [[SGDJQueue(queue(next), queue(added), @"m:", context, [NSSet setWithArray:[waiting componentsSeparatedByString:@" "]], [NSSet setWithObject:@"m:1:p"]) valueForKey:@"UID"] componentsJoinedByString:@" "];
         };
-        CHECK([SGDJWaiting(queue(@"n m:1:c x y"), @"m:") isEqual:([NSSet setWithObjects:@"x", @"y", nil])] && SGDJWaiting(queue(@"x y"), @"m:").count == 2, "what the listener queued before the DJ is behind its songs");
+        CHECK([SGDJWaiting(queue(@"n m:1:c x y"), @"m:", nil) isEqual:([NSSet setWithObjects:@"x", @"y", nil])] && SGDJWaiting(queue(@"x y"), @"m:", nil).count == 2, "what the listener queued before the DJ is behind its songs");
         CHECK([after(@"x y m:1:b m:1:c", @"", @"m:1", @"x y") isEqualToString:@"m:1:b m:1:c x y"], "the first set comes before the listener's queue");
         CHECK([after(@"m:1:c x y", @"m:1:d m:1:e", @"m:1", @"x y") isEqualToString:@"m:1:c m:1:d m:1:e x y"], "so does a later one");
         CHECK([after(@"n m:1:c x y", @"m:1:d", @"m:1", @"x y") isEqualToString:@"n m:1:c m:1:d x y"], "a song queued while the DJ plays keeps its place");
         CHECK([after(@"m:1:c x m:1:d y", @"", nil, @"x y") isEqualToString:@"x y"], "the DJ's songs go when something else plays, and the queue is as before");
         CHECK([after(@"m:1:c x m:1:p m:1:c", @"m:1:d", @"m:1", @"x") isEqualToString:@"m:1:c m:1:d x"], "songs of the session that another device put in again go");
         CHECK(SGDJLeft(queue(@"q m:1:c m:1:p m:1:c m:1:d m:2:a x"), @"m:1", [NSSet setWithObject:@"m:1:p"]) == 2, "nor are they counted as songs to come");
-        CHECK([SGDJWaiting(queue(@"n m:1:c x m:1:c"), @"m:") isEqual:[NSSet setWithObject:@"x"]], "nor do they hide the listener's queue");
-        NSArray *back = SGDJDropped(queue(@"n x y z"), queue(@"n a b"), [NSSet setWithObject:@"z"]);
-        CHECK([[[back valueForKey:@"UID"] componentsJoinedByString:@" "] isEqualToString:@"x y"], "the listener's songs that Spotify drops with the session are known, once and in order");
+        CHECK([SGDJWaiting(queue(@"n m:1:c x m:1:c"), @"m:", nil) isEqual:[NSSet setWithObject:@"x"]], "nor do they hide the listener's queue");
         CHECK([after(@"m:1:c m:2:a x", @"", @"m:2", @"x") isEqualToString:@"m:2:a x"], "those of an earlier session go at the next start");
 
         // What the DJ says.
@@ -337,6 +338,7 @@ int main(int argc, const char **argv) {
         }
         CHECK(others && !again, "after two skips %lu of them have something else that fits, never what was skipped", (unsigned long)others);
         CHECK(requests.count && right == requests.count, "%lu of %lu requests are understood", (unsigned long)right, (unsigned long)requests.count);
+        sFailed += DJQueueChecks();
         printf(sFailed ? "%d FAILED\n" : "all passed\n", sFailed);
     }
     return sFailed ? 1 : 0;
