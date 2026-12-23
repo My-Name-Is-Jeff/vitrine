@@ -26,6 +26,8 @@ NSData *SGDJResampled(NSData *samples, double from, double to);
 @property (nonatomic, copy) NSArray<NSString *> *songs;
 @property (nonatomic, strong) SGDJSource *source;
 @property (nonatomic) BOOL asked;                 // the listener asked for what is in it
+@property (nonatomic) BOOL goesOn;                // with what they asked for before
+@property (nonatomic) BOOL plain;                 // without an introduction: an album goes on
 @property (nonatomic, copy) NSString *made;       // SGDJStudio's `conditions` when it was picked
 @property (nonatomic) BOOL recorded;              // its introduction is there, or will not be
 @property (nonatomic, strong) SGDJClip *clip;     // the introduction, nil without one

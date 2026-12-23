@@ -65,10 +65,10 @@ void SGDJJudge(SGDJSource *mix, NSMutableArray<SGDJSource *> *sources, BOOL comp
     for (SGDJSource *source in sources) if (source.unproven) source.missed = YES;
 }
 
-NSArray<NSString *> *SGDJPickSongs(SGDJSource *source, NSSet<NSString *> *recent, double (^random)(void)) {
+NSArray<NSString *> *SGDJPickSongs(SGDJSource *source, NSSet<NSString *> *recent, NSUInteger most, double (^random)(void)) {
     if (source.ordered) {
         NSArray *tracks = source.tracks;
-        NSUInteger count = MIN(tracks.count, (NSUInteger)SGDJSetSize);
+        NSUInteger count = MIN(tracks.count, most);
         source.tracks = [tracks subarrayWithRange:NSMakeRange(count, tracks.count - count)];
         return [tracks subarrayWithRange:NSMakeRange(0, count)];
     }
@@ -80,13 +80,25 @@ NSArray<NSString *> *SGDJPickSongs(SGDJSource *source, NSSet<NSString *> *recent
         [left removeObject:source.first];
         source.first = nil;
     } else if (left.count < SGDJSetMinimum) return songs;
-    NSUInteger from = source.matched ? MAX((NSUInteger)SGDJSetSize, left.count / 3) : left.count;
-    for (; songs.count < SGDJSetSize && left.count; from--) {
+    NSUInteger from = source.matched ? MAX(most, left.count / 3) : left.count;
+    for (; songs.count < most && left.count; from--) {
         NSUInteger count = MIN(from, left.count), i = MIN((NSUInteger)(random() * count), count - 1);
         [songs addObject:left[i]];
         [left removeObjectAtIndex:i];
     }
     return songs;
+}
+
+NSArray<NSString *> *SGDJSetOf(NSArray<NSString *> *songs, NSDictionary<NSString *, NSNumber *> *lengths, BOOL asked, double (^random)(void)) {
+    double target = (asked ? 30 + 10 * random() : 14 + 6 * random()) * 60, sum = 0, nearest = INFINITY;
+    NSUInteger least = MIN(songs.count, (NSUInteger)(asked ? SGDJAskedLeast : SGDJSetLeast)), most = MIN(songs.count, (NSUInteger)(asked ? SGDJAskedMost : SGDJSetMost)), count = least;
+    for (NSUInteger i = 0; i < most; i++) {
+        sum += [lengths[songs[i]] ?: @(3.5 * 60) doubleValue];
+        if (i + 1 < least || fabs(sum - target) >= nearest) continue;
+        nearest = fabs(sum - target);
+        count = i + 1;
+    }
+    return [songs subarrayWithRange:NSMakeRange(0, count)];
 }
 
 NSArray<NSString *> *SGDJTurns(NSArray<NSArray<NSString *> *> *lists) {

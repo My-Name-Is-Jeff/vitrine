@@ -327,7 +327,8 @@ id<DJ> DJOpen(Core *core, NSMutableDictionary *store, BOOL off) {
 }
 // ---- end of the DJ
 
-static NSArray<NSString *> *set(void) { return @[@"a", @"b", @"c", @"d", @"e"]; }
+static BOOL sLong;   // a set of a request
+static NSArray<NSString *> *set(void) { return sLong ? [@"a b c d e f g h i j k l" componentsSeparatedByString:@" "] : @[@"a", @"b", @"c", @"d", @"e"]; }
 // The queue: the DJ's songs as "-", another's by address, Spotify's own as "~".
 static NSString *shown(Core *core) {
     NSMutableArray *songs = [NSMutableArray array];
@@ -1157,5 +1158,8 @@ static void random_(int rounds, How how) {
 int DJQueueChecks(void) {
     cases();
     for (How how = 0; how < 4; how++) random_(4000, how);
+    printf("With sets of 12 songs:\n");
+    sLong = YES;
+    for (How how = 0; how < 4; how++) random_(1000, how);
     return sFailed;
 }

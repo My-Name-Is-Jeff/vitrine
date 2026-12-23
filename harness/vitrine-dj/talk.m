@@ -248,8 +248,10 @@ static NSMutableArray<NSString *> *sQueue;
 static NSMutableArray<NSArray *> *sLater;       // @[time, block]
 static NSMutableArray<NSString *> *sLines;      // of the log
 static double sChanged;                         // when the queue last did
+static BOOL sPlain;                             // sets are an album that goes on
 static BOOL sLeads, sRequested;                 // whether leads are recorded, and whether sets are a request's
 static NSString *sSource, *sMadeFrom;           // where every set is from, nil for a new source each time; and what that radio was made from
+static int sRecorded;
 static NSMutableArray<NSNumber *> *sLed;        // the leads that were taken
 static SGDJShow *sShow;
 
@@ -295,7 +297,7 @@ static SGDJClip *clipOf(double length) {
         int number = ++sMade;
         NSMutableArray *songs = [NSMutableArray array];
         for (char c = 'a'; c < 'f'; c++) [songs addObject:[NSString stringWithFormat:@"s%d%c", number, c]];
-        set.songs = songs; set.made = sSettings; set.asked = sRequested;
+        set.songs = songs; set.made = sSettings; set.asked = sRequested; set.plain = sPlain;
         set.source = [SGDJSource source:sSource ?: [NSString stringWithFormat:@"source %d", number] kind:SGDJKindMix];
         set.source.from = sMadeFrom;
         done(set);
@@ -303,6 +305,7 @@ static SGDJClip *clipOf(double length) {
 }
 - (void)record:(SGDJSet *)set done:(dispatch_block_t)done {
     double length = sSpeech;
+    sRecorded++;
     later(sRecords, ^{
         set.clip = clipOf(length);
         set.singing = -1;
@@ -401,7 +404,7 @@ static void skips(int songs, double each) { while (songs--) { skip(); live(each)
 static void fresh(void) {
     SGPlayerSpeak(nil, 0, NO);
     sLater = [NSMutableArray array]; sLines = [NSMutableArray array]; sParts = [NSMutableArray array];
-    sHere = sPlays = YES; sPaused = sLosesSeek = sFades = sNoSongs = sOneByOne = sLeads = sRequested = NO;
+    sHere = sPlays = YES; sPaused = sLosesSeek = sFades = sNoSongs = sOneByOne = sLeads = sRequested = sPlain = NO;
     sSource = sMadeFrom = nil; sLed = [NSMutableArray array];
     sLoads = sSeekAt = sOld = 0;
     sPicks = 0.5; sRecords = 1; sSpeech = 3;
@@ -579,6 +582,8 @@ static void checkLeads(void) {
     CHECK(!sLed.count && [sSong isEqualToString:@"s2a"], "nor when it is from the same playlist");
     fresh(); sRequested = YES; [sShow start:YES]; live(15); sLeads = YES; through(5, 5); live(8);
     CHECK(!sLed.count && [sSong isEqualToString:@"s2a"], "nor for the songs of a request");
+    fresh(); sRequested = YES; [sShow start:YES]; live(5); sPlain = YES; live(15); int recorded = sRecorded; from = sNow; through(0, 5); live(12);
+    CHECK(![heard(from) containsString:@"voice"] && [sSong isEqualToString:@"s2a"] && sRecorded == recorded, "an album goes on without a word (%s)", heard(from).UTF8String);
     started(); sLeads = YES; sContext = @"album"; sQueue = [NSMutableArray array]; plays(@"album", 0); live(20); sLed = [NSMutableArray array];
     [sShow start:NO]; live(8);
     CHECK(!sLed.count && [sSong hasPrefix:@"s"], "nor when an album was played in between");

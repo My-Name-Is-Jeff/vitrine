@@ -118,7 +118,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
 }
 
 - (void)record:(SGDJSet *)set {
-    NSString *speech = set.spoken = _studio.silence ? nil : _studio.speech;
+    NSString *speech = set.spoken = _studio.silence || set.plain ? nil : _studio.speech;
     set.recorded = !speech;
     set.clip = nil;
     if (speech) [_studio record:set done:^{
@@ -133,7 +133,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
 - (void)look {
     if (_start || !_now.mine || !_now.plays || _now.paused) return;
     if (_next && !_added && ![_next.made isEqualToString:_studio.conditions]) [self forget];
-    if (_next && !_studio.silence && ![_next.spoken isEqualToString:_studio.speech]) [self record:_next];
+    if (_next && !_next.plain && !_studio.silence && ![_next.spoken isEqualToString:_studio.speech]) [self record:_next];
     BOOL few = _now.left < SGDJSetMinimum;
     if (!_next) {
         if (!_picking && (few || _studio.clock - _began >= kSettled) && ![_failed isEqualToString:_now.song]) [self pick];
@@ -269,7 +269,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     _acknowledges = !first && [self changesTo:set asked:NO];
     _set = set;
     _skipped = [NSMutableSet set];
-    _due = [_now.song isEqualToString:set.songs[0]] ? set : nil;
+    _due = [_now.song isEqualToString:set.songs[0]] && !set.plain ? set : nil;
     _first = first;
     _heardAt = 0;
     if (_due) [_studio after:kLatestStart + 0.5 do:^{ [self speak]; }];   // the log says when it came too late

@@ -1292,7 +1292,7 @@ Documents/Lossless folder (Files app › Spotify › Lossless) plays in place of
 ## Vitrine DJ
 
 Spotify has a DJ that picks songs and talks between them, but its server refuses it to Free accounts (status 404, checked on
-2026-12-21). Vitrine DJ takes its place. It picks songs on the phone, five at a time, from the account's own mixes and from
+2026-12-21). Vitrine DJ takes its place. It picks songs on the phone, a short set at a time, from the account's own mixes and from
 Spotify's lists, and takes requests such as "music for work". It works in both looks. While it is on, a Premium account does not
 get Spotify's DJ either.
 
@@ -1309,7 +1309,7 @@ else is played.
 | Song match | `spotifyglass.vitrineDJ.match` | picks songs that go together better, with a file to download; off until switched on, and it works without a restart. See [Song match](#song-match) |
 | Match file | `spotifyglass.vitrineDJ.match.file` | which of the two files: 0 for 500,000 songs (the default), 1 for 1 million |
 
-A **source** is a list the DJ picks from, such as a playlist. A **set** is the five songs it picks at
+A **source** is a list the DJ picks from, such as a playlist. A **set** is the songs it picks at
 once. A **session** is everything from the DJ's start until something else plays, and holds many sets. To Spotify it is
 something that songs play from, like an album.
 
@@ -1364,6 +1364,9 @@ The code is in `Shared/VitrineDJ/`:
   2026-12-23 cannot be told apart and count. The file is written only while plays are recorded, and is erased with them.
 - **Repeats:** the last 300 songs are not picked again. They and the sources' scores are in `spotifyglass.vitrineDJ.memory`,
   which the mod's settings export leaves out.
+- **How long a set is:** chance draws a length from 14 to 20 minutes for each set, and the set gets the number of songs, 4 to 7, that comes nearest. A set of a request is 30 to 40 minutes with 8 to 12 songs, and has fewer when fewer are left.
+  The lengths come from Spotify's metadata, asked once for each set together with the names the voice says. Without the voice they are not asked, and every song counts as 3.5 minutes. So does a song whose length did not come, and a set waits 2 s at most for them.
+  The device log says how long each set is.
 - **The radio** is made anew from each Familiar set and plays in the set after it. Chance decides whether it is an artist's or a song's.
   - An artist's radio is of someone who has two or more songs in the Familiar sources that played since launch. More songs make an artist more likely. No artist gets it twice in a row.
     An artist the listener asked to leave out gets none. The artists come from Spotify's metadata of those songs, asked once for each source.
@@ -1382,7 +1385,8 @@ The code is in `Shared/VitrineDJ/`:
 ### Requests
 
 A request is typed on the sheet of the DJ button. A banner says "Finding songs" with the words of the request at once, and stays until the songs start. Then it says what was understood ("Playing songs like Radiohead"). It goes away when something else is played meanwhile. For a set without a request the banner shows, without words, when no set was made ahead and it takes longer than half a second. When nothing is found, a banner says so and the current song goes
-on. Later sets use the songs left over from the request, and after them the kinds take turns again. When the listener skips two songs
+on. Later sets use the songs left over from the request, and after them the kinds take turns again. An album plays in its order, 12 songs at a time, and the DJ says nothing between them. It is split because a queue with
+more of the DJ's songs in front of the listener's was not tried in Spotify. When the listener skips two songs
 of a request in a row, something else that fits the same words plays, such as another playlist; after two more skips a banner asks for other words. The songs of a
 request change no source's score. The words are never logged.
 
@@ -1410,7 +1414,7 @@ In a test of 101 requests (2026-12-22), a language model judged that on average 
 ### Playing, and the listener's queue
 
 A session runs from the start of the DJ until something else is started, such as an album. A pause does not end it, and
-neither does a song from the listener's queue. The DJ's songs come in sets of five.
+neither does a song from the listener's queue. The DJ's songs come in sets, mostly of 4 to 7 songs, and of 8 to 12 for a request.
 
 - **The next set is made ahead** (`SGDJShow.m`): 10 s after a set begins, the DJ picks the songs of the next one and records its introduction, or at once when under three songs are left. Never more than one set is
   ahead, and none is made while the music is paused or something else plays. So a set can have been made in vain; its songs can then play later.
@@ -1495,13 +1499,13 @@ Special cases:
 ### Song match
 
 Song match is a switch on the DJ's settings page, off by default. With it, the DJ picks songs that go together. It looks them up in a file on the phone, which the
-listener downloads there in one of two sizes. The lookup sends nothing. With the switch off, the DJ plays the first songs of the playlists found for a request, and any five songs of a radio.
+listener downloads there in one of two sizes. The lookup sends nothing. With the switch off, the DJ plays the first songs of the playlists found for a request, and any songs of a radio.
 
 - **The file** holds 64 numbers for each song. Songs that people put in the same playlists have similar numbers. They come from
   [Embeat's Track2Vec](https://huggingface.co/GD-Studio/embeat-track2vec) (MIT). `harness/vitrine-dj/song_match.py` makes two files of it: the
   500,000 songs that are in the most playlists (14.1 MB), and all 1,093,603 (30.8 MB). Songs released later are not in them.
 - **Picking:** the DJ takes the average of the 64 numbers of the songs it could play, leaves out the quarter farthest from it, and takes the average again. A request then plays
-  the songs nearest to that first. A radio plays five at random from its nearest third. A song that is not in the file goes in the middle
+  the songs nearest to that first. A radio plays songs at random from its nearest third. A song that is not in the file goes in the middle
   of the order, so a radio plays it only when the nearer ones are used up. When the file has fewer than 8 of the songs, the DJ picks as it does without it.
 - **Where it is used:** requests that are answered with playlists, requests for songs like another one, and radios. It is not used for an artist's songs, an album or one named
   song, because the request already says what to play.
@@ -1550,7 +1554,8 @@ First up, {song} by {artist}." The other songs are not introduced. DJ voice is a
 - **When it is silent:** with VoiceOver, in the sleep timer's fade, and while the mod's Karaoke or Stage is on or its Lossless is switched on, since the voice was
   not tested with those three. Also when the sentence could not be made, or the song plays on another device. The log then has the line
   "a set is not announced" with the reason, or "the sentence ends" when the voice was stopped.
-- **The lines:** there are 59 that say what a set is, and 6 that bring in its first song, such as "Kicking off with {song} by {artist}." The DJ says one of each, put together by chance, and
+- **When a request goes on:** later sets of the same request, or of a kind that was asked for, get a short line of their own, one of 13, such as "A few more like that." or "Still going with {request}." About half of them name the first song too. An album that goes on gets none.
+- **The lines:** there are 59 that say what a set is, 13 for a request that goes on, and 6 that bring in its first song, such as "Kicking off with {song} by {artist}." The DJ says one that fits the set and one for the song, put together by chance, and
   none twice in a row. They are translated into each language of the mod. A line is used only when it is true (`SGDJFactsOf` in `SGDJLines.m`):
   - "some of your most played songs" only for a set from Listening stats, and "Here's more like {seed}" only for the radio of that artist or song, for an artist's mix, or for a request for songs like it.
   - "I see you've been listening to {seed}" only when Listening stats has three plays of it, not chosen by the DJ, in the last 7 days before the DJ was first used in this launch. An artist is looked up there by name, since no address is stored.
@@ -1588,7 +1593,7 @@ was not heard, and nothing added since was run on an iPhone.
 | In the simulator | Spotify 9.1.90 | Spotify 9.2.10, the version Vitrine is made for |
 |---|---|---|
 | The DJ screen, its labels, the row in Your Library, Your Top Songs | works | works |
-| The DJ adds its next five songs when few are left | works | works |
+| The DJ adds its next songs when few are left | works | works |
 | Requests, with Song requests on Automatic | works | "songs like Radiohead" and "more like this" work; no others were tried |
 | Radios of artists and songs come after Familiar sets, with a sentence that names the artist or song | not run | works |
 | Song match: both files download from Hugging Face, are checked, and can be removed | not run | works |
@@ -1617,6 +1622,7 @@ Not run, or only in part:
 - **Playing a playlist from its top for a mood or genre request:** in `harness/vitrine-dj` only.
 - **The voice** is meant to stay silent with VoiceOver and in the sleep timer's fade, and to stop at a phone call. None of these was tried. Nor was a set that
   plays on another device, where the voice stays silent; only the harness has that case.
+- **The length of sets, and queues with 8 to 12 songs of the DJ** (2026-12-23): in `harness/vitrine-dj` only.
 - **Sets made ahead, a session that starts again when it has run out, and what is said first** (2026-12-23): in `harness/vitrine-dj` only.
 - **AutoMix,** Spotify's blending of one song into the next: whether it works between the DJ's songs is not known, because it blends nothing in the simulator.
 

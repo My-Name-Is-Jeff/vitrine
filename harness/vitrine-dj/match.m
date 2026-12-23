@@ -104,7 +104,7 @@ int DJMatchChecks(void) {
     radio.tracks = tracks;
     NSUInteger (^farthest)(void) = ^{
         NSUInteger most = 0;
-        for (int run = 0; run < 200; run++) for (NSString *one in SGDJPickSongs(radio, NSSet.set, ^{ return random() / 2147483648.0; })) most = MAX(most, [tracks indexOfObject:one]);
+        for (int run = 0; run < 200; run++) for (NSString *one in SGDJPickSongs(radio, NSSet.set, 5, ^{ return random() / 2147483648.0; })) most = MAX(most, [tracks indexOfObject:one]);
         return most;
     };
     NSUInteger all = farthest();

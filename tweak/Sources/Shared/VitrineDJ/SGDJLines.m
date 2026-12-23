@@ -65,6 +65,19 @@ static const Line kSet[] = {
     {SGDJFactAround, @"Here's one song, and then more like it."},
     {SGDJFactAround, @"This one starts with a song and goes from there."},
     {SGDJFactAround, @"One song first, then a few that go with it."},
+    {SGDJFactGoesOn, @"Here's some more of what you like."},
+    {SGDJFactGoesOn, @"A few more like that."},
+    {SGDJFactGoesOn, @"Let's keep this going."},
+    {SGDJFactGoesOn, @"More where that came from."},
+    {SGDJFactGoesOn, @"And on we go with a few more."},
+    {SGDJFactGoesOn | SGDJFactAsked, @"Still going with {request}."},
+    {SGDJFactGoesOn | SGDJFactAsked, @"Sticking with {request}."},
+    {SGDJFactGoesOn | SGDJFactNew, @"A few more new ones."},
+    {SGDJFactGoesOn | SGDJFactNew, @"Here are some more you may not know."},
+    {SGDJFactGoesOn | SGDJFactKnown, @"A few more you know."},
+    {SGDJFactGoesOn | SGDJFactKnown, @"And some more of your favorites."},
+    {SGDJFactGoesOn | SGDJFactPopular, @"A few more of the hits."},
+    {SGDJFactGoesOn | SGDJFactPopular, @"And some more that a lot of people are playing."},
 };
 static NSString *const kFirst[] = {
     @"First up, {song} by {artist}.",
@@ -101,9 +114,11 @@ NSArray<NSString *> *SGDJIntroduction(SGDJFacts facts, NSArray<NSString *> *last
     NSMutableArray<NSString *> *able = [NSMutableArray array];
     for (NSUInteger i = 0; i < kSetCount; i++) {
         SGDJFacts needs = kSet[i].needs;
-        if (facts & SGDJFactAsked ? needs == SGDJFactAsked : needs ? (needs & facts) != 0 : !facts) [able addObject:kSet[i].text];
+        if ((facts ^ needs) & SGDJFactGoesOn) continue;
+        if (facts & SGDJFactGoesOn ? (needs & facts) == needs : facts & SGDJFactAsked ? needs == SGDJFactAsked : needs ? (needs & facts) != 0 : !facts) [able addObject:kSet[i].text];
     }
     NSString *set = lineAfter(nil, able, last, random);
+    if (facts & SGDJFactGoesOn && random() < 0.5) return @[set];
     return @[set, lineAfter(set, SGDJFirstSongLines(), last, random)];
 }
 
@@ -184,6 +199,14 @@ SGDJFacts SGDJFactsOf(SGDJSource *source, BOOL asked, NSString *song, NSSet<NSSt
     // A song is known by its address, and an artist by the name, as Listening stats has no more.
     BOOL lately = [listened containsObject:[source.seed hasPrefix:@"spotify:track:"] ? source.seed : seed];
     return facts | SGDJFactLike | (lately ? SGDJFactListening : 0);
+}
+
+SGDJFacts SGDJFactsOfMore(SGDJSource *source, BOOL request, NSMutableDictionary<NSString *, NSString *> *names) {
+    if (request) {
+        names[@"request"] = source.name;
+        return SGDJFactGoesOn | (source.name ? SGDJFactAsked : 0);
+    }
+    return SGDJFactGoesOn | (source.kind == SGDJKindNew ? SGDJFactNew : source.kind == SGDJKindFamiliar ? SGDJFactKnown : source.kind == SGDJKindPopular ? SGDJFactPopular : 0);
 }
 
 // Each goes before every line of kSet: none starts with a word that one of those starts with.

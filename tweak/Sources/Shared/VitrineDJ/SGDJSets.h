@@ -16,9 +16,11 @@ typedef NS_ENUM(NSInteger, SGDJAbout) { SGDJAboutNothing, SGDJAboutDaily, SGDJAb
 
 extern NSString *const SGDJMostPlayed;   // the address of the source of the most played songs
 
-enum { SGDJSetSize = 5, SGDJSetMinimum = 3 };
+enum { SGDJSetMinimum = 3 };                          // a source with fewer songs left gives no set
+enum { SGDJSetLeast = 4, SGDJSetMost = 7 };           // the songs of an ordinary set
+enum { SGDJAskedLeast = 8, SGDJAskedMost = 12 };      // of one that the listener asked for
 // Of a mix's songs, how many in a hundred have to be by an artist of the listener's familiar songs for it to play. At 40, two
-// songs of a set of five are, on average, and 8 sets in 100 have none (0.6 to the 5th); at 30 it would be 17 in 100. Reasoned,
+// songs of a set of five are, on average, and 8 sets in 100 have none (0.6 to the 5th), 13 of four songs and 3 of seven; at 30 it would be 17 in 100 of five. Reasoned,
 // not measured: VitrineDJ.x logs both numbers for each mix it looks at.
 enum { SGDJKnownPercent = 40 };
 enum { SGDJLooks = 3 };   // mixes left out for one set before those not looked at yet stay out of it
@@ -56,9 +58,12 @@ NSUInteger SGDJKnownSongs(SGDJSource *mix, NSArray<SGDJSource *> *sources);
 // too few songs are known but not all of the listener's artists are. `complete` is NO when a list of familiar sources did not
 // load. The same happens when `looks`, the mixes judged for this set with this one, reaches SGDJLooks.
 void SGDJJudge(SGDJSource *mix, NSMutableArray<SGDJSource *> *sources, BOOL complete, NSUInteger looks);
-// Up to SGDJSetSize of the source's songs, none of them in `recent`; empty when fewer than SGDJSetMinimum are left. Takes what
+// Up to `most` of the source's songs, none of them in `recent`; empty when fewer than SGDJSetMinimum are left. Takes what
 // `first` and `ordered` ask for off the source.
-NSArray<NSString *> *SGDJPickSongs(SGDJSource *source, NSSet<NSString *> *recent, double (^random)(void));
+NSArray<NSString *> *SGDJPickSongs(SGDJSource *source, NSSet<NSString *> *recent, NSUInteger most, double (^random)(void));
+// As many of the picked `songs`, from the front, as come nearest to a length that chance draws: 14 to 20 minutes, or 30 to 40 for a set that the
+// listener `asked` for, within the numbers of songs above. `lengths` has the seconds of those that are known, and the others count as 3.5 minutes.
+NSArray<NSString *> *SGDJSetOf(NSArray<NSString *> *songs, NSDictionary<NSString *, NSNumber *> *lengths, BOOL asked, double (^random)(void));
 // The songs of the lists taking turns, each list from its top, where Spotify puts what fits it best. Each song once.
 NSArray<NSString *> *SGDJTurns(NSArray<NSArray<NSString *> *> *lists);
 // The address of the radio of a song, artist or album.

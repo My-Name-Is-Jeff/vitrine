@@ -2,7 +2,7 @@
 
 Vitrine is a mod for the Spotify iOS app. Spotify has a DJ that picks songs and talks between them, but its server
 refuses it to Free accounts. Vitrine DJ is a replacement that runs on the phone. It is switched on in Vitrine settings › DJ, and
-then plays instead of Spotify's DJ, on Premium accounts too. It picks songs in sets of five, from the account's playlists, Spotify's
+then plays instead of Spotify's DJ, on Premium accounts too. It picks songs in short sets, from the account's playlists, Spotify's
 charts and radios (a radio is an endless list that Spotify makes from one song or artist), and shows them in the screen Spotify made for its DJ. With the setting "DJ voice" on, it says a sentence before each set: what the set
 is, then its first song. The listener starts the DJ from a row in Your
 Library, and can type a request such as "music for work" or "songs like Radiohead". Requests are looked up in Spotify's search; where
@@ -20,6 +20,7 @@ The program in this directory checks, on the Mac and without Spotify:
   as a wrong guess (`SGDJRequest.m`)
 - which lines the DJ says of a set, that they are true of it and never say "Mix", and how titles and names go into them (`SGDJLines.m`)
 - whether the DJ says its sentence over the first bars of a song or before the song starts, and that the music, which is turned down or silent under the voice, always gets its sound back (`SGDJTalk.m`, checked by `talk.m`; see below)
+- how many songs a set gets, by their lengths
 - when the DJ makes its next set, when that plays, and when its introduction is said or left out (`SGDJShow.m`, checked by `talk.m`; see below)
 - which songs of a list go together best, by a match file, and that a damaged file does no harm (`SGDJMatch.m`, checked by `match.m` with a small file it makes)
 - that Vitrine recognises the two requests to Spotify's server with which the app starts its DJ and lists Your Library, and answers

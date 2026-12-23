@@ -1,4 +1,4 @@
-// Vitrine DJ: a DJ of the mod's own, for accounts Spotify's server gives none. It plays sets of five songs, each from
+// Vitrine DJ: a DJ of the mod's own, for accounts Spotify's server gives none. It plays short sets of songs, each from
 // one of the listener's own mixes, a radio or a chart (SGDJSets.h), in the player screen Spotify made for its DJ, and
 // takes Spotify's DJ's place wherever that is started: Home, Search, the player's DJ button and a row in Your Library.
 // A voice says which song starts a set (SGDJVoice.h).

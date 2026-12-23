@@ -242,13 +242,30 @@ int main(int argc, const char **argv) {
         CHECK([turn isEqualToString:@"daily"] && some.count == 102 - 2 * SGDJLooks, "or to a Daily Mix, and the next set looks at others: %s", turn.UTF8String);
 
         SGDJSource *mix = all[4];
-        NSArray *set = SGDJPickSongs(mix, NSSet.set, last);
-        CHECK(set.count == SGDJSetSize && [NSSet setWithArray:set].count == SGDJSetSize, "a set is five different songs");
-        CHECK(![[NSSet setWithArray:SGDJPickSongs(mix, [NSSet setWithArray:set], last)] intersectsSet:[NSSet setWithArray:set]], "songs played lately stay out");
-        CHECK(SGDJPickSongs(mix, [NSSet setWithArray:songs(@"mix", 17)], first).count == 3, "three songs left make a set");
+        NSArray *set = SGDJPickSongs(mix, NSSet.set, 5, last);
+        CHECK(set.count == 5 && [NSSet setWithArray:set].count == 5, "five songs are five different songs");
+        CHECK(![[NSSet setWithArray:SGDJPickSongs(mix, [NSSet setWithArray:set], 5, last)] intersectsSet:[NSSet setWithArray:set]], "songs played lately stay out");
+        CHECK(SGDJPickSongs(mix, [NSSet setWithArray:songs(@"mix", 17)], 5, first).count == 3, "three songs left make a set");
+        // How long a set is. Chance draws the shortest length, then the longest.
+        NSDictionary *(^lasting)(NSUInteger, double) = ^(NSUInteger count, double seconds) {
+            NSMutableDictionary *all = [NSMutableDictionary dictionary];
+            for (NSString *song in songs(@"mix", count)) all[song] = @(seconds);
+            return all;
+        };
+        struct { NSUInteger picked; double seconds; BOOL asked; NSUInteger least, most; const char *what; } lengths[] = {
+            {7, 220, NO, 4, 5, "songs of 3:40"}, {7, 130, NO, 6, 7, "short songs of 2:10"}, {7, 100, NO, 7, 7, "very short songs"}, {7, 420, NO, 4, 4, "songs of 7 minutes"}, {3, 420, NO, 3, 3, "three songs left"},
+            {7, 0, NO, 4, 6, "songs whose length is not known"}, {12, 220, YES, 8, 11, "a request, songs of 3:40"}, {12, 130, YES, 12, 12, "a request, short songs"}, {12, 420, YES, 8, 8, "a request, songs of 7 minutes"},
+            {12, 0, YES, 9, 11, "a request, no length known"}, {5, 220, YES, 5, 5, "a request with five songs left"},
+        };
+        for (NSUInteger i = 0; i < sizeof lengths / sizeof lengths[0]; i++) {
+            NSArray *picked = songs(@"mix", lengths[i].picked);
+            NSDictionary *known = lengths[i].seconds ? lasting(lengths[i].picked, lengths[i].seconds) : @{};
+            NSArray *fewest = SGDJSetOf(picked, known, lengths[i].asked, first), *most = SGDJSetOf(picked, known, lengths[i].asked, last);
+            CHECK(fewest.count == lengths[i].least && most.count == lengths[i].most && [most isEqual:[picked subarrayWithRange:NSMakeRange(0, most.count)]], "%s: %lu to %lu songs, from the front", lengths[i].what, (unsigned long)fewest.count, (unsigned long)most.count);
+        }
         NSArray *turns = SGDJTurns(@[@[@"a", @"b", @"c", @"d"], @[], @[@"e", @"a"]]);
         CHECK([[turns componentsJoinedByString:@" "] isEqualToString:@"a e b c d"] && !SGDJTurns(@[]).count, "the playlists of a request take turns from their top");
-        CHECK(SGDJPickSongs(mix, [NSSet setWithArray:songs(@"mix", 18)], first).count == 0, "two do not");
+        CHECK(SGDJPickSongs(mix, [NSSet setWithArray:songs(@"mix", 18)], 5, first).count == 0, "two do not");
 
         // The DJ's songs in the queue: "m:1:a" is one of session m:1, the listener's are single letters.
         NSArray *(^queue)(NSString *) = ^(NSString *uids) {
@@ -372,6 +389,34 @@ int main(int argc, const char **argv) {
         for (NSString *line in setLines) kept &= ![line containsString:@"{song}"] && ![line containsString:@"{artist}"] && [@".?" containsString:[line substringFromIndex:line.length - 1]];
         for (NSString *line in firstLines) kept &= [line containsString:@"{song}"] && [line containsString:@"{artist}"] && [line hasSuffix:@"."];
         CHECK(kept, "%lu lines say what a set is and %lu name its first song, and each ends as a sentence", (unsigned long)setLines.count, (unsigned long)firstLines.count);
+        // Another set of what was asked for.
+        SGDJSource *newer = made(@"n", SGDJKindNew, SGDJAboutNothing, @"Discover Weekly"), *nameless = [SGDJSource source:@"vitrine:request" kind:SGDJKindNow];
+        NSArray *more = @[@[wanted, @YES, @(SGDJFactGoesOn | SGDJFactAsked)], @[nameless, @YES, @(SGDJFactGoesOn)], @[newer, @NO, @(SGDJFactGoesOn | SGDJFactNew)], @[most, @NO, @(SGDJFactGoesOn | SGDJFactKnown)], @[made(@"p", SGDJKindPopular, SGDJAboutNothing, @"Top"), @NO, @(SGDJFactGoesOn | SGDJFactPopular)]];
+        BOOL wrong = NO, repeated = NO;
+        NSMutableSet *onward = [NSMutableSet set];
+        NSUInteger alone = 0;
+        for (NSArray *one in more) {
+            NSMutableDictionary *names = [NSMutableDictionary dictionary];
+            SGDJFacts found = SGDJFactsOfMore(one[0], [one[1] boolValue], names);
+            wrong |= found != [one[2] unsignedIntegerValue];
+            for (int i = 0; i < 400; i++) {
+                NSArray *parts = SGDJIntroduction(found, said, ^{ return drand48(); });
+                repeated |= [said firstObjectCommonWithArray:parts] != nil;
+                alone += parts.count == 1;
+                NSString *line = parts[0];
+                [onward addObject:line];
+                wrong |= [line containsString:@"{request}"] && !names[@"request"];
+                wrong |= [line containsString:@"new"] && found != (SGDJFactGoesOn | SGDJFactNew);
+                wrong |= [line containsString:@"hits"] && found != (SGDJFactGoesOn | SGDJFactPopular);
+                wrong |= [line containsString:@"You asked"] || [line containsString:@"coming right up"];
+                said = parts;
+            }
+        }
+        CHECK(!wrong && !repeated && onward.count == 13, "a request that goes on has %lu lines of its own, each only when it is true", (unsigned long)onward.count);
+        CHECK(alone > 800 && alone < 1200, "about half of them without the first song: %lu of 2000", (unsigned long)alone);
+        BOOL first_ = NO;
+        for (NSUInteger bit = 0; bit < 14; bit++) for (int i = 0; i < 200; i++) first_ |= [onward containsObject:SGDJIntroduction(1ul << bit, nil, ^{ return i / 200.0; })[0]];
+        CHECK(!first_, "and no first set has them");
         NSArray *anySet = [setLines subarrayWithRange:NSMakeRange(0, 4)];
         BOOL plain = NO, untrue = NO;
         for (NSUInteger bit = 0; bit < 14; bit++) for (int i = 0; i < 200; i++) {
@@ -402,11 +447,11 @@ int main(int argc, const char **argv) {
         SGDJSource *asked = [SGDJSource source:@"asked" kind:SGDJKindNow];
         asked.tracks = songs(@"mix", 8);
         asked.first = asked.tracks[7];
-        NSArray *opening = SGDJPickSongs(asked, [NSSet setWithArray:asked.tracks], first);
+        NSArray *opening = SGDJPickSongs(asked, [NSSet setWithArray:asked.tracks], 5, first);
         CHECK([opening isEqual:@[asked.tracks[7]]] && !asked.first, "the song asked for comes first and once, played lately or not");
         asked.ordered = YES;
-        opening = SGDJPickSongs(asked, [NSSet setWithArray:asked.tracks], last);
-        CHECK([opening isEqual:[songs(@"mix", 8) subarrayWithRange:NSMakeRange(0, 5)]] && SGDJPickSongs(asked, NSSet.set, last).count == 3 && !SGDJPickSongs(asked, NSSet.set, last).count,
+        opening = SGDJPickSongs(asked, [NSSet setWithArray:asked.tracks], 5, last);
+        CHECK([opening isEqual:[songs(@"mix", 8) subarrayWithRange:NSMakeRange(0, 5)]] && SGDJPickSongs(asked, NSSet.set, 5, last).count == 3 && !SGDJPickSongs(asked, NSSet.set, 5, last).count,
               "an album plays to its end in its order");
         NSMutableArray *mixes = [NSMutableArray arrayWithObject:source(@"daily", SGDJKindMix)];
         for (int i = 0; i < 50; i++) { SGDJSource *mood = source([NSString stringWithFormat:@"mood%d", i], SGDJKindMix); mood.share = 1 / 50.0; [mixes addObject:mood]; }

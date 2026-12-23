@@ -20,11 +20,14 @@ typedef NS_OPTIONS(NSUInteger, SGDJFacts) {
     SGDJFactLike = 1 << 11,        // the radio of a song or artist whose name is known, or an artist's mix
     SGDJFactListening = 1 << 12,   // and the listener played that one lately (SGDJListened)
     SGDJFactAround = 1 << 13,      // a song's radio, and the set starts with that song
+    SGDJFactGoesOn = 1 << 14,      // another set of what the listener asked for: of a request (SGDJFactAsked when its words are known), or of a kind
 };
 
 // What is true of a set of `source` that starts with `song`. `asked` is for a request of the listener's, `listened` is SGDJListened's
 // answer, and `year` is the present one. Adds the names that the lines for these facts have places for to `names`.
 SGDJFacts SGDJFactsOf(SGDJSource *source, BOOL asked, NSString *song, NSSet<NSString *> *listened, NSInteger year, NSMutableDictionary<NSString *, NSString *> *names);
+// The same for a set that goes on with a request, or with the kind that was asked for. `request` is as `asked` above.
+SGDJFacts SGDJFactsOfMore(SGDJSource *source, BOOL request, NSMutableDictionary<NSString *, NSString *> *names);
 // What a mix is about, taken out of its name: "Rock" of "Rock Mix", and the number alone of "60s Mix", since other languages write
 // something else after it. Nil when the name has another form, as it can in another language. The DJ never says "Mix".
 NSString *SGDJTopic(SGDJAbout about, NSString *name);
@@ -36,7 +39,7 @@ NSArray<NSString *> *SGDJTopSongs(NSArray<SGPlay *> *plays, int64_t now, NSUInte
 // The addresses of the songs and the names of the artists that were played three times or more in the 7 days before `now`. Once can be chance,
 // and what is older is not "lately".
 NSSet<NSString *> *SGDJListened(NSArray<SGPlay *> *plays, int64_t now);
-// What the DJ says, a line in English for each part: what the set is, and its first song. None of them is in `last`, what it said
+// What the DJ says, a line in English for each part: what the set is, and its first song, which one that goes on mostly leaves out. None of them is in `last`, what it said
 // before. {song}, {artist}, {request}, {playlist}, {decade}, {genre}, {mood} and {seed} stand for names, so that each language
 // can put them where they belong. The translations are in Core/Languages.
 NSArray<NSString *> *SGDJIntroduction(SGDJFacts facts, NSArray<NSString *> *last, double (^random)(void));
