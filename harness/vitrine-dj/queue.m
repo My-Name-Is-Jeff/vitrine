@@ -525,6 +525,38 @@ static void devices(void) {
     [dj queueChanged];
     [core run:40];
     is(shown(core), @"w x y z", @"a device that hears what plays long after it was opened does not double the queue");
+
+    core = withDJ(store = [NSMutableDictionary dictionary], &dj);
+    second = DJOpen(core, other = [NSMutableDictionary dictionary], NO);
+    [core run:12];
+    [core sleep:second];
+    [core run:3];
+    [core leave:dj];
+    [core.asleep removeObject:second];
+    [second woke];   // and Spotify reports nothing: the same song plays on
+    [core run:3];
+    [core album];
+    [core run:40];
+    is(shown(core), @"w x y z", @"a device opened during another one's session, which is closed by then, puts the songs back");
+
+    core = withDJ(store = [NSMutableDictionary dictionary], &dj);
+    second = DJOpen(core, other = [NSMutableDictionary dictionary], NO);
+    [core run:12];
+    [core album];
+    [core run:10];
+    [core arrange:without(core, @"x")];
+    [core run:60];
+    is(shown(core), @"w y z", @"a song taken out right after one device put it back is not put back by the other");
+
+    core = withDJ(store = [NSMutableDictionary dictionary], &dj);
+    second = DJOpen(core, other = [NSMutableDictionary dictionary], NO);
+    [core run:12];
+    [core.adds addObjectsFromArray:@[@(Refuses), @(Refuses)]];
+    [core album];
+    [core run:40];
+    [core tell];
+    [core run:40];
+    is(shown(core), @"w x y z", @"when both were refused, they do not put the songs back together");
 }
 
 static void cases(void) {
@@ -756,6 +788,17 @@ static void cases(void) {
     [core tell];
     [core run:12];
     is(shown(core), @"w w x", @"a song that is queued twice comes back twice");
+    core = withDJ(store = [NSMutableDictionary dictionary], &dj);
+    [core queue:@"w"];
+    [core run:3];
+    moved = core.next.mutableCopy;
+    [moved removeObjectAtIndex:0];
+    [moved addObject:core.next.firstObject];
+    [core arrange:moved];
+    [core run:12];
+    [core album];
+    [core run:40];
+    is([[[shown(core) componentsSeparatedByString:@" "] sortedArrayUsingSelector:@selector(compare:)] componentsJoinedByString:@" "], @"w w x y z", @"also when one was queued during the session and moved behind the other");
     restarts();
     devices();
 }
@@ -766,7 +809,7 @@ static void cases(void) {
 typedef NS_OPTIONS(NSInteger, How) { DropsHand = 1, Repeats = 2, TwoDevices = 4 };
 
 static void random_(int rounds, How how) {
-    int lost = 0, twice = 0, back = 0, shownRuns = 0, count = how & TwoDevices ? 2 : 1;
+    int lost = 0, fewer = 0, twice = 0, back = 0, shownRuns = 0, count = how & TwoDevices ? 2 : 1;
     for (int seed = 0; seed < rounds; seed++) {
         srandom((unsigned)seed + 1);
         NSMutableArray *owed = @[@"w", @"x", @"y", @"z"].mutableCopy, *story = [NSMutableArray array];
@@ -829,20 +872,22 @@ static void random_(int rounds, How how) {
         [core run:60];
         NSCountedSet *there = [NSCountedSet setWithArray:[core.heard arrayByAddingObjectsFromArray:[shown(core) componentsSeparatedByString:@" "]]], *wanted = [NSCountedSet setWithArray:owed];
         NSMutableArray *bad = [NSMutableArray array];
-        BOOL gone = NO, more = NO, again = NO;
+        BOOL gone = NO, less = NO, more = NO, again = NO;
         for (NSString *song in [NSSet setWithArray:[owed arrayByAddingObjectsFromArray:out.allObjects]]) {
             NSUInteger has = [there countForObject:song], should = [wanted countForObject:song];
             if (!has && should && (should > 1 || ![doubled containsObject:song]) && !(core.dropsHand && [unseen containsObject:song])) { gone = YES; [bad addObject:[@"-" stringByAppendingString:song]]; }
+            else if (has < should && !(core.dropsHand && [unseen containsObject:song])) less = YES;
             else if (has > should && [out containsObject:song]) { again = YES; }
             else if (has > should) { more = YES; [bad addObject:[@"+" stringByAppendingString:song]]; }
         }
         lost += gone;
+        fewer += less;
         twice += more;
         back += again;
         if ((gone || (more && count == 1)) && shownRuns++ < 3) printf("      seed %d: %s after %s\n", seed, [bad componentsJoinedByString:@" "].UTF8String, [story componentsJoinedByString:@" "].UTF8String);
     }
     NSString *kind = [NSString stringWithFormat:@"%s, closing %s, uids %s", how & TwoDevices ? "two devices" : "one device", how & DropsHand ? "drops all that waits" : "keeps what was queued by hand", how & Repeats ? "start over" : "are new"];
-    is([NSString stringWithFormat:@"%d lost, %d twice", lost, count == 1 ? twice : 0], @"0 lost, 0 twice", [NSString stringWithFormat:@"%d sessions at random (%@; in %d a removed song came back, in %d a song came twice)", rounds, kind, back, twice]);
+    is([NSString stringWithFormat:@"%d lost, %d twice", lost, count == 1 ? twice : 0], @"0 lost, 0 twice", [NSString stringWithFormat:@"%d sessions at random (%@; in %d a removed song came back, in %d a song came twice, in %d one of several copies was lost)", rounds, kind, back, twice, fewer]);
 }
 
 int DJQueueChecks(void) {

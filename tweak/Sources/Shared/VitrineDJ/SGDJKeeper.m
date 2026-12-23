@@ -9,7 +9,7 @@ static NSString *const kSongs = @"queue";         // [address, uid, how many cop
 static NSString *const kLater = @"later";         // they were in another device's session, which puts them back first
 static NSString *const kSessions = @"sessions";   // the one that plays and the newest, which may not play yet
 static NSString *const kPut = @"vitrine-";        // how the uid starts of a song that was put in after a launch
-enum { kTries = 5, kLimit = 15, kStale = 5, kNothing = 2, kOthers = 20 };
+enum { kTries = 5, kLimit = 15, kStale = 5, kNothing = 2, kOthers = 20, kTurn = 5 };
 
 static NSString *address(id<SGDJQueued> song) {
     return [song.URI isKindOfClass:NSURL.class] ? [(NSURL *)song.URI absoluteString] : song.URI;
@@ -84,7 +84,7 @@ static NSSet<NSString *> *keys(NSArray<id<SGDJQueued>> *songs) {
     _later = [_accounts[account][kLater] boolValue];
     _theirs = @[];
     _context = _starting = nil;
-    if (_later) [self hold];
+    if (_later) [self holdFor:kOthers];
     if (_lastAccount && ![_lastAccount isEqualToString:account]) _last = nil;
     _edited = NO;
     [self addEnds:NO];
@@ -162,17 +162,29 @@ static BOOL arrived(NSArray *song, NSCountedSet<NSString *> *queued) {
     return gone;
 }
 
+// Those, and the ones that are there as songs of a session that is over: Spotify is about to drop them.
+- (NSArray<NSArray *> *)missingIn:(SGDJQueueNow *)now {
+    NSArray<NSArray *> *gone = [self goneIn:now];
+    NSMutableSet *left = [NSMutableSet set], *safe = [keys(now.before) mutableCopy];
+    for (id<SGDJQueued> song in now.next) if ([self isListeners:song]) [[song.provider isEqualToString:@"queue"] ? safe : left addObject:key(address(song), song.UID)];
+    [left minusSet:safe];
+    NSMutableArray<NSArray *> *songs = [NSMutableArray array];
+    for (NSArray *song in _songs) if ([gone containsObject:song] || [left containsObject:key(song[0], song[1])]) [songs addObject:song];
+    return songs;
+}
+
 // The listener's songs in the queue, in its order, and behind them the stored ones that are not in it. Before a session is
 // `filled`, only a song queued by hand is known to be the listener's.
 - (NSArray<NSArray *> *)songsWith:(SGDJQueueNow *)now filled:(BOOL)filled {
     NSMutableArray *songs = [NSMutableArray array];
     NSSet *stored = [NSSet setWithArray:[self storedKeys]], *played = keys(now.before);
-    NSCountedSet<NSString *> *copies = [self queuedIn:now.before];
+    NSCountedSet<NSString *> *copies = [self queuedIn:now.before], *behind = [self queuedIn:now.next];
     for (id<SGDJQueued> song in now.next) {
         if (![self isListeners:song]) continue;
+        if ([song.provider isEqualToString:@"queue"]) [behind removeObject:address(song)];
         NSString *known = key(address(song), song.UID);
         if (![played containsObject:known] && (filled || [song.provider isEqualToString:@"queue"] || [stored containsObject:known])) {
-            [songs addObject:@[address(song), song.UID, @([copies countForObject:address(song)])]];
+            [songs addObject:@[address(song), song.UID, @([copies countForObject:address(song)] + [behind countForObject:address(song)])]];
             [copies addObject:address(song)];
         }
     }
@@ -269,7 +281,7 @@ static BOOL arrived(NSArray *song, NSCountedSet<NSString *> *queued) {
             _later = YES;
             [self keep:[_songs arrayByAddingObjectsFromArray:_theirs]];
             _theirs = @[];
-            if (_songs.count) [self hold];
+            if (_songs.count) [self holdFor:kOthers];
         }
         _launched = !_context;
         _context = context;
@@ -286,6 +298,8 @@ static BOOL arrived(NSArray *song, NSCountedSet<NSString *> *queued) {
         if (_last) [self queueIs:_last];   // it can be reported before the session is
     }
     _tries = kTries;
+    // After an error both devices try again at the same change of what plays: the one that started the session goes first.
+    if (_later && _songs.count && ![self owns:context] && ![self isOthers:context]) [self holdFor:kTurn];
     if (!_settled || [self owns:context]) [self look];
 }
 
@@ -294,6 +308,7 @@ static BOOL arrived(NSArray *song, NSCountedSet<NSString *> *queued) {
     if (!_account || ![self isNow:now]) return;
     if ([self owns:_context]) [self keep:[self songsWith:now filled:_filled]];
     else if ([self isOthers:_context]) [self theyHave:now];
+    else if (_later) [self keep:[self missingIn:now]];   // the other device put them back, and the listener can take them out again
 }
 
 - (BOOL)isOthers:(NSString *)context { return !_off && [context hasPrefix:_mark] && ![self owns:context]; }
@@ -308,17 +323,22 @@ static BOOL arrived(NSArray *song, NSCountedSet<NSString *> *queued) {
     [self keep:gone];
 }
 
-- (void)hold {
+- (void)holdFor:(double)seconds {
     if (_held) return;
     _held = YES;
-    [_player after:kOthers do:^{
+    [_player after:seconds do:^{
         self->_held = NO;
         [self look];
     }];
 }
 
+// What was seen before this app was suspended is old. The session's queue is read again, since Spotify may not report it.
 - (void)woke {
-    _theirs = @[];   // from before it was suspended
+    _theirs = @[];
+    if (![self isOthers:_context]) return;
+    _settled = NO;
+    _tries = kTries;
+    [self look];
 }
 
 // A session's own id, and those it took over.
@@ -431,16 +451,9 @@ static BOOL arrived(NSArray *song, NSCountedSet<NSString *> *queued) {
         _settled = !_songs.count;
         return;
     }
-    NSMutableSet *queued = [NSMutableSet set], *there = [NSMutableSet set];
-    for (id<SGDJQueued> song in now.next) if ([self isListeners:song]) [[song.provider isEqualToString:@"queue"] ? queued : there addObject:key(address(song), song.UID)];
     NSCountedSet<NSString *> *copies = [self queuedIn:[now.next arrayByAddingObjectsFromArray:now.before]];
-    NSArray<NSArray *> *gone = [self goneIn:now];
-    NSMutableSet *played = [keys(now.before) mutableCopy];
-    [played unionSet:queued];
-    NSMutableArray<NSArray *> *songs = [NSMutableArray array];
-    for (NSArray *song in _songs) if ([gone containsObject:song] || ([there containsObject:key(song[0], song[1])] && ![played containsObject:key(song[0], song[1])])) [songs addObject:song];
+    NSArray<NSArray *> *gone = [self goneIn:now], *songs = [self missingIn:now];
     [self keep:songs];
-    // One that is there as a song of the session is about to be dropped with it.
     if (gone.count < songs.count && _tries) { [self retry]; return; }
     _settled = !songs.count;
     [self putBack:gone copies:copies in:now.context];
