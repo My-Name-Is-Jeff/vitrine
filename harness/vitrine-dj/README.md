@@ -52,8 +52,7 @@ Then the program compares the songs the listener queued with those that played o
 - **It is ignored** when one of two copies of a song was lost, or when a song queued while the app was suspended was lost because
   Spotify was then closed.
 
-What is counted or ignored is under "Known limits" in docs/tweaks.md: in these cases the code never saw what
-happened to the song. A command that is carried out after more than 15 s can also double a song. The random runs have no such command, only
+What is counted or ignored is under "Known limits" in docs/tweaks.md. A command that is carried out after more than 15 s can also double a song. The random runs have no such command, only
 the cases written by hand do.
 
 Each run has a number, its `seed`, and is the same every time the program is started. For the first few that fail, the program prints the

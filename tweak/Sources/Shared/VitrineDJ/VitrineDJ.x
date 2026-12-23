@@ -308,7 +308,11 @@ static void play(NSUInteger start, NSString *title, NSString *detail) {
         if (!songs || !player) { notice(@"Vitrine DJ found no songs. Try again."); return; }
         [SGDJQueueKeeper() start:^(NSString *address) {
             if (start != sStart) return;
-            if (!address) { notice(@"Spotify did not answer"); return; }
+            if (!address) {
+                SGLog(@"vitrine dj: does not start, %s", SGDJKnowsAccount() ? "the queue could not be read" : "Spotify has not said which account is signed in");
+                notice(@"Spotify did not answer");
+                return;
+            }
             SPTPlayerContextPage *page = [NSClassFromString(@"SPTPlayerContextPage") new];
             page.tracks = tracksFor(songs, address);
             SPTPlayerContext *context = [NSClassFromString(@"SPTPlayerContext") new];

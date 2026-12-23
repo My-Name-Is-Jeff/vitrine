@@ -2,7 +2,8 @@
 // something else plays, and when it is closed, so they are stored here and put back.
 //
 // A stored song is forgotten only when it was seen playing, when the listener took it out, or when Spotify has it in its
-// queue again, for another device's session too. Each account has its own. A refused or unanswered command, or Spotify closed between two steps, leaves it stored.
+// queue again. A refused or unanswered command, or Spotify closed between two steps, leaves it stored. Each account has its
+// own. The songs behind a session that another device started are kept too, for when that device does not put them back.
 //
 // Foundation only, and Spotify's player behind a protocol: harness/vitrine-dj runs it against a player that refuses,
 // delays, never answers and is closed at any step. Main queue.
@@ -49,8 +50,8 @@
 - (void)woke;
 // At each change of the queue.
 - (void)queueIs:(SGDJQueueNow *)now;
-// The listener rearranged the queue in Spotify, from that of `revision` to these uids.
-- (void)listenerSet:(NSArray<NSString *> *)uids revision:(NSString *)revision;
+// The listener rearranged the queue in Spotify, from that of `revision` to these songs, each as its address and uid.
+- (void)listenerSet:(NSArray<NSArray<NSString *> *> *)songs revision:(NSString *)revision;
 // How many of the session's songs are to come; NSNotFound while that is not known.
 - (void)left:(void (^)(NSUInteger left))done;
 // Puts a set behind the session's songs. Answers once: whether it is in the queue.

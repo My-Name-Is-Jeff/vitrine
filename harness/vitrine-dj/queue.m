@@ -47,7 +47,7 @@ typedef NS_ENUM(NSInteger, Fault) { Works, Refuses, Slow, Silent, Lost };   // S
 - (void)set:(NSArray<NSString *> *)songs;
 - (void)stateChanged;
 - (void)queueChanged;
-- (void)edited:(NSArray<NSString *> *)uids revision:(NSString *)revision;
+- (void)edited:(NSArray<NSArray<NSString *> *> *)songs revision:(NSString *)revision;
 - (void)woke;
 @end
 
@@ -163,10 +163,11 @@ typedef NS_ENUM(NSInteger, Fault) { Works, Refuses, Slow, Silent, Lost };   // S
     [self change:^{ [self.next insertObject:song atIndex:[self hand]]; } stale:0];
 }
 - (void)arrange:(NSArray<Song *> *)next {   // by the listener
-    NSArray *uids = [next valueForKey:@"UID"];
+    NSMutableArray *songs = [NSMutableArray array];
+    for (Song *song in next) [songs addObject:@[song.URI, song.UID]];
     NSString *revision = @(self.revision).stringValue;
     [self change:^{ self.next = next.mutableCopy; } stale:0.5];
-    for (id<DJ> device in self.devices) if (![self.asleep containsObject:device]) [device edited:uids revision:revision];
+    for (id<DJ> device in self.devices) if (![self.asleep containsObject:device]) [device edited:songs revision:revision];
 }
 // Its Spotify is suspended: what is under way for it waits, and it is told nothing.
 - (void)sleep:(id<DJ>)device { if ([self.devices containsObject:device]) [self.asleep addObject:device]; }
@@ -266,7 +267,7 @@ static SGDJQueueNow *nowOf(Read *read) {
 }
 - (void)stateChanged { [self.keeper plays:self.core.context]; }
 - (void)queueChanged { [self.keeper queueIs:nowOf([self.core reading])]; }
-- (void)edited:(NSArray<NSString *> *)uids revision:(NSString *)revision { [self.keeper listenerSet:uids revision:revision]; }
+- (void)edited:(NSArray<NSArray<NSString *> *> *)songs revision:(NSString *)revision { [self.keeper listenerSet:songs revision:revision]; }
 - (void)woke { [self.keeper woke]; }
 @end
 id<DJ> DJOpen(Core *core, NSMutableDictionary *store, BOOL off) {
@@ -361,6 +362,68 @@ static void restarts(void) {
     [core run:20];
     is(shown(core), @"n w x y z", @"a new song with the uid of a stored one does not take its place");
 
+    // Edits after a relaunch.
+    core = withDJ(store = [NSMutableDictionary dictionary], &dj);
+    [core leave:dj];
+    DJOpen(core, store, NO);
+    [core run:12];
+    [core arrange:without(core, @"x")];
+    [core run:12];
+    [core album];
+    [core run:20];
+    is(shown(core), @"w y z", @"a song taken out after a relaunch, before the queue changed by itself, does not come back");
+    core = withDJ(store = [NSMutableDictionary dictionary], &dj);
+    core.repeatsUids = YES;
+    [core close];
+    DJOpen(core, store, NO);
+    [core run:12];
+    [core queue:@"n"];
+    [core run:3];
+    [core arrange:without(core, @"w")];
+    [core run:12];
+    [core album];
+    [core run:20];
+    is(shown(core), @"n x y z", @"nor when another song has got its uid");
+    core = withDJ(store = [NSMutableDictionary dictionary], &dj);
+    [core arrange:without(core, @"x")];
+    [core close];
+    DJOpen(core, store, NO);
+    [core run:12];
+    [core album];
+    [core run:20];
+    is(shown(core), @"w y z", @"nor when Spotify is closed at once");
+
+    // Spotify is closed right after a start, while the look at what played before is under way.
+    core = withSongs(@[@"w", @"x", @"y", @"z"]);
+    core.dropsHand = YES;
+    dj = DJOpen(core, store = [NSMutableDictionary dictionary], NO);
+    [dj start:set()];
+    while (![core.context hasPrefix:kMark] && [core step]) {}
+    [core close];
+    DJOpen(core, store, NO);
+    [core run:12];
+    [core album];
+    [core run:20];
+    is(shown(core), @"w x y z", @"closed right after a start that came right after a launch, no song is lost");
+    // A start while the songs of the session before come back: a read still gives the queue without them.
+    int few = 0;
+    for (int stop = 0; stop < 60; stop++) {
+        core = withDJ(store = [NSMutableDictionary dictionary], &dj);
+        core.dropsHand = YES;
+        [core album];
+        for (int i = 0; i < stop; i++) [core step];
+        NSString *before = core.context;
+        [dj start:set()];
+        while ([core.context isEqualToString:before] && [core step]) {}
+        [core close];
+        DJOpen(core, store, NO);
+        [core run:12];
+        [core album];
+        [core run:20];
+        few += ![[[[shown(core) componentsSeparatedByString:@" "] sortedArrayUsingSelector:@selector(compare:)] componentsJoinedByString:@" "] isEqualToString:@"w x y z"];
+    }
+    is(@(few).stringValue, @"0", @"nor when the start comes at any step of putting them back (cases that lost or doubled one)");
+
     // Another account signs in.
     core = withDJ(store = [NSMutableDictionary dictionary], &dj);
     [core close];
@@ -425,10 +488,43 @@ static void devices(void) {
     [core run:3];
     [core album];
     [core run:40];
-    is(shown(core), @"", @"the songs of a session whose device is closed wait for that device");
+    is(shown(core), @"w x y z", @"when the device that started a session is closed, the other one puts the songs back");
     DJOpen(core, other, NO);
     [core run:40];
-    is(shown(core), @"w x y z", @"and it puts them back when it is opened");
+    is(shown(core), @"w x y z", @"and the first does not do it again when it is opened");
+    [core close];
+    core = withSongs(@[@"w", @"x", @"y", @"z"]);
+    dj = DJOpen(core, store = [NSMutableDictionary dictionary], NO);
+    second = DJOpen(core, other = [NSMutableDictionary dictionary], NO);
+    [core run:3];
+    [second start:set()];
+    [core run:12];
+    [core leave:second];
+    [core album];
+    [core run:40];
+    [core skip];
+    [core skip];
+    [core run:12];
+    is(shown(core), @"y z", @"so does one that never started the DJ");
+    DJOpen(core, other, NO);
+    [core run:40];
+    is(shown(core), @"y z", @"and those that were played since stay away");
+
+    core = withDJ(store = [NSMutableDictionary dictionary], &dj);
+    second = DJOpen(core, other = [NSMutableDictionary dictionary], NO);
+    [core run:3];
+    [core sleep:dj];
+    [second start:set()];
+    [core run:12];
+    [core album];
+    [core run:40];
+    [core.asleep removeObject:dj];
+    [dj woke];
+    [core run:12];
+    [dj stateChanged];
+    [dj queueChanged];
+    [core run:40];
+    is(shown(core), @"w x y z", @"a device that hears what plays long after it was opened does not double the queue");
 }
 
 static void cases(void) {
@@ -665,8 +761,8 @@ static void cases(void) {
 }
 
 // Everything at random. No song is lost, and on one device none comes twice. The limits, which are counted and not failed, are
-// in docs/tweaks.md: of a song that was queued twice one copy can be lost, one that was taken out while this app did not run or
-// before it had read the queue can come back, and two devices that put the same songs back at the same time do it twice.
+// in docs/tweaks.md: of a song that was queued twice one copy can be lost, one that was taken out while this app was suspended or
+// in the moment the queue changed can come back, and two devices that put the same songs back at the same time do it twice.
 typedef NS_OPTIONS(NSInteger, How) { DropsHand = 1, Repeats = 2, TwoDevices = 4 };
 
 static void random_(int rounds, How how) {

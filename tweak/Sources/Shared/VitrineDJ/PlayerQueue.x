@@ -32,6 +32,8 @@ static SGDJKeeper *sKeeper;
 static NSString *sAccount;   // Main queue.
 static BOOL sWriting;   // the call to -setQueue: under way is the DJ's own. Main queue.
 
+BOOL SGDJKnowsAccount(void) { return sAccount != nil; }
+
 SGDJKeeper *SGDJQueueKeeper(void) { return sKeeper.off ? nil : sKeeper; }
 
 NSSet<NSString *> *SGDJPlayed(void) {
@@ -50,11 +52,11 @@ BOOL SGDJSpotifyFits(void) {
             @"ESPContextPlayerClientImpl": @[@"setQueue:onResponse:"],
             @"ESPSetQueueRequest": @[@"nextTracksArray", @"queueRevision"],
             @"ESPProvidedTrack": @[@"contextTrack"],
-            @"ESPContextTrack": @[@"uid"],
+            @"ESPContextTrack": @[@"uri", @"uid"],
             @"SPTPlayerQueueImplementation": @[@"copyWithZone:", @"track", @"prevTracks", @"nextTracks", @"setNextTracks:", @"revision"],
             @"SPTPlayerTrack": @[@"UID", @"URI", @"provider", @"setProvider:", @"metadata"],
             @"SPTPlayerState": @[@"track", @"contextURI", @"future", @"reverse", @"isPlaying", @"isPaused", @"isEndless", @"position", @"duration"],
-            @"SPTAuthSessionImplementation": @[@"canonicalUsername", @"setDelegate:on:", @"productStateUpdated:"],
+            @"SPTAuthSessionImplementation": @[@"canonicalUsername", @"setDelegate:on:", @"productStateUpdated:", @"logoutWithReason:"],
             @"SPTask": @[@"addCallback:", @"addErrorCallback:"],
             @"SPTPlayerContext": @[@"setURI:", @"setPages:", @"setMetadata:"],
             @"SPTPlayerContextPage": @[@"setTracks:"],
@@ -175,6 +177,7 @@ static void signedIn(NSString *name) {
     dispatch_async(dispatch_get_main_queue(), ^{
         if ([sAccount isEqualToString:hash]) return;
         sAccount = hash;
+        SGLog(@"vitrine dj: Spotify said which account is signed in");
         if (SGPlayerState()) [sPlayerQueue playerStateDidChange:SGPlayerState()];
     });
 }
@@ -189,6 +192,11 @@ static void signedIn(NSString *name) {
     %orig;
     signedIn([(id)self valueForKey:@"canonicalUsername"]);
 }
+// The queue of the next account can be reported before its name.
+- (void)logoutWithReason:(NSInteger)reason {
+    %orig;
+    dispatch_async(dispatch_get_main_queue(), ^{ sAccount = nil; });
+}
 %end
 %end
 
@@ -198,9 +206,10 @@ static void signedIn(NSString *name) {
 - (void)setQueue:(id)request onResponse:(id)onResponse {
     %orig;
     if (NSThread.isMainThread && sWriting) return;
-    NSArray<NSString *> *uids = [[request valueForKey:@"nextTracksArray"] valueForKeyPath:@"contextTrack.uid"];
+    NSMutableArray<NSArray<NSString *> *> *songs = [NSMutableArray array];
+    for (id track in [[request valueForKey:@"nextTracksArray"] valueForKey:@"contextTrack"]) [songs addObject:@[[track valueForKey:@"uri"], [track valueForKey:@"uid"]]];
     NSString *revision = [[request valueForKey:@"queueRevision"] stringValue];
-    dispatch_async(dispatch_get_main_queue(), ^{ [sKeeper listenerSet:uids revision:revision]; });
+    dispatch_async(dispatch_get_main_queue(), ^{ [sKeeper listenerSet:songs revision:revision]; });
 }
 %end
 %end

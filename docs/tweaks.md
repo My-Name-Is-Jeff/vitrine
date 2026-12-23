@@ -1248,13 +1248,13 @@ songs Spotify adds by itself when a queue runs out (autoplay). Any song that the
   is still there, paused, but the songs queued before it are gone. The mod then puts them back behind the DJ's songs. Whether Spotify
   keeps those queued by hand since the DJ started is not known; the mod puts them back if they are gone.
 - **A song leaves the list** when it was seen playing, when the listener took it out of the queue, or once it is back in Spotify's queue
-  after the session. When Spotify refuses to take it back, the mod tries again (see Retries). After the
-  listener edits the queue, a missing song counts as taken out only if it was in the queue just before the edit. A song that the mod has
-  not put back yet, as right after a relaunch, stays on the list.
+  after the session. When Spotify refuses to take it back, the mod tries again (see Retries). When the listener edits the queue
+  during a session, a missing song counts as taken out only if it was in the queue just before the edit. It leaves the list at once, since
+  Spotify can be closed the next moment. A song that the mod has not put back yet, as right after a relaunch, stays on the list.
 - **Accounts:** each account has its own list, so songs of one are never put in the queue of another. The setting holds part of a hash of
-  the user name with each list, not the name.
+  the user name with each list, not the name. After a log-out the mod leaves the queue alone until Spotify says who is signed in.
 - **When the DJ does not start:** the list has to be stored before the DJ plays, so the mod first needs the account and the queue. If it
-  does not get both within 15 s, the DJ does not start, and a banner says "Spotify did not answer".
+  does not get both within 15 s, the DJ does not start, and a banner says "Spotify did not answer". The log says which of the two was missing.
 - **Retries:** for up to a second after a session starts, the DJ's songs are not in Spotify's queue yet. Spotify also refuses a write
   when the queue changed after the mod read it (its error is "Conflict"). In both cases the mod tries again every second, five times at
   most. At the next song or pause it starts over with five more. A write or an added song that Spotify does not answer counts as failed after 15 s.
@@ -1263,13 +1263,15 @@ songs Spotify adds by itself when a queue runs out (autoplay). Any song that the
 - **Other devices:** the phone picks the sets, so its Spotify has to stay open. The DJ can be started while another Spotify Connect device
   plays: the songs play there, and new sets are written into that device's queue. The listener can then move playback to the phone.
   Moving a session from the phone to another device has not worked so far, see "What was tested, and what was not".
-- **Two phones with Vitrine DJ on one account:** the phone that started a session keeps the list. When phone B starts a session over that
-  of phone A, B stores the songs that wait in the queue, and A removes those it sees in B's queue from its list. After B's session A waits
-  20 s before it puts back what is left on its list, to let B go first.
+- **Two phones with Vitrine DJ on one account:** the phone that started the session puts the songs back. The other phone remembers the
+  songs it sees in that session's queue. It waits 20 s after the session and then puts back those that are still missing, for example
+  because Spotify was closed on the first phone. When Spotify is opened there later, the first phone finds the songs in the queue, or among
+  those played since, and does not add them again.
 - **Repeat:** with repeat on, Spotify queues songs that the session has already played once more, with the same uids. The mod removes them.
 - **Known limits:**
   - A song that was played or taken out on another device, while Spotify was closed or suspended on this phone, comes back.
-  - A song that was taken out just after Spotify was opened or a session started, before the mod had read the queue, comes back too.
+  - A song that was taken out in the same moment as the queue changed, before the mod knew the new queue, comes back too. So does one that
+    was taken out while the mod was still putting songs back.
   - A song that was queued while Spotify was suspended on this phone is lost if Spotify drops it when it is closed.
   - When the same song was queued twice, one of the two can be lost.
   - When Spotify adds a song more than 15 s after it was asked to, the song can come twice.
