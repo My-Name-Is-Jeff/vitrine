@@ -54,6 +54,8 @@ pack('twice.zip', {'Player/1.json': shader('id-1', 'One'), 'Player/2.json': shad
 picture = bytes(16 << 20)
 pack('bomb.zip', {'Player/i.webp': picture, **{f'Player/{i:02}.json': shader(f'id-{i}', f'S{i}', images=['i.webp']) for i in range(40)}})
 pack('heavy.zip', {f'Player/{i}.json': shader(f'id-{i}', f'S{i}', msl=MSL + ' ' * (7 << 20)) for i in range(12)})
+for half in 'ab':
+    pack(f'half-{half}.zip', {f'Player/{i}.json': shader(f'{half}-{i}', f'S{i}', msl=MSL + ' ' * (7 << 20)) for i in range(5)})
 draft = {'manifest.json': '{}', 'shader.wgsl': 'fn chroma() {}'}
 pack('draft.zip', draft)
 pack('draft-extra.zip', {**{'d/' + k: v for k, v in draft.items()}, 'd/package.json': '{}'})

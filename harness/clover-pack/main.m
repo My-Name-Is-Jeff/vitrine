@@ -131,6 +131,12 @@ int main(int argc, char **argv) { @autoreleasepool {
     empty();
     check(!import(@"heavy.zip", &problem) && [problem containsString:@"64 MB"] && !imported(), @"more shader source than the app can hold is refused");
 
+    pack = import(@"half-a.zip", &problem);
+    pack = import(@"half-a.zip", &problem);
+    check(pack.player == 5 && !pack.problem, @"a large pack can be imported again");
+    pack = import(@"half-b.zip", &problem);
+    check(pack.player == 4 && [pack.problem containsString:@"64 MB"] && imported() == 9, @"two packs count together");
+
     empty();
     pack = import(@"many.zip", &problem);
     check(pack.player == 300 && imported() == 300, @"300 shaders");

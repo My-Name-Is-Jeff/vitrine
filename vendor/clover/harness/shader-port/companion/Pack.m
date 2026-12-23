@@ -10,7 +10,7 @@ static const NSUInteger kPackageLimit = 8 << 20, kResourceLimit = 16 << 20, kPac
     kSourceLimit = 64 << 20; // the app keeps the source of every imported shader in memory
 
 @interface CloverPack ()
-@property (nonatomic) unsigned long long written;
+@property (nonatomic) unsigned long long written, source; // image bytes unpacked; source of every imported shader
 @end
 
 @implementation CloverPack
@@ -39,6 +39,10 @@ BOOL CloverIsPack(NSData *zip) {
 static NSString *plainName(id value) {
     return [value isKindOfClass:NSString.class] && [value length] && ![value containsString:@"/"] &&
         ![value hasPrefix:@"."] ? value : nil;
+}
+
+static unsigned long long fileSize(NSURL *file) {
+    return [NSFileManager.defaultManager attributesOfItemAtPath:file.path error:nil].fileSize;
 }
 
 static BOOL save(NSData *data, NSURL *file, NSError **error) {
@@ -95,9 +99,11 @@ static NSString *install(NSString *name, NSData *data, NSDictionary<NSString *, 
     }
     if (shader.spot == SGShaderPortSpotTabBar) return @"Clover does not draw tab bar shaders.";
     NSString *target = SGShaderPortFileName(shader, name.lastPathComponent);
-    if ([target isEqual:name.lastPathComponent]) // no id
+    if (![shader.identifier hasPrefix:@"workshop:"] && !shader.lockStyle)
         target = [NSString stringWithFormat:@"%@-%@.json", stem, [SGPortCardDigest([name dataUsingEncoding:NSUTF8StringEncoding]) substringToIndex:8]];
     NSURL *home = [root URLByAppendingPathComponent:destination isDirectory:YES];
+    pack.source += data.length - fileSize([home URLByAppendingPathComponent:target]);
+    if (pack.source > kSourceLimit) return nil;
     if (hasImages && !move(images, [home URLByAppendingPathComponent:target.stringByDeletingPathExtension isDirectory:YES], error)) return nil;
     if (!move(file, [home URLByAppendingPathComponent:target], error)) return nil;
     if ([installed containsObject:target]) return nil; // the same shader again
@@ -125,11 +131,13 @@ CloverPack *CloverInstallPack(NSData *zip, NSString **problem) {
     });
     if (!whole) { *problem = @"The ZIP is damaged. Download it again."; return nil; }
     if (total > kPackLimit) { *problem = @"The pack is larger than 512 MB unpacked."; return nil; }
-    if (source > kSourceLimit) { *problem = @"The pack has more than 64 MB of shaders. Import it in smaller ZIPs."; return nil; }
+    if (source > kSourceLimit) { *problem = @"The pack has more than 64 MB of shaders."; return nil; }
 
     NSURL *root = [NSURL fileURLWithPath:SGShaderPortImportDir() isDirectory:YES];
     NSURL *stage = [NSFileManager.defaultManager.temporaryDirectory URLByAppendingPathComponent:NSUUID.UUID.UUIDString isDirectory:YES];
     CloverPack *pack = [CloverPack new];
+    for (NSURL *file in [NSFileManager.defaultManager enumeratorAtURL:root includingPropertiesForKeys:nil options:0 errorHandler:nil])
+        if ([file.pathExtension.lowercaseString isEqual:@"json"]) pack.source += fileSize(file);
     NSMutableSet<NSString *> *installed = [NSMutableSet set];
     NSString *stopped = nil;
     void (^fail)(NSString *, NSString *) = ^(NSString *name, NSString *why) {
@@ -142,6 +150,10 @@ CloverPack *CloverInstallPack(NSData *zip, NSString **problem) {
         NSError *writing = nil;
         NSString *why = data ? install(name, data, resources, stage, root, pack, installed, &writing) : @"damaged in the ZIP.";
         if (pack.written > kPackLimit) { stopped = @"The import stopped: the images are larger than 512 MB."; break; }
+        if (pack.source > kSourceLimit) {
+            stopped = @"The import stopped: all imported shaders together are larger than 64 MB. Delete some in the Files app.";
+            break;
+        }
         if (writing.code == NSFileWriteOutOfSpaceError) { stopped = writing.localizedDescription; break; }
         if (why || writing) fail(name, why ?: writing.localizedDescription);
     }

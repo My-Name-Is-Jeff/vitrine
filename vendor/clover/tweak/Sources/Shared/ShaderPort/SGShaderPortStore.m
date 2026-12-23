@@ -217,7 +217,7 @@ SGPortShader *SGShaderPortRead(NSURL *url, SGShaderPortSpot folderSpot) {
             [roots addObject:[NSURL fileURLWithPath:[SGShaderPortImportDir() stringByAppendingPathComponent:@"Player"]]];
 #endif
             for (NSURL *base in roots) {
-                for (NSString *dir in @[stem,packageID,@""]) {
+                for (NSString *dir in @[packageID,stem,@""]) {
                     NSURL *candidate = [[base URLByAppendingPathComponent:dir] URLByAppendingPathComponent:file];
                     if ([candidate checkResourceIsReachableAndReturnError:nil]) { files[slot] = candidate; break; }
                 }
