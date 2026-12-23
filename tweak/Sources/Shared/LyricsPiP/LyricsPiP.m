@@ -64,9 +64,9 @@ static BOOL locked(void) {
     CMVideoFormatDescriptionRef _format;
     dispatch_source_t _timer;
     BOOL _asked, _up;        // a start was asked for and has not come yet; the window is up
-    BOOL _byItself;          // it came by leaving Spotify
     BOOL _closing;           // the window is going
     BOOL _behind;            // Spotify is in the background
+    BOOL _left;              // and not by locking the phone over it
     CGFloat _width;
 
     SGLyricsPiPFrame *_frame;
@@ -188,7 +188,7 @@ static NSArray<SGKaraokeLine *> *timedLines(void) {
     pip.contentSource = nil;
     [_host removeFromSuperview];
     _host = nil;
-    _asked = _up = _byItself = _closing = NO;
+    _asked = _up = _closing = NO;
     _frame = nil;
     _frameKey = _backdropKey = nil;
     CGImageRelease(_backdrop);
@@ -270,12 +270,14 @@ static NSArray<SGKaraokeLine *> *timedLines(void) {
 
 - (void)left {
     _behind = YES;
+    _left = !locked();   // a lock says so before Spotify goes
 }
 
 - (void)back {
     _behind = NO;
-    // Come back to the lyrics it stood in for, it has nothing left to do.
-    if (_up && _byItself && _lyrics.window && SGPlayerIsOpen()) [_pip stopPictureInPicture];
+    // It stood in for Spotify. Notification Center and the window's own start end here too, with Spotify never left.
+    if (_up && _left) [_pip stopPictureInPicture];
+    _left = NO;
     [self sync];
 }
 
@@ -468,10 +470,9 @@ static SGLyricsPiPScene *message(NSString *title, NSString *artist, NSString *no
 
 - (void)pictureInPictureControllerWillStartPictureInPicture:(AVPictureInPictureController *)pip {
     if (pip != _pip) return;
-    _byItself = !_asked;
+    SGLog(@"lyrics pip: up%@", _asked ? @"" : @" by itself");
     _asked = NO;
     _up = YES;
-    SGLog(@"lyrics pip: up%@", _byItself ? @" by itself" : @"");
     [self sync];
 }
 

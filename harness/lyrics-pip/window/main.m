@@ -234,7 +234,7 @@ static void watchCalls(void) {
         event(@"restoreUserInterface");
         restoring(self, restore, pip, done);
     }), "v@:@@");
-    for (NSString *name in @[@"WillStop", @"DidStop"]) {
+    for (NSString *name in @[@"WillStart", @"WillStop", @"DidStop"]) {
         SEL selector = NSSelectorFromString([NSString stringWithFormat:@"pictureInPictureController%@PictureInPicture:", name]);
         Method method = class_getInstanceMethod(window, selector);
         void (*before)(id, SEL, id) = method ? (void (*)(id, SEL, id))method_getImplementation(method) : NULL;
@@ -401,7 +401,62 @@ static void lock(BOOL on) {
     notify_post("com.apple.springboard.lockstate");
 }
 
+static UIApplicationState state(void) {
+    __block UIApplicationState state;
+    onMain(^{ state = UIApplication.sharedApplication.applicationState; });
+    return state;
+}
+
+// build.sh opens Settings and this app again when it reads these.
+static void leave(void) {
+    say(@"  > leave");
+    until(10, ^{ return (BOOL)(UIApplication.sharedApplication.applicationState == UIApplicationStateBackground); });
+}
+static void comeBack(void) {
+    say(@"  > come back");
+    until(10, ^{ return (BOOL)(UIApplication.sharedApplication.applicationState == UIApplicationStateActive); });
+}
+
+static void hold(void) {
+    onMain(^{
+        [NSUserDefaults.standardUserDefaults setBool:YES forKey:SGKeyLyricsPiPAuto];
+        SGLyricsPiPWatch(sg_window.rootViewController.view);
+    });
+}
+
 static void leaving(void) {
+    say(@"left with the window up");
+    toggle(YES, @"the window comes up");
+    leave();
+    rate(@"in the background", 11, 17);
+    comeBack();
+    check(state() == UIApplicationStateActive && until(3, ^{ return (BOOL)!up(); }), @"back in front, the window goes");
+
+    say(@"never left");
+    toggle(YES, @"the window comes up");
+    onMain(^{
+        [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationWillResignActiveNotification object:UIApplication.sharedApplication];
+        [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationDidBecomeActiveNotification object:UIApplication.sharedApplication];
+    });
+    check(!until(2, ^{ return (BOOL)!up(); }), @"the window stays after Notification Center");
+    lock(YES);
+    leave();
+    lock(NO);
+    comeBack();
+    check(!until(2, ^{ return (BOOL)!up(); }), @"and after a lock with the app in front");
+    toggle(NO, @"the window goes");
+
+    say(@"starting by itself");
+    hold();
+    [NSThread sleepForTimeInterval:1];
+    check(perSecond(2) == 0, @"held ready, it draws nothing");
+    leave();
+    check(until(5, ^{ return up(); }), @"left, the window comes up");
+    rate(@"in the background", 11, 17);
+    comeBack();
+    check(until(3, ^{ return (BOOL)!up(); }), @"back in front, it goes");
+    onMain(^{ [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyLyricsPiPAuto]; SGLyricsPiPSettingsChanged(); });
+
     say(@"a locked phone");
     toggle(YES, @"the window comes up");
     lock(YES);
@@ -415,6 +470,7 @@ static void run(void) {
     until(20, ^{ return (BOOL)(UIApplication.sharedApplication.applicationState == UIApplicationStateActive); });
     NSString *part = NSProcessInfo.processInfo.arguments.lastObject;
     if ([part isEqualToString:@"stay"]) return toggle(YES, @"the window comes up and stays");
+    if ([part isEqualToString:@"held"]) return hold();
     if ([part isEqualToString:@"buttons"]) buttons();
     else if ([part isEqualToString:@"leaving"]) leaving();
     else pictures();
@@ -437,6 +493,7 @@ static void run(void) {
     _silence = silence();
     check(AVPictureInPictureController.isPictureInPictureSupported, @"this simulator has Picture in Picture");
     check(_silence != nil, @"silence plays");
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyLyricsPiPAuto];
     watchPictures();
     watchCalls();
     watchReason();

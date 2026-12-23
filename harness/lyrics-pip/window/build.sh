@@ -1,5 +1,5 @@
 #!/bin/sh
-# build.sh <udid> [pictures|buttons|leaving|stay]: builds main.m against this checkout's LyricsPiP.m for the
+# build.sh <udid> [pictures|buttons|leaving|stay|held]: builds main.m against this checkout's LyricsPiP.m for the
 # simulator and runs that part (README.md) in the booted one named, which has to be an iPad: an iPhone simulator has no
 # Picture in Picture.
 set -e
@@ -41,4 +41,10 @@ cat > "$APP/Info.plist" <<'PLIST'
 PLIST
 codesign -f -s - "$APP" >/dev/null 2>&1
 xcrun simctl install "$1" "$APP"
-xcrun simctl launch --terminate-running-process --console-pty "$1" com.vojta.lyricspipwindow $2
+xcrun simctl launch --terminate-running-process --console-pty "$1" com.vojta.lyricspipwindow $2 | while IFS= read -r line; do
+    printf '%s\n' "$line"
+    case $line in
+        *"> leave"*) xcrun simctl launch "$1" com.apple.Preferences >/dev/null ;;
+        *"> come back"*) xcrun simctl launch "$1" com.vojta.lyricspipwindow >/dev/null ;;
+    esac
+done
