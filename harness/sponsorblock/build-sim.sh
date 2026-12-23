@@ -5,6 +5,9 @@
 #     ./build-sim.sh && xcrun simctl install <udid> build/SponsorBlockHarness.app
 #     python3 mock.py 8123 --episode ep &
 #     xcrun simctl launch --console-pty <udid> com.vitrine.sponsorblockharness http://127.0.0.1:8123
+#
+# With `show` after the address it opens the editor on a draft and stays, for a picture; add
+# `-UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL` for the largest text.
 set -euo pipefail
 cd "$(dirname "$0")"
 SRC=${1:-../../tweak/Sources}

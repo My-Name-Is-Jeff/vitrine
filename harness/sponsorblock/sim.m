@@ -53,6 +53,7 @@ NSString *SGString(NSString *key) { return [NSUserDefaults.standardUserDefaults 
 void SGPrefsChanged(void) {}
 void SGPrefsWriteUnmemoized(void (^write)(void)) { write(); }
 UIColor *SGGreen(void) { return UIColor.systemGreenColor; }
+BOOL SGAccessibilityTextSize(void) { return UIContentSizeCategoryIsAccessibilityCategory(UIApplication.sharedApplication.preferredContentSizeCategory); }
 UIViewController *SGTopController(void) {
     UIViewController *top = UIApplication.sharedApplication.delegate.window.rootViewController;
     while (top.presentedViewController && !top.presentedViewController.isBeingDismissed) top = top.presentedViewController;
@@ -298,6 +299,13 @@ static void checkID(void) {
         [defaults removePersistentDomainForName:NSBundle.mainBundle.bundleIdentifier];
         [defaults setObject:server forKey:SGKeySponsorBlockServerURL];
         state = [FakeState new];
+        if ([NSProcessInfo.processInfo.arguments containsObject:@"show"]) {
+            storeDraft(@"ep", @"Unpaid/Self Promotion", 60, 90);
+            openEditor(@"ep");
+            wait_(1);
+            editor().tableView.contentOffset = CGPointMake(0, 600);   // the draft's rows
+            return;
+        }
         checkID();
         checkNotLive();
         checkAccessibility();

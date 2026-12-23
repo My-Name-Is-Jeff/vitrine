@@ -157,6 +157,49 @@ void SGSponsorBlockShowVote(SGSponsorBlockSegment *segment) {
 
 #pragma mark - the confirmation
 
+static const CGFloat kControlsGap = 8;   // over and under them
+
+// A row with controls at its end. At the accessibility sizes they stand under its text, which they left no room beside them.
+@interface SGSponsorBlockControlsCell : UITableViewCell
+@property (nonatomic, strong) UIView *controls;
+@end
+
+@implementation SGSponsorBlockControlsCell
+
+- (void)setControls:(UIView *)controls {
+    _controls = controls;
+    if (SGAccessibilityTextSize()) [self addSubview:controls];
+    else self.accessoryView = controls;
+}
+
+- (CGSize)controlsSizeIn:(CGFloat)width {
+    if (_controls.superview != self || self.accessoryView == _controls) return CGSizeZero;
+    width -= self.layoutMargins.left + self.layoutMargins.right;
+    CGSize size = [_controls sizeThatFits:CGSizeMake(width, CGFLOAT_MAX)];
+    return CGSizeMake(MIN(ceil(size.width), width), ceil(size.height));
+}
+
+- (CGSize)systemLayoutSizeFittingSize:(CGSize)target withHorizontalFittingPriority:(UILayoutPriority)horizontal verticalFittingPriority:(UILayoutPriority)vertical {
+    CGSize size = [super systemLayoutSizeFittingSize:target withHorizontalFittingPriority:horizontal verticalFittingPriority:vertical];
+    CGFloat controls = [self controlsSizeIn:target.width].height;
+    if (controls) size.height += controls + 2 * kControlsGap;
+    return size;
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    CGSize size = [self controlsSizeIn:self.bounds.size.width];
+    if (!size.height) return;
+    CGRect content = self.contentView.frame;
+    content.size.height = self.bounds.size.height - size.height - 2 * kControlsGap;
+    self.contentView.frame = content;
+    BOOL mirrored = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    CGFloat x = mirrored ? self.bounds.size.width - self.layoutMargins.right - size.width : self.layoutMargins.left;
+    _controls.frame = CGRectMake(x, CGRectGetMaxY(content) + kControlsGap, size.width, size.height);
+}
+
+@end
+
 static UITableViewCell *valueCell(NSString *title, NSString *value) {
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
     UIListContentConfiguration *content = UIListContentConfiguration.valueCellConfiguration;
@@ -504,6 +547,14 @@ typedef NS_ENUM(NSInteger, SGEditorRow) { SGRowStart, SGRowEnd, SGRowCategory, S
     configuration.image = [UIImage systemImageNamed:@"chevron.up.chevron.down"];
     configuration.imagePlacement = NSDirectionalRectEdgeTrailing;
     configuration.imagePadding = 4;
+    if (SGAccessibilityTextSize()) {   // under its title, and in line with it
+        NSDirectionalEdgeInsets insets = configuration.contentInsets;
+        insets.leading = 0;
+        configuration.contentInsets = insets;
+        // Its rounded corners would cut into the first letters.
+        configuration.cornerStyle = UIButtonConfigurationCornerStyleFixed;
+        configuration.background.cornerRadius = 0;
+    }
     UIButton *button = [UIButton buttonWithConfiguration:configuration primaryAction:nil];
     button.tintColor = SGGreen();   // Spotify gives every UIButton its own green
     button.menu = [UIMenu menuWithChildren:actions];
@@ -512,6 +563,14 @@ typedef NS_ENUM(NSInteger, SGEditorRow) { SGRowStart, SGRowEnd, SGRowCategory, S
     button.accessibilityValue = name(current);
     [button sizeToFit];
     return button;
+}
+
+- (UITableViewCell *)menuCell:(NSString *)title menu:(UIButton *)menu {
+    SGSponsorBlockControlsCell *cell = [[SGSponsorBlockControlsCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
+    cell.contentConfiguration = valueCell(title, nil).contentConfiguration;
+    cell.selectionStyle = UITableViewCellSelectionStyleNone;
+    cell.controls = menu;
+    return cell;
 }
 
 - (void)showTime:(double)time title:(NSString *)title on:(UITableViewCell *)cell {
@@ -527,7 +586,7 @@ typedef NS_ENUM(NSInteger, SGEditorRow) { SGRowStart, SGRowEnd, SGRowCategory, S
     BOOL start = row == SGRowStart;
     NSString *title = start ? SGL(@"Start") : SGL(@"End");
     double time = start ? _draft.start : _draft.end;
-    UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
+    SGSponsorBlockControlsCell *cell = [[SGSponsorBlockControlsCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
     cell.selectionStyle = UITableViewCellSelectionStyleNone;
     [self showTime:time title:title on:cell];
 
@@ -566,7 +625,7 @@ typedef NS_ENUM(NSInteger, SGEditorRow) { SGRowStart, SGRowEnd, SGRowCategory, S
     stepper.center = CGPointMake(controls.bounds.size.width - stepper.bounds.size.width / 2, height / 2);
     [controls addSubview:now];
     [controls addSubview:stepper];
-    cell.accessoryView = controls;
+    cell.controls = controls;
     return cell;
 }
 
@@ -587,8 +646,7 @@ typedef NS_ENUM(NSInteger, SGEditorRow) { SGRowStart, SGRowEnd, SGRowCategory, S
         case SGRowEnd:
             return [self timeCell:row];
         case SGRowCategory: {
-            UITableViewCell *cell = valueCell(SGL(@"Category"), nil);
-            cell.accessoryView = [self menuButton:SGSponsorBlockAllCategories() label:SGL(@"Category") current:_draft.category name:^(NSString *c) { return categoryName(c); } picked:^(NSString *category) {
+            UIButton *menu = [self menuButton:SGSponsorBlockAllCategories() label:SGL(@"Category") current:_draft.category name:^(NSString *c) { return categoryName(c); } picked:^(NSString *category) {
                 SGSponsorBlockEditorPage *page = weakSelf;
                 if (!page) return;
                 page->_draft.category = category;
@@ -596,18 +654,17 @@ typedef NS_ENUM(NSInteger, SGEditorRow) { SGRowStart, SGRowEnd, SGRowCategory, S
                 [page stored];
                 [page.tableView reloadData];
             }];
-            return cell;
+            return [self menuCell:SGL(@"Category") menu:menu];
         }
         case SGRowAction: {
-            UITableViewCell *cell = valueCell(SGL(@"Action"), nil);
-            cell.accessoryView = [self menuButton:SGSponsorBlockActions(_draft.category) label:SGL(@"Action") current:_draft.action name:^(NSString *a) { return actionName(a); } picked:^(NSString *action) {
+            UIButton *menu = [self menuButton:SGSponsorBlockActions(_draft.category) label:SGL(@"Action") current:_draft.action name:^(NSString *a) { return actionName(a); } picked:^(NSString *action) {
                 SGSponsorBlockEditorPage *page = weakSelf;
                 if (!page) return;
                 page->_draft.action = action;
                 [page stored];
                 [page.tableView reloadData];
             }];
-            return cell;
+            return [self menuCell:SGL(@"Action") menu:menu];
         }
         case SGRowPreviewStart:
             return buttonCell(SGL(@"Play across the start"), nil, self.live && _draft.start >= 0);
