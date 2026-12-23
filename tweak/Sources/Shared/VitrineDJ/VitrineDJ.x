@@ -886,6 +886,7 @@ static SGDJNow *nowOf(SPTPlayerState *state) {
 }
 // Its songs were not heard, and can play later.
 - (void)unpick:(SGDJSet *)set {
+    if (set.source.ordered) set.source.tracks = [set.songs arrayByAddingObjectsFromArray:set.source.tracks];   // an album has its songs taken off it
     remember([memory()[@"recent"] filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"NOT SELF IN %@", set.songs]] ?: @[]);
 }
 - (void)left:(void (^)(NSUInteger))done { [SGDJQueueKeeper() left:done]; }
@@ -1028,6 +1029,9 @@ SGModSection *SGVitrineDJSettingsSection(void) {
     %init;
     SGRequireClasses(@[@"_TtC16Endless_AIDJImpl26AIDJEligibilityCheckerImpl"]);
     sFrom = [NSMutableDictionary dictionary];
+    // A request can come before the sources are found.
+    sNames = [NSMutableDictionary dictionary];
+    sBy = [NSMutableDictionary dictionary];
     sDJ = [SGVitrineDJ new];
     sShow = [[SGDJShow alloc] initWithStudio:sDJ];
     SGAddPlayerStateObserver(sDJ);
