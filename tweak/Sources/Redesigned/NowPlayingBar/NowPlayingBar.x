@@ -868,7 +868,7 @@ static UIImageView *makeSkipArrow(void) {
     UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:16.0 weight:UIImageSymbolWeightRegular];
     UIImage *img = [[UIImage systemImageNamed:@"play.fill" withConfiguration:cfg] imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
     UIImageView *iv = [[UIImageView alloc] initWithImage:img];
-    iv.tintColor = SGRPrimary();
+    iv.tintColor = SGRLookNow().barInk ?: SGRPrimary();
     iv.contentMode = UIViewContentModeCenter;
     iv.isAccessibilityElement = NO;
     iv.accessibilityElementsHidden = YES;
@@ -1748,7 +1748,7 @@ static void styleNowPlayingBar(UIViewController *container) {
     if (SGRLegacyTabBarOn()) film.layer.cornerCurve = compactGlass ? kCACornerCurveCircular : kCACornerCurveContinuous;
     if (legacyCapsule && film) film.backgroundColor = [UIColor colorWithWhite:1 alpha:0.05];
 
-    SGRLookDressCard((UIVisualEffectView *)glass, bar, radius);
+    SGRLookDressCard(glass, bar, radius);
 
     static dispatch_once_t once;
     dispatch_once(&once, ^{

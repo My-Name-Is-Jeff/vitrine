@@ -6,6 +6,7 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGRPass.h"
 #import "Redesigned/Home/Home.h"
+#import "Redesigned/Library/Library.h"
 #import "AppLook.h"
 #import "LookKit.h"
 #import "SkinView.h"
@@ -53,12 +54,16 @@ static void followCover(UIView *page, SGRLookBackdrop *backdrop, CGSize size) {
     static BOOL following;
     if (!following) {
         following = YES;
-        [NSNotificationCenter.defaultCenter addObserverForName:SGRNowPlayingArtworkDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
-            dispatch_async(dispatch_get_main_queue(), ^{
-                for (UIView *shown in sg_pages.allObjects) if (shown.window) [shown setNeedsLayout];
-            });
-        }];
+        for (NSNotificationName name in @[SGRNowPlayingArtworkDidChangeNotification, UIApplicationDidBecomeActiveNotification]) {
+            [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    for (UIView *shown in sg_pages.allObjects) if (shown.window) [shown setNeedsLayout];
+                });
+            }];
+        }
     }
+    // Nobody sees it in the background; the page catches up as the app comes back.
+    if (UIApplication.sharedApplication.applicationState == UIApplicationStateBackground) return;
     NSString *identity = nil;
     UIImage *cover = SGRNowPlayingArtwork(NULL, &identity);
     NSString *key = [NSString stringWithFormat:@"look cover %@ %.0f %.0f", cover ? identity : @"", size.width, size.height];
@@ -187,47 +192,67 @@ static void inkLabel(UILabel *label) {
 #pragma mark - glyphs
 
 static char kPlateKey;
-static const CGFloat kPlateAlpha = 0.82;
 
-// In the chip's own glass, which Spotify hides while the chip is picked.
-static void lightenChip(UIView *glass) {
+// A light plate lets some of the glass through; it goes where the glass has lost its effect (SGRShowGlass).
+static CGFloat plateAlpha(UIView *glass) {
+    if ([glass isKindOfClass:UIVisualEffectView.class] && !((UIVisualEffectView *)glass).effect) return 0;
+    return SGRLookNow().square ? 1 : 0.82;
+}
+
+static UIImageView *plateFor(UIView *glass) {
     UIImageView *plate = objc_getAssociatedObject(glass, &kPlateKey);
     if (!plate) {
         plate = [UIImageView new];
         objc_setAssociatedObject(glass, &kPlateKey, plate, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    return plate;
+}
+
+// In the chip's own glass, which Spotify hides while the chip is picked.
+static void plateChip(UIView *glass) {
+    SGRLook *look = SGRLookNow();
+    UIImageView *plate = plateFor(glass);
+    if (look.square) {
+        SGShapeGlass(glass, 0, NO);
+        glass.superview.layer.cornerRadius = 0;
     }
     UIView *content = SGRLookRoom(glass);
     if (plate.superview != content) [content addSubview:plate];
     plate.frame = content.bounds;
     plate.image = SGRLookPlate(glass.bounds.size, glass.bounds.size.height / 2);
     // The cross that takes the filter off again.
-    for (UIView *view in glass.superview.subviews) if (SGClassIs(view.class, @"SPTEncoreIconView")) SGRLookInkGlyph(view, SGRLookNow().ink);
+    if (look.light) for (UIView *view in glass.superview.subviews) if (SGClassIs(view.class, @"SPTEncoreIconView")) SGRLookInkGlyph(view, look.ink);
 }
 
-// The pill in a page's header: a light plate under its glyphs, and those dark. The avatar keeps its colors.
-static void lightenHeader(UIView *header) {
+// The pill in a page's header: the look's plate under its glyphs, and those dark on a light one. The avatar keeps its
+// colors.
+static void plateHeader(UIView *header) {
     SGRLook *look = SGRLookNow();
-    if (!look.light || !header) return;
+    if (!(look.light || look.square) || !header) return;
+    __block BOOL plated = NO;
+    NSMutableArray<UIView *> *glyphs = [NSMutableArray array];
     SGForEachView(header, ^(UIView *view) {
-        if ([view isKindOfClass:UIVisualEffectView.class] && fabs(view.bounds.size.height - 44) < 1 && view.bounds.size.width > 44) {
-            UIView *content = SGRLookRoom(view);
-            UIImageView *plate = objc_getAssociatedObject(view, &kPlateKey);
-            if (!plate) {
-                plate = [UIImageView new];
-                plate.alpha = ((UIVisualEffectView *)view).effect ? kPlateAlpha : 0;
-                objc_setAssociatedObject(view, &kPlateKey, plate, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        if (SGRLookIsGlass(view) && fabs(view.bounds.size.height - 44) < 1 && view.bounds.size.width > 43) {
+            UIImageView *plate = plateFor(view);
+            // The glass is round and cuts what is in it, so square plates lie over it.
+            UIView *content = look.square ? view.superview : SGRLookRoom(view);
+            if (plate.superview != content) {
+                plate.alpha = plateAlpha(view);
+                if (look.square) [content insertSubview:plate aboveSubview:view];
+                else [content insertSubview:plate atIndex:0];
             }
-            if (content.subviews.firstObject != plate) [content insertSubview:plate atIndex:0];
-            plate.frame = content.bounds;
+            plate.frame = look.square ? view.frame : content.bounds;
             plate.image = SGRLookPlate(view.bounds.size, 22);
+            plated = YES;
         } else if ([view.accessibilityIdentifier hasPrefix:@"YourLibraryHeader."] && ![view.accessibilityIdentifier containsString:@"title"]) {
-            SGRLookInkGlyph(view, look.ink);
+            [glyphs addObject:view];
         } else if (SGClassEndsWith(view.class, @"ChipGlassView")) {
-            lightenChip(view);
+            plateChip(view);
         } else if (SGClassIs(view.class, @"SGRHomeFilterButton")) {
-            SGRLookInkGlyph(view, look.ink);
+            [glyphs addObject:view];
         }
     });
+    if (look.light) for (UIView *glyph in glyphs) SGRLookInkGlyph(glyph, plated ? look.ink : nil);
 }
 
 // A chip keeps the width its name had in Spotify's type, and a wider type has to shrink to fit it. Every name in the row
@@ -265,6 +290,24 @@ static void sizeChipNames(UIView *inChip) {
 
 #pragma mark - covers
 
+// A circle leaves out the corners of a cover, where a playlist's name is printed; from this width on they stay.
+static const CGFloat kCutSoftFrom = 140;
+
+// The picture in a cover's holder. An artist's is round whatever its holder is.
+static UIImageView *pictureIn(UIView *holder) {
+    for (UIView *sub in holder.subviews) if ([sub isKindOfClass:UIImageView.class]) return (UIImageView *)sub;
+    return nil;
+}
+
+static BOOL holdsRound(UIView *holder) {
+    static char kRoundKey;
+    UIImage *image = pictureIn(holder).image;
+    if (!image) return NO;
+    NSNumber *round = objc_getAssociatedObject(image, &kRoundKey);
+    if (!round) objc_setAssociatedObject(image, &kRoundKey, round = @(SGRPictureIsRound(image)), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    return round.boolValue;
+}
+
 // Lies over a cover and follows its size, which Spotify gives it after the pass that finds it. Not an image view: Home's
 // tiles and Top picks take the last of those in a cover for its picture.
 @interface SGRLookOver : UIView
@@ -276,18 +319,21 @@ static void sizeChipNames(UIView *inChip) {
     [super layoutSubviews];
     CGSize size = self.bounds.size;
     UIView *holder = self.superview;
-    if (SGRLookNow().round && size.width > 1) {
-        CGFloat half = MIN(size.width, size.height) / 2;
-        if (holder.layer.cornerRadius != half) holder.layer.cornerRadius = half;
+    CGFloat side = MIN(size.width, size.height), radius = _radius < 0 ? holder.layer.cornerRadius : _radius;
+    if (side < 1) return;
+    if (radius > side * 0.45 || holdsRound(holder)) radius = side / 2;
+    if (SGRLookNow().round) {
+        if (radius < side / 2) radius = side < kCutSoftFrom ? side / 2 : round(side * 0.14);
+        if (holder.layer.cornerRadius != radius) holder.layer.cornerRadius = radius;
         holder.layer.cornerCurve = kCACornerCurveCircular;
         holder.layer.masksToBounds = YES;
     }
-    CGFloat radius = _radius < 0 ? holder.layer.cornerRadius : _radius;
-    UIImage *image = size.width < 30 ? nil : SGRLookOverCover(size, MIN(radius, size.width / 2));
+    UIImage *image = size.width < 30 ? nil : SGRLookOverCover(size, radius);
     if (self.layer.contents != (__bridge id)image.CGImage) self.layer.contents = (__bridge id)image.CGImage;
     if (!SGRLookNow().pixels || size.width < 20) return;
-    // About as many squares across a large cover as across a small one, and none under a point and a half.
-    SGRLookCoarsen(holder, MAX(1.5, round(size.width / 44 * 2) / 2));
+    // About as many squares across a large cover as across a small one, and none under a point and a half. A shelf's cover
+    // has a playlist's name printed on it, which squares over two and a half points break up.
+    SGRLookCoarsen(holder, size.width >= 200 ? 4 : MIN(2.5, MAX(1.5, round(size.width / 44 * 2) / 2)));
     for (UIView *sub in holder.subviews) if ([sub isKindOfClass:UIImageView.class]) sub.layer.minificationFilter = kCAFilterTrilinear;
 }
 @end
@@ -301,9 +347,14 @@ static void finishCover(UIView *holder, CGFloat radius) {
         over = [[SGRLookOver alloc] initWithFrame:holder.bounds];
         over.userInteractionEnabled = NO;
         over.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-        over.radius = radius;
         objc_setAssociatedObject(holder, &kOverKey, over, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
+    over.radius = radius;
+    // The picture comes after the pass, and its shape decides the finish's.
+    static char kShapeKey;
+    __weak SGRLookOver *weakOver = over;
+    UIImageView *picture = pictureIn(holder);
+    if (picture && SGRLookNow().overCover) SGRObserveImage(picture, &kShapeKey, ^(UIImageView *view) { [weakOver setNeedsLayout]; });
     UIView *room = SGRLookRoom(holder);
     if (room.subviews.lastObject != over) [room addSubview:over];
     // Its own gray stands in black corners under the picture's round ones.
@@ -330,9 +381,22 @@ static void dressHome(UIView *page) {
     follow(feed);
 }
 
+// A tile's green marks, and its progress as it stands on the light plate.
+static void darkenMarks(UIView *tile) {
+    static char kPlayingKey, kNewKey, kProgressKey;
+    SGRLookInkFlat(SGRFindByIdentifier(tile, @"Shortcut.Card.Home.Content.playback", &kPlayingKey), darkAccent());
+    SGRLookInkFlat(SGRFindByIdentifier(tile, @"Shortcut.Card.Home.Content.unplayed", &kNewKey), darkAccent());
+    UIProgressView *progress = (UIProgressView *)SGFindRemembered(tile, &kProgressKey, ^BOOL(UIView *view) { return [view isKindOfClass:UIProgressView.class]; });
+    if (!progress) return;
+    if (![progress.progressTintColor isEqual:darkAccent()]) progress.progressTintColor = darkAccent();
+    UIColor *track = [SGRLookNow().ink colorWithAlphaComponent:0.22];
+    if (![progress.trackTintColor isEqual:track]) progress.trackTintColor = track;
+}
+
 static void dressCard(UIView *button) {
     if (!pageAround(button)) return;
     if (SGIsBaseSurface(button.layer.backgroundColor)) button.backgroundColor = nil;
+    if (SGRLookNow().light && [button.accessibilityIdentifier isEqualToString:@"Shortcut.Card.Home"]) darkenMarks(button);
     if ((SGRLookNow().pixels || SGRLookNow().round) && [button.accessibilityIdentifier isEqualToString:@"Shortcut.Card.Home"]) {
         UIView *cover = SGRFindByIdentifier(button, @"Encore.ImageView", &kCardCoverKey);
         // Its box shows dark corners around a round one, and Spotify paints it after this pass but before the picture.
@@ -353,11 +417,11 @@ static void dressCard(UIView *button) {
     UIView *holder = SGRFindByIdentifier(button, @"Encore.ImageView", &kCardCoverKey);
     if (!holder) return;
     // Top picks (HomeTopPicks.x) rounds the card itself and draws a cover of its own over this one.
-    if (button.layer.cornerRadius > 0) {
+    UIImageView *large = SGRHomeLargeCardCover(button);
+    if (large) {
         [(UIView *)objc_getAssociatedObject(holder, &kOverKey) removeFromSuperview];
-        if (SGRLookNow().pixels) SGForEachView(button, ^(UIView *view) {
-            if ([view isKindOfClass:UIImageView.class] && view.bounds.size.width > 200 && view.bounds.size.height > 200) SGRLookCoarsen(view, 5);
-        });
+        SGRLookCoarsen(holder, 0);
+        if (SGRLookNow().pixels) finishCover(large, 0);
         return;
     }
     finishCover(holder, SGRRadiusCover);
@@ -367,7 +431,7 @@ static void dressCard(UIView *button) {
 
 static char kThumbKey, kGridKey;
 
-// A light plate that fills its holder and follows its size, which Spotify gives it after the pass that finds it.
+// A plate that fills its holder and follows its size, which Spotify gives it after the pass that finds it.
 @interface SGRLookAddPlate : UIImageView
 @end
 
@@ -382,7 +446,7 @@ static char kThumbKey, kGridKey;
 
 // "Add artists" and the rows like it: Spotify's box behind their glyph is dark, and so is the redesign's glass
 // (LibraryRows.x). The plate lies in the box, over its fill, which Spotify paints again as it likes, and under the glyph.
-static void lightenAddRow(UIView *cell, UIView *thumb) {
+static void plateAddRow(UIView *cell, UIView *thumb) {
     UIView *row = thumb.superview;
     while (row && row != cell && ![row.accessibilityIdentifier hasSuffix:@".Row.Library"]) row = row.superview;
     NSString *name = row.accessibilityIdentifier;
@@ -401,7 +465,7 @@ static void lightenAddRow(UIView *cell, UIView *thumb) {
     if (!box) return;
     if (!plate) {
         plate = [SGRLookAddPlate new];
-        plate.backgroundColor = [UIColor colorWithRed:0.85 green:0.95 blue:1 alpha:1];
+        plate.backgroundColor = SGRLookNow().addGround;
         plate.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         objc_setAssociatedObject(thumb, &kPlateKey, plate, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
@@ -415,7 +479,12 @@ static void dressLibraryCell(UIView *cell) {
     clearPaint(cell, cell.bounds.size.width * 0.9, 0);
     UIView *thumb = SGRFindByIdentifier(cell, @"Artwork.Row.Library", &kThumbKey) ?: SGRFindByIdentifier(cell, @"Components.UI.CardLibrary.Artwork", &kGridKey);
     if (!thumb) return;
-    if (SGRLookNow().light) lightenAddRow(cell, thumb);
+    if (SGRLookNow().addGround) plateAddRow(cell, thumb);
+    if (SGRLookNow().light) {
+        static char kPinKey, kPlayingKey;
+        SGRLookInkFlat(SGRFindByIdentifier(cell, @"Components.UI.PinIcon", &kPinKey), darkAccent());
+        SGRLookInkFlat(SGRFindByIdentifier(cell, @"Components.UI.PlayIndicator", &kPlayingKey), darkAccent());
+    }
     finishCover(thumb, -1);
 }
 
@@ -439,10 +508,11 @@ static void dressLibraryCell(UIView *cell) {
 - (void)layoutSubviews {
     %orig;
     UIView *page = (UIView *)self;
-    if (!backdropIn(page, 0, NO)) return;
+    // Over the playing song's color (LibraryPlayingColour.x), which keeps itself at the back.
+    if (!backdropIn(page, SGClassIs(page.subviews.firstObject.class, @"SGRLibraryWashView") ? 1 : 0, NO)) return;
     for (UIView *sub in page.subviews) {
         clearPaint(sub, page.bounds.size.width * 0.9, 5);
-        if (SGClassEndsWith(sub.class, @"HeaderView")) lightenHeader(sub);
+        if (SGClassEndsWith(sub.class, @"HeaderView")) plateHeader(sub);
     }
 }
 %end
@@ -459,7 +529,7 @@ static void dressLibraryCell(UIView *cell) {
 - (void)setEffect:(UIVisualEffect *)effect {
     %orig;
     UIView *plate = objc_getAssociatedObject(self, &kPlateKey);
-    if (plate) plate.alpha = effect ? kPlateAlpha : 0;
+    if (plate) plate.alpha = plateAlpha((UIView *)self);
 }
 %end
 
@@ -467,7 +537,7 @@ static void dressLibraryCell(UIView *cell) {
 - (void)layoutSubviews {
     %orig;
     if (!pageAround((UIView *)self)) return;
-    if (SGRLookNow().light) lightenChip((UIView *)self);
+    if (SGRLookNow().light || SGRLookNow().square) plateChip((UIView *)self);
     if (SGRLookNow().type) sizeChipNames((UIView *)self);
 }
 %end
@@ -495,7 +565,7 @@ static void dressLibraryCell(UIView *cell) {
 - (void)viewDidLayoutSubviews {
     %orig;
     static char kHeaderKey;
-    lightenHeader(SGFindRemembered(((UIViewController *)self).view, &kHeaderKey, ^BOOL(UIView *v) { return SGClassEndsWith(v.class, @"HomeHeaderView"); }));
+    plateHeader(SGFindRemembered(((UIViewController *)self).view, &kHeaderKey, ^BOOL(UIView *v) { return SGClassEndsWith(v.class, @"HomeHeaderView"); }));
 }
 %end
 
@@ -538,6 +608,6 @@ static void dressLibraryCell(UIView *cell) {
 %ctor {
     if (!SGRedesignedUI() || !SGRLookNow()) return;
     sg_pages = [NSHashTable weakObjectsHashTable];
-    if (SGRLookNow().square) SGRHomeTileRadius = 0;
+    if (SGRLookNow().square) SGRHomeTileRadius = SGRHomeCardRadius = 0;
     %init(Look);
 }

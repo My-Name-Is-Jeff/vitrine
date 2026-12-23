@@ -6,7 +6,7 @@
 
 @interface SGRLook ()
 @property (nonatomic) SGRLookKind kind;
-@property (nonatomic) UIColor *ink, *dimInk, *shelfDim, *ground, *barInk, *barDim, *chosenGlyph, *chosenInk, *divider, *progress;
+@property (nonatomic) UIColor *ink, *dimInk, *shelfDim, *ground, *barInk, *barDim, *chosenGlyph, *chosenInk, *divider, *progress, *addGround;
 @property (nonatomic) BOOL light, square, pixels, round, nameless;
 @property (nonatomic, copy) UIImage *(^coverBackdrop)(UIImage *cover, CGSize page);
 @property (nonatomic, copy) UIFont *(^type)(UIFont *font);
@@ -39,7 +39,7 @@ static SGRLook *glossy(BOOL night) {
     if (!night) look.tile = ^UIColor *(UIColor *color) {
         CGFloat r = 0, g = 0, b = 0;
         [color getRed:&r green:&g blue:&b alpha:NULL];
-        return [UIColor colorWithRed:0.76 + 0.24 * r green:0.76 + 0.24 * g blue:0.78 + 0.22 * b alpha:1];
+        return [UIColor colorWithRed:0.86 + 0.14 * r green:0.92 + 0.08 * g blue:0.97 + 0.03 * b alpha:1];
     };
     look.ground = rgb(night ? 0x0C2136 : 0x4FB9E6);
     CGFloat (^horizon)(CGSize) = ^CGFloat(CGSize page) { return round(page.height * 0.392); };
@@ -55,7 +55,9 @@ static SGRLook *glossy(BOOL night) {
     look.barInk = night ? UIColor.whiteColor : rgb(0x0B2740);
     look.barDim = night ? rgb(0xB4C6D8) : rgb(0x47637D);
     look.chosenGlyph = night ? rgb(0x04121F) : rgb(0x0B2740);
-    look.chosenInk = look.barInk;
+    look.chosenInk = look.chosenGlyph;
+    look.addGround = rgb(night ? 0x14304A : 0xD9F2FF);
+    if (!night) look.progress = rgb(0x0B6FC2);
     look.playDisc = ^UIImage *(CGFloat side) { return SGRTextureGlossDisc(side); };
     return look;
 }
@@ -94,7 +96,9 @@ static SGRLook *bubbles(void) {
     look.backdrop = ^UIImage *(CGSize page, BOOL home) { return SGRTextureSubmerged(nil, page); };
     look.coverBackdrop = ^UIImage *(UIImage *cover, CGSize page) { return SGRTextureSubmerged(cover, page); };
     look.round = look.nameless = YES;
-    look.overCover = ^UIImage *(CGSize size, CGFloat radius) { return SGRTextureBubble(size); };
+    look.overCover = ^UIImage *(CGSize size, CGFloat radius) {
+        return radius < size.width / 2 - 1 ? SGRTextureSoftCover(size, radius) : SGRTextureBubble(size);
+    };
     look.plate = ^UIImage *(CGSize size, CGFloat radius) { return SGRTextureInkPlate(size, radius); };
     look.chosen = ^UIImage *(CGSize size) { return SGRTextureInkChosen(size); };
     look.barInk = look.chosenGlyph = look.chosenInk = UIColor.whiteColor;

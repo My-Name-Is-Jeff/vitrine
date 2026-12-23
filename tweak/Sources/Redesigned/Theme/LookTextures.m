@@ -135,8 +135,8 @@ static UIImage *ground(CGSize size, CGFloat horizon, BOOL night, BOOL deep) {
     Tone zenith = tone(night ? 0x050B1C : 0x2E7FDB), sky = tone(night ? 0x122447 : 0x63B4F4), haze = tone(night ? 0x2C4A72 : 0xD6F0FC);
     Tone shade = tone(night ? 0x142340 : 0x9CC3E6), bright = tone(night ? 0x41587F : 0xFFFFFF);
     Tone nearGrass = tone(night ? 0x0F3B1C : 0x7ACE42), farGrass = tone(night ? 0x14402A : 0x8CD152);
-    Tone surface = tone(night ? 0x1E4C68 : deep ? 0x1F75A3 : 0x6FD3EC), shallow = tone(night ? 0x17506B : deep ? 0x13608C : 0x45CBE2);
-    Tone bed = tone(night ? 0x0C3A58 : deep ? 0x094C76 : 0x2CA9D3), foam = tone(night ? 0x466F88 : deep ? 0x8CC4E0 : 0xF2FEFF);
+    Tone surface = tone(night ? 0x1E4C68 : deep ? 0x1872AA : 0x6FD3EC), shallow = tone(night ? 0x17506B : deep ? 0x1069A2 : 0x45CBE2);
+    Tone bed = tone(night ? 0x0C3A58 : deep ? 0x0B5F98 : 0x2CA9D3), foam = tone(night ? 0x466F88 : deep ? 0x6FB4DC : 0xF2FEFF);
     dispatch_apply(h, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^(size_t row) {
         uint8_t *to = out + row * w * 4;
         float up = (float)((horizon - row / scale) / size.width), sky01 = clamped(up / (float)(horizon / size.width));
@@ -166,17 +166,17 @@ static UIImage *ground(CGSize size, CGFloat horizon, BOOL night, BOOL deep) {
                 if (down < line) {
                     // The surface, seen along: ripples close up toward the horizon.
                     float away = 0.012f + down, ripple = clouded(x * 1.1f / away, 0.55f / away);
-                    c = mix(mix(haze, surface, 0.72f), surface, clamped(down / line));
-                    c = add(c, (night ? 0.08f : deep ? 0.12f : 0.24f) * (ripple - 0.5f));
-                    c = mix(c, foam, ramp(0.70f, 0.86f, ripple) * (night || deep ? 0.25f : 0.55f));
+                    c = mix(mix(haze, surface, deep ? 0.97f : 0.72f), surface, clamped(down / line));
+                    c = add(c, (night ? 0.08f : deep ? 0.05f : 0.24f) * (ripple - 0.5f));
+                    c = mix(c, foam, ramp(0.70f, 0.86f, ripple) * (night ? 0.25f : deep ? 0.05f : 0.55f));
                 } else {
                     float depth = down - line;
                     c = mix(shallow, bed, ramp(0, 1.05f, depth));
                     float away = 0.30f + 0.62f * depth, fall = logf(away) * 1.15f;
                     float web = sampled(net, kNet, (x - 0.5f) * 0.62f / away + 0.3f, fall) + 0.35f * sampled(net, kNet, (x - 0.5f) * 1.1f / away, fall * 1.8f + 0.4f);
-                    c = add(c, (night ? 0.075f : deep ? 0.075f : 0.26f) * web * (0.45f + 0.55f * ramp(0, 0.25f, depth)));
+                    c = add(c, (night ? 0.075f : deep ? 0.035f : 0.26f) * web * (0.45f + 0.55f * ramp(0, 0.25f, depth)));
                     // Slanted light from the surface.
-                    c = add(c, (night ? 0.03f : deep ? 0.04f : 0.10f) * noise((x + depth * 0.35f) * 9, 3) * (1 - ramp(0.1f, 0.9f, depth)));
+                    c = add(c, (night ? 0.03f : deep ? 0.015f : 0.10f) * noise((x + depth * 0.35f) * 9, 3) * (1 - ramp(0.1f, 0.9f, depth)));
                 }
                 float lip = fabsf(down - line);
                 c = mix(c, foam, 0.75f * clamped(1 - lip * w / 2.2f));
@@ -613,6 +613,23 @@ UIImage *SGRTextureBubble(CGSize size) {
         glow(context, CGPointZero, 0, r * 0.68, @[white(0.62), white(0.30), white(0)], (const CGFloat[]){0, 0.5, 1});
         CGContextRestoreGState(context);
         UIBezierPath *rim = [UIBezierPath bezierPathWithOvalInRect:CGRectInset(box, 0.5, 0.5)];
+        rim.lineWidth = 1;
+        [white(0.38) setStroke];
+        [rim stroke];
+    });
+}
+
+UIImage *SGRTextureSoftCover(CGSize size, CGFloat radius) {
+    return drawn(size, 2, NO, ^(CGContextRef context) {
+        CGRect box = (CGRect){CGPointZero, size};
+        CGFloat r = size.width / 2;
+        CGContextSaveGState(context);
+        [rounded(box, radius) addClip];
+        CGContextTranslateCTM(context, r, r * 0.24);
+        CGContextScaleCTM(context, 1.15, 0.30);
+        glow(context, CGPointZero, 0, r * 0.76, @[white(0.42), white(0.20), white(0)], (const CGFloat[]){0, 0.5, 1});
+        CGContextRestoreGState(context);
+        UIBezierPath *rim = rounded(CGRectInset(box, 0.5, 0.5), radius - 0.5);
         rim.lineWidth = 1;
         [white(0.38) setStroke];
         [rim stroke];

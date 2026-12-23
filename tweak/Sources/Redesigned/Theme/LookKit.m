@@ -1,4 +1,6 @@
 #import <objc/runtime.h>
+#import "Core/SGCore.h"
+#import "Core/SGLegacyGlass.h"
 #import "AppLook.h"
 #import "LookKit.h"
 #import "LookTextures.h"
@@ -51,12 +53,20 @@ UIImage *SGRLookGlyph(UIImage *image, BOOL chosen) {
     return made;
 }
 
+BOOL SGRLookIsGlass(UIView *view) {
+    return [view isKindOfClass:UIVisualEffectView.class] || [view isKindOfClass:SGLegacyGlassView.class];
+}
+
 UIView *SGRLookRoom(UIView *view) {
-    return [view isKindOfClass:UIVisualEffectView.class] ? ((UIVisualEffectView *)view).contentView : view;
+    return SGRLookIsGlass(view) ? ((UIVisualEffectView *)view).contentView : view;
 }
 
 void SGRLookCoarsen(UIView *view, CGFloat cell) {
     CALayer *layer = view.layer;
+    if (cell <= 0) {
+        layer.shouldRasterize = NO;
+        return;
+    }
     if (!layer || (layer.shouldRasterize && layer.rasterizationScale == 1 / cell)) return;
     layer.rasterizationScale = 1 / cell;
     layer.minificationFilter = kCAFilterTrilinear;
@@ -92,5 +102,17 @@ void SGRLookInkGlyph(UIView *view, UIColor *ink) {
     objc_setAssociatedObject(view, &kInkKey, ink, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     CAFilter *filter = ink ? [NSClassFromString(@"CAFilter") filterWithType:@"multiplyColor"] : nil;
     [filter setValue:(id)ink.CGColor forKey:@"inputColor"];
+    view.layer.filters = filter ? @[filter] : nil;
+}
+
+void SGRLookInkFlat(UIView *view, UIColor *ink) {
+    static char kFlatKey;
+    if (!view || (view.layer.filters.count && objc_getAssociatedObject(view, &kFlatKey) == ink)) return;
+    objc_setAssociatedObject(view, &kFlatKey, ink, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    CGFloat r = 0, g = 0, b = 0;
+    [ink getRed:&r green:&g blue:&b alpha:NULL];
+    const float matrix[20] = {0, 0, 0, (float)r, 0,  0, 0, 0, (float)g, 0,  0, 0, 0, (float)b, 0,  0, 0, 0, 1, 0};
+    id filter = SGFilterOfType(@"colorMatrix");
+    [filter setValue:[NSValue valueWithBytes:matrix objCType:"{CAColorMatrix=ffffffffffffffffffff}"] forKey:@"inputColorMatrix"];
     view.layer.filters = filter ? @[filter] : nil;
 }

@@ -39,8 +39,10 @@ typedef NS_ENUM(NSInteger, SGRLookKind) {
 // In place of `backdrop` when set: drawn from the playing cover, and again for the next one's. `cover` is nil with nothing
 // playing.
 @property (nonatomic, readonly) UIImage *(^coverBackdrop)(UIImage *cover, CGSize page);
-// Covers are cut round.
+// Small covers are cut round, and large ones, whose own print a circle would cut into, get soft corners.
 @property (nonatomic, readonly) BOOL round;
+// The box of Library's "Add artists" rows under the look's plate; nil leaves the row alone.
+@property (nonatomic, readonly) UIColor *addGround;
 // Laid over a cover, or nil.
 @property (nonatomic, readonly) UIImage *(^overCover)(CGSize size, CGFloat radius);
 // The bars: their plate, the chosen tab's, and what is written on them.
@@ -48,11 +50,13 @@ typedef NS_ENUM(NSInteger, SGRLookKind) {
 @property (nonatomic, readonly) UIImage *(^chosen)(CGSize size);
 @property (nonatomic, readonly) UIColor *barInk, *barDim;
 @property (nonatomic, readonly) UIColor *chosenGlyph, *chosenInk;
-// The look has light plates: Spotify's white glyphs on them are drawn in `ink` or `barInk`.
+// The look has light plates: Spotify's white glyphs on them are drawn in `ink` or `barInk`, and its green marks in a dark
+// accent.
 @property (nonatomic, readonly) BOOL light;
 // Covers, tabs' glyphs and the play button in coarse pixels. The backdrop then is a small picture shown the same way.
 @property (nonatomic, readonly) BOOL pixels;
-// Square tiles and bars, and the tab bar in segments with each name beside its glyph and `divider` between.
+// Square tiles, cards, chips and bars, and the tab bar in segments with `divider` between: each name beside its glyph
+// where all have the room, under it otherwise.
 @property (nonatomic, readonly) BOOL square;
 @property (nonatomic, readonly) UIColor *divider;
 // The type of the pages and the bars; nil keeps theirs.
@@ -76,6 +80,6 @@ SGModRow *SGRLookRow(void);   // the Appearance page's (Kit/SGRAppearanceSetting
 // Navbar/TabBar.x: `platter` is the pane UIKit draws the tabs on.
 void SGRLookDressTabBar(UITabBar *bar, UIView *platter, UITabBarItem *chosen);
 // NowPlayingBar/NowPlayingBar.x: `glass` is the card's pane.
-void SGRLookDressCard(UIVisualEffectView *glass, UIView *bar, CGFloat radius);
+void SGRLookDressCard(UIView *glass, UIView *bar, CGFloat radius);
 // `font` in the look's design, or itself; one already in it stays.
 UIFont *SGRLookFont(UIFont *font);

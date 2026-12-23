@@ -102,6 +102,21 @@ void SGRLookDressTabBar(UITabBar *bar, UIView *platter, UITabBarItem *chosen) {
     // A circle of the minimized bar holds one glyph and no name.
     BOOL circle = size.width < size.height * 1.3, bare = circle || look.nameless;
     UIFont *font = SGRLookFont([UIFont systemFontOfSize:10 weight:UIFontWeightSemibold]);
+    // Segments from one end to the other, each around UIKit's own tab. One name without the room beside its glyph puts
+    // every name under its glyph.
+    const CGFloat small = 16, gap = 5, aside = 8;
+    BOOL stacked = NO;
+    CGRect segments[MAX(count, 1u)];
+    for (NSUInteger i = 0; look.square && i < count; i++) {
+        CGFloat (^edge)(NSUInteger) = ^CGFloat(NSUInteger at) {   // between a tab and the one before it
+            return round((CGRectGetMaxX([theirs[at - 1].superview convertRect:theirs[at - 1].frame toView:platter])
+                          + CGRectGetMinX([theirs[at].superview convertRect:theirs[at].frame toView:platter])) / 2);
+        };
+        CGFloat left = i == 0 ? 3 : edge(i), right = i == count - 1 ? size.width - 3 : edge(i + 1);
+        segments[i] = CGRectMake(left, 3, right - left, size.height - 6);
+        CGFloat wide = items[i].title.length ? ceil([items[i].title sizeWithAttributes:@{NSFontAttributeName: font}].width) : 0;
+        if (small + gap + wide + 2 * aside > right - left) stacked = YES;
+    }
     for (NSUInteger i = 0; i < count; i++) {
         CGRect frame = [theirs[i].superview convertRect:theirs[i].frame toView:platter];
         BOOL lit = i == index;
@@ -120,17 +135,14 @@ void SGRLookDressTabBar(UITabBar *bar, UIView *platter, UITabBarItem *chosen) {
         name.frame = CGRectMake(CGRectGetMinX(frame) + 2, top + side + 1, frame.size.width - 4, ceil(font.lineHeight));
         tabs.lines[i].hidden = YES;
         if (look.square) {
-            // Segments from one end to the other, each around UIKit's own tab.
-            CGFloat left = i == 0 ? 3 : (CGRectGetMinX(frame) + CGRectGetMaxX([theirs[i - 1].superview convertRect:theirs[i - 1].frame toView:platter])) / 2;
-            CGFloat right = i == count - 1 ? size.width - 3 : (CGRectGetMaxX(frame) + CGRectGetMinX([theirs[i + 1].superview convertRect:theirs[i + 1].frame toView:platter])) / 2;
-            frame = CGRectMake(round(left), 3, round(right) - round(left), size.height - 6);
+            frame = segments[i];
             tabs.lines[i].hidden = i == 0;
             tabs.lines[i].frame = CGRectMake(frame.origin.x - 1, 1, 2, size.height - 2);
-            side = 16;
-            CGFloat wide = ceil([name sizeThatFits:CGSizeMake(CGFLOAT_MAX, 30)].width), gap = 5;
+            side = small;
+            CGFloat wide = ceil([name sizeThatFits:CGSizeMake(CGFLOAT_MAX, 30)].width);
             glyph.bounds = CGRectMake(0, 0, side, side);
             glyph.center = CGPointMake(CGRectGetMidX(frame), size.height / 2);
-            if (named && side + gap + wide <= frame.size.width - 6) {
+            if (named && !stacked) {
                 CGFloat x = round(CGRectGetMidX(frame) - (side + gap + wide) / 2);
                 glyph.center = CGPointMake(x + side / 2, size.height / 2);
                 name.frame = CGRectMake(x + side + gap, 0, wide, size.height);
@@ -164,18 +176,19 @@ void SGRLookDressTabBar(UITabBar *bar, UIView *platter, UITabBarItem *chosen) {
 
 #pragma mark - the now playing bar
 
-void SGRLookDressCard(UIVisualEffectView *glass, UIView *bar, CGFloat radius) {
+void SGRLookDressCard(UIView *glass, UIView *bar, CGFloat radius) {
     SGRLook *look = SGRLookNow();
-    if (!look || ![glass isKindOfClass:UIVisualEffectView.class]) return;
+    if (!look || !SGRLookIsGlass(glass)) return;
+    UIView *content = SGRLookRoom(glass);
     static char kPlateKey, kDiscKey, kPlayKey;
     UIImageView *plate = objc_getAssociatedObject(glass, &kPlateKey);
     if (!plate) {
         plate = [UIImageView new];
         plate.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         objc_setAssociatedObject(glass, &kPlateKey, plate, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        [glass.contentView insertSubview:plate atIndex:0];
+        [content insertSubview:plate atIndex:0];
     }
-    plate.frame = glass.contentView.bounds;
+    plate.frame = content.bounds;
     plate.image = SGRLookPlate(glass.bounds.size, radius);
 
     static char kConnectKey, kPlusKey;

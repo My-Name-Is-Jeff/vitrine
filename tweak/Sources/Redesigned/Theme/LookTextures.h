@@ -37,6 +37,8 @@ UIImage *SGRTexturePixelGlyph(UIImage *glyph, NSInteger cells, UIColor *ink);
 UIImage *SGRTextureSubmerged(UIImage *cover, CGSize size);
 // The light on a glass ball: a dark limb, a highlight at the top and one reflected from below. To lay over a round cover.
 UIImage *SGRTextureBubble(CGSize size);
+// The same highlight and rim, without the dark limb, for a large cover that keeps its corners.
+UIImage *SGRTextureSoftCover(CGSize size, CGFloat radius);
 // A bar's plate: dark glass with a thin rim.
 UIImage *SGRTextureInkPlate(CGSize size, CGFloat radius);
 // The chosen tab's round light.
