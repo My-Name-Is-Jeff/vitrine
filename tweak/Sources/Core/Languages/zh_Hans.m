@@ -121,6 +121,7 @@ const char *const SGLanguage_zh_Hans[] = {
     "All lyrics are downloaded", "所有歌词已下载",
     "Browse Spotify offline music", "浏览 Spotify 离线音乐",
     "Changing…", "正在更改…",
+    "Check the spelling or try another word.", "请检查拼写，或换一个词试试。",
     "Checking downloads · %lu / %lu", "正在检查下载 · %lu / %lu",
     "Checking saved lyrics…", "正在检查已保存的歌词…",
     "Checking Spotify…", "正在检查 Spotify…",
@@ -1727,5 +1728,8 @@ const char *const SGLanguage_zh_Hans[] = {
     "Pronunciation, translation and sharing", "发音、翻译和分享",
     "Choose up to 5 lines", "最多选择 5 行",
     "Could not make the picture", "无法生成图片",
+    "Trim silence", "修剪静音",
+    "Shorten long pauses in podcasts and audiobooks", "缩短播客和有声书中的长停顿",
+    "A short pause always stays. Does nothing for music, while Karaoke is on or on another device.", "总会保留短暂的停顿。对音乐、开启 Karaoke 时或在其他设备上播放时不起作用。",
     0,
 };

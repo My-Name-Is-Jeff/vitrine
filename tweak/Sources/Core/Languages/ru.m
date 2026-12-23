@@ -122,6 +122,7 @@ const char *const SGLanguage_ru[] = {
     "All lyrics are downloaded", "Все тексты скачаны",
     "Browse Spotify offline music", "Офлайн-музыка Spotify",
     "Changing…", "Изменение…",
+    "Check the spelling or try another word.", "Проверьте написание или попробуйте другое слово.",
     "Checking downloads · %lu / %lu", "Проверка загрузок · %lu / %lu",
     "Checking saved lyrics…", "Проверка сохранённых текстов…",
     "Checking Spotify…", "Проверка Spotify…",
@@ -1728,5 +1729,8 @@ const char *const SGLanguage_ru[] = {
     "Pronunciation, translation and sharing", "Транскрипция, перевод и отправка",
     "Choose up to 5 lines", "Выберите до 5 строк",
     "Could not make the picture", "Не удалось создать изображение",
+    "Trim silence", "Сокращать тишину",
+    "Shorten long pauses in podcasts and audiobooks", "Укорачивать долгие паузы в подкастах и аудиокнигах",
+    "A short pause always stays. Does nothing for music, while Karaoke is on or on another device.", "Короткая пауза всегда остаётся. Не действует для музыки, при включённом Караоке и на другом устройстве.",
     0,
 };

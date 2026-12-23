@@ -121,6 +121,7 @@ const char *const SGLanguage_fr[] = {
     "All lyrics are downloaded", "Toutes les paroles sont téléchargées",
     "Browse Spotify offline music", "Parcourir la musique hors ligne de Spotify",
     "Changing…", "Modification…",
+    "Check the spelling or try another word.", "Vérifiez l’orthographe ou essayez un autre mot.",
     "Checking downloads · %lu / %lu", "Vérification des téléchargements · %lu / %lu",
     "Checking saved lyrics…", "Vérification des paroles enregistrées…",
     "Checking Spotify…", "Vérification de Spotify…",
@@ -1727,5 +1728,8 @@ const char *const SGLanguage_fr[] = {
     "Pronunciation, translation and sharing", "Prononciation, traduction et partage",
     "Choose up to 5 lines", "Choisissez jusqu'à 5 lignes",
     "Could not make the picture", "Impossible de créer l'image",
+    "Trim silence", "Réduire les silences",
+    "Shorten long pauses in podcasts and audiobooks", "Raccourcir les longues pauses des podcasts et livres audio",
+    "A short pause always stays. Does nothing for music, while Karaoke is on or on another device.", "Une courte pause reste toujours. Sans effet sur la musique, quand Karaoke est activé ou sur un autre appareil.",
     0,
 };

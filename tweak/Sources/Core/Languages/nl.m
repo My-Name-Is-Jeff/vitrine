@@ -121,6 +121,7 @@ const char *const SGLanguage_nl[] = {
     "All lyrics are downloaded", "Alle songteksten zijn gedownload",
     "Browse Spotify offline music", "Offline muziek van Spotify bekijken",
     "Changing…", "Wijzigen…",
+    "Check the spelling or try another word.", "Controleer de spelling of probeer een ander woord.",
     "Checking downloads · %lu / %lu", "Downloads controleren · %lu / %lu",
     "Checking saved lyrics…", "Opgeslagen songteksten controleren…",
     "Checking Spotify…", "Spotify controleren…",
@@ -1727,5 +1728,8 @@ const char *const SGLanguage_nl[] = {
     "Pronunciation, translation and sharing", "Uitspraak, vertaling en delen",
     "Choose up to 5 lines", "Kies maximaal 5 regels",
     "Could not make the picture", "Kon de afbeelding niet maken",
+    "Trim silence", "Stiltes inkorten",
+    "Shorten long pauses in podcasts and audiobooks", "Maak lange pauzes in podcasts en audioboeken korter",
+    "A short pause always stays. Does nothing for music, while Karaoke is on or on another device.", "Een korte pauze blijft altijd. Doet niets bij muziek, als Karaoke aanstaat of op een ander apparaat.",
     0,
 };

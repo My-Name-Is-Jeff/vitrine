@@ -444,6 +444,22 @@ Shared:
                   pause and back a second later, at once on a cancel or a later time. It stands aside while the mod's
                   own timer runs and while Spotify's own Fade out flag (its DuckHandlerImpl's duck) is forced on.
                   Tested on the Mac against harness/sleep-timer/, the gain in the simulator against harness/speed/
+                  Trim silence (TrimSilence.x, SGTrimSilence.m, spotifyglass.trimSilence, off until switched on; its row
+                  is under SponsorBlock on Premium, ads & privacy) leaves out part of the long pauses in podcasts and
+                  audiobooks (spotify:episode:). Spotify's own flag for it,
+                  ios-playbackcontrol-playbackspeed-impl.enable_trim_silence, does nothing on 9.1.78, 9.1.90 and 9.2.10:
+                  its value is stored in the properties object and no code reads it. The trimmer sits right after
+                  Spotify's mixer, before Karaoke's stage. 200 ms into a pause it pulls up to 2x, and when the next
+                  word turns up in what it holds, or it holds a second, it goes there in a 20 ms crossfade, so 320 ms of
+                  a pause always play and about half of a long one goes. A pause is a level near the show's own noise
+                  floor and 22 dB under its speech; one with a moving level or a tone in it (a music bed) is left alone.
+                  The chain never pulls more than 2x in all, so at the mod's 2x nothing is left out (an episode's own
+                  speed is applied before the mixer and does not count). A pull that comes up short stops the reading
+                  ahead for 1 to 10 s, and a buffering report for a minute, except in the 5 s after a seek or a new
+                  episode, which only loads then. It stands aside for Karaoke and Lossless.
+                  What is left out moves the position with no report, so SpeedPitch.x's own clock runs at 1x too while it
+                  is on, reports go to the mod's observers again (SGReportPlayerStateAgain) and the lock screen is sent its
+                  elapsed time once it is 2 s behind. Tested on the Mac against harness/trim-silence/.
     AudioEffects/ the audio effects on Spotify's sound (AudioEffects.h has the keys and the page's calls): a render
                   notify on the music's RemoteIO unit (SGPlayerMusicOutput, Shared/Player) runs each finished buffer through the mod's own engine, re-blocked to 1024 frames one block late,
                   in place (AudioEffects.x, SGDSPEngine.m), then hands it, mixed to mono, to one reader that only
@@ -1379,8 +1395,12 @@ The main page (`modSettingsPage` in App/ModSettings.x) groups its rows under hea
 
 Above them, with no heading, come warnings when there are any: a signature under which the lock screen cannot open
 Spotify (`SGSigningWarningRow`), another Spotify mod injected too (EeveeSpotify), an unsupported Spotify version, an install without the IPA
-build's app changes, or files left behind by Chroma, another mod (`SGEnvironmentWarningRows`). The page has a search field; under each
-result it shows the pages that lead to the setting.
+build's app changes, or files left behind by Chroma, another mod (`SGEnvironmentWarningRows`).
+
+A search field in glass (`App/ModSearchPage.m`) floats over the foot of the page in both looks, above the player and tab
+bars and the restart bar, and rises with the keyboard. It lies in the navigation controller's view and not in the list, because
+a table scrolls a focused field in it above the keyboard and takes its rows along. Under each result it shows the page and
+section of the setting. Close puts the page back where it was.
 
 A row whose page is mostly one setting shows it beside the chevron: the player's background and the lyrics' look (the
 redesign only), the lock screen's artwork (iOS 26 and later), On or Off for a feature, the language and the version.
@@ -1394,6 +1414,12 @@ as `below` sit between the preview and the first row and scroll away with the ro
 pinned, and scrolls away too, when it is taller than 56% of the room between the bars or while VoiceOver or Switch Control
 is on. When the page scrolls to a row by itself (a search result, or the switch a gray row waits on), the row stops clear of
 the preview. A pinned preview keeps running for as long as the page is open, so keep what it does each second cheap.
+
+A row that changes one part of the preview can point at it: `[page ringInPreview:^UIView *{ return part; }]` draws a ring
+around that view for a moment, once the change is drawn (Live Activity's rows do).
+
+A slider row with a value that changes nothing, such as 100% or 0 dB, sets `row.neutral`. A dot under the track marks the
+value, and the thumb catches there with a tick.
 
 A glass bar at the bottom of the settings pages (`Settings/SGRestartBar.m`) counts the settings that differ from what
 Spotify was launched with. Its Restart button asks, then closes Spotify. The bar is hidden while the main page is being
@@ -1513,7 +1539,7 @@ four heights) and the Home flags, the parts of Home to hide including the DJ but
 playlist header, buttons and pills to hide, and the Library flags. Then Premium, ads & privacy
 (EeveeSpotify's Hide ads and Hide upsells, in the native look hiding the video carousel in Search, and
 an Ad and upsell flags page under them, every switch there forcing a flag Spotify ships on to off;
-SponsorBlock and its Categories & behavior page; Spoof Premium; Block telemetry; Clean shared links; then what the ad
+SponsorBlock and its Categories & behavior page; Trim silence and the time it saved; Spoof Premium; Block telemetry; Clean shared links; then what the ad
 blocking and the telemetry blocking have stopped) and Labs (features Spotify built and did not ship,
 AI Chat (Martini) first). Last, All flags, Spotify's remote-config flags with a search field and an
 Auto / Off / On control per flag (a text field for the number and text ones), and Mod: Updates

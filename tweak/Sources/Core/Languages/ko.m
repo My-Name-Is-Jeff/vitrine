@@ -121,6 +121,7 @@ const char *const SGLanguage_ko[] = {
     "All lyrics are downloaded", "모든 가사를 다운로드했습니다",
     "Browse Spotify offline music", "Spotify 오프라인 음악 둘러보기",
     "Changing…", "변경 중…",
+    "Check the spelling or try another word.", "철자를 확인하거나 다른 단어로 검색해 보세요.",
     "Checking downloads · %lu / %lu", "다운로드 확인 중 · %lu / %lu",
     "Checking saved lyrics…", "저장된 가사 확인 중…",
     "Checking Spotify…", "Spotify 확인 중…",
@@ -1727,5 +1728,8 @@ const char *const SGLanguage_ko[] = {
     "Pronunciation, translation and sharing", "발음, 번역 및 공유",
     "Choose up to 5 lines", "최대 5줄 선택",
     "Could not make the picture", "이미지를 만들 수 없음",
+    "Trim silence", "무음 줄이기",
+    "Shorten long pauses in podcasts and audiobooks", "팟캐스트와 오디오북의 긴 공백 줄이기",
+    "A short pause always stays. Does nothing for music, while Karaoke is on or on another device.", "짧은 공백은 항상 남아요. 음악, Karaoke가 켜져 있을 때, 다른 기기에서는 작동하지 않아요.",
     0,
 };
