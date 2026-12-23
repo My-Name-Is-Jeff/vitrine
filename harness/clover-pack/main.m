@@ -101,6 +101,36 @@ int main(int argc, char **argv) { @autoreleasepool {
           [[NSFileManager.defaultManager contentsOfDirectoryAtPath:[home stringByAppendingPathComponent:@"Documents"] error:nil] isEqual:@[@"ChromaShaders"]],
           @"nothing is written outside the import folder");
 
+    check(!find(@"workshop:../id").problem && find(@"workshop:../id").imageFiles.count, @"a shader with a path for an id finds its image");
+
+    empty();
+    import(@"whole.zip", &problem);
+    pack = import(@"slash.zip", &problem);
+    check(pack.player == 1 && imported() == 6 && find(@"workshop:/").imageFiles.count, @"an id of / replaces nothing else");
+    empty();
+    pack = import(@"same-id.zip", &problem);
+    NSUInteger pictures = 0;
+    for (SGPortShader *s in SGShaderPortLibrary()) pictures += !s.problem && s.imageFiles.count;
+    check(pack.player == 1 && pack.lyrics == 1 && pictures == 2, @"a player and a lyrics shader of one id keep their images");
+    empty();
+    NSURL *own = [NSURL fileURLWithPath:[SGShaderPortImportDir() stringByAppendingPathComponent:@"Lyrics/x.json"]];
+    [NSFileManager.defaultManager createDirectoryAtURL:own.URLByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
+    [@"{\"msl\":\"vertex x fragment y\",\"name\":\"Mine\"}" writeToURL:own atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    pack = import(@"no-id.zip", &problem);
+    check(pack.player == 1 && pack.lyrics == 2 && imported() == 4 && [find(@"x").name isEqual:@"Mine"],
+          @"shaders without an id replace neither each other nor the user's own file");
+    empty();
+    pack = import(@"odd-id.zip", &problem);
+    check(pack.player == 2 && !pack.failed && imported() == 2, @"an id that is a file name does not end the import");
+    empty();
+    pack = import(@"twice.zip", &problem);
+    check(pack.player == 1 && imported() == 1, @"one shader twice in a pack counts once");
+    empty();
+    pack = import(@"bomb.zip", &problem);
+    check([pack.problem containsString:@"512 MB"] && pack.player < 40, @"one image under many shaders cannot fill the disk");
+    empty();
+    check(!import(@"heavy.zip", &problem) && [problem containsString:@"64 MB"] && !imported(), @"more shader source than the app can hold is refused");
+
     empty();
     pack = import(@"many.zip", &problem);
     check(pack.player == 300 && imported() == 300, @"300 shaders");

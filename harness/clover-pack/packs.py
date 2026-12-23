@@ -43,6 +43,17 @@ pack('escape.zip', {'../../Player/a.json': shader('id-a', 'A'), '/Player/b.json'
                     'Player/ok.json': shader('../id', 'Fine', images=['i.webp']), 'Player/ok/i.webp': b'i'})
 pack('big.zip', {'Player/big.json': shader('id-big', 'Big', msl=MSL + ' ' * (9 << 20)), 'Player/a.json': shader('id-a', 'Aurora')})
 pack('many.zip', {f'P/Player/{i}.json': shader(f'id-{i}', f'Shader {i}', msl=MSL + ' ' * 60000) for i in range(300)})
+pack('slash.zip', {'Player/s.json': shader('/', 'Slash', images=['i.webp']), 'Player/s/i.webp': b'i'})
+pack('same-id.zip', {'Player/p.json': shader('same', 'P', images=['p.webp']), 'Player/same/p.webp': b'p',
+                     'Lyrics/l.json': shader('same', 'L', 'lyrics', images=['l.webp']), 'Lyrics/same/l.webp': b'l'})
+pack('no-id.zip', {'Player/x.json': shader(None, 'Px', 'player'), 'Lyrics/x.json': shader(None, 'Lx', 'lyrics'),
+                   'More/Lyrics/x.json': shader(None, 'Ly')})
+pack('odd-id.zip', {'Player/foo.json': shader('foo.json', 'Foo', images=['i.webp']), 'Player/foo/i.webp': b'i',
+                    'Player/zoo.json': shader('id-z', 'Zoo')})
+pack('twice.zip', {'Player/1.json': shader('id-1', 'One'), 'Player/2.json': shader('id-1', 'One again')})
+picture = bytes(16 << 20)
+pack('bomb.zip', {'Player/i.webp': picture, **{f'Player/{i:02}.json': shader(f'id-{i}', f'S{i}', images=['i.webp']) for i in range(40)}})
+pack('heavy.zip', {f'Player/{i}.json': shader(f'id-{i}', f'S{i}', msl=MSL + ' ' * (7 << 20)) for i in range(12)})
 draft = {'manifest.json': '{}', 'shader.wgsl': 'fn chroma() {}'}
 pack('draft.zip', draft)
 pack('draft-extra.zip', {**{'d/' + k: v for k, v in draft.items()}, 'd/package.json': '{}'})

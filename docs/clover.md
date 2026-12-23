@@ -58,7 +58,7 @@ can be much heavier than Prism.
 ## Shaders are code
 
 An imported shader runs on the GPU inside Spotify, so import only files from people you trust. The importer takes a
-single shader of at most 8 MB, or a pack of at most 8 MB a shader, 16 MB an image or font and 512 MB in all. It writes
+single shader of at most 8 MB, or a pack of at most 8 MB a shader, 16 MB an image or font, 64 MB of shaders and 512 MB in all. It writes
 only under Spotify's `Documents/ChromaShaders`. Clover has no
 network code. A lyrics card set to **Original** is drawn by WebKit with scripts off and a content policy that blocks
 everything but the card's own styles, fonts and images. Nothing limits how much GPU time or memory a shader asks for:

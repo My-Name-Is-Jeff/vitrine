@@ -214,10 +214,10 @@ SGPortShader *SGShaderPortRead(NSURL *url, SGShaderPortSpot folderSpot) {
             if (![packageID.lastPathComponent isEqual:packageID] || [packageID hasPrefix:@"."]) packageID = stem;
             NSMutableArray *roots = [NSMutableArray arrayWithObject:folder];
 #if TARGET_OS_IOS
-            [roots insertObject:[NSURL fileURLWithPath:[SGShaderPortImportDir() stringByAppendingPathComponent:@"Player"]] atIndex:0];
+            [roots addObject:[NSURL fileURLWithPath:[SGShaderPortImportDir() stringByAppendingPathComponent:@"Player"]]];
 #endif
             for (NSURL *base in roots) {
-                for (NSString *dir in @[packageID,stem,@""]) {
+                for (NSString *dir in @[stem,packageID,@""]) {
                     NSURL *candidate = [[base URLByAppendingPathComponent:dir] URLByAppendingPathComponent:file];
                     if ([candidate checkResourceIsReachableAndReturnError:nil]) { files[slot] = candidate; break; }
                 }
@@ -291,7 +291,7 @@ static void collect(NSURL *folder, BOOL root, NSMutableDictionary *byID) {
     if (!folder || ![NSFileManager.defaultManager fileExistsAtPath:folder.path]) return;
     for (NSURL *item in [contents(folder) sortedArrayUsingComparator:^NSComparisonResult(NSURL *a, NSURL *b) {
         return [a.lastPathComponent compare:b.lastPathComponent];
-    }]) {
+    }]) @autoreleasepool {
         if (item.hasDirectoryPath) {
             if (root && ![item.lastPathComponent isEqual:@"Fonts"]) collect(item, NO, byID);
             continue;
