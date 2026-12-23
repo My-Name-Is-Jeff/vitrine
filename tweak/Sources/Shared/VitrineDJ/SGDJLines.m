@@ -46,7 +46,7 @@ NSString *SGDJLine(SGDJFacts facts, NSString *last, double (^random)(void)) {
     return able[MIN((NSUInteger)(random() * able.count), able.count - 1)];
 }
 
-static NSString *baseOf(NSString *language) { return [language componentsSeparatedByString:@"-"].firstObject; }
+NSString *SGDJBaseOf(NSString *language) { return [language componentsSeparatedByString:@"-"].firstObject; }
 
 // The language of a name in a script of its own, nil for one in Latin letters, which every voice reads.
 static NSString *scriptOf(NSString *name) {
@@ -79,7 +79,7 @@ NSArray<NSArray<NSString *> *> *SGDJPieces(NSString *line, NSDictionary<NSString
         [scanner scanUpToString:@"}" intoString:&key];
         [scanner scanString:@"}" intoString:NULL];
         NSString *name = names[key] ?: @"", *language = scriptOf(name);
-        if (!language || [baseOf(language) isEqualToString:baseOf(voice)]) { [text appendString:name]; continue; }
+        if (!language || [SGDJBaseOf(language) isEqualToString:SGDJBaseOf(voice)]) { [text appendString:name]; continue; }
         end();
         [pieces addObject:@[name, language]];
     }

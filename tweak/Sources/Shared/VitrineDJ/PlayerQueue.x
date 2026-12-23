@@ -43,6 +43,8 @@ NSSet<NSString *> *SGDJPlayed(void) {
     return uids;
 }
 
+BOOL SGVitrineDJOn(void) { return SGHidden(SGKeyVitrineDJ) && SGDJSpotifyFits(); }
+
 BOOL SGDJSpotifyFits(void) {
     static BOOL fits;
     static dispatch_once_t once;
@@ -215,13 +217,15 @@ static void signedIn(NSString *name) {
 %end
 
 %ctor {
-    NSDictionary *kept = [NSUserDefaults.standardUserDefaults dictionaryForKey:SGKeyVitrineDJMemory];
+    NSDictionary *kept = [NSUserDefaults.standardUserDefaults dictionaryForKey:SGKeyVitrineDJQueues];
     BOOL on = SGHidden(SGKeyVitrineDJ);
     if ((!on && ![SGDJKeeper holdsSongs:kept]) || !SGDJSpotifyFits()) return;
     %init(Account);
     if (on) { %init(Edits); }
     sPlayerQueue = [SGDJPlayerQueue new];
-    sKeeper = [[SGDJKeeper alloc] initWithPlayer:sPlayerQueue mark:SGDJMark kept:kept save:^(NSDictionary *songs) { SGDJRemember(songs); }];
+    sKeeper = [[SGDJKeeper alloc] initWithPlayer:sPlayerQueue mark:SGDJMark kept:kept save:^(NSDictionary *songs) {
+        SGPrefsWriteUnmemoized(^{ [NSUserDefaults.standardUserDefaults setObject:songs forKey:SGKeyVitrineDJQueues]; });
+    }];
     sKeeper.off = !on;
     SGAddPlayerStateObserver(sPlayerQueue);
     [NSNotificationCenter.defaultCenter addObserver:sPlayerQueue selector:@selector(cameToFront) name:UIApplicationWillEnterForegroundNotification object:nil];

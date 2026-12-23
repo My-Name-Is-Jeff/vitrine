@@ -67,13 +67,15 @@ NSArray<NSString *> *SGDJTurns(NSArray<NSArray<NSString *> *> *lists) {
     return songs.array;
 }
 
+NSString *SGDJStation(NSString *uri) { return [uri stringByReplacingOccurrencesOfString:@"spotify:" withString:@"spotify:station:"]; }
+
 SGDJSource *SGDJRadio(SGDJSource *known, NSSet<NSString *> *recent, NSString *heard, double (^random)(void)) {
     NSMutableOrderedSet<NSString *> *left = [NSMutableOrderedSet orderedSetWithArray:known.tracks ?: @[]];
     [left minusSet:recent];
     NSString *opening = left.count && !(heard && random() < 0.5) ? left[MIN((NSUInteger)(random() * left.count), left.count - 1)] : nil;
     NSString *seed = opening ?: heard;
     if (!seed) return nil;
-    SGDJSource *radio = [SGDJSource source:[@"spotify:station:track:" stringByAppendingString:[seed substringFromIndex:@"spotify:track:".length]] kind:SGDJKindNew];
+    SGDJSource *radio = [SGDJSource source:SGDJStation(seed) kind:SGDJKindNew];
     radio.first = opening;
     return radio;
 }

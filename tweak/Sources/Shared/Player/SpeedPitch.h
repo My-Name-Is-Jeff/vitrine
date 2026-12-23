@@ -48,12 +48,14 @@ BOOL SGPlayerPitchAvailable(void);
 // unit plays, in the output's own format, so a Connect device is left as it was, and it
 // does nothing when Spotify's output was never reached (AudioOutputUnitStart not rebound). Not stored.
 void SGPlayerSetGain(float gain);
-// The gain that volume has reached, as the music output's render thread left it.
+// The gain that volume has reached. The music output's render thread only.
 float SGPlayerGainNow(void);
 // Says `samples` (mono floats) over Spotify's sound, which is quieter until they end. From the next buffer with sound: when
 // none comes within a second, nothing is said. The gain above scales the voice too. Nil lets a voice that is on fade
 // out, and so does the sleep timer's fade. Main queue.
 void SGPlayerSpeak(NSData *samples, double rate);
+// Whether that gain is asked to be between nothing and the whole, as in the sleep timer's fade. Any thread.
+BOOL SGPlayerFades(void);
 // Independent, immediate gate for the DJ's inaudible context-anchor transitions. Any thread.
 void SGPlayerSetDJTransitionMuted(BOOL muted);
 BOOL SGPlayerDJTransitionMuted(void);

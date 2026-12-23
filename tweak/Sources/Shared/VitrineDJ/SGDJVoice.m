@@ -24,8 +24,6 @@ static BOOL sSpeaking;
 
 #pragma mark - The voice
 
-static NSString *baseOf(NSString *language) { return [language componentsSeparatedByString:@"-"].firstObject; }
-
 // The best installed voice of `language`: premium before enhanced, and a male one of the same quality first. With only
 // basic voices it is the language's default, as the other basic ones are old robot voices.
 static AVSpeechSynthesisVoice *voiceFor(NSString *language) {
@@ -33,12 +31,12 @@ static AVSpeechSynthesisVoice *voiceFor(NSString *language) {
     BOOL region = [language containsString:@"-"];
     AVSpeechSynthesisVoice *best;
     for (AVSpeechSynthesisVoice *voice in AVSpeechSynthesisVoice.speechVoices) {
-        if (voice.quality == AVSpeechSynthesisVoiceQualityDefault || ![region ? voice.language : baseOf(voice.language) isEqualToString:language]) continue;
+        if (voice.quality == AVSpeechSynthesisVoiceQualityDefault || ![region ? voice.language : SGDJBaseOf(voice.language) isEqualToString:language]) continue;
         BOOL male = voice.gender == AVSpeechSynthesisVoiceGenderMale && best.gender != AVSpeechSynthesisVoiceGenderMale;
         if (voice.quality > best.quality || (voice.quality == best.quality && male)) best = voice;
     }
     NSString *own = AVSpeechSynthesisVoice.currentLanguageCode;
-    return best ?: [AVSpeechSynthesisVoice voiceWithLanguage:[baseOf(own) isEqualToString:language] ? own : language];
+    return best ?: [AVSpeechSynthesisVoice voiceWithLanguage:[SGDJBaseOf(own) isEqualToString:language] ? own : language];
 }
 
 // `samples` at another rate, by straight lines between them, which speech over music does not show.
@@ -90,14 +88,15 @@ static void render(NSArray<NSArray<NSString *> *> *pieces, NSUInteger index, NSS
 
 #pragma mark - When it speaks
 
-// Karaoke and Lossless put sound of their own in the output, which the voice was not tested with.
+// Karaoke, Stage and Lossless put sound of their own in the output, which the voice was not tested with.
 static BOOL wanted(void) {
-    return SGFlag(SGKeyVitrineDJVoice, NO) && !UIAccessibilityIsVoiceOverRunning() && !SGSingOn() && !SGFlag(SGKeyLossless, NO);
+    return SGFlag(SGKeyVitrineDJVoice, NO) && !UIAccessibilityIsVoiceOverRunning() && !SGSingRuns() && !SGFlag(SGKeyLossless, NO);
 }
 
 void SGDJVoiceFollow(SPTPlayerState *state) {
+    if (!sSong) return;
     NSString *song = SGURIString(state.track.URI);
-    BOOL on = sSong && state.isPlaying && [song isEqualToString:sSong];
+    BOOL on = state.isPlaying && [song isEqualToString:sSong];
     if (sSpeaking) {
         if (on) return;
         sSpeaking = NO;
@@ -106,8 +105,7 @@ void SGDJVoiceFollow(SPTPlayerState *state) {
     }
     if (!on || !sSamples) return;
     double length = sSamples.length / sizeof(float) / sRate, over = state.position + length;
-    float gain = SGPlayerGainNow();   // between 0 and 1 in the sleep timer's fade
-    BOOL fits = over <= kLatestEnd && (sSinging < 0 ? length < kLongestBlind : over <= sSinging) && !(gain > 0 && gain < 1) && wanted();
+    BOOL fits = over <= kLatestEnd && (sSinging < 0 ? length < kLongestBlind : over <= sSinging) && !SGPlayerFades() && wanted();
     SGLog(@"vitrine dj: the sentence %@ at %.1f s, singing from %.1f s", fits ? @"is said" : @"is left out", state.position, sSinging);
     if (fits) {
         sSpeaking = YES;
@@ -143,7 +141,7 @@ void SGDJAnnounce(NSString *song, SGDJFacts facts, NSDictionary<NSString *, NSSt
     dispatch_group_notify(group, dispatch_get_main_queue(), ^{
         if (![sSong isEqualToString:song] || !all[@"song"] || !all[@"artist"]) return;
         NSString *line = SGDJLine(facts, sLastLine, ^{ return arc4random_uniform(1u << 30) / (double)(1u << 30); });
-        NSString *language = SGString(SGKeyLanguage) ?: SGLanguageOfSpotify() ?: @"en";
+        NSString *language = SGLanguageInUse();
         render(SGDJPieces(SGL(line), all, language), 0, language, [NSMutableData data], 0, ^(NSData *samples, double rate) {
             if (![sSong isEqualToString:song] || !samples) return;
             SGLog(@"vitrine dj: a sentence of %.1f s was ready after %.1f s", samples.length / sizeof(float) / rate, CFAbsoluteTimeGetCurrent() - asked);

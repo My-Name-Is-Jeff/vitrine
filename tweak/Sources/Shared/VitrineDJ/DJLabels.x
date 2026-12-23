@@ -5,7 +5,6 @@
 //    Its server words one for each voice (lexicon-formatlist-provider/v1/dj/available-personas), all with "DJ" in them.
 #import "Core/SGCore.h"
 #import "Core/SGLanguage.h"
-#import "PlayerQueue.h"
 #import "VitrineDJ.h"
 
 @interface SPTEncoreAttributedString : NSObject
@@ -26,18 +25,17 @@ static char kHeadingKey, kFoundKey, kTextKey;
     UIView *theirs = SGFindIdentifier(view, @"now-playing-navigation-unit-title-label", &kFoundKey);
     UIView *host = theirs.superview;
     if (!host) return;
-    UILabel *heading = objc_getAssociatedObject(host, &kHeadingKey);
-    if (!heading) {
-        heading = [UILabel new];
-        heading.text = @"DJ";
-        heading.textColor = UIColor.whiteColor;
-        heading.accessibilityTraits = UIAccessibilityTraitHeader;
-        heading.translatesAutoresizingMaskIntoConstraints = NO;
-        [host addSubview:heading];
-        [NSLayoutConstraint activateConstraints:@[[heading.centerXAnchor constraintEqualToAnchor:host.centerXAnchor],
-                                                  [heading.centerYAnchor constraintEqualToAnchor:host.centerYAnchor]]];
-        objc_setAssociatedObject(host, &kHeadingKey, heading, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
+    UILabel *heading = (UILabel *)SGLazyChild(host, &kHeadingKey, ^UIView *{
+        UILabel *label = [UILabel new];
+        label.text = @"DJ";
+        label.textColor = UIColor.whiteColor;
+        label.accessibilityTraits = UIAccessibilityTraitHeader;
+        label.translatesAutoresizingMaskIntoConstraints = NO;
+        [host addSubview:label];
+        [NSLayoutConstraint activateConstraints:@[[label.centerXAnchor constraintEqualToAnchor:host.centerXAnchor],
+                                                  [label.centerYAnchor constraintEqualToAnchor:host.centerYAnchor]]];
+        return label;
+    });
     theirs.alpha = 0;
     UIFont *font = ((UILabel *)SGFindIdentifier(theirs, @"Encore.Label-internal", &kTextKey)).font;
     if (font && ![font isEqual:heading.font]) heading.font = font;
@@ -58,7 +56,7 @@ static char kHeadingKey, kFoundKey, kTextKey;
 %end
 
 %ctor {
-    if (!SGHidden(SGKeyVitrineDJ) || !SGDJSpotifyFits()) return;
+    if (!SGVitrineDJOn()) return;
     %init(DJHeader = objc_getClass("_TtC19Endless_DJMusicImpl35DJMHeaderElementsUnitViewController"),
           DJSheet = objc_getClass("_TtC42Endless_AIDJInteractivityContainerPageImpl10TextUIView"));
     SGRequireClasses(@[@"_TtC19Endless_DJMusicImpl35DJMHeaderElementsUnitViewController",

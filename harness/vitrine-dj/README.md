@@ -1,7 +1,7 @@
 # Vitrine DJ
 
 Vitrine is a mod for the Spotify iOS app. Spotify has a DJ that picks songs and talks between them, but its server
-refuses it to Free accounts. Vitrine DJ takes its place on every account, once it is switched on in Vitrine settings › DJ: it picks songs on the phone, in sets of five, and shows them in
+refuses it to Free accounts. Vitrine DJ takes its place, on Free and Premium accounts alike, once it is switched on in Vitrine settings › DJ: it picks songs on the phone, in sets of five, and shows them in
 the screen Spotify made for its DJ. It can say a sentence when a set starts. The listener starts it from a row in Your
 Library, and can type a request such as "music for work" or "songs like Radiohead". Requests are looked up in Spotify's search; where
 the iPhone has it, Apple's language model reads them first.
@@ -44,16 +44,16 @@ The stand-in copies what was seen in Spotify 9.1.90
 session, the songs that were queued by hand since the DJ started are still in its queue. Another version may drop them, so the stand-in can keep or drop them.
 
 The program first runs cases written by hand, each a short story such as "the DJ starts, Spotify is closed, an album plays". Then it makes
-16,000 random runs: 4,000 with one device and 4,000 with two, each with a Spotify that keeps those songs and with one that drops them. Two devices
+16,000 random runs, 4,000 in each of four groups: one or two devices, with a Spotify that keeps the songs queued by hand when it is closed or one that drops them. Two devices
 stand for two phones with Vitrine DJ on one account. They share Spotify's queue, and each stores the listener's songs for itself.
 
 A run has 25 steps. In a step the listener starts the DJ, skips, plays an album, or queues, moves or removes a song; or the stand-in
 refuses or loses a command; or Spotify is closed, suspended (it hears of no change to the queue) or woken. At the end the program
-compares the songs the listener queued with those that played or are in the queue. It prints a line for each of these four groups:
+compares the songs the listener queued with those that played or are in the queue. It prints a line for each of the four groups, such as:
 
     ok    4000 sessions at random (one device, closing keeps what was queued by hand; in 265 a removed song came back, in 0 a song came twice, in 460 one of several copies was lost)
 
-- **All four lines should say `ok`.** A line says `FAIL` when a song was lost. With one device it also says so when a song came twice. A song that was
+- **All four lines should say `ok`.** A line says `FAIL` when a song was lost. With one device it also says `FAIL` when a song came twice. A song that was
   queued more than once counts as lost when no copy of it is left. A case written by hand prints `FAIL`, what it got and what it should have got.
   The program makes the same runs every time, so a failure comes from a change to the code.
 - **The three numbers at the end of a line** count known limits. A removed song comes back mostly when it was removed while Spotify was suspended, so
@@ -65,22 +65,24 @@ compares the songs the listener queued with those that played or are in the queu
 
 [docs/tweaks.md](../../docs/tweaks.md#playing-and-the-listeners-queue) has all known limits.
 
-Changing 4000 to 40000 in the last lines of `queue.m` makes ten times as many runs. Of those 160,000, 6 fail (2026-12-22), each with a song that
-was queued more than once. This loss is known and not fixed, so compare with that number.
+### When a random run fails
 
-For the first few runs that fail, the program prints a line such as this one from the longer run:
+For the first few runs that fail, the program prints a line such as this:
 
     seed 29177: -w after 1 1 0 6 13 9 10 3 12 12 8 11 5 11 4 12 7 12 9 0 1 6 2 5 5
 
-The `seed` is the run's number. `-w` means that the song named w was lost, `+w` that it came twice. The numbers are the steps, and the function
-`random_` in `queue.m` shows what each does. To run that seed alone, change the first loop in `random_` to
-`for (int seed = 29177; seed < 29178; seed++)`, build again, and change it back afterwards. It then runs once for each of the four lines.
+The `seed` is the run's number. The songs have letters for names: `-w` means that song w was lost, `+w` that it came twice. The numbers are the steps, and the function
+`random_` in `queue.m` shows what each does. To run one seed alone, change the first loop in `random_` to
+`for (int seed = 29177; seed < 29178; seed++)`, build again, and change it back afterwards. It then runs once in each group.
+
+For a longer test, change 4000 to 40000 in the last lines of `queue.m`. Of those 160,000 runs, 6 fail (2026-12-22), each with a song that
+was queued more than once. More than 6 means that a change made it worse.
 
 ## requests.json
 
 The requests for the check of what a request is taken to mean. Each has the meaning it should get and what Spotify's search answered to it on 2026-12-22. The Spotify ids
 in it are made up, but keep the beginning Spotify gives them: `37i9dQZF1` for its own playlists, with an `E` after it for those it
-makes for one listener. The program looks for that `E`. An entry, shortened:
+makes for one listener. The program uses at most one playlist with that `E` for a request. An entry, shortened:
 
     {"ask": "play some Drake", "want": "artist Drake",
      "found": [{"uri": "spotify:artist:20", "name": "Drake"},
@@ -92,9 +94,9 @@ makes for one listener. The program looks for that `E`. An entry, shortened:
   - `artist`, `song` or `album` and its name, `like` and the name of what the songs should resemble, or `without` and what to leave out
   - `playlists` and a regular expression, which has to match the name or a tag of each picked playlist
   - `kind 1` for songs the listener knows, `kind 2` for new ones, `kind 4` for popular ones. The numbers are those of `SGDJKind` in
-    `SGDJSets.h`; no request stands for the other kinds
+    `SGDJSets.h`
   - `anything` for a request that leaves the choice to the DJ, and `nothing` for one that nothing fits
-- `found` is what the search answered to the words that the `words` command prints first, and `mixes` to those with "mix" after them, which finds
+- `found` is what the search answered to the request's words (`Drake`), and `mixes` what it answered to them with "mix" after them (`drake mix`), which finds
   playlists Spotify makes for the listener. In a result, `count` is a
   playlist's number of songs, `made` marks a playlist that Spotify made, for one listener or for all, `tags` says what one of Spotify's playlists
   is about, and `artist` and `artists` are those of a song or an album.

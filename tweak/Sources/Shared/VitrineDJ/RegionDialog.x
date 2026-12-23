@@ -1,34 +1,26 @@
 // Closes "DJ is not available in your country" while Vitrine DJ is on. Spotify shows it at each start of its DJ whose
 // playlist its server refuses (DJMRegionUnavailableDialogEffectHandler, pure Swift), and here a set plays all the same.
 #import "Core/SGCore.h"
-#import "PlayerQueue.h"
+#import "Shared/Navigation/StockTabs.h"
 #import "VitrineDJ.h"
 
 @interface SPTEncorePopUpPresenter : NSObject
 - (void)dismissPopupWithAnimate:(BOOL)animate clearQueue:(BOOL)clearQueue completion:(id)completion;
 @end
 
-static id stringsAsset(NSBundle *bundle, NSString *name) {
-    NSData *data = [[NSDataAsset alloc] initWithName:name bundle:bundle].data;
-    return data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
-}
-
-// The region dialog's title as Spotify words it, in English and in the app's language, from Spotify's own strings:
-// SPTStrings.bundle's _i18n.KEYS lists every key, _i18n.INDEX names each language's file, and each _i18n.<file>
-// holds the values at the keys' indexes. Read once, at the first pop-up.
+// The region dialog's title as Spotify words it, in English and in the app's language. Read once, at the first pop-up.
 static NSSet<NSString *> *regionTitles(void) {
     static NSSet<NSString *> *titles;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        NSBundle *strings = [NSBundle bundleWithPath:[NSBundle.mainBundle pathForResource:@"SPTStrings" ofType:@"bundle"]];
-        NSArray *keys = stringsAsset(strings, @"_i18n.KEYS");
-        NSDictionary *files = stringsAsset(strings, @"_i18n.INDEX");
+        NSArray *keys = SGSpotifyStrings(@"KEYS");
+        NSDictionary *files = SGSpotifyStrings(@"INDEX");
         NSUInteger at = [keys isKindOfClass:NSArray.class] ? [keys indexOfObject:@"SPTEndless_DJMusicImpl:sDJMRegionUnavailableDialogTitle"] : NSNotFound;
         NSMutableSet<NSString *> *found = [NSMutableSet set];
-        for (NSString *language in [NSBundle.mainBundle.preferredLocalizations arrayByAddingObject:@"en"]) {
+        for (NSString *language in [NSSet setWithArray:[NSBundle.mainBundle.preferredLocalizations arrayByAddingObject:@"en"]]) {
             if (at == NSNotFound) break;
             NSString *file = [files isKindOfClass:NSDictionary.class] && [files[language] isKindOfClass:NSString.class] ? files[language] : language;
-            NSArray *values = stringsAsset(strings, [@"_i18n." stringByAppendingString:file]);
+            NSArray *values = SGSpotifyStrings(file);
             id value = [values isKindOfClass:NSArray.class] && at < values.count ? values[at] : nil;
             if ([value isKindOfClass:NSString.class]) [found addObject:value];
         }
@@ -56,7 +48,7 @@ static NSSet<NSString *> *regionTitles(void) {
 %end
 
 %ctor {
-    if (!SGHidden(SGKeyVitrineDJ) || !SGDJSpotifyFits()) return;
+    if (!SGVitrineDJOn()) return;
     // Without these the dialog stays: hidden and not dismissed, it would hold back the next one.
     Class presenter = objc_getClass("SPTEncorePopUpPresenter");
     if (![presenter respondsToSelector:NSSelectorFromString(@"shared")] || ![presenter instancesRespondToSelector:@selector(dismissPopupWithAnimate:clearQueue:completion:)]) {

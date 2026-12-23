@@ -1,5 +1,6 @@
 #import "Core/SGCore.h"
 #import "Shared/Lyrics/Lyrics.h"
+#import "Shared/LyricsSources/LyricsSources.h"
 #import "SGAlbumTracks.h"
 #import "SGPlayCounts.h"
 #import "SGShowCover.h"
@@ -18,6 +19,7 @@ static void ask(NSString *address, NSString *type, NSDictionary<NSString *, NSSt
             request.HTTPBody = body;
             [request setValue:type forHTTPHeaderField:@"Content-Type"];
         }
+        [NSURLProtocol setProperty:@YES forKey:SGLyricsOwnRequestKey inRequest:request];
         [[NSURLSession.sharedSession dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
             done(data, [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)response).statusCode : 0, error);
         }] resume];

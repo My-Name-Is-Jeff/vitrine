@@ -621,11 +621,9 @@ static void mixVoice(Format *hardware, AudioUnitRenderActionFlags *flags, UInt32
     if (!timebase.denom) mach_timebase_info(&timebase);
     Voice *voice = atomic_exchange(&sg_voice, NULL);
     if (voice && !voice->at && (mach_continuous_time() - voice->asked) * (double)timebase.numer / timebase.denom > 1e9) voice->level = 0;   // too late
-    // Not into the sleep timer's fade.
-    BOOL ending = atomic_load(&sg_voiceEnding) || (sg_gainNow > 0 && sg_gainNow < 1);
+    BOOL ending = atomic_load(&sg_voiceEnding) || SGPlayerFades();
     BOOL isFloat = (format & kAudioFormatFlagIsFloat) != 0;
     UInt32 fraction = (format & kLinearPCMFormatFlagsSampleFractionMask) >> kLinearPCMFormatFlagsSampleFractionShift;
-    float full = isFloat ? 1 : bytes == 2 ? 32767 : (float)(1u << (fraction ?: 31)), most = bytes == 2 ? 32767 : 2147483520.0f;
     float duckStep = (float)(1 / (kDuckSlew * rate)), voiceStep = (float)(1 / (kVoiceSlew * rate));
     for (UInt32 i = 0; i < frames; i++) {
         float said = 0;
@@ -634,7 +632,7 @@ static void mixVoice(Format *hardware, AudioUnitRenderActionFlags *flags, UInt32
             NSUInteger whole = (NSUInteger)voice->at;
             speaking = !ending && whole + 1 < voice->count;
             if (!speaking) voice->level = fmaxf(0, voice->level - voiceStep);
-            if (whole + 1 < voice->count) said = (voice->samples[whole] + (voice->samples[whole + 1] - voice->samples[whole]) * (float)(voice->at - whole)) * voice->level * sg_gainNow * full;
+            if (whole + 1 < voice->count) said = (voice->samples[whole] + (voice->samples[whole + 1] - voice->samples[whole]) * (float)(voice->at - whole)) * voice->level * sg_gainNow;
             voice->at += voice->rate / rate;
         }
         sg_duckNow += fmaxf(-duckStep, fminf((speaking ? kUnderVoice : 1) - sg_duckNow, duckStep));
@@ -643,9 +641,8 @@ static void mixVoice(Format *hardware, AudioUnitRenderActionFlags *flags, UInt32
             UInt32 channels = MAX(buffer->mNumberChannels, 1u);
             if (!buffer->mData || buffer->mDataByteSize / bytes < frames * channels) continue;
             for (UInt32 c = i * channels; c < (i + 1) * channels; c++) {
-                if (isFloat) ((float *)buffer->mData)[c] = fmaxf(-1, fminf(((float *)buffer->mData)[c] * sg_duckNow + said, 1));
-                else if (bytes == 2) ((int16_t *)buffer->mData)[c] = (int16_t)fmaxf(-most, fminf(((int16_t *)buffer->mData)[c] * sg_duckNow + said, most));
-                else ((int32_t *)buffer->mData)[c] = (int32_t)fmaxf(-most, fminf(((int32_t *)buffer->mData)[c] * sg_duckNow + said, most));
+                float mixed = readSample(buffer->mData, c, bytes, isFloat, fraction) * sg_duckNow + said;
+                writeSample(buffer->mData, c, fmaxf(-1, fminf(mixed, 1)), bytes, isFloat, fraction);
             }
         }
     }
@@ -1405,6 +1402,11 @@ void SGPlayerSetGain(float gain) {
 }
 
 float SGPlayerGainNow(void) { return sg_gainNow; }
+
+BOOL SGPlayerFades(void) {
+    float asked = loadFloat(&sg_gainBits);
+    return asked > 0 && asked < 1;
+}
 
 void SGPlayerSpeak(NSData *samples, double rate) {
     free(atomic_exchange(&sg_voiceDone, NULL));

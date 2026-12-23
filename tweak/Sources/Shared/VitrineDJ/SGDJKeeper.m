@@ -129,8 +129,7 @@ typedef NS_ENUM(NSInteger, SGDJCopies) { Queued, PutBack, Any };
 
 // The listener's songs that are not stored, by address: one that was put back has a new uid.
 - (NSCountedSet<NSString *> *)othersIn:(NSArray<id<SGDJQueued>> *)list of:(SGDJCopies)copies {
-    NSMutableSet *stored = [NSMutableSet set];
-    for (NSArray *song in _songs) [stored addObject:key(song[0], song[1])];
+    NSSet<NSString *> *stored = [self storedKeys];
     NSCountedSet<NSString *> *others = [NSCountedSet set];
     for (id<SGDJQueued> song in list) {
         BOOL counts = copies == Any || (copies == Queued ? [song.provider isEqualToString:@"queue"] : [song.UID hasPrefix:kPut]);
@@ -177,7 +176,7 @@ static BOOL arrived(NSArray *song, NSCountedSet<NSString *> *queued) {
 // `filled`, only a song queued by hand is known to be the listener's.
 - (NSArray<NSArray *> *)songsWith:(SGDJQueueNow *)now filled:(BOOL)filled {
     NSMutableArray *songs = [NSMutableArray array];
-    NSSet *stored = [NSSet setWithArray:[self storedKeys]], *played = keys(now.before);
+    NSSet *stored = [self storedKeys], *played = keys(now.before);
     NSCountedSet<NSString *> *copies = [self queuedIn:now.before], *behind = [self queuedIn:now.next];
     for (id<SGDJQueued> song in now.next) {
         if (![self isListeners:song]) continue;
@@ -190,8 +189,8 @@ static BOOL arrived(NSArray *song, NSCountedSet<NSString *> *queued) {
     }
     return [songs arrayByAddingObjectsFromArray:[self goneIn:now]];
 }
-- (NSArray<NSString *> *)storedKeys {
-    NSMutableArray *all = [NSMutableArray array];
+- (NSSet<NSString *> *)storedKeys {
+    NSMutableSet *all = [NSMutableSet set];
     for (NSArray *song in _songs) [all addObject:key(song[0], song[1])];
     return all;
 }
@@ -507,10 +506,12 @@ static BOOL arrived(NSArray *song, NSCountedSet<NSString *> *queued) {
         NSMutableSet *after = [NSMutableSet set];
         for (NSArray *song in songs) [after addObject:key(song[0], song[1])];
         NSSet *before = keys(_last.next);
+        NSMutableArray<NSArray *> *left = [NSMutableArray array];
         for (NSArray *song in _songs) {
             NSString *known = key(song[0], song[1]);
-            if ([before containsObject:known] && ![after containsObject:known]) [self change:song to:nil];
+            if (![before containsObject:known] || [after containsObject:known]) [left addObject:song];
         }
+        [self keep:left];
     }
     _edited = YES;
     NSUInteger edit = ++_edits;

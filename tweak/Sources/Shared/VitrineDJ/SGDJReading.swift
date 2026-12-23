@@ -10,13 +10,18 @@ public final class SGDJReading: NSObject {
     @objc public var avoid: [String] = []      // artists and genres to leave out
     @objc public var searches: [String] = []   // titles of playlists that suit the request, best first
 
-    // `done` runs on the main queue, with nil when there is no model, it declined, or the words mean nothing.
-    @objc public static func of(_ request: String, done: @escaping (SGDJReading?) -> Void) {
-        guard #available(iOS 26.0, *), SystemLanguageModel.default.availability == .available else { return done(nil) }
-        Task {
+    // `done` runs on the main queue, with nil when there is no model, it declined, or the words mean nothing. What comes
+    // back stops the model, for when its reading is not needed any more.
+    @objc public static func of(_ request: String, done: @escaping (SGDJReading?) -> Void) -> () -> Void {
+        guard #available(iOS 26.0, *), SystemLanguageModel.default.availability == .available else {
+            done(nil)
+            return {}
+        }
+        let task = Task {
             let reading = try? await read(request)
             await MainActor.run { done(reading) }
         }
+        return { task.cancel() }
     }
 
     @available(iOS 26.0, *)

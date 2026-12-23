@@ -19,6 +19,8 @@ NSString *SGDJLine(SGDJFacts facts, NSString *last, double (^random)(void));
 NSArray<NSArray<NSString *> *> *SGDJPieces(NSString *line, NSDictionary<NSString *, NSString *> *names, NSString *voice);
 // A song's title as one says it: "Creep", not "Creep - 2017 Remaster" or "Creep (feat. X)".
 NSString *SGDJSpokenTitle(NSString *title);
+// "pt" of "pt-BR".
+NSString *SGDJBaseOf(NSString *language);
 // Every sentence, for the harness.
 NSArray<NSString *> *SGDJLines(void);
 // When the singing starts, in seconds, in Spotify's answer to color-lyrics/v2/track/<id>; -1 when it does not say.

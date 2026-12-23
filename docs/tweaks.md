@@ -1356,7 +1356,7 @@ The listener may have songs queued when the DJ starts. The mod puts the DJ's son
 then on Spotify treats the listener's songs as part of the session: it drops them when the listener plays something else, such as an album. So the
 mod stores the listener's songs, and puts them back when the session is over, or when Spotify was closed and opened during it. This stored list is called the **saved queue** below. It holds the songs
 queued before the DJ started and those queued since. `SGDJKeeper.m` keeps it, in the setting
-`spotifyglass.vitrineDJ.memory`.
+`spotifyglass.vitrineDJ.queues`.
 
 During a session the mod writes Spotify's queue in this order: songs the listener queued since the DJ started, the DJ's songs, songs the
 listener queued before that, and last the songs Spotify adds by itself when a queue runs out (autoplay). It does so when the session starts, for each new
@@ -1417,7 +1417,7 @@ under it. Nobody has listened to it over music yet (2026-12-22).
 
 - **When it is silent:** when the sentence would run into the singing, by the times in Spotify's lyrics. That is often: of 39 songs with
   timed lyrics, 17 sang within 5 s. Without timed lyrics it says only sentences under 5 s. It is also silent with VoiceOver, in the
-  sleep timer's fade, and while the mod's Karaoke is on or its Lossless is switched on, since the voice was not tested with those two. A
+  sleep timer's fade, and while the mod's Karaoke or Stage is on or its Lossless is switched on, since the voice was not tested with those three. A
   pause or a skip ends it.
 - **The sentences:** there are 25, translated into each language of the mod. One is used only when it is true: "one of your most played
   songs" only for a set from Listening stats. None comes twice in a row.

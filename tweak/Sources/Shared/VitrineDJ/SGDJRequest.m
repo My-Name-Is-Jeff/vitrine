@@ -256,8 +256,6 @@ SGDJFound *SGDJSongNamed(NSString *line, NSArray<SGDJFound *> *found) {
 
 #pragma mark - Choosing
 
-static NSString *stationOf(NSString *uri) { return [uri stringByReplacingOccurrencesOfString:@"spotify:" withString:@"spotify:station:"]; }
-
 static SGDJChoice *choice(SGDJHeard heard, NSString *name, NSArray<NSString *> *sources) {
     SGDJChoice *made = [SGDJChoice new];
     made.heard = heard;
@@ -267,13 +265,13 @@ static SGDJChoice *choice(SGDJHeard heard, NSString *name, NSArray<NSString *> *
 }
 
 static SGDJChoice *artistChoice(SGDJFound *artist, BOOL like) {
-    return like ? choice(SGDJHeardLike, artist.name, @[stationOf(artist.uri)]) : choice(SGDJHeardArtist, artist.name, @[artist.uri]);
+    return like ? choice(SGDJHeardLike, artist.name, @[SGDJStation(artist.uri)]) : choice(SGDJHeardArtist, artist.name, @[artist.uri]);
 }
 
 static SGDJChoice *workChoice(SGDJFound *work, BOOL like) {
-    if (isA(work, @"album")) return choice(SGDJHeardAlbum, SGLyricsBareTitle(work.name), @[like ? stationOf(work.uri) : work.uri]);
+    if (isA(work, @"album")) return choice(SGDJHeardAlbum, SGLyricsBareTitle(work.name), @[like ? SGDJStation(work.uri) : work.uri]);
     // Its artist's radio keeps closer to it than its own, which soon plays what the listener always does.
-    SGDJChoice *made = choice(like ? SGDJHeardLike : SGDJHeardSong, SGLyricsBareTitle(work.name), @[stationOf(work.artist ?: work.uri)]);
+    SGDJChoice *made = choice(like ? SGDJHeardLike : SGDJHeardSong, SGLyricsBareTitle(work.name), @[SGDJStation(work.artist ?: work.uri)]);
     if (!like) made.first = work.uri;
     return made;
 }
@@ -387,7 +385,7 @@ NSString *SGDJNameSaid(NSArray<NSString *> *names, NSString *said) {
 static NSArray<SGDJFound *> *untried(NSArray<SGDJFound *> *found, NSSet<NSString *> *tried) {
     if (!tried.count) return found;
     return [found filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(SGDJFound *one, NSDictionary *b) {
-        return ![tried containsObject:one.uri] && ![tried containsObject:stationOf(one.uri)] && !(one.artist && [tried containsObject:stationOf(one.artist)]);
+        return ![tried containsObject:one.uri] && ![tried containsObject:SGDJStation(one.uri)] && !(one.artist && [tried containsObject:SGDJStation(one.artist)]);
     }]];
 }
 

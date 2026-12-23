@@ -35,6 +35,8 @@ SGDJSource *SGDJNextSource(NSArray<SGDJSource *> *sources, NSUInteger set, NSStr
 NSArray<NSString *> *SGDJPickSongs(SGDJSource *source, NSSet<NSString *> *recent, double (^random)(void));
 // The songs of the lists taking turns, each list from its top, where Spotify puts what fits it best. Each song once.
 NSArray<NSString *> *SGDJTurns(NSArray<NSArray<NSString *> *> *lists);
+// The address of the radio of a song, artist or album.
+NSString *SGDJStation(NSString *uri);
 // The radio that a set from `known`, a source of familiar songs, brings: of `heard`, a song played to its end in this
 // session, or of a song of `known` that was not played lately, which then opens the radio's first set. Nil when there is
 // neither.
