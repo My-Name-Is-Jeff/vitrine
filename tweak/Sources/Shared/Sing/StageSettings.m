@@ -79,10 +79,12 @@ UIViewController *SGStageSettingsPage(BOOL linksToKaraoke) {
         [picker refresh];
         return picker;
     };
+    SGModRow *width = numberRow(@"Instruments width", SGKeyStageWidth, 0, 200, 5, ^NSString *(double value) { return percent(value); });
+    width.neutral = @100;
     NSMutableArray<SGModSection *> *sections = [NSMutableArray arrayWithObjects:
         SGNotedSection(nil, @[on, status, venue,
             numberRow(@"Room", SGKeyStageRoom, 0, 100, 5, ^NSString *(double value) { return percent(value); }),
-            numberRow(@"Instruments width", SGKeyStageWidth, 0, 200, 5, ^NSString *(double value) { return percent(value); }),
+            width,
         ], @"Best with headphones. Uses more battery and can warm the iPhone."),
         SGNotedSection(@"Head tracking", @[head, front],
                        @"Needs AirPods Pro, AirPods Max, or AirPods 3 or later. Turned away for this long, the stage comes back in front of you."),
