@@ -149,9 +149,11 @@ static UIViewController *lyricsPage(void) {
     if (!redesigned) [more insertObject:SGGlassLyricsRow() atIndex:0];
     SGModRow *sing = SGIndexedPageRow(@"Karaoke", ^UIViewController *{ return SGSingSettingsPage(); });
     sing.value = ^NSString *{ return SGSingSummary(); };
+    NSMutableArray<SGModRow *> *first = [NSMutableArray arrayWithObject:SGWithTile(sing, @"music.mic", UIColor.systemRedColor)];
+    // In Spotify's own look with nothing on that gets the lyrics, the window has none and is offered nowhere.
+    if (SGKaraokeRuns()) [first addObject:SGWithTile(SGLyricsPiPSettingsRow(), @"pip", UIColor.systemTealColor)];
     NSMutableArray<SGModSection *> *sections = [NSMutableArray arrayWithObjects:
-                                                SGSection(nil, @[SGWithTile(sing, @"music.mic", UIColor.systemRedColor),
-                                                                 SGWithTile(SGLyricsPiPSettingsRow(), @"pip", UIColor.systemTealColor)]),
+                                                SGSection(nil, first),
                                                 SGLyricsSourcesSection(redesigned), nil];
     SGModSection *timing = SGNotedSection(@"Timing", @[SGLyricsDelayRow()],
         @"Every line shows this much later than the song, for Bluetooth headphones that play a little behind the lyrics. Applies at once.");
