@@ -50,16 +50,18 @@ NSArray<SGModSection *> *SGNativePlayerScreenSections(void) { return @[]; }
 NSArray<NSDictionary *> *SGBlockedArtists(void) { return @[]; }
 NSArray<NSDictionary *> *SGBlockedSongs(void) { return @[]; }
 
-NSString *SGDSPSummary(void) { return @"Off"; }
-NSString *SGAutoMixSummary(void) { return @"Off"; }
-NSString *SGSingSummary(void) { return @"Off"; }
+// How often the values beside the chevrons were asked for (main.m's `ticks`).
+NSUInteger SGHarnessReads;
+NSString *SGDSPSummary(void) { SGHarnessReads++; return @"Off"; }
+NSString *SGAutoMixSummary(void) { SGHarnessReads++; return @"Off"; }
+NSString *SGSingSummary(void) { SGHarnessReads++; return @"Off"; }
 // An iPhone that reads headphone motion, with Spatial voice off.
 BOOL SGSingSpatialAvailable(void) { return YES; }
 BOOL SGSingSpatial(void) { return NO; }
-NSString *SGVibrationsSummary(void) { return @"Off"; }
+NSString *SGVibrationsSummary(void) { SGHarnessReads++; return @"Off"; }
 SGRPlayerBackgroundKind SGRPlayerBackground(void) { return SGRPlayerBackgroundStill; }
 NSArray<NSString *> *SGRPlayerBackgroundNames(void) { return @[@"Still"]; }
-NSString *SGRLyricsLookSummary(void) { return @"Apple Music"; }
+NSString *SGRLyricsLookSummary(void) { SGHarnessReads++; return @"Apple Music"; }
 
 void SGCheckForUpdate(BOOL force) {}
 void SGWatchForUpdates(void) {}

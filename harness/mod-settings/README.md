@@ -22,6 +22,11 @@ tab bar and the now playing bar:
     xcrun simctl launch <udid> com.vitrine.modsettingsharness redesign bars sampler scroll=560 toggle=3.0
     xcrun simctl launch <udid> com.vitrine.modsettingsharness redesign bars search type=player
 
+`ticks` logs how often the values on screen are read in 2.5 s. They have to be read again after a search is closed, also
+when a result was opened in between:
+
+    xcrun simctl launch --console-pty <udid> com.vitrine.modsettingsharness redesign search type=player tap=0.0 back close scroll=500 ticks
+
 `gated` pushes a page of `SGModPage` itself: a switch over ten rows, then a section with a heading and a note
 whose twelve rows show only while the switch is on, then a row that `later` lets come by itself. `layout` logs
 the scroll offset and each section's rows, heading and note heights; `top` scrolls back up.

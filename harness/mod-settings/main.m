@@ -18,7 +18,8 @@
 // let come; the page's ticker brings it), top (scrolled to the start), layout (the scroll offset, and each
 // section's rows and heading and note heights, to the log), needs (the Lock screen artwork section below iOS
 // 26), styles (the same section from iOS 26, with Lyrics chosen), tap=<section>.<row> (that row selected, and the alert it brings up logged), rows (the row the mod adds to
-// Spotify's settings list and drawer, after each list is emptied of its subviews, counted to the log).
+// Spotify's settings list and drawer, after each list is emptied of its subviews, counted to the log), ticks (how often
+// the values on screen are read in the next 2.5 s: 0 on a page whose values stand still).
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
@@ -32,6 +33,7 @@
 @end
 
 BOOL SGHarnessWarning;
+extern NSUInteger SGHarnessReads;
 
 static void findViews(UIView *root, Class kind, NSMutableArray *found) {
     if ([root isKindOfClass:kind]) [found addObject:root];
@@ -322,6 +324,11 @@ static void addBars(UIWindow *window) {
             NSLog(@"[harness] section %ld: %ld rows, heading %.0f pt, note %.0f pt", (long)section, (long)[table numberOfRowsInSection:section],
                   [table rectForHeaderInSection:section].size.height, [table rectForFooterInSection:section].size.height);
         }
+    } else if ([verb isEqualToString:@"ticks"]) {
+        NSUInteger before = SGHarnessReads;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            NSLog(@"[harness] ticks: %lu values read in 2.5 s", (unsigned long)(SGHarnessReads - before));
+        });
     } else if ([verb isEqualToString:@"dump"]) {
         NSLog(@"[harness] Redesigned UI stored %d", SGRedesignedUIStored());
         for (NSInteger section = 0; section < table.numberOfSections; section++) {

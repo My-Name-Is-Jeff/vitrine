@@ -273,6 +273,7 @@ static NSInteger score(SGModSearchEntry *entry, NSArray<NSString *> *words, NSSt
     BOOL _filtering;
     BOOL _barShown;
     CGFloat _keyboardTop;   // how much of the bottom of the page the keyboard covers
+    CGFloat _barsRoom;   // what the tab bar and the player bar take, measured once a layout: it walks the whole window
     CGFloat _restOffset;    // where the settings were when the search began
 }
 
@@ -361,7 +362,7 @@ static NSArray<NSString *> *historyIdentity(SGModSearchEntry *entry) {
 // From the foot of the page to the bottom of the field: the tab bar, the player bar and the restart bar, or the keyboard.
 - (CGFloat)searchLift {
     UITableView *table = self.tableView;
-    CGFloat bars = SGBarBottomInsetForView(table) + table.safeAreaInsets.bottom + MAX(kBarGap, SGRestartBarRoom(table));
+    CGFloat bars = _barsRoom + table.safeAreaInsets.bottom + MAX(kBarGap, SGRestartBarRoom(table));
     return MAX(bars, _keyboardTop > 0 ? _keyboardTop + kBarGap : 0);
 }
 
@@ -382,6 +383,7 @@ static NSArray<NSString *> *historyIdentity(SGModSearchEntry *entry) {
     UIView *host = self.navigationController.view;
     if (shown && _bar.superview != host) {
         _bar.alpha = 0;
+        _barsRoom = SGBarBottomInsetForView(self.tableView);
         [host addSubview:_bar];
         [UIView performWithoutAnimation:^{ [self placeSearch]; }];
     }
@@ -487,7 +489,8 @@ static NSArray<NSString *> *historyIdentity(SGModSearchEntry *entry) {
 - (void)updateSettingsInsets {
     SGHideRestartBar(self, _filtering);   // the search field and the keyboard take its place
     UITableView *table = self.tableView;
-    SGPlaceRestartBar(table, SGBarBottomInsetForView(table));
+    _barsRoom = SGBarBottomInsetForView(table);
+    SGPlaceRestartBar(table, _barsRoom);
     UIEdgeInsets inset = table.contentInset;
     // Less what the system adds: the safe area, and the keyboard while it is up.
     CGFloat bottom = MAX(0, self.searchLift + kBarHeight + kBarGap - (table.adjustedContentInset.bottom - inset.bottom));

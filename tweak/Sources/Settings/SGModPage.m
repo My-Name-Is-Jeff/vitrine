@@ -903,6 +903,7 @@ static void markRestartRows(NSArray<SGModSection *> *sections, BOOL page) {
         _hasVisiblePredicates |= (row.visible != nil);
     }
     [self.tableView reloadData];
+    if (self.viewIfLoaded.window) [self startTicker];   // the settings back after a search may be the first rows that tick
 }
 
 - (void)showSearchFocus {
@@ -1288,11 +1289,16 @@ BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections) {
             if (context.isCancelled) [self.tableView selectRowAtIndexPath:left animated:NO scrollPosition:UITableViewScrollPositionNone];
         }]) fade(nil);
     }
+    [self startTicker];
+}
+
+- (void)startTicker {
+    // A canceled back swipe appears the page again without it ever disappearing, so the old timer goes first.
+    [_ticker invalidate];
+    _ticker = nil;
     if (!_live) return;
     // The counters climb while the page is open; the labels are written straight into the cells so
-    // that a reload never lands under a switch being dragged. A canceled back swipe appears the
-    // page again without it ever disappearing, so the old timer goes first.
-    [_ticker invalidate];
+    // that a reload never lands under a switch being dragged.
     _ticker = [NSTimer scheduledTimerWithTimeInterval:1 target:self selector:@selector(tick) userInfo:nil repeats:YES];
     _ticker.tolerance = 0.1;
 }
