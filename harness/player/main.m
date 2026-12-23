@@ -54,6 +54,7 @@ void SGRHarnessPlayFrom(NSInteger ms);
 void SGRHarnessSetTrack(NSString *uri, NSString *imageURI, BOOL paused);
 // ../tabbar/touch.m: a finger's touches, through UIKit's own recognizers.
 extern void SGHarnessHold(UIWindow *window, CGPoint point, NSTimeInterval seconds);
+extern void SGHarnessTap(UIWindow *window, CGPoint point);
 
 static NSString *scenario(void) {
     const char *value = getenv("HARNESS_SCENARIO");
@@ -655,6 +656,7 @@ static void checkScrubber(SGRPlayerScrubber *bar) {
     else if ([scenario() isEqualToString:@"cover"]) [self runCoverChecks];
     else if ([scenario() isEqualToString:@"immersive"]) [self runImmersiveChecks];
     else if ([scenario() isEqualToString:@"settings"]) [self runSettingsChecks];
+    else if ([scenario() isEqualToString:@"taps"]) [self runTapChecks];
     else if ([scenario() isEqualToString:@"preview"]) [self runPreviewChecks];
     else if ([scenario() isEqualToString:@"seek"]) [self runSeekChecks];
     else if ([scenario() isEqualToString:@"visualiser"]) [self runVisualiserChecks];
@@ -1244,6 +1246,52 @@ static void pickBackground(UITableView *table, NSInteger index) {
         if ([card isKindOfClass:UIControl.class] && card.tag == index) return [card sendActionsForControlEvents:UIControlEventTouchUpInside];
     }
     NSLog(@"[harness] settings: no card for background %ld", (long)index);
+}
+
+// A finger's tap on one background after another, the green ring followed on every frame: it dips about its picture's
+// middle with the card and comes back, and goes nowhere else.
+- (void)runTapChecks {
+    __block UINavigationController *nav;
+    __block UIView *followed = nil;
+    __block CGFloat rest = 0, least = 0, most = 0, apart = 0;
+    UITableView *(^table)(void) = ^{ return ((UITableViewController *)nav.topViewController).tableView; };
+    after(1, ^{
+        nav = [[UINavigationController alloc] initWithRootViewController:SGRPlayerSettingsPage(@[])];
+        nav.modalPresentationStyle = UIModalPresentationFullScreen;
+        [self.window.rootViewController presentViewController:nav animated:NO completion:nil];
+    });
+    CGRect (^shown)(UIView *) = ^(UIView *view) {
+        CALayer *layer = view.layer.presentationLayer;
+        return [layer convertRect:layer.bounds toLayer:view.window.layer.presentationLayer];
+    };
+    [NSTimer scheduledTimerWithTimeInterval:1 / 60.0 repeats:YES block:^(NSTimer *timer) {
+        if (!followed.window) return;
+        CGRect ring = shown([followed valueForKey:@"ring"]), picture = shown([followed valueForKey:@"picture"]);
+        CGFloat off = CGRectGetMidY(ring) - rest;
+        least = MIN(least, off);
+        most = MAX(most, off);
+        apart = MAX(apart, fabs(CGRectGetMidY(ring) - CGRectGetMidY(picture)));
+    }];
+    NSArray<NSNumber *> *picks = @[@2, @1, @3, @2, @0];
+    [picks enumerateObjectsUsingBlock:^(NSNumber *pick, NSUInteger i, BOOL *stop) {
+        after(2.5 + 1.5 * i, ^{
+            for (UIView *card in backgroundStrip(table()).subviews) {
+                if ([card isKindOfClass:UIControl.class] && card.tag == pick.integerValue) followed = card;
+            }
+            CGRect picture = shown([followed valueForKey:@"picture"]);
+            rest = CGRectGetMidY(shown([followed valueForKey:@"ring"]));
+            least = most = apart = 0;
+            SGHarnessTap(followed.window, CGPointMake(CGRectGetMidX(picture), CGRectGetMidY(picture)));
+        });
+        after(2.5 + 1.5 * i + 1.3, ^{
+            [self expect:SGRPlayerBackground() == pick.integerValue && most < 1 && least > -1 && apart < 0.5 step:SGRPlayerBackgroundNames()[pick.unsignedIntegerValue]
+                  detail:[NSString stringWithFormat:@"the ring's middle went %.1f to %.1f pt, %.1f from its picture's", least, most, apart]];
+            followed = nil;
+        });
+    }];
+    after(2.5 + 1.5 * picks.count, ^{
+        NSLog(@"[harness] taps checks: %lu of %lu right -- %@", (unsigned long)(self->_checks - self->_failures), (unsigned long)self->_checks, self->_failures ? @"FAIL" : @"PASS");
+    });
 }
 
 // The Player page over the player, its card checked for each background the Background row picks.

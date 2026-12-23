@@ -227,7 +227,10 @@ static CGFloat noteRoom(SGModRow *row, CGFloat width) {
         CGFloat column = columnWidth(card.name.text, picture);
         [self drawCard:card size:picture];
         card.picture.bounds = (CGRect){CGPointZero, picture};
-        card.frame = CGRectMake(x, 0, column, cardHeight);
+        // Not its frame: a pick lays the cell out while the card is still scaled by the press, and a frame set then leaves
+        // it larger, its picture and ring jumping, until the next layout.
+        card.bounds = CGRectMake(0, 0, column, cardHeight);
+        card.center = CGPointMake(x + column / 2, cardHeight / 2);
         [card setNeedsLayout];
         x += column + kCardGap;
     }
