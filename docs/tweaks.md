@@ -1295,21 +1295,22 @@ In a test of 101 requests (2026-12-22), a language model judged that on average 
 
 The listener may have songs queued when the DJ starts. The mod puts the DJ's songs before them. To do so it rewrites Spotify's queue, and from
 then on Spotify treats the listener's songs as part of the session: it drops them when the listener plays something else, such as an album. So the
-mod stores the listener's songs, and puts them back when the session is over, or when Spotify was closed and opened during it. This stored list is called the **saved queue** below. `SGDJKeeper.m` keeps it, in the setting
+mod stores the listener's songs, and puts them back when the session is over, or when Spotify was closed and opened during it. This stored list is called the **saved queue** below. It holds the songs
+queued before the DJ started and those queued since. `SGDJKeeper.m` keeps it, in the setting
 `spotifyglass.vitrineDJ.memory`. How Spotify treats a queue was observed in Spotify 9.1.90 in the simulator. The rules for the saved
 queue have run only in the test program `harness/vitrine-dj`, against a stand-in for Spotify's player, see "What was tested, and what was not".
 
 During a session the mod writes Spotify's queue in this order: songs queued since the DJ started, the DJ's songs, songs queued before it
 started, and last the songs Spotify adds by itself when a queue runs out (autoplay). It does so when the session starts, for each new
 set, and after Spotify was closed. A song of the listener's that they move above the DJ's counts as queued since the DJ started, so it stays there.
-The next set is added before the DJ's songs run out, so a session does not normally reach autoplay.
+The next set is added before the DJ's songs run out, so the songs behind them normally wait until the session is over.
 
 - **A session starts** with `playContext:options:` on Spotify's player. This takes the address (URI) of what to play, such as an
   album's. The mod makes one up, `spotify:internal:vitrine-dj:<id>`. No server knows it, so Spotify plays the songs the mod gives it and
   cannot load more for that address.
 - **More sets:** when under three of the DJ's songs are left, the mod adds the next set to the queue with the player's `setQueue:`.
 - **The session is over** when Spotify plays from another address.
-- **Whose song it is:** each song in Spotify's queue has an id, the uid. The mod sets those of the DJ's songs, and starts them with the
+- **Whose song it is:** each song in Spotify's queue has an id, the uid. The mod makes the uids of the DJ's songs, and each begins with the
   session's address. Those of songs it puts back during a session start with `vitrine-`. Spotify makes the others.
 - **After the session** the mod adds the songs that were not played, in their order, with the player's `addToQueue:`.
 - **When Spotify is closed and opened during a session,** the session is there again,
@@ -1330,13 +1331,13 @@ Special cases:
   order. Spotify also refuses a write when the queue changed after the mod read it (its error is "Conflict"). In both cases the mod reads the queue
   and tries again every second, five times at most. At the next song or pause it starts over with five more. A command that Spotify does not
   answer counts as failed after 15 s.
-- **When Vitrine DJ is switched off** while songs are in the saved queue, they are put back at the next launch. When it is empty, no code of the DJ's
+- **When Vitrine DJ is switched off** while songs are in the saved queue, they are put back at the next launch. When Vitrine DJ is off and the saved queue is empty, no code of the DJ's
   queue runs.
 - **Other devices:** the phone picks the sets, so its Spotify has to stay open. The DJ can be started while another Spotify Connect device
   plays: the songs play there, and new sets are written into that device's queue. The listener can then move playback to the phone.
   Moving a session from the phone to another device failed the one time it was tried, see "What was tested, and what was not".
 - **Two phones with Vitrine DJ on one account:** each phone has a saved queue. Both see what the account plays, and recognise a DJ session by
-  its address. The phone that started the session puts the songs back when it is over. The other phone waits 20 s and puts back what is
+  its address. The other phone fills its saved queue with the listener's songs that it sees in Spotify's queue during that session. The phone that started the session puts the songs back when it is over. The other phone waits 20 s and puts back what is
   missing then, in case Spotify was closed on the first phone. A phone does not add a song that is in Spotify's queue again, or was played since.
 - **Repeat:** with repeat on, Spotify queues songs that the session has already played once more, with the same uids. The mod removes them.
 - **Known limits:**

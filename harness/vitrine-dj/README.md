@@ -33,7 +33,7 @@ It prints each check, and at the end `all passed` or how many failed. Two more c
 ## queue.m
 
 When the DJ starts, the listener may have songs queued. They wait behind the DJ's songs, and Spotify drops them when the
-listener starts something else, such as an album. `SGDJKeeper.m` stores them, and puts them back after that, or when Spotify was closed and opened
+listener starts something else, such as an album. `SGDJKeeper.m` stores them, and puts them back once that plays, or when Spotify was closed and opened
 during the DJ's session. `queue.m` runs that file against a stand-in for Spotify's player, on a
 made-up clock, so that waits of many seconds take no time. The stand-in can refuse a command, carry it out late, carry it out and
 never answer, or lose it. Spotify can also be closed at any moment.
@@ -56,22 +56,25 @@ compares the songs the listener queued with those that played or are in the queu
 
     ok    4000 sessions at random (one device, closing keeps what was queued by hand, uids are new; in 254 a removed song came back, in 0 a song came twice)
 
-- **All eight lines should say `ok`.** One says `FAIL` when a song was lost, or came twice with one device. The program makes the same runs every
-  time, so a failure comes from a change to the code. With 320,000 runs in place of the 32,000, 16 fail (2026-12-22), each with a song that was queued more than once.
-- **The two numbers at the end of a line** count known limits. With two devices a song can come twice, because both put it back at the same time.
+- **All eight lines should say `ok`.** One says `FAIL` when a song was lost, or came twice with one device. A song that was queued more than once counts as lost only
+  when no copy of it is left. The program makes the same runs every
+  time, so a failure comes from a change to the code. Changing 4000 to 40000 in the last lines of `queue.m` makes ten times as many runs. Of those, 16 fail
+  (2026-12-22), each with a song that was queued more than once, so compare with that number.
+- **The two numbers at the end of a line** count known limits. A removed song comes back mostly when it was removed while Spotify was suspended, so
+  that `SGDJKeeper.m` did not hear of it. With two devices a song can come twice, because both put it back at the same time.
   Note the numbers before a change to `SGDJKeeper.m`: it should not raise them.
-- **Two known limits are not reported.** A song that was queued more than once can lose some of its copies. A song that was queued while Spotify was
+- **Two known limits are not reported.** A song that was queued more than once can lose copies while at least one is left. A song that was queued while Spotify was
   suspended is lost when Spotify is then closed.
 
 [docs/tweaks.md](../../docs/tweaks.md#playing-and-the-listeners-queue) has the full list, under "Known limits".
 
-For the first few runs that fail, the program prints a line such as this:
+For the first few runs that fail, the program prints a line such as this one from the longer run:
 
     seed 29177: -w after 1 1 0 6 13 9 10 3 12 12 8 11 5 11 4 12 7 12 9 0 1 6 2 5 5
 
 The `seed` is the run's number. `-w` means that the song named w was lost, `+w` that it came twice. The numbers are the steps, and the function
-`random_` in `queue.m` shows what each does. To run one seed alone, such as 19, change the first loop in `random_` to
-`for (int seed = 19; seed < 20; seed++)`, build again, and change it back afterwards. It then runs once for each of the eight combinations.
+`random_` in `queue.m` shows what each does. To run that seed alone, change the first loop in `random_` to
+`for (int seed = 29177; seed < 29178; seed++)`, build again, and change it back afterwards. It then runs once for each of the eight combinations.
 
 ## requests.json
 
