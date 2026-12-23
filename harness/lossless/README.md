@@ -86,5 +86,8 @@ selector has no automatic registration or settings switch.
 
 ## Files and quality on the Mac
 
-`files-build.sh` builds `files.m` with the production `LosslessQuality.x`, runs it on the Mac with no simulator, and exits 0 when all passed.
-It checks that Spotify's streaming quality comes back for cellular and Wi-Fi each on its own.
+`files-build.sh` builds `files.m` with the production `LosslessQuality.x`, `Lossless.x` and `SGLosslessStore.m`, runs it on
+the Mac with no simulator, and exits 0 when all passed. The player, the preferences and the anchor are stood in for.
+It checks that Spotify's streaming quality comes back for cellular and Wi-Fi each on its own, and that it is
+lowered only for a file that can take over: not for AAC, another length, a song of unknown length, or a file that did
+not match earlier in the session.
