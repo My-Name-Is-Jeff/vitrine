@@ -43,7 +43,7 @@ static const CGFloat kColumnLeft = 0.495, kColumnRight = 0.944, kTallest = 480;
 static const CGFloat kHeadRow = 0.222, kBarRow = 0.372, kPlayRow = 0.524, kPlayRowAlone = 0.6, kVolumeRow = 0.675, kFootRow = 0.862;
 static const CGFloat kLinesHeadRow = 0.135, kLinesTop = 0.235, kLinesBottom = 0.815, kAloneTop = 0.06, kAloneBottom = 0.95;
 static const CGFloat kCoverShare = 0.93;   // of the column's left: the picture is no wider than this
-static const CGFloat kButton = 44, kBarTouch = 52, kVolumeHeight = 32, kHeadGap = 46;
+static const CGFloat kButton = 44, kBarTouch = 52, kVolumeHeight = 32, kHeadGap = 46, kCloseDrag = 60;
 static const CGFloat kPlaySize = 38, kSkipSize = 28, kJumpSize = 26, kModeSize = 18, kFootSize = 20, kMoreSize = 20, kAddSize = 22;
 static const NSTimeInterval kLandscapeRest = 4, kProgressTick = 0.5;
 static const double kJump = 15;   // seconds, an episode's two buttons
@@ -230,8 +230,8 @@ static id<SPTPlayer> player(void) {
     _wake.enabled = NO;
     [view addGestureRecognizer:_wake];
     if (SGRAppTurns()) {
-        UISwipeGestureRecognizer *down = [[UISwipeGestureRecognizer alloc] initWithTarget:self action:@selector(swipedDown)];
-        down.direction = UISwipeGestureRecognizerDirectionDown;
+        // Not a swipe recognizer, which gives up on a finger that takes half a second.
+        UIPanGestureRecognizer *down = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(draggedDown:)];
         down.delegate = self;
         [view addGestureRecognizer:down];
     }
@@ -513,8 +513,9 @@ static id<SPTPlayer> player(void) {
 
 // A swipe down closes the player onto an app on its side: Spotify's own arrow, under this screen, which goes once the player
 // has (followPlayer).
-- (void)swipedDown {
-    [closeControl() sendActionsForControlEvents:UIControlEventTouchUpInside];
+- (void)draggedDown:(UIPanGestureRecognizer *)pan {
+    if (pan.state != UIGestureRecognizerStateEnded || [pan velocityInView:self.view].y < 0) return;
+    if ([pan translationInView:self.view].y > kCloseDrag) [closeControl() sendActionsForControlEvents:UIControlEventTouchUpInside];
 }
 
 // VoiceOver's two-finger scrub.
@@ -632,6 +633,13 @@ static id<SPTPlayer> player(void) {
     if (touching == _touching) return;
     _touching = touching;
     if (!_alone) [self restartRest];
+}
+
+// Across, a finger is on the progress bar or the volume.
+- (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)recognizer {
+    if (recognizer == _wake) return YES;
+    CGPoint velocity = [(UIPanGestureRecognizer *)recognizer velocityInView:self.view];
+    return velocity.y > fabs(velocity.x);
 }
 
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)recognizer shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)other {
