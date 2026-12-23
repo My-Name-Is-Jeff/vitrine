@@ -941,6 +941,10 @@ static void whenNamed(NSString *trackID, NSTimeInterval waited) {
     });
 }
 
+BOOL SGLyricsFetching(NSString *trackID) {
+    return trackID && sg_waiting[trackID] != nil;
+}
+
 void SGLyricsFetch(NSString *trackID, void (^done)(SGLyricsResult *result)) {
     setUp();
     dispatch_async(dispatch_get_main_queue(), ^{
