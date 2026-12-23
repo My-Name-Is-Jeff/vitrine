@@ -12,7 +12,8 @@ plain. Run the commands here outside the sandbox.
 Each check prints a line that starts with `ok` or `FAIL`. In a run that passes, the last line is `all passed`.
 It checks the lines and texts of a scene, the times at which a picture changes, where the skip buttons land, and
 that the words stand out from the background. It writes one PNG per shape and state to `build/`, and prints what
-a backdrop, a line's layout and one step of a word cost on this Mac's CPU, which says nothing about a phone.
+a backdrop, a line's layout and one step of a word cost on this Mac's CPU at 320, 720 and 1080 wide,
+which says nothing about a phone.
 
 ## The window
 
@@ -25,7 +26,8 @@ the UDID of a booted iPad simulator:
 `pictures`, the default, takes about 75 seconds. It starts and stops the window, pauses, changes to songs without
 lyrics, timed by the line and timed by the word, and counts the pictures given to the display layer: about 14 a second
 while a word fills, none while paused. A picture given from inside giving a picture fails at once: that recursion
-crashed Spotify on 2026-12-22.
+crashed Spotify on 2026-12-22. It also checks that a picture has as many pixels as the screen has under the
+window: AVKit reports the window's width in points on the simulator (335 on a screen of two pixels a point).
 
 `buttons` closes the window as its close button does, over a song that plays and one that is paused, and presses pause
 and play. Closing must leave the song as it was.

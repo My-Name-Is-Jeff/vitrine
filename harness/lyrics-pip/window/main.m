@@ -153,7 +153,8 @@ void SGShowNotice(UIViewController *owner, NSString *title, NSString *message) {
 #pragma mark - what is watched
 
 static NSInteger sg_pictures, sg_sizes, sg_depth;      // main thread
-static CGSize sg_picture;
+static CGSize sg_picture, sg_widest;
+static CGFloat sg_window_width;                          // as last reported
 static NSMutableOrderedSet<NSString *> *sg_ways;
 
 // The stack from the call just made out to the window's own call around it; nil when nothing of the system's is between.
@@ -200,6 +201,7 @@ static void watchPictures(void) {
     method_setImplementation(method, imp_implementationWithBlock(^(id self, CMSampleBufferRef sample) {
         CMVideoDimensions size = CMVideoFormatDescriptionGetDimensions(CMSampleBufferGetFormatDescription(sample));
         sg_picture = CGSizeMake(size.width, size.height);
+        if (size.width > sg_widest.width) sg_widest = sg_picture;
         sg_pictures++;
         if (++within > 20) {
             check(NO, [NSString stringWithFormat:@"a picture is given from inside giving a picture, %ld deep:\n      %@", (long)within, way()]);
@@ -214,6 +216,7 @@ static void watchPictures(void) {
     void (*told)(id, SEL, id, CMVideoDimensions) = (void (*)(id, SEL, id, CMVideoDimensions))method_getImplementation(method);
     method_setImplementation(method, imp_implementationWithBlock(^(id self, id pip, CMVideoDimensions size) {
         sg_sizes++;
+        sg_window_width = size.width;
         if (within < 3 && sg_sizes < 60) say([NSString stringWithFormat:@"  the window says %d x %d%@, the last picture was %@", size.width, size.height,
                             within ? @" while a picture is given" : @"", NSStringFromCGSize(sg_picture)]);
         told(self, selector, pip, size);
@@ -349,6 +352,17 @@ static void pictures(void) {
     say(@"start, on a song timed by the word");
     toggle(YES, @"the window comes up");
     rate(@"timed by the word", 11, 17);
+
+    // As many pixels as the screen has under the window, which is reported in points. Then one pulled large by hand.
+    onMain(^{
+        CGFloat scale = sg_window.traitCollection.displayScale;
+        check(sg_picture.width >= sg_window_width * scale - 16, [NSString stringWithFormat:@"%.0f pixels for a window %.0f points wide", sg_picture.width, sg_window_width]);
+        sg_widest = CGSizeZero;
+        id window = [NSClassFromString(@"SGLyricsPiP") valueForKey:@"shared"];
+        [window pictureInPictureController:[window valueForKey:@"_pip"] didTransitionToRenderSize:(CMVideoDimensions){467, 263}];
+    });
+    [NSThread sleepForTimeInterval:0.5];
+    onMain(^{ check(sg_widest.width >= 467 * sg_window.traitCollection.displayScale - 16, [NSString stringWithFormat:@"%.0f pixels for one 467 points wide", sg_widest.width]); });
 
     say(@"pause and resume");
     onMain(^{ [SGPlayer() pause:nil]; });

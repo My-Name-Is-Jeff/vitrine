@@ -1,6 +1,7 @@
 // The Picture in Picture window's lyrics drawn by the tweak's own SGLyricsPiPFrame.m: what each scene shows, when the
 // next picture is due, where the skip buttons land, how far the sweep has come in the pixels, and what a picture costs
 // to draw. Each scene is kept as a PNG in build/ to look at. Exits 1 on any failure. The lines are made up.
+#import <time.h>
 #import <ImageIO/ImageIO.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import "Shared/Lyrics/KaraokeLines.h"
@@ -103,6 +104,9 @@ static Measure draw(NSString *name, SGLyricsPiPScene *scene, NSInteger ms, SGLyr
     return measure;
 }
 
+// This thread's own time, in ms: what else the Mac does is not in it.
+static double cpu(void) { return clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) / 1e6; }
+
 int main(int argc, const char **argv) {
     @autoreleasepool {
         sg_cover = coverAt(argc > 1 ? @(argv[1]) : nil);
@@ -180,20 +184,23 @@ int main(int argc, const char **argv) {
         check(told.white > 0, @"a song without lyrics shows its name");
 
         printf("cost on this Mac's CPU, not a phone's\n");
-        CGSize size = SGLyricsPiPSize(SGLyricsPiPWide, 720);
-        CFAbsoluteTime from = CFAbsoluteTimeGetCurrent();
-        CGImageRef backdrop = SGLyricsPiPBackdrop(sg_cover, size, SGLyricsPiPCover);
-        printf("  backdrop, once a song     %.2f ms\n", (CFAbsoluteTimeGetCurrent() - from) * 1000);
-        from = CFAbsoluteTimeGetCurrent();
-        SGLyricsPiPFrame *frame;
-        for (int i = 0; i < 100; i++) frame = [[SGLyricsPiPFrame alloc] initWithScene:scene size:size textScale:1 contrast:NO backdrop:backdrop];
-        printf("  layout, once a line       %.2f ms\n", (CFAbsoluteTimeGetCurrent() - from) * 10);
-        NSMutableData *pixels = [NSMutableData dataWithLength:(size_t)(size.width * size.height) * 4];
-        from = CFAbsoluteTimeGetCurrent();
-        for (int i = 0; i < 1000; i++) [frame drawAt:6500 + i * 3 smooth:YES into:pixels.mutableBytes bytesPerRow:(size_t)size.width * 4];
-        double each = CFAbsoluteTimeGetCurrent() - from;
-        printf("  a step of the sweep       %.2f ms, %.2f %% of a core at 15 a second\n", each, each * 1.5);
-        CGImageRelease(backdrop);
+        for (NSNumber *width in @[@320, @720, @1080]) {
+            CGSize size = SGLyricsPiPSize(SGLyricsPiPWide, width.doubleValue);
+            double from = cpu();
+            CGImageRef backdrop = SGLyricsPiPBackdrop(sg_cover, size, SGLyricsPiPCover);
+            double once = cpu() - from;
+            from = cpu();
+            SGLyricsPiPFrame *frame;
+            for (int i = 0; i < 100; i++) frame = [[SGLyricsPiPFrame alloc] initWithScene:scene size:size textScale:1 contrast:NO backdrop:backdrop];
+            double line = (cpu() - from) / 100;
+            NSMutableData *pixels = [NSMutableData dataWithLength:(size_t)(size.width * size.height) * 4];
+            from = cpu();
+            for (int i = 0; i < 1000; i++) [frame drawAt:6500 + i * 3 smooth:YES into:pixels.mutableBytes bytesPerRow:(size_t)size.width * 4];
+            double each = (cpu() - from) / 1000;
+            printf("  %4d wide: backdrop, once a song %.2f ms; layout, once a line %.2f ms; a step of the sweep %.3f ms, %.2f %% of a core at 15 a second\n",
+                   width.intValue, once, line, each, each * 1.5);
+            CGImageRelease(backdrop);
+        }
     }
     printf(failures ? "FAILED: %d\n" : "all passed\n", failures);
     return failures ? 1 : 0;

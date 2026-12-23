@@ -30,11 +30,11 @@ static const NSTimeInterval kGiveUp = 6, kAskAgain = 0.1;
 static const CFTimeInterval kCoverSoon = 5, kCoverAgain = 5;
 // The player takes a moment to do as it is told: for this long the window goes by what it was told.
 static const NSTimeInterval kTold = 1.5;
-// The first picture's width, before the window says how large it is drawn, and the most and least drawn.
-static const CGFloat kFirstWidth = 720, kMostWidth = 1080, kLeastWidth = 320;
+// The least and most drawn, in pixels. The least is sharp in the window's usual size, and what it starts with.
+static const CGFloat kLeastWidth = 720, kMostWidth = 1080;
 // The width the window reports is the last picture's as it fits there, a few pixels off for the picture's even sides.
 // Following those would make each picture smaller than the one before, without end.
-static const CGFloat kSameWidth = 8;
+static const CGFloat kSameWidth = 16;
 
 @interface SGLyricsPiPLayerView : UIView
 @end
@@ -69,6 +69,7 @@ static BOOL locked(void) {
     BOOL _behind;            // Spotify is in the background
     BOOL _left;              // and not by locking the phone over it
     CGFloat _width;
+    int32_t _reported;       // the window's, as AVKit last said
 
     SGLyricsPiPFrame *_frame;
     NSString *_frameKey, *_track;
@@ -163,7 +164,8 @@ static UIWindow *spotifysWindow(void) {
 - (void)prepare {
     UIWindow *window = spotifysWindow();
     if (!window) return;
-    _width = kFirstWidth;
+    _width = kLeastWidth;
+    _reported = 0;
     _host = [SGLyricsPiPLayerView new];
     _host.userInteractionEnabled = NO;
     _host.accessibilityElementsHidden = YES;
@@ -499,7 +501,9 @@ static SGLyricsPiPScene *message(NSString *title, NSString *artist, NSString *no
 }
 
 - (void)pictureInPictureControllerWillStopPictureInPicture:(AVPictureInPictureController *)pip {
-    if (pip == _pip) _closing = YES;
+    if (pip != _pip) return;
+    _closing = YES;
+    SGLog(@"lyrics pip: closing, last reported %d wide, %.0f pixels a point here, drawn %.0f wide", _reported, _host.traitCollection.displayScale, _width);
 }
 
 - (void)pictureInPictureControllerDidStopPictureInPicture:(AVPictureInPictureController *)pip {
@@ -553,7 +557,10 @@ static SGLyricsPiPScene *message(NSString *title, NSString *artist, NSString *no
 
 - (void)pictureInPictureController:(AVPictureInPictureController *)pip didTransitionToRenderSize:(CMVideoDimensions)size {
     if (pip != _pip || size.width <= 0) return;
-    CGFloat width = MIN(MAX(size.width, kLeastWidth), kMostWidth);
+    _reported = size.width;
+    // In points on the simulator, whatever its type says. Should a phone say pixels, this draws more than it needs, up to
+    // the most.
+    CGFloat width = MIN(MAX(size.width * _host.traitCollection.displayScale, kLeastWidth), kMostWidth);
     if (fabs(width - _width) < kSameWidth) return;
     _width = width;
     // Later: this is also called from inside enqueueSampleBuffer:, where drawing gives the next picture, and so on.
