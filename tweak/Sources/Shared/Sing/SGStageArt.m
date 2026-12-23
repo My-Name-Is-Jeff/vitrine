@@ -264,7 +264,7 @@ UIBezierPath *SGStageBoards(SGStagePlan plan) {
         // The boards' ends, no two beside each other.
         for (CGFloat y = kApron - 20 - ((k * 5 + (side > 0 ? 3 : 0)) % 7) * 11; y > top; y -= 78) {
             [path moveToPoint:CGPointMake(side * x, y)];
-            [path addLineToPoint:CGPointMake(side * (x + board), y)];
+            [path addLineToPoint:CGPointMake(side * MIN(x + board, sqrt(r * r - MIN(0, y) * MIN(0, y))), y)];
         }
     }
     return path;
@@ -324,9 +324,10 @@ static void furnishStudio(SGStagePlan plan, UIBezierPath *lines, UIBezierPath *s
 
 static void furnishClub(SGStagePlan plan, UIBezierPath *lines, UIBezierPath *solids) {
     CGFloat w = plan.half - 2, t = plan.over - 2, u = plan.under - 2;
-    int rows = MAX(1, (int)((u - kApron) / 34));
+    int rows = MAX(1, (int)((u - kApron) / 34)), across = MAX(2, (int)((w - 47) / 46));
     // Small tables close to the stage, stools around them.
-    for (int row = 0; row < rows; row++) for (int side = -1; side <= 1; side += 2) for (CGFloat x = 54 - row % 2 * 23; x < w - 16; x += 46) {
+    for (int row = 0; row < rows; row++) for (int side = -1; side <= 1; side += 2) for (int k = 0; k < across; k++) {
+        CGFloat x = 31 + (k + 0.5) * (w - 47) / across;
         CGFloat y = kApron + (row + 0.5) * (u - kApron) / rows + 1;
         add(lines, circle(side * x, y, 6));
         for (int stool = 0; stool < 4; stool++) {
@@ -354,9 +355,8 @@ static void furnishHall(SGStagePlan plan, UIBezierPath *lines, UIBezierPath *sol
     CGFloat f = plan.reach + kApron, w = plan.bleed, u = plan.under - 2;
     // Rows about the stage's middle, with two aisles, from the stage's front to past the frame.
     CGFloat middle = -f * 0.62;
-    for (int row = 0; row < 14; row++) {
-        CGFloat r = kApron + 11 - middle + row * 10.5;
-        for (int seat = 0; seat < 60; seat++) for (int side = seat ? -1 : 1; side <= 1; side += 2) {
+    for (CGFloat r = kApron + 11 - middle; r < hypot(w, u - middle); r += 10.5) {
+        for (int seat = 0; seat * 7.6 < 1.75 * r; seat++) for (int side = seat ? -1 : 1; side <= 1; side += 2) {
             double angle = side * (seat + 0.5) * 7.6 / r, across = fabs(angle);
             if (fabs(across - 0.42) < 0.035 || across > 1.75) continue;
             CGFloat x = r * sin(angle), y = middle + r * cos(angle);
@@ -417,8 +417,8 @@ UIImage *SGStageVenuePicture(SGStageVenue venue, CGSize size) {
         SGStagePlan plan = {half, 0, 0, (half - kApron - 4) * SGStageZoom(venue), half + 5};
         plan.over = plan.reach + kApron + 12;
         // A room that goes on behind the listener fills the card; the others stand in its middle.
-        BOOL deep = venue == SGStageVenueClub || venue == SGStageVenueHall || venue == SGStageVenueOpenAir;
-        plan.under = deep ? size.height / scale - plan.over - 10 : 46;
+        BOOL deep = venue == SGStageVenueHall || venue == SGStageVenueOpenAir;
+        plan.under = deep ? size.height / scale - plan.over - 10 : venue == SGStageVenueClub ? 62 : 46;
         CGContextTranslateCTM(context, size.width / 2, (size.height - (plan.over + plan.under) * scale) / 2 + plan.over * scale);
         CGContextScaleCTM(context, scale, scale);
         [[UIColor colorWithWhite:0.2 alpha:1] setFill];

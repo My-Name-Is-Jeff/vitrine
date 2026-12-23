@@ -402,7 +402,7 @@ static void headMoved(CMDeviceMotion *motion) {
 }
 
 // iOS's own spatial audio (Spatialize Stereo, or a spatial headphone's own) on the route.
-static BOOL systemSpatial(void) {
+BOOL SGStageSystemSpatial(void) {
     for (AVAudioSessionPortDescription *port in AVAudioSession.sharedInstance.currentRoute.outputs) {
         if (port.spatialAudioEnabled) return YES;
     }
@@ -414,7 +414,7 @@ static BOOL systemSpatial(void) {
 static void updateHead(void) {
     SPTPlayerState *player = SGPlayerState();
     BOOL wanted = SGStageOn() && !SGSingMissing() && SGStageHead() && player.isPlaying && !player.isPaused;
-    BOOL listen = wanted && !systemSpatial();
+    BOOL listen = wanted && !SGStageSystemSpatial();
     if (listen == sg_headListening) return;
     sg_headListening = listen;
     SGLog(@"sing: the stage %@", listen ? @"follows the head" : wanted ? @"stands down for iOS's own spatial audio" : @"is ahead");

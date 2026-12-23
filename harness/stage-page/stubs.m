@@ -77,8 +77,11 @@ void SGSetStageSpot(SGStagePlace place, SGStageSpot spot) {
     NSLog(@"[harness] part %d at %.0f degrees, %.1f m", place, spot.degrees, spot.meters);
 }
 // A made-up song: a kit on the beat, a bass under it, a voice in phrases. quiet on the launch line: silence.
-BOOL sg_quiet;
+BOOL sg_quiet, sg_spatialize;
+NSUInteger sg_loudnessReads;
+BOOL SGStageSystemSpatial(void) { return sg_spatialize; }
 BOOL SGStageReadLoudness(float loudness[SGStageParts]) {
+    sg_loudnessReads++;
     if (sg_quiet || !SGStageOn()) return NO;
     double t = CACurrentMediaTime(), beat = fmod(t * 2, 1);
     loudness[SGStageVoice] = (float)(0.22 * fmax(0.02, sin(t * 0.9)) * (0.75 + 0.25 * sin(t * 7.3)));

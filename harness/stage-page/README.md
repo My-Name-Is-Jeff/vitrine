@@ -1,9 +1,9 @@
 # Stage page harness
 
 The Sing page (`tweak/Sources/Shared/Sing/SingSettings.m`) and the Stage page (`StageSettings.m`) under it, with its
-drawing (`SGStageView.m`), on the real Settings/ framework. `stubs.m` stands in for Sing's state (a model on the
+drawing (`SGStageView.m`, `SGStageArt.m`), on the real Settings/ framework. `stubs.m` stands in for Sing's state (a model on the
 phone, Sing off) and for HeadGestures' motion, which it plays from a script of the head's yaw at 25 motions a
-second while the drawing listens; it also answers Motion & Fitness's permission as the launch line says.
+second while the drawing listens. It makes up each part's loudness for the lights, and also answers Motion & Fitness's permission as the launch line says.
 
     ./build.sh
     xcrun simctl install <udid> build/StagePageHarness.app
@@ -35,6 +35,26 @@ stub logs each listener coming and going, and each part placed:
 
     xcrun simctl launch --console-pty <udid> com.vojta.stagepageharness model=2 on allowed head=sweep stage move=1.-60.55 dump pop
 
+More for the Stage page. `model=2` draws four parts, the other models two. `state=7` has the song playing, which the
+lights need. A part is `<part>.<degrees>.<tenths of a meter>`, degrees to the left below 0:
+
+- `venue=<0 to 5>` changes the venue as its picture does: Off, Voice only, Studio, Club, Concert hall, Open air.
+- `hold=<part>` keeps a part in the hand there, with its line and distance drawn.
+- `quiet` (setup) has the model resting, so no loudness is known. `reads` logs how often the lights asked for it since
+  the last `reads`: at most 20 times a second, and 0 under Reduce Motion.
+- `lowpower=1` and `lowpower=0` switch Low Power Mode, `spatial=1` and `spatial=0` iOS's Spatialize Stereo, each announced
+  off the main thread as iOS does. `spatialize` (setup) starts with Spatialize Stereo on.
+- `voiceover` calls what VoiceOver calls on every part, and logs what each then says. It is not VoiceOver itself.
+- `picture=<name>` draws the window into `<name>.png` in the app's Documents, for a `width=` wider than the screen.
+
+This logs about 20 reads a second, then 0 once Low Power Mode is on (the first `reads` after it still counts the 0.7 s before):
+
+    xcrun simctl launch --console-pty <udid> com.vojta.stagepageharness model=2 on state=7 stage reads wait wait reads lowpower=1 reads wait wait reads
+
+Increase Contrast: `xcrun simctl ui <udid> increase_contrast enabled` (and `disabled` after). Right to left and the largest text
+go after the actions: `-AppleLanguages "(ar)" -NSForceRightToLeftWritingDirection YES`, and
+`-UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL`.
+
 The Sing page's card: `state=7 playing` has Sing on and a made-up song's levels traced; `chunk=<ms>` moves the
 song's tenths on in renders that long, a part of a tenth out of step with the wall clock, as the engine's own do;
 `busy` holds the main thread up to 30 ms at a time; `none` is no track and none ever played, `last` no track with
@@ -52,4 +72,4 @@ Reduce Motion: `xcrun simctl spawn <udid> defaults write com.apple.Accessibility
 then launch again (and `false` after).
 
 What it does not cover: real AirPods (which way the head turns is not yet seen, see SGStageHeadAngle), how often they
-send motion, and any sound.
+send motion, and any sound. The loudness the lights show is made up here: `harness/sing` checks the real one.

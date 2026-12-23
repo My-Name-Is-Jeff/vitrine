@@ -15,6 +15,7 @@
 // by its actions.
 //
 // Threading: main thread, but for the motion handler, which hands its angle to the main queue.
+#import <AVFAudio/AVFAudio.h>
 #import <CoreMotion/CoreMotion.h>
 #import "Core/SGCore.h"
 #import "Settings/SGPageStyle.h"
@@ -52,6 +53,7 @@ static NSString *whereText(SGStageSpot spot, NSString *between) {
 @property (nonatomic, readonly) CALayer *light;                // on the floor, under every part
 @property (nonatomic, readonly) UIView *tape, *booth;
 @property (nonatomic, readonly) UILabel *name;
+@property (nonatomic) int side;                                // of its part the name is on, an index into placeNames' tries
 @property (nonatomic) float loudness;                          // 0 to 1, as its light shows it
 @end
 
@@ -195,6 +197,7 @@ static CAShapeLayer *shapeIn(CALayer *layer, UIColor *fill, UIColor *stroke, CGF
     [self addSubview:_stage];
     _solids = shapeIn(_stage.layer, ink(0.3), nil, 0);
     _lines = shapeIn(_stage.layer, nil, ink(0.42), 1.5);
+    _walls = shapeIn(_stage.layer, nil, ink(0.45), 3);
     _farOff = [CAGradientLayer layer];
     _farOff.colors = @[(id)[SGPageBackground() colorWithAlphaComponent:0].CGColor, (id)SGPageBackground().CGColor];
     [_stage.layer addSublayer:_farOff];
@@ -202,7 +205,6 @@ static CAShapeLayer *shapeIn(CALayer *layer, UIColor *fill, UIColor *stroke, CGF
     _lights = [CALayer layer];
     [_stage.layer addSublayer:_lights];
     _boards = shapeIn(_stage.layer, nil, [UIColor colorWithWhite:0 alpha:0.55], 1);
-    _walls = shapeIn(_stage.layer, nil, ink(0.45), 3);
     _reach = shapeIn(_stage.layer, nil, SGAccentMark(), 1.5);
     _reach.opacity = 0;
     _listener = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 48, 48)];
@@ -258,8 +260,17 @@ static CAShapeLayer *shapeIn(CALayer *layer, UIColor *fill, UIColor *stroke, CGF
                                       UIAccessibilityReduceMotionStatusDidChangeNotification]) {
         [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refresh) name:name object:nil];
     }
+    // Posted on other threads.
+    for (NSNotificationName name in @[NSProcessInfoPowerStateDidChangeNotification, AVAudioSessionRouteChangeNotification,
+                                      AVAudioSessionSpatialPlaybackCapabilitiesChangedNotification]) {
+        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refreshSoon) name:name object:nil];
+    }
     [self refresh];
     return self;
+}
+
+- (void)refreshSoon {
+    dispatch_async(dispatch_get_main_queue(), ^{ [self refresh]; });
 }
 
 - (void)dealloc {
@@ -430,7 +441,7 @@ static void setPath(CAShapeLayer *shape, UIBezierPath *path, CAMediaTimingFuncti
 // room at all it is left out, the drawing says enough.
 - (void)placeNames {
     NSMutableArray<NSValue *> *taken = [NSMutableArray arrayWithObject:[NSValue valueWithCGRect:CGRectInset((CGRect){{self.front.x - 22, self.front.y - 18}, {44, 34}}, -1, -1)]];
-    for (SGStageMark *mark in _marks) if (!mark.hidden) [taken addObject:[NSValue valueWithCGRect:CGRectInset([self boxOf:mark], 3, 3)]];
+    for (SGStageMark *mark in _marks) if (!mark.hidden) [taken addObject:[NSValue valueWithCGRect:[self boxOf:mark]]];
     // The one in the hand first: its place is what is being read.
     NSArray *order = _held ? [@[_held] arrayByAddingObjectsFromArray:[_marks filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(id mark, NSDictionary *b) { return mark != self->_held; }]]] : _marks;
     for (SGStageMark *mark in order) {
@@ -452,8 +463,19 @@ static void setPath(CAShapeLayer *shape, UIBezierPath *path, CAMediaTimingFuncti
             // The place in the hand is read over whatever it passes.
             if (!held) for (NSValue *other in taken) if (CGRectIntersectsRect(other.CGRectValue, frame)) { fits = NO; break; }
             if (!fits) continue;
+            CGPoint to = tries[k];
+            int side = held && k < 2 ? 1 - k : k;
+            if (mark.side != side) {
+                // It comes up there once the parts are nearly in place, where a slide would cross its own part.
+                mark.side = side;
+                [UIView performWithoutAnimation:^{ mark.name.center = to; }];
+                CAKeyframeAnimation *fade = [CAKeyframeAnimation animationWithKeyPath:@"opacity"];
+                fade.values = @[@0, @0, @1];
+                fade.duration = 0.35;
+                [mark.name.layer addAnimation:fade forKey:@"side"];
+            }
             mark.name.bounds = (CGRect){CGPointZero, size};
-            mark.name.center = tries[k];
+            mark.name.center = to;
             [taken addObject:[NSValue valueWithCGRect:frame]];
         }
         mark.name.alpha = fits ? 1 : 0;
@@ -676,9 +698,9 @@ static void setPath(CAShapeLayer *shape, UIBezierPath *path, CAMediaTimingFuncti
 
 - (void)refresh {
     CMAuthorizationStatus allowed = CMHeadphoneMotionManager.authorizationStatus;
-    BOOL on = SGStageOn(), follows = on && SGStageHead(), apart = SGStagePartsApart();
+    BOOL on = SGStageOn(), follows = on && SGStageHead(), apart = SGStagePartsApart(), held = follows && SGStageSystemSpatial();
     UIApplicationState state = UIApplication.sharedApplication.applicationState;
-    [self listen:self.window && state != UIApplicationStateBackground && follows && allowed == CMAuthorizationStatusAuthorized];
+    [self listen:self.window && state != UIApplicationStateBackground && follows && !held && allowed == CMAuthorizationStatusAuthorized];
     [self read:self.window && on && state == UIApplicationStateActive && SGStageCurrentState() >= SGSingStateWaiting
         && !UIAccessibilityIsReduceMotionEnabled() && !NSProcessInfo.processInfo.lowPowerModeEnabled];
     for (SGStageMark *mark in _marks) {
@@ -696,6 +718,7 @@ static void setPath(CAShapeLayer *shape, UIBezierPath *path, CAMediaTimingFuncti
     NSString *text = !on ? @"Turn Stage on to place the parts of the song around you."
         : follows && (allowed == CMAuthorizationStatusDenied || allowed == CMAuthorizationStatusRestricted)
             ? @"Motion & Fitness is off for Spotify, so the stage does not follow your head. Settings > Privacy & Security > Motion & Fitness turns it on."
+        : held ? @"Spatialize Stereo is on, so the stage does not turn with your head."
         : apart ? @"Drag a part to where you want to hear it."
                 : @"Drag a part to where you want to hear it. The Instruments model below tells the drums and the bass apart too.";
     text = SGL(text);

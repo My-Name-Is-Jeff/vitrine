@@ -18,6 +18,8 @@
 // and none ever played), last (no track, Holocene the last one played), chunk=<ms> (the engine's tenths moving on in
 // renders this long), model=<SGSingModelKind>, waiting, checking, failed (the last download), others=<MB> (the models
 // not chosen), busy (the main thread held up to 30 ms at a time).
+#import <AVFAudio/AVFAudio.h>
+#import <objc/runtime.h>
 #import <CoreMotion/CoreMotion.h>
 #import <objc/runtime.h>
 #import <UIKit/UIKit.h>
@@ -51,7 +53,8 @@ static void findViews(UIView *root, Class kind, NSMutableArray *found) {
 @property (nonatomic, weak) UIView *card;
 @end
 
-extern BOOL sg_quiet;
+extern BOOL sg_quiet, sg_spatialize;
+extern NSUInteger sg_loudnessReads;
 @interface SGStageView (Harness)
 - (void)holdPart:(SGStagePlace)place at:(SGStageSpot)spot;
 @end
@@ -132,6 +135,7 @@ extern BOOL sg_quiet;
         else if ([arg isEqualToString:@"waiting"]) sg_waiting = YES;
         else if ([arg isEqualToString:@"checking"]) sg_checking = YES;
         else if ([arg isEqualToString:@"quiet"]) sg_quiet = YES;
+        else if ([arg isEqualToString:@"spatialize"]) sg_spatialize = YES;
         else if ([arg isEqualToString:@"failed"]) {
             sg_singState = SGSingStateNoModel;
             sg_failed = YES;
@@ -230,6 +234,53 @@ extern BOOL sg_quiet;
         NSMutableArray<SGStageView *> *stages = [NSMutableArray array];
         findViews(self.window, SGStageView.class, stages);
         [stages.firstObject refresh];
+    } else if ([verb isEqualToString:@"lowpower"]) {
+        // lowpower=<0 or 1>: Low Power Mode, which the simulator has no switch for, announced off the main thread as iOS does.
+        BOOL low = value.boolValue;
+        class_replaceMethod(object_getClass(NSProcessInfo.processInfo), @selector(isLowPowerModeEnabled),
+                            imp_implementationWithBlock(^BOOL(NSProcessInfo *info) { return low; }), "B@:");
+        NSLog(@"[harness] %@ says Low Power Mode is %@", object_getClass(NSProcessInfo.processInfo), NSProcessInfo.processInfo.lowPowerModeEnabled ? @"on" : @"off");
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+            [NSNotificationCenter.defaultCenter postNotificationName:NSProcessInfoPowerStateDidChangeNotification object:nil];
+        });
+    } else if ([verb isEqualToString:@"spatial"]) {
+        sg_spatialize = value.boolValue;
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+            [NSNotificationCenter.defaultCenter postNotificationName:AVAudioSessionSpatialPlaybackCapabilitiesChangedNotification object:nil];
+        });
+    } else if ([verb isEqualToString:@"reads"]) {
+        // How often the lights read the loudness since the last time this was asked.
+        static double last;
+        double now = CACurrentMediaTime();
+        NSLog(@"[harness] loudness read %lu times in %.1f s", (unsigned long)sg_loudnessReads, last ? now - last : 0);
+        last = now;
+        sg_loudnessReads = 0;
+    } else if ([verb isEqualToString:@"voiceover"]) {
+        // Each part as VoiceOver reads it, then moved by every means VoiceOver has.
+        NSMutableArray<UIView *> *marks = [NSMutableArray array];
+        findViews(self.window, NSClassFromString(@"SGStageMark"), marks);
+        for (UIView *mark in marks) {
+            if (mark.hidden) continue;
+            NSMutableArray *said = [NSMutableArray arrayWithObject:mark.accessibilityValue];
+            [mark accessibilityIncrement];
+            [said addObject:mark.accessibilityValue];
+            [mark accessibilityDecrement];
+            [mark accessibilityDecrement];
+            [said addObject:mark.accessibilityValue];
+            for (UIAccessibilityCustomAction *each in mark.accessibilityCustomActions) {
+                each.actionHandler(each);
+                [said addObject:[NSString stringWithFormat:@"%@: %@", each.name, mark.accessibilityValue]];
+            }
+            NSLog(@"[harness] %@ (%@): %@", mark.accessibilityLabel, mark.accessibilityTraits & UIAccessibilityTraitAdjustable ? @"adjustable" : @"not adjustable", [said componentsJoinedByString:@" | "]);
+        }
+    } else if ([verb isEqualToString:@"picture"]) {
+        // The window into <value>.png in Documents: for one wider than the screen (width=768).
+        UIView *root = self.window;
+        UIImage *image = [[[UIGraphicsImageRenderer alloc] initWithSize:root.bounds.size] imageWithActions:^(UIGraphicsImageRendererContext *context) {
+            [root drawViewHierarchyInRect:root.bounds afterScreenUpdates:NO];
+        }];
+        NSString *path = [NSHomeDirectory() stringByAppendingFormat:@"/Documents/%@.png", value];
+        [UIImagePNGRepresentation(image) writeToFile:path atomically:YES];
     } else if ([verb isEqualToString:@"lines"]) {
         NSMutableArray<UIView *> *cards = [NSMutableArray array];
         findViews(self.window, NSClassFromString(@"SGSingCard"), cards);

@@ -612,7 +612,11 @@ Shared:
                   venues (Voice only, Studio, Club, Concert hall, Open air; stored by number) are early reflections and a
                   feedback delay network of Vitrine's own. Head tracking turns the whole stage off HeadGestures' yaw and a front
                   that follows the head (Back in front, 5 s unless set), and stands down for iOS's own spatial
-                  audio. The stage took over Spatial voice, whose switch, distance, room, front and width keys it keeps:
+                  audio, which the line under the drawing then says. The drawing (SGStageArt.m the floor, the parts
+                  and the venues, all paths) lights each part by its own loudness, read with SGStageReadLoudness 20 times
+                  a second (the engine's worker has measured it, so a read is a few atomic loads), only while the page is
+                  in a window, the stage is on, a song plays and Spotify is in front. In Low Power Mode and under Reduce
+                  Motion nothing is read and the lights stand still, as they do while the model rests. The stage took over Spatial voice, whose switch, distance, room, front and width keys it keeps:
                   at launch Sing.x's takeOverSpatialVoice stores what that had on by default for a user who had it on
                   (or switches the stage off where Karaoke was off, as it was not heard then).
                   The mic is on the redesign's lyrics (Redesigned/Lyrics/SGRSingButton.m). Tested on the Mac
@@ -1474,9 +1478,10 @@ Off or how far the voice model's download has come, kept up to date while the pa
 the mic on and off at once, a card at its top (SGSingCard.m: the song, what Karaoke is doing, a tap saying more, the vocals
 and the rest traced live from the engine's loudness, Karaoke running on the playing song while they show even at As sung, still under Reduce Motion, play and pause, and a tall Vocals slider
 from gone through as sung to the vocals alone, with Sing along, Original and Vocals only under it), Stage
-(a page of its own, reading out On or Off, on the main page too under Karaoke's row: the stage from above at its top, a
-mark for each part dragged to where it is heard, double-tapped back, moved by VoiceOver in steps, the listener's head
-turning with AirPods; then its switch, what it is doing, Put every part back, Venue, Room, Instruments width, Head tracking and
+(a page of its own, reading out On or Off, on the main page too under Karaoke's row: the stage from above at its top, in the
+venue chosen, each part drawn in its own light and dragged to where it is heard, double-tapped back, moved by VoiceOver in
+steps, the listener's head turning with AirPods; under it one line, Put every part back once a part was moved; then its
+switch, a Status row only where something is wrong, Venue as pictures, Room, Instruments width, Head tracking and
 Back in front where the iPhone reads headphone motion, the same Voice model card, and a link to Karaoke), a Voice model section (Shared/Sing/SGSingModelPicker.m: Best quality,
 Light and Instruments on a segmented control over one card for the chosen one, with what it is for, how clean it takes the
 voice out in three steps (no speed, which is not measured on an iPhone), its size, a button that reads Download, Pause,
