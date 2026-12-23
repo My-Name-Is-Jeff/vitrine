@@ -147,6 +147,7 @@ BOOL SGPrefsKeyIsInstallState(NSString *key) {
             // Counters and what they add up.
             @"spotifyglass.adblock.counts", @"spotifyglass.privacy.counts",
             @"spotifyglass.sponsorblock.skipCount", @"spotifyglass.sponsorblock.timeSaved",
+            @"spotifyglass.trimSilence.saved",
             // Tokens and sessions services handed this install; another install adopting them would share them.
             @"spotifyglass.musixmatch.token", @"spotifyglass.motion.token", @"spotifyglass.driver.token",
             @"spotifyglass.djqueue.session",
@@ -156,7 +157,7 @@ BOOL SGPrefsKeyIsInstallState(NSString *key) {
             @"spotifyglass.settingsNewSeen", @"spotifyglass.environment.told", @"spotifyglass.environment.chromaCleanupOffered",
             @"spotifyglass.addon.updateOffered",
             // Spotify's own values kept to be put back, and state that follows what this install played or saw.
-            @"spotifyglass.navbar.stock", @"spotifyglass.redesign.navbar.stock",
+            @"spotifyglass.navbar.stock", @"spotifyglass.redesign.navbar.stock", @"spotifyglass.tabNames",
             @"spotifyglass.automix.saved", @"spotifyglass.lossless.savedQuality",
             @"spotifyglass.liveActivity.startedAt", @"spotifyglass.audioOutputLast", @"spotifyglass.lastTrack",
             @"spotifyglass.redesign.home.shelvesSeen", @"spotifyglass.settingsSearch.visited",

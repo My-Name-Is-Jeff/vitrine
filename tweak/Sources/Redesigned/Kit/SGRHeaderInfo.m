@@ -27,6 +27,11 @@ BOOL SGRFullBleedCovers(void) {
 
 // The text kSide in from the edges; Play at least kPlayWidth wide, the Music app's; the gaps between.
 static const CGFloat kSide = 20, kPlayWidth = 148, kRowSpacing = 16, kRowAbove = 16, kAboutAbove = 14;
+// The songs under the header are in a column this wide in the middle of an iPad's page (upright and sideways, 9.2.10).
+const CGFloat SGRHeaderColumn = 672;
+static CGFloat sideOf(CGFloat width) {
+    return kSide + MAX(0, round((width - SGRHeaderColumn) / 2));
+}
 // The artist row's round play, and the size of the symbols in it and in the "i".
 static const CGFloat kRoundPlay = 56, kRoundPlayGlyph = 24, kInfoGlyph = 20;
 
@@ -535,11 +540,11 @@ UIImageView *SGRCreatorPicture(UIView *root) {
     if (changed) [self setNeedsLayout];
 }
 - (void)sgr_layoutSeparateControlsAtY:(CGFloat)y width:(CGFloat)width {
-    CGFloat side = SGRActionHeight;
-    CGFloat rowWidth = MAX(0, width - 2 * kSide);
+    CGFloat side = SGRActionHeight, inset = sideOf(width);
+    CGFloat rowWidth = MAX(0, width - 2 * inset);
     CGFloat playWidth = MIN(MAX(kPlayWidth, [_play sgr_width]), MAX(0, rowWidth - side - kRowSpacing));
     BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
-    _play.frame = CGRectMake(rtl ? kSide : width - kSide - playWidth, y, playWidth, side);
+    _play.frame = CGRectMake(rtl ? inset : width - inset - playWidth, y, playWidth, side);
     CGFloat leadingWidth = MAX(0, rowWidth - playWidth - kRowSpacing);
     NSMutableArray<UIView *> *shown = [NSMutableArray array];
     for (UIView *button in @[_shuffle, _download, _trailing]) if (!button.hidden) [shown addObject:button];
@@ -550,7 +555,7 @@ UIImageView *SGRCreatorPicture(UIView *root) {
         shown[i].frame = CGRectMake(rtl ? controlsWidth - side - x : x, 0, side, side);
     }
     CGFloat groupWidth = MIN(controlsWidth, leadingWidth);
-    _leadingControls.frame = CGRectMake(rtl ? width - kSide - groupWidth : kSide, y, groupWidth, side);
+    _leadingControls.frame = CGRectMake(rtl ? width - inset - groupWidth : inset, y, groupWidth, side);
     _leadingControls.contentSize = CGSizeMake(controlsWidth, side);
     _leadingControls.scrollEnabled = controlsWidth > leadingWidth;
     CGFloat offset = MIN(MAX(0, _leadingControls.contentOffset.x), MAX(0, controlsWidth - leadingWidth));
@@ -565,7 +570,7 @@ UIImageView *SGRCreatorPicture(UIView *root) {
 
 - (CGFloat)contentHeightForWidth:(CGFloat)width {
     if (width == _measuredWidth) return _measuredHeight;
-    CGFloat text = MAX(0, width - 2 * kSide), height = 0;
+    CGFloat text = MAX(0, width - 2 * sideOf(width)), height = 0;
     UILabel *previous = nil;
     for (UILabel *label in @[_title, _creator, _length]) {
         if (label.hidden) continue;
@@ -583,7 +588,7 @@ UIImageView *SGRCreatorPicture(UIView *root) {
 
 - (void)layoutSubviews {
     [super layoutSubviews];
-    CGFloat width = self.bounds.size.width, text = MAX(0, width - 2 * kSide);
+    CGFloat width = self.bounds.size.width, lead = sideOf(width), text = MAX(0, width - 2 * lead);
     CGFloat content = [self contentHeightForWidth:width];
     CGFloat y = round(self.bounds.size.height - SGRHeaderInfoBottom - content);
     CGFloat top = self.pinnedTop;
@@ -602,7 +607,7 @@ UIImageView *SGRCreatorPicture(UIView *root) {
         if (previous) y += [self sgr_gapAfter:previous];
         CGSize size = [self sgr_sizeOf:label width:text];
         CGFloat height = ceil(size.height);
-        label.frame = CGRectMake(kSide, y, text, height);
+        label.frame = CGRectMake(lead, y, text, height);
         // The name at its own width, so a tap beside it is the page's (-sgr_creatorHit:), and before it the
         // picture, a line high so the line keeps its height, the two centered together. The picture leads, so it
         // is on the right in a right-to-left language.
@@ -652,7 +657,7 @@ UIImageView *SGRCreatorPicture(UIView *root) {
 
     if (!_about.hidden) {
         y += kAboutAbove;
-        _about.frame = CGRectMake(kSide, y, text, ceil([_about sizeThatFits:CGSizeMake(text, CGFLOAT_MAX)].height));
+        _about.frame = CGRectMake(lead, y, text, ceil([_about sizeThatFits:CGSizeMake(text, CGFLOAT_MAX)].height));
     }
 }
 

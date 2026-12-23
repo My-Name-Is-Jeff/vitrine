@@ -13,6 +13,7 @@
 #import "Shared/Gestures/Gestures.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/LyricsMeanings/Meanings.h"
+#import "Shared/LyricsSources/LyricsSources.h"
 #import "Shared/Player/PlayerSettings.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/Sing/Sing.h"
@@ -160,8 +161,9 @@ static UIViewController *lyricsPage(void) {
                 SGOptionRow(@"Keep lyrics open", @"Leave the lyrics open when the player minimizes", SGRKeyLyricsKeepOnMinimize),
                 SGSwitchRow(@"Keep screen on", @"While the lyrics are open and a song plays", SGRKeyLyricsKeepAwake)]),
             timing,
-            SGSection(@"Translation", [[[@[SGLyricsTranslationLanguageRow(), SGTranslateEverySongRow()] arrayByAddingObjectsFromArray:SGOnDeviceTranslatorRows()]
-                                          arrayByAddingObjectsFromArray:SGAITranslatorRows()] arrayByAddingObject:SGSavedTranslationsRow()]),
+            SGNotedSection(@"Translation", [[[@[SGLyricsTranslationLanguageRow(), SGTranslateEverySongRow()] arrayByAddingObjectsFromArray:SGOnDeviceTranslatorRows()]
+                                          arrayByAddingObjectsFromArray:SGAITranslatorRows()] arrayByAddingObject:SGSavedTranslationsRow()],
+                @"A translator needs your own key, set in Mod Settings under API keys."),
             SGSection(nil, @[SGLyricsMeaningsRow()]),
         ]];
     } else {
@@ -177,11 +179,24 @@ UIViewController *SGLyricsSettingsPage(void) {
     return lyricsPage();
 }
 
+// The keys the user brings, in one place: the translators' (the redesign's lyrics), an AI's for them, and Spicy Lyrics'.
+UIViewController *SGAPIKeysPage(void) {
+    NSMutableArray<SGModSection *> *sections = [SGAIKeySections(SGRedesignedUIStored()) mutableCopy];
+    [sections addObject:SGSection(@"Lyrics", @[SGSpicyLyricsKeyRow()])];
+    [sections addObject:SGNotedSection(nil, @[SGAITimeoutRow()], @"How long an AI or a translator may take to answer.")];
+    return [[SGModPage alloc] initWithTitle:@"API keys"
+        intro:@"Your own keys, for lyrics. They stay in this iPhone's Keychain, and a settings backup leaves them out."
+        sections:sections footer:nil];
+}
+
 UIViewController *SGPlayerSettingsPage(void) {
-    SGModRow *blocked = SGPageRow(@"Blocked artists", ^UIViewController *{ return SGArtistBlockSettingsPage(); });
-    blocked.searchAliases = @[@"Block artist", @"Unblock artist"];
+    SGModRow *blocked = SGPageRow(@"Blocked artists & songs", ^UIViewController *{ return SGArtistBlockSettingsPage(); });
+    blocked.searchAliases = @[@"Block artist", @"Unblock artist", @"Block song", @"Unblock song"];
     blocked.value = ^NSString *{
-        return SGFlag(SGKeyArtistBlock, NO) ? @(SGBlockedArtists().count).stringValue : @"Off";
+        // The switch is the artists' alone: songs are skipped without it.
+        NSUInteger songs = SGBlockedSongs().count;
+        if (!SGFlag(SGKeyArtistBlock, NO)) return songs ? @(songs).stringValue : @"Off";
+        return @(SGBlockedArtists().count + songs).stringValue;
     };
     BOOL native = !SGRedesignedUIStored();
 
