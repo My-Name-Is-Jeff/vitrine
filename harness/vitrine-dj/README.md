@@ -1,34 +1,57 @@
 # Vitrine DJ
 
-Vitrine is a mod for the Spotify iOS app. Its Vitrine DJ picks songs on the phone and plays them in Spotify's DJ screen,
-in sets of five. The listener starts it from a row in Your Library, and can type a request such as "music for work" or
-"songs like Radiohead". [docs/tweaks.md](../../docs/tweaks.md#vitrine-dj) describes the feature; the code is in
-`tweak/Sources/Shared/VitrineDJ/`.
+Vitrine is a mod for the Spotify iOS app. Spotify has a DJ that picks songs and talks between them, but its server
+refuses it to Free accounts. Vitrine DJ takes its place: it picks songs on the phone, in sets of five, and shows them in
+the screen Spotify made for its DJ. It can say a sentence when a set starts. The listener starts it from a row in Your
+Library, and can type a request such as "music for work" or "songs like Radiohead".
+[docs/tweaks.md](../../docs/tweaks.md#vitrine-dj) describes the feature; the code is in `tweak/Sources/Shared/VitrineDJ/`.
 
-This program checks, on the Mac and without Spotify:
+The program in this directory checks, on the Mac and without Spotify:
 
-- which songs are picked for a set, which song a radio is made from, and where a set goes in the queue (`SGDJSets.m`)
-- what a request is taken to mean, and what plays next when the listener skips two songs of it (`SGDJRequest.m`)
+- which songs are picked for a set, and from which song the DJ makes a radio, the endless list Spotify makes from one
+  song (`SGDJSets.m`)
+- that a set goes in the queue before the songs the listener queued, and which of those have to be put back when the DJ
+  stops (`SGDJSets.m`)
+- what a request is taken to mean, and what plays next when the listener skips two songs of a request (`SGDJRequest.m`)
 - which sentence the DJ says, and how titles and names go into it (`SGDJLines.m`)
-- that the messages Spotify's app sends to start its DJ and to list Your Library are recognised and answered
-  (`SGDJMessages.m`)
+- that Vitrine recognises the two messages with which Spotify's app starts its DJ and lists Your Library, and answers
+  them itself (`SGDJMessages.m`)
 
-Playback and the voice's sound are not checked; they need Spotify. With Xcode installed, run from this directory:
+Playback and the sound of the voice are not checked; they need Spotify. With Xcode installed, run from this directory:
 
     ./build.sh && ./build/vitrine-dj
 
 It prints `all passed`, or the checks that failed. Two more commands show what the code makes of requests:
 
-- `./build/vitrine-dj words <file>` reads a file with one request a line and prints the words that are searched for.
-- `./build/vitrine-dj heard requests.json` prints the playlists, artist or song picked for each recorded request.
+- `./build/vitrine-dj words <file>` reads a text file with one request a line and prints the words that Spotify's search is
+  asked for. For `play some Drake` these are `Drake` and `drake mix`; the search ignores capitals.
+- `./build/vitrine-dj heard requests.json` prints what each request in the file is taken to mean: `play some Drake`
+  gives `artist Drake`. Another file in the same form works too.
 
 ## requests.json
 
-119 requests, each with the meaning it should get and what Spotify's search found for it on 2026-12-22. Every Spotify id
-was replaced with a made-up one.
+The requests, each with the meaning it should get and what Spotify's search answered to it on 2026-12-22. The Spotify ids
+in it are made up, but keep the beginning Spotify gives them: `37i9dQZF1` for its own playlists, and `37i9dQZF1E` for those it
+makes for one listener. The program tells the two apart by it. An entry, shortened:
 
-On an iPhone with Apple Intelligence, a language model on the phone reads the request too. It does not run here. For 13
-requests the file holds what it answered on a Mac: `names`, the artists and songs it heard, and `searched`, what
-Spotify's search found for the playlist titles it suggested.
+    {"ask": "play some Drake", "want": "artist Drake",
+     "found": [{"uri": "spotify:artist:20", "name": "Drake"},
+               {"uri": "spotify:playlist:21", "name": "BEST OF DRAKE", "count": 107}],
+     "mixes": [{"uri": "spotify:playlist:37i9dQZF1EI30", "name": "Drake Mix", "made": true, "count": 50}]}
 
-To add a request, copy an entry of the same kind, change its words and its answers, and run the program.
+- `ask` is what the listener types.
+- `want` is the meaning it should get, one of these:
+  - `artist`, `like`, `song`, `album` or `without`, and a name
+  - `playlists` and a regular expression, which has to match the name or a tag of each picked playlist
+  - `kind 1` for songs the listener knows, `kind 2` for new ones, `kind 4` for popular ones
+  - `anything` for a request that leaves the choice to the DJ, and `nothing` for one that nothing fits
+- `found` is what the search answered to the words, and `mixes` to the words with "mix" after them. In a result, `count` is a
+  playlist's number of songs, `made` marks a playlist of Spotify's own, `tags` says what one of Spotify's playlists
+  is about, and `artist` and `artists` are those of a song or an album.
+- Some entries also hold what Apple's language model read in the request, recorded on a Mac, since this program does not run
+  the model: `names` are the artists and songs it named, and `searched` are the searches it suggested, each with its
+  answers. `artists` holds the search's answers for `names`.
+
+To add a request, copy an entry with the same kind of `want` and change it. The repository has no tool that records
+Spotify's answers. Write a few results by hand: the one that should be picked, and some that should not. The program reads
+the file when it runs, so it need not be built again.
