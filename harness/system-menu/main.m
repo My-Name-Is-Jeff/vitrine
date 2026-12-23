@@ -21,6 +21,7 @@
 // player-menu fixtures do not provide an album page or the shared album footer.
 void SGAlbumQueueInstall(UIViewController *menu) {}
 void SGBatchTranslationInstall(UIViewController *menu) {}
+void SGSongBlockInstall(UIViewController *menu) {}
 BOOL SGIsAlertController(UIViewController *controller) { return [controller isKindOfClass:UIAlertController.class]; }
 void SGPlayerStylePanel(UIView *content) {}
 
@@ -769,6 +770,34 @@ static NSArray<NSString *> *quickTitles(void) {
                     check(took >= 0 && took < 0.5, [NSString stringWithFormat:@"a second tap opens the menu again, %.0f ms after it", took * 1000]);
                     finish();
                 }];
+            });
+        });
+        return;
+    }
+    if ([run isEqualToString:@"again"]) {
+        // The ⋯ touched again 0.7 s after the pick, which is still held (kSettle): UIKit's menu is not taken for the
+        // row's page, so it stays up, and a third touch opens one too.
+        after(0.3, ^{
+            pick(@"More");
+            waitFor(^BOOL { return menuShows(@"Go to album"); }, 3, ^{
+                pick(@"Go to album");
+                after(0.7, ^{
+                    [self tap:^(CFTimeInterval took) {
+                        check(took >= 0, @"a touch right after the pick opens the menu");
+                        after(1.5, ^{
+                            check(openMenu() != nil, @"it is still up 1.5 s later");
+                            [self.front.contextMenuInteraction dismissMenu];
+                            waitFor(^BOOL { return !openMenu(); }, 3, ^{
+                                after(1, ^{
+                                    [self tap:^(CFTimeInterval again) {
+                                        check(again >= 0, @"and so does the next touch");
+                                        finish();
+                                    }];
+                                });
+                            });
+                        });
+                    }];
+                });
             });
         });
         return;
