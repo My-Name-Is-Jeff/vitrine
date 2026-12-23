@@ -213,6 +213,8 @@ void SGFillCell(UITableViewCell *cell, NSString *title, NSString *subtitle, UICo
     content.secondaryTextProperties.color = SGGrey();
     content.textToSecondaryTextVerticalPadding = 2;
     content.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(11, 16, 11, 16);
+    // Only these: the cell's own margins are 20 on the widest iPhones, past the sliders and the separators.
+    content.axesPreservingSuperviewLayoutMargins = UIAxisNeither;
     if (symbolName) {
         content.image = [UIImage systemImageNamed:symbolName withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:17 weight:UIImageSymbolWeightRegular]];
         content.imageProperties.tintColor = color ?: UIColor.whiteColor;
