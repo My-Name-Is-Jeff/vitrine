@@ -39,15 +39,22 @@ More for the Stage page. `model=2` draws four parts, the other models two. `stat
 lights need. A part is `<part>.<degrees>.<tenths of a meter>`, degrees to the left below 0:
 
 - `venue=<0 to 5>` changes the venue as its picture does: Off, Voice only, Studio, Club, Concert hall, Open air.
-- `hold=<part>` keeps a part in the hand there, with its line and distance drawn.
+- `hold=<part>` keeps a part in the hand there, with its line, the arc through it and its picture faint at its home.
+- `loud=<percent>` has every part that loud, and `solo=<part>` one part at full with the others silent.
+- `names` logs, for each name, the contrast of white on the brightest light under it (the drawings hidden) and the
+  gray of the floor at its part, and says where a name is missing or over another one.
 - `quiet` (setup) has the model resting, so no loudness is known. `reads` logs how often the lights asked for it since
-  the last `reads`: at most 20 times a second, and 0 under Reduce Motion.
+  the last `reads`: 10 times a second, and 0 under Reduce Motion.
 - `lowpower=1` and `lowpower=0` switch Low Power Mode, `spatial=1` and `spatial=0` iOS's Spatialize Stereo, each announced
   off the main thread as iOS does. `spatialize` (setup) starts with Spatialize Stereo on.
 - `voiceover` calls what VoiceOver calls on every part, and logs what each then says. It is not VoiceOver itself.
 - `picture=<name>` draws the window into `<name>.png` in the app's Documents, for a `width=` wider than the screen.
 
-This logs about 20 reads a second, then 0 once Low Power Mode is on (the first `reads` after it still counts the 0.7 s before):
+This checks the names at the lights' brightest, on a phone 393 points wide:
+
+    xcrun simctl launch --console-pty <udid> com.vojta.stagepageharness model=2 on state=7 width=393 loud=100 venue=4 stage names
+
+This logs about 10 reads a second, then 0 once Low Power Mode is on (the first `reads` after it still counts the 0.7 s before):
 
     xcrun simctl launch --console-pty <udid> com.vojta.stagepageharness model=2 on state=7 stage reads wait wait reads lowpower=1 reads wait wait reads
 

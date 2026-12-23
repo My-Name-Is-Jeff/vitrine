@@ -611,9 +611,9 @@ Shared:
                   middle. The Light and Best quality models give the voice alone, so the rest is one part, the band. The
                   venues (Voice only, Studio, Club, Concert hall, Open air; stored by number) are early reflections and a
                   feedback delay network of Vitrine's own. Head tracking turns the whole stage off HeadGestures' yaw and a front
-                  that follows the head (Back in front, 5 s unless set), and stands down for iOS's own spatial
+                  that follows the head (Recenter, 5 s unless set), and stands down for iOS's own spatial
                   audio, which the line under the drawing then says. The drawing (SGStageArt.m the floor, the parts
-                  and the venues, all paths) lights each part by its own loudness, read with SGStageReadLoudness 20 times
+                  and the venues, all paths) lights each part by its own loudness, read with SGStageReadLoudness 10 times
                   a second (the engine's worker has measured it, so a read is a few atomic loads), only while the page is
                   in a window, the stage is on, a song plays and Spotify is in front. In Low Power Mode and under Reduce
                   Motion nothing is read and the lights stand still, as they do while the model rests. The stage took over Spatial voice, whose switch, distance, room, front and width keys it keeps:
@@ -1479,10 +1479,10 @@ the mic on and off at once, a card at its top (SGSingCard.m: the song, what Kara
 and the rest traced live from the engine's loudness, Karaoke running on the playing song while they show even at As sung, still under Reduce Motion, play and pause, and a tall Vocals slider
 from gone through as sung to the vocals alone, with Sing along, Original and Vocals only under it), Stage
 (a page of its own, reading out On or Off, on the main page too under Karaoke's row: the stage from above at its top, in the
-venue chosen, each part drawn in its own light and dragged to where it is heard, double-tapped back, moved by VoiceOver in
-steps, the listener's head turning with AirPods; under it one line, Put every part back once a part was moved; then its
-switch, a Status row only where something is wrong, Venue as pictures, Room, Instruments width, Head tracking and
-Back in front where the iPhone reads headphone motion, the same Voice model card, and a link to Karaoke), a Voice model section (Shared/Sing/SGSingModelPicker.m: Best quality,
+venue chosen, each part drawn and named in its own light and dragged to where it is heard, its own picture faint at its home while it is held,
+double-tapped back, moved by VoiceOver in steps, the listener (You) turning with AirPods; no name may cover a drawing or another name; under it one line, Put every part back once a part was moved; then its
+switch, a Status row only where something is wrong, Venue as pictures, Echo, Stereo width, Head tracking and
+Recenter where the iPhone reads headphone motion, the same Voice model card, and a link to Karaoke), a Voice model section (Shared/Sing/SGSingModelPicker.m: Best quality,
 Light and Instruments on a segmented control over one card for the chosen one, with what it is for, how clean it takes the
 voice out in three steps (no speed, which is not measured on an iPhone), its size, a button that reads Download, Pause,
 Use cellular, Resume, Update or Downloaded, its removal, and Remove the other models, with their size, while one not

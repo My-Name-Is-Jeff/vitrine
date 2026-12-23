@@ -55,6 +55,10 @@ static void findViews(UIView *root, Class kind, NSMutableArray *found) {
 
 extern BOOL sg_quiet, sg_spatialize;
 extern NSUInteger sg_loudnessReads;
+extern double sg_loud;
+extern int sg_solo;
+
+static double linear(double c) { return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4); }
 @interface SGStageView (Harness)
 - (void)holdPart:(SGStagePlace)place at:(SGStageSpot)spot;
 @end
@@ -273,6 +277,50 @@ extern NSUInteger sg_loudnessReads;
             }
             NSLog(@"[harness] %@ (%@): %@", mark.accessibilityLabel, mark.accessibilityTraits & UIAccessibilityTraitAdjustable ? @"adjustable" : @"not adjustable", [said componentsJoinedByString:@" | "]);
         }
+    } else if ([verb isEqualToString:@"loud"]) {
+        sg_loud = value.doubleValue / 100;
+        sg_solo = -1;
+    } else if ([verb isEqualToString:@"solo"]) {
+        sg_loud = 1;
+        sg_solo = value.intValue;
+    } else if ([verb isEqualToString:@"names"]) {
+        // Each name left out or drawn over another part or name; and white's contrast on the brightest point under each, by WCAG,
+        // with the floor's gray in the middle of its light.
+        NSMutableArray<UIView *> *marks = [NSMutableArray array];
+        findViews(self.window, NSClassFromString(@"SGStageMark"), marks);
+        UIView *stage = marks.firstObject.superview;
+        [marks filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(UIView *mark, NSDictionary *b) { return !mark.hidden; }]];
+        NSArray<UILabel *> *names = [marks valueForKey:@"name"];
+        // The light alone: the drawings' own white lines hidden.
+        for (UIView *mark in marks) mark.layer.opacity = 0;
+        for (UILabel *name in names) name.hidden = YES;
+        size_t w = (size_t)stage.bounds.size.width, h = (size_t)stage.bounds.size.height;
+        NSMutableData *pixels = [NSMutableData dataWithLength:w * h * 4];
+        uint8_t *p = pixels.mutableBytes;
+        CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+        CGContextRef context = CGBitmapContextCreate(p, w, h, 8, w * 4, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+        CGContextTranslateCTM(context, 0, h);
+        CGContextScaleCTM(context, 1, -1);
+        UIGraphicsPushContext(context);
+        [stage drawViewHierarchyInRect:stage.bounds afterScreenUpdates:YES];
+        UIGraphicsPopContext();
+        CGContextRelease(context);
+        CGColorSpaceRelease(space);
+        NSMutableArray *said = [NSMutableArray array];
+        for (NSUInteger i = 0; i < marks.count; i++) {
+            UILabel *name = names[i];
+            name.hidden = NO;
+            marks[i].layer.opacity = 1;
+            double most = 0;
+            for (int y = (int)CGRectGetMinY(name.frame); y < CGRectGetMaxY(name.frame); y++) for (int x = (int)CGRectGetMinX(name.frame); x < CGRectGetMaxX(name.frame); x++)
+                if (x >= 0 && y >= 0 && x < (int)w && y < (int)h) most = fmax(most, linear(p[(y * w + x) * 4] / 255.0));
+            CGPoint at = marks[i].center;
+            NSMutableString *line = [NSMutableString stringWithFormat:@"%@ %.1f:1 floor %d", name.text, 1.05 / (most + 0.05), p[((size_t)at.y * w + (size_t)at.x) * 4]];
+            if (name.alpha < 1) [line appendString:@" NAME MISSING"];
+            for (NSUInteger j = 0; j < marks.count; j++) if (j != i && names[j].alpha > 0 && CGRectIntersectsRect(name.frame, names[j].frame)) [line appendFormat:@" OVER %@", names[j].text];
+            [said addObject:line];
+        }
+        NSLog(@"[harness] names, %.0f pt, venue %ld: %@", self.window.bounds.size.width, (long)SGStageVenueNow(), [said componentsJoinedByString:@" | "]);
     } else if ([verb isEqualToString:@"picture"]) {
         // The window into <value>.png in Documents: for one wider than the screen (width=768).
         UIView *root = self.window;

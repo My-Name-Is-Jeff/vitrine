@@ -80,9 +80,19 @@ void SGSetStageSpot(SGStagePlace place, SGStageSpot spot) {
 BOOL sg_quiet, sg_spatialize;
 NSUInteger sg_loudnessReads;
 BOOL SGStageSystemSpatial(void) { return sg_spatialize; }
+// loud=<percent> and solo=<part>: every part that loud, or that one with the others silent.
+double sg_loud = -1;
+int sg_solo = -1;
 BOOL SGStageReadLoudness(float loudness[SGStageParts]) {
     sg_loudnessReads++;
     if (sg_quiet || !SGStageOn()) return NO;
+    if (sg_loud >= 0) {
+        for (int part = 0; part < SGStageParts; part++) {
+            double loud = sg_solo < 0 || sg_solo == part ? sg_loud : 0;
+            loudness[part] = loud > 0 ? (float)pow(10, (loud * 32 - 40) / 20) : 0;
+        }
+        return YES;
+    }
     double t = CACurrentMediaTime(), beat = fmod(t * 2, 1);
     loudness[SGStageVoice] = (float)(0.22 * fmax(0.02, sin(t * 0.9)) * (0.75 + 0.25 * sin(t * 7.3)));
     loudness[SGStageDrums] = (float)(0.02 + 0.3 * exp(-6 * beat));
