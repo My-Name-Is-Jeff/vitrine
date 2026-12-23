@@ -289,6 +289,23 @@ UIImageView *SGRCreatorPicture(UIView *root) {
     if (_aboutAction) _aboutAction();
 }
 
+- (void)fadeInLateText:(void (^)(void))change {
+    BOOL had = !_about.hidden;
+    if (self.window) {
+        CATransition *fade = [CATransition animation];
+        fade.duration = SGRCrossfade;
+        [_length.layer addAnimation:fade forKey:@"late"];
+    }
+    // The label gets its place at once, or it would fly there from the corner in the page's own animation.
+    [UIView performWithoutAnimation:^{
+        change();
+        [self layoutIfNeeded];
+    }];
+    if (had || _about.hidden || !self.window) return;
+    _about.alpha = 0;
+    SGRAnimate(SGRMotionFade, ^{ self->_about.alpha = 1; }, nil);
+}
+
 - (NSInteger)aboutLines {
     return _about.numberOfLines;
 }
@@ -652,13 +669,13 @@ UIImageView *SGRCreatorPicture(UIView *root) {
     CGFloat width = self.bounds.size.width, lead = sideOf(width), text = MAX(0, width - 2 * lead);
     CGFloat content = [self contentHeightForWidth:width];
     CGFloat y = round(self.bounds.size.height - SGRHeaderInfoBottom - content);
-    CGFloat top = self.pinnedTop;
+    CGFloat top = self.pinnedTop, needed = content - _measuredAbout;
     // A picture too tall to start where the name does rises over it, and the lines under it stay where the name has them.
-    if (top > 0 && top + content > self.bounds.size.height && _titleImage && !_title.hidden) {
+    if (top > 0 && top + needed > self.bounds.size.height && _titleImage && !_title.hidden) {
         top += ceil([_title sizeThatFits:CGSizeMake(text, CGFLOAT_MAX)].height) + kLineGap
              - ceil([self sgr_sizeOf:_title width:text].height) - kPictureBelow;
     }
-    if (top > 0 && top + content <= self.bounds.size.height) y = round(top);
+    if (top > 0 && top + needed <= self.bounds.size.height) y = round(top);
     // No name, no picture: it belongs to the line.
     _picture.hidden = !_picture.image || _creator.hidden;
 

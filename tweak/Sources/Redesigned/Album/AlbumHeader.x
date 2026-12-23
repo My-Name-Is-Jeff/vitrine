@@ -1240,6 +1240,18 @@ static void applyWash(UIView *page) {
     }
 }
 
+// The note came with the page on screen: it and the genre fade in, and the tracks move down for it rather than jump.
+static void showLateNote(UIView *header, UIView *page) {
+    SGRHeaderInfo *info = objc_getAssociatedObject(header, &kInfoKey);
+    if (!info.window) {
+        applyHeader(header, page);
+        return;
+    }
+    [page layoutIfNeeded];   // what was waiting for a pass already is not part of the move
+    [info fadeInLateText:^{ applyHeader(header, page); }];
+    SGRAnimateLayout(page, ^{ [page layoutIfNeeded]; }, nil);
+}
+
 static void applyHeader(UIView *header, UIView *page) {
     if (!SGRFindByIdentifier(header, @"CreativeWorkPlatform.Components.UI.TitleRow", &kTitleKey)) return;
     SGRAlbumHoldPage(page);
@@ -1272,7 +1284,14 @@ static void applyHeader(UIView *header, UIView *page) {
     }
     __weak UIView *weakHeader = header, *weakPage = page;
     SGRAlbumAskCounts(page, hero.albumID);
-    SGRAlbumAskAbout(page, artist, album, ^{ if (weakHeader && weakPage) applyHeader(weakHeader, weakPage); });
+    // One already known answers at once, in this pass, and the page opens with it.
+    __block BOOL late = NO;
+    SGRAlbumAskAbout(page, artist, album, ^{
+        if (!weakHeader || !weakPage) return;
+        if (late) showLateNote(weakHeader, weakPage);
+        else applyHeader(weakHeader, weakPage);
+    });
+    late = YES;
 }
 
 // Find on this page sits above the cover the way it does on a playlist (PlaylistHeader.x), and the

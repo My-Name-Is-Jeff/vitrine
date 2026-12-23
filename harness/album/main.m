@@ -550,6 +550,16 @@ static NSString *trailingLabel(UIView *root) {
         self->_listView.frame = list;
         NSLog(@"[harness] header %.0fpt taller for the note", room);
     });
+    // The title stays where it is as the note comes, before the header has its room and after.
+    __block CGFloat titleTop = -1;
+    for (int i = 6; i < 120; i++) at(i * 0.05, ^{
+        UIView *info = nil;
+        for (UIView *sub in header.subviews) if ([NSStringFromClass(sub.class) isEqualToString:@"SGRHeaderInfo"]) info = sub;
+        UILabel *name = [info valueForKey:@"_title"], *note = [info valueForKey:@"_about"];
+        if (!name || fabs(name.frame.origin.y - titleTop) < 0.5) return;
+        titleTop = name.frame.origin.y;
+        NSLog(@"[harness] title at %.0f, note %@", titleTop, note.hidden ? @"not in" : @"in");
+    });
     if (downloads) downloadScript();
     // `scroll`: the page part way up. `pull`: pulled down past its top. `slide`: the CD cover's slide run again at
     // 5 s and held a tenth of a second in. The log says whether it ran when the page opened.
