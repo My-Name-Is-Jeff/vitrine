@@ -15,6 +15,7 @@ import sys
 
 PAIR = re.compile(r'\s*"((?:[^"\\]|\\.)*)", "((?:[^"\\]|\\.)*)",\s*')
 SPEC = re.compile(r'%(?:\d+\$)?[-+0#]*\d*(?:\.\d+)?(?:l{1,2}|z)?[@dDiuUxXfFeEgGcCsS%]')
+NAME = re.compile(r'\{\w+\}')
 LITERAL = re.compile(r'@"((?:[^"\\\n]|\\.)*)"((?:\s*@?"(?:[^"\\\n]|\\.)*")*)')
 MORE = re.compile(r'"((?:[^"\\\n]|\\.)*)"')
 
@@ -38,6 +39,9 @@ def read(path):
         # In order: the arguments are read by position, and %@ on a number crashes.
         if [s for s in SPEC.findall(english) if s != '%%'] != [s for s in SPEC.findall(shown) if s != '%%']:
             errors.append(f'{path.name}:{number}: format specifiers differ, or are in another order, from "{english}"')
+        # The DJ's sentences: each name once, in any order.
+        if sorted(NAME.findall(english)) != sorted(NAME.findall(shown)):
+            errors.append(f'{path.name}:{number}: the {{names}} differ from "{english}"')
         # A format line is filled in by stringWithFormat:, where a stray % reads the arguments wrong.
         if SPEC.search(english) and '%' in SPEC.sub('', shown):
             errors.append(f'{path.name}:{number}: a % outside a format specifier in the translation of "{english}"')

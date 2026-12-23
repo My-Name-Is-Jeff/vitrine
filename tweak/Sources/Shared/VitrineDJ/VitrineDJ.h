@@ -1,7 +1,7 @@
 // Vitrine DJ: a DJ of the mod's own, for accounts Spotify's server gives none. It plays sets of five songs, each from
 // one of the listener's own mixes, a radio or a chart (SGDJSets.h), in the player screen Spotify made for its DJ, and
 // takes Spotify's DJ's place wherever that is started: Home, Search, the player's DJ button and a row in Your Library.
-// No voice.
+// A voice says which song starts a set (SGDJVoice.h).
 #import <UIKit/UIKit.h>
 @class SGModSection;
 
@@ -11,6 +11,9 @@
 // Who picks the songs for a request in words: an AI provider's id (SGAIListProviders in LyricsTranslation.h), on the
 // listener's own key. Unset: Spotify's search. Read at each request.
 #define SGKeyVitrineDJRequests @"spotifyglass.vitrineDJ.requests"
+
+// The voice, off until switched on.
+#define SGKeyVitrineDJVoice @"spotifyglass.vitrineDJ.voice"
 
 // Plays a set, in place of whatever plays: songs for `request` (what the user asked the DJ for), or the DJ's own pick.
 // Main queue.

@@ -2,6 +2,7 @@
 #import "Shared/AdBlock/Protobuf.h"
 #import "Shared/VitrineDJ/SGDJMessages.h"
 #import "Shared/VitrineDJ/SGDJRequest.h"
+#import "Shared/VitrineDJ/SGDJLines.h"
 #import "Shared/VitrineDJ/SGDJSets.h"
 
 // SongMatch.m's ranking of catalog songs, which nothing here calls, asks for it.
@@ -121,6 +122,12 @@ static NSString *heard(NSDictionary *one, SGDJRequest *request) {
     return request.words && request.without ? [line stringByAppendingFormat:@" without %@", request.without] : line;
 }
 
+@interface Queued : NSObject <SGDJQueued>
+@property (nonatomic, copy) NSString *UID;
+@end
+@implementation Queued
+@end
+
 int main(int argc, const char **argv) {
     @autoreleasepool {
         if (argc > 2 && !strcmp(argv[1], "words")) {   // what is asked of Spotify's search for each line of a file
@@ -169,7 +176,63 @@ int main(int argc, const char **argv) {
         CHECK(set.count == SGDJSetSize && [NSSet setWithArray:set].count == SGDJSetSize, "a set is five different songs");
         CHECK(![[NSSet setWithArray:SGDJPickSongs(mix, [NSSet setWithArray:set], last)] intersectsSet:[NSSet setWithArray:set]], "songs played lately stay out");
         CHECK(SGDJPickSongs(mix, [NSSet setWithArray:songs(@"mix", 17)], first).count == 3, "three songs left make a set");
+        NSArray *turns = SGDJTurns(@[@[@"a", @"b", @"c", @"d"], @[], @[@"e", @"a"]]);
+        CHECK([[turns componentsJoinedByString:@" "] isEqualToString:@"a e b c d"] && !SGDJTurns(@[]).count, "the playlists of a request take turns from their top");
         CHECK(SGDJPickSongs(mix, [NSSet setWithArray:songs(@"mix", 18)], first).count == 0, "two do not");
+
+        // The DJ's songs in the queue: "m:1:a" is one of session m:1, the listener's are single letters.
+        NSArray *(^queue)(NSString *) = ^(NSString *uids) {
+            NSMutableArray *all = [NSMutableArray array];
+            for (NSString *uid in uids.length ? [uids componentsSeparatedByString:@" "] : @[]) { Queued *song = [Queued new]; song.UID = uid; [all addObject:song]; }
+            return all;
+        };
+        NSString *(^after)(NSString *, NSString *, NSString *, NSString *) = ^(NSString *next, NSString *added, NSString *context, NSString *waiting) {
+            return [[SGDJQueue(queue(next), queue(added), @"m:", context, [NSSet setWithArray:[waiting componentsSeparatedByString:@" "]], [NSSet setWithObject:@"m:1:p"]) valueForKey:@"UID"] componentsJoinedByString:@" "];
+        };
+        CHECK([SGDJWaiting(queue(@"n m:1:c x y"), @"m:") isEqual:([NSSet setWithObjects:@"x", @"y", nil])] && SGDJWaiting(queue(@"x y"), @"m:").count == 2, "what the listener queued before the DJ is behind its songs");
+        CHECK([after(@"x y m:1:b m:1:c", @"", @"m:1", @"x y") isEqualToString:@"m:1:b m:1:c x y"], "the first set comes before the listener's queue");
+        CHECK([after(@"m:1:c x y", @"m:1:d m:1:e", @"m:1", @"x y") isEqualToString:@"m:1:c m:1:d m:1:e x y"], "so does a later one");
+        CHECK([after(@"n m:1:c x y", @"m:1:d", @"m:1", @"x y") isEqualToString:@"n m:1:c m:1:d x y"], "a song queued while the DJ plays keeps its place");
+        CHECK([after(@"m:1:c x m:1:d y", @"", nil, @"x y") isEqualToString:@"x y"], "the DJ's songs go when something else plays, and the queue is as before");
+        CHECK([after(@"m:1:c x m:1:p m:1:c", @"m:1:d", @"m:1", @"x") isEqualToString:@"m:1:c m:1:d x"], "songs of the session that another device put in again go");
+        CHECK(SGDJLeft(queue(@"q m:1:c m:1:p m:1:c m:1:d m:2:a x"), @"m:1", [NSSet setWithObject:@"m:1:p"]) == 2, "nor are they counted as songs to come");
+        CHECK([SGDJWaiting(queue(@"n m:1:c x m:1:c"), @"m:") isEqual:[NSSet setWithObject:@"x"]], "nor do they hide the listener's queue");
+        NSArray *back = SGDJDropped(queue(@"n x y z"), queue(@"n a b"), [NSSet setWithObject:@"z"]);
+        CHECK([[[back valueForKey:@"UID"] componentsJoinedByString:@" "] isEqualToString:@"x y"], "the listener's songs that Spotify drops with the session are known, once and in order");
+        CHECK([after(@"m:1:c m:2:a x", @"", @"m:2", @"x") isEqualToString:@"m:2:a x"], "those of an earlier session go at the next start");
+
+        // What the DJ says.
+        NSArray *lines = SGDJLines(), *asks = [lines filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF CONTAINS '{request}'"]];
+        NSArray *listed = [lines filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF CONTAINS '{playlist}'"]];
+        BOOL named = YES, repeats = NO, untrue = NO;
+        for (NSString *line in lines) named &= [line containsString:@"{song}"] && [line containsString:@"{artist}"];
+        NSString *said = nil;
+        for (int i = 0; i < 400; i++) {
+            SGDJFacts facts = i % 64;
+            NSString *line = SGDJLine(facts, said, ^{ return (i * 37 % 100) / 100.0; });
+            repeats |= !line || [line isEqualToString:said];
+            untrue |= (BOOL)(facts & SGDJFactAsked) != [asks containsObject:line] || ([listed containsObject:line] && !(facts & SGDJFactListed)) ||
+                      ([line containsString:@"most played"] && !(facts & SGDJFactMostPlayed)) || ([line containsString:@"know"] && !(facts & SGDJFactKnown));
+            said = line;
+        }
+        CHECK(named, "every sentence names the song and its artist");
+        CHECK(!repeats, "no sentence twice in a row");
+        CHECK(!untrue, "a sentence is used only when it is true");
+        NSArray *pieces = SGDJPieces(@"Next up, {song} by {artist}.", @{@"song": @"Déjà Vu", @"artist": @"Björk"}, @"en");
+        CHECK(pieces.count == 1 && [pieces[0][0] isEqualToString:@"Next up, Déjà Vu by Björk."], "names in Latin letters stay in the sentence");
+        pieces = SGDJPieces(@"Next up, {song} by {artist}.", @{@"song": @"热恋冰淇淋", @"artist": @"Queen"}, @"en");
+        CHECK(pieces.count == 3 && [pieces[1][0] isEqualToString:@"热恋冰淇淋"] && [pieces[1][1] hasPrefix:@"zh"] && [pieces[2] count] == 1, "a name in another script gets a voice of its own");
+        pieces = SGDJPieces(@"{song}, {artist}.", @{@"song": @"Группа крови", @"artist": @"Кино"}, @"ru");
+        CHECK(pieces.count == 1 && [pieces[0] count] == 1, "but not in the language it belongs to");
+        CHECK(([SGDJSpokenTitle(@"Creep - 2017 Remaster") isEqualToString:@"Creep"] && [SGDJSpokenTitle(@"Stay (feat. Mikky Ekko)") isEqualToString:@"Stay"] &&
+               [SGDJSpokenTitle(@"(I Can't Get No) Satisfaction - Mono Version") isEqualToString:@"(I Can't Get No) Satisfaction"] &&
+               [SGDJSpokenTitle(@"Live and Let Die") isEqualToString:@"Live and Let Die"] && [SGDJSpokenTitle(@"Alive (Forever)") isEqualToString:@"Alive (Forever)"]), "a title is said without its version and guests");
+        NSDictionary *(^lyrics)(NSString *) = ^(NSString *sync) {
+            return @{@"lyrics": @{@"syncType": sync, @"lines": @[@{@"words": @"♪", @"startTimeMs": @"0"}, @{@"words": @"Hello", @"startTimeMs": @"9320"}]}};
+        };
+        CHECK(SGDJSingingStart(lyrics(@"LINE_SYNCED")) == 9.32 && SGDJSingingStart(lyrics(@"UNSYNCED")) == -1 && SGDJSingingStart(@"404 NOT FOUND") == -1, "the singing starts at the first line with words");
+        CHECK([SGDJNameIn(@{@"metadata": @{@"context_description": @"RapCaviar"}}) isEqualToString:@"RapCaviar"] && !SGDJNameIn(@[]), "a playlist's name is read");
+
         SGDJSource *asked = [SGDJSource source:@"asked" kind:SGDJKindNow];
         asked.tracks = songs(@"mix", 8);
         asked.first = asked.tracks[7];

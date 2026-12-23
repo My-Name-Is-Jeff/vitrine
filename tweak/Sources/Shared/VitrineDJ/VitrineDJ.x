@@ -21,6 +21,7 @@
 #import "SGDJMessages.h"
 #import "SGDJRequest.h"
 #import "SGDJSets.h"
+#import "SGDJVoice.h"
 #import "VitrineDJ.h"
 
 static NSString *const kContext = @"spotify:internal:vitrine-dj:";
@@ -308,6 +309,18 @@ static NSArray<SPTPlayerTrack *> *tracksFor(NSArray<NSString *> *songs, NSString
     return tracks;
 }
 
+// The sentence for a set, of what is known to be true of it.
+static void announce(NSArray<NSString *> *songs, SGDJSource *source) {
+    BOOL request = source == sRequest, playlist = [source.uri hasPrefix:@"spotify:playlist:"];
+    SGDJFacts facts = request && source.name ? SGDJFactAsked : 0;
+    if (!request && source.kind == SGDJKindFamiliar) facts |= SGDJFactKnown;
+    if ([source.uri isEqualToString:kMost]) facts |= SGDJFactMostPlayed;
+    if (playlist && source.kind == SGDJKindNew) facts |= SGDJFactNew;   // a radio plays known songs too
+    if (playlist && source.kind == SGDJKindPopular) facts |= SGDJFactPopular;
+    if (playlist && source.name) facts |= SGDJFactListed;
+    SGDJAnnounce(songs[0], facts, source.name ? @{request ? @"request" : @"playlist": source.name} : @{});
+}
+
 // The uids of the song that plays and those before it.
 static NSSet<NSString *> *played(void) {
     SPTPlayerState *state = SGPlayerState();
@@ -349,6 +362,7 @@ static void play(NSUInteger start, NSString *title, NSString *detail) {
         SPTPlayOptions *options = [NSClassFromString(@"SPTPlayOptions") new];
         options.playerOptionsOverride = plain;
         sSkips = 0;
+        announce(songs, source);
         // Not when nothing of the kind asked for was left, and the set is another kind's.
         if (title && (sRequest || sKind || sWithout)) [SGAlbumQueueNotice showIn:nil title:title detail:detail symbol:@"sparkles"];
         queueNow(^(SPTPlayerQueueImplementation *queue, NSString *playing) {
@@ -700,6 +714,7 @@ static void addSet(void) {
             if (!songs) { sAdding = NO; return; }
             NSArray<SPTPlayerTrack *> *tracks = tracksFor(songs, context);
             for (SPTPlayerTrack *track in tracks) track.provider = @"context";
+            announce(songs, source);
             sortQueue(tracks, kTries);
         });
     });
@@ -746,6 +761,7 @@ static void judge(SPTPlayerState *left) {
     }
     SPTPlayerState *before = sPlaying;
     sPlaying = isOurs(state) ? state : nil;
+    SGDJVoiceFollow(sPlaying);
     if (!sPlaying) return;
     queueNow(^(SPTPlayerQueueImplementation *queue, NSString *now) { if (sRestored && !sWriting && queue && [now hasPrefix:kContext]) keepQueue(queue.nextTracks); });
     if (before && ![SGURIString(before.track.URI) isEqualToString:SGURIString(state.track.URI)]) { learn(before); judge(before); }
@@ -830,15 +846,17 @@ SGModSection *SGVitrineDJSettingsSection(void) {
         if (problem) SGShowNotice(nil, SGAIProviderName(provider), problem);
     });
     requests.subtitle = @"Who picks songs for what you ask the DJ";
-    start.waitsOn = requests.waitsOn = SGKeyVitrineDJ;
+    SGModRow *voice = SGOptionRow(@"Voice", @"The DJ says which song starts a set", SGKeyVitrineDJVoice);
+    start.waitsOn = requests.waitsOn = voice.waitsOn = SGKeyVitrineDJ;
     return SGNotedSection(SGDJName, @[
-        SGNeedsRestart(SGOptionRow(SGDJName, @"A DJ made on your phone, in place of Spotify's", SGKeyVitrineDJ)), requests, start,
-    ], @"Vitrine DJ plays sets of five songs in Spotify's DJ screen, without a voice. Sets take turns between songs you know, "
+        SGNeedsRestart(SGOptionRow(SGDJName, @"A DJ made on your phone, in place of Spotify's", SGKeyVitrineDJ)), requests, voice, start,
+    ], @"Vitrine DJ plays sets of five songs in Spotify's DJ screen. Sets take turns between songs you know, "
        @"new ones, your mixes and the charts, and favor the mixes you skip less. It has a row in Your Library, "
        @"and the DJ button in the player starts another set or takes a request. "
        @"Ask for an artist, a song, a mood, a genre or a decade, for songs like another one, or for what to leave out. "
        @"On an iPhone with Apple Intelligence, the phone works out what you mean by itself. "
-       @"An AI can pick the songs instead: it gets the words of your request, on your own key from API keys.");
+       @"An AI can pick the songs instead: it gets the words of your request, on your own key from API keys. "
+       @"Its voice is one of your iPhone's own. For a better one, open the Settings app, then Accessibility, then Read & Speak or Spoken Content, then Voices, and download an Enhanced or Premium voice for this language.");
 }
 
 %ctor {

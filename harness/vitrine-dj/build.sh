@@ -6,6 +6,6 @@ mkdir -p build
 S=../../tweak/Sources
 SDK=$(xcrun --sdk macosx --show-sdk-path)
 xcrun -sdk macosx clang -target arm64-apple-ios17.0-macabi -isysroot "$SDK" -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" \
-    -fobjc-arc -O2 -Wall -Werror -Wno-format-extra-args -I $S -framework UIKit -framework Foundation main.m \
-    $S/Shared/VitrineDJ/SGDJSets.m $S/Shared/VitrineDJ/SGDJRequest.m $S/Shared/VitrineDJ/SGDJMessages.m \
+    -fobjc-arc -O2 -Wall -Werror -Wno-format-extra-args -I $S -framework UIKit -framework Foundation -framework NaturalLanguage main.m \
+    $S/Shared/VitrineDJ/SGDJSets.m $S/Shared/VitrineDJ/SGDJLines.m $S/Shared/VitrineDJ/SGDJRequest.m $S/Shared/VitrineDJ/SGDJMessages.m \
     $S/Shared/LyricsSources/SongMatch.m $S/Shared/AdBlock/Protobuf.m -o build/vitrine-dj

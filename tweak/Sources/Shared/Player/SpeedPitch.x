@@ -573,6 +573,65 @@ static void applyGain(Format *hardware, AudioUnitRenderActionFlags *flags, UInt3
     }
 }
 
+#pragma mark - the render thread: a voice over the music (SGPlayerSpeak)
+
+static const float kUnderVoice = 0.22f;          // the music under it, -13 dB
+static const double kDuckSlew = 0.35, kVoiceSlew = 0.15;   // seconds from the whole way up to none
+typedef struct {
+    double rate, at;      // samples a second, and the next one to say
+    uint64_t asked;
+    float level;
+    NSUInteger count;
+    float samples[];
+} Voice;
+// The render thread takes the voice out of its place for each buffer. One that is over, or that another took the place of
+// meanwhile, goes to sg_voiceDone, where SGPlayerSpeak frees it: at most one between two of its calls.
+static _Atomic(Voice *) sg_voice, sg_voiceDone;
+static atomic_bool sg_voiceEnding;
+static float sg_duckNow = 1;
+
+static void mixVoice(Format *hardware, AudioUnitRenderActionFlags *flags, UInt32 frames, AudioBufferList *data) {
+    if ((!atomic_load_explicit(&sg_voice, memory_order_relaxed) && sg_duckNow == 1) || (*flags & kAudioUnitRenderAction_OutputIsSilence)) return;
+    UInt32 bytes = atomic_load_explicit(&hardware->bytes, memory_order_relaxed), format = atomic_load_explicit(&hardware->flags, memory_order_relaxed);
+    double rate = rateOf(hardware);
+    if ((bytes != 2 && bytes != 4) || rate <= 0) return;
+    static mach_timebase_info_data_t timebase;
+    if (!timebase.denom) mach_timebase_info(&timebase);
+    Voice *voice = atomic_exchange(&sg_voice, NULL);
+    if (voice && !voice->at && (mach_continuous_time() - voice->asked) * (double)timebase.numer / timebase.denom > 1e9) voice->level = 0;   // too late
+    // Not into the sleep timer's fade.
+    BOOL ending = atomic_load(&sg_voiceEnding) || (sg_gainNow > 0 && sg_gainNow < 1);
+    BOOL isFloat = (format & kAudioFormatFlagIsFloat) != 0;
+    UInt32 fraction = (format & kLinearPCMFormatFlagsSampleFractionMask) >> kLinearPCMFormatFlagsSampleFractionShift;
+    float full = isFloat ? 1 : bytes == 2 ? 32767 : (float)(1u << (fraction ?: 31)), most = bytes == 2 ? 32767 : 2147483520.0f;
+    float duckStep = (float)(1 / (kDuckSlew * rate)), voiceStep = (float)(1 / (kVoiceSlew * rate));
+    for (UInt32 i = 0; i < frames; i++) {
+        float said = 0;
+        BOOL speaking = NO;
+        if (voice && voice->level > 0) {
+            NSUInteger whole = (NSUInteger)voice->at;
+            speaking = !ending && whole + 1 < voice->count;
+            if (!speaking) voice->level = fmaxf(0, voice->level - voiceStep);
+            if (whole + 1 < voice->count) said = (voice->samples[whole] + (voice->samples[whole + 1] - voice->samples[whole]) * (float)(voice->at - whole)) * voice->level * sg_gainNow * full;
+            voice->at += voice->rate / rate;
+        }
+        sg_duckNow += fmaxf(-duckStep, fminf((speaking ? kUnderVoice : 1) - sg_duckNow, duckStep));
+        for (UInt32 b = 0; b < data->mNumberBuffers; b++) {
+            AudioBuffer *buffer = &data->mBuffers[b];
+            UInt32 channels = MAX(buffer->mNumberChannels, 1u);
+            if (!buffer->mData || buffer->mDataByteSize / bytes < frames * channels) continue;
+            for (UInt32 c = i * channels; c < (i + 1) * channels; c++) {
+                if (isFloat) ((float *)buffer->mData)[c] = fmaxf(-1, fminf(((float *)buffer->mData)[c] * sg_duckNow + said, 1));
+                else if (bytes == 2) ((int16_t *)buffer->mData)[c] = (int16_t)fmaxf(-most, fminf(((int16_t *)buffer->mData)[c] * sg_duckNow + said, most));
+                else ((int32_t *)buffer->mData)[c] = (int32_t)fmaxf(-most, fminf(((int32_t *)buffer->mData)[c] * sg_duckNow + said, most));
+            }
+        }
+    }
+    if (!voice) return;
+    Voice *none = NULL;
+    if (voice->level <= 0 || !atomic_compare_exchange_strong(&sg_voice, &none, voice)) atomic_store(&sg_voiceDone, voice);
+}
+
 // On every started output, `refCon` its Output: notes when it has sound, and shifts the pitch on the music's
 // when it is not fed by the callback.
 static OSStatus rendered(void *refCon, AudioUnitRenderActionFlags *flags, const AudioTimeStamp *timestamp, UInt32 bus,
@@ -583,13 +642,18 @@ static OSStatus rendered(void *refCon, AudioUnitRenderActionFlags *flags, const 
     if (!sourceMetered && hasSound(&output->hardware, *flags, data)) atomic_store_explicit(&output->loudAt, mach_absolute_time(), memory_order_relaxed);
     if (output != music()) return noErr;
     applyGain(&output->hardware, flags, frames, data);
-    if (atomic_load(&output->taken) || !atomic_load(&sg_engaged)) { muteDJTransition(flags, data); return noErr; }
+    if (atomic_load(&output->taken) || !atomic_load(&sg_engaged)) {
+        mixVoice(&output->hardware, flags, frames, data);
+        muteDJTransition(flags, data);
+        return noErr;
+    }
     atomic_store(&output->busy, true);
     SGTimePitch *unit = atomic_load(&sg_inPlace);
     if (atomic_load(&sg_engaged) && output == music() && unit && SGTimePitchSampleRate(unit) == rateOf(&output->hardware)) {
         shiftInPlace(unit, &output->hardware, flags, frames, data);
     }
     atomic_store(&output->busy, false);
+    mixVoice(&output->hardware, flags, frames, data);
     muteDJTransition(flags, data);
     return noErr;
 }
@@ -1244,6 +1308,16 @@ void SGPlayerSetGain(float gain) {
 }
 
 float SGPlayerGainNow(void) { return sg_gainNow; }
+
+void SGPlayerSpeak(NSData *samples, double rate) {
+    free(atomic_exchange(&sg_voiceDone, NULL));
+    atomic_store(&sg_voiceEnding, !samples.length);
+    if (!samples.length) return;
+    Voice *voice = malloc(sizeof(Voice) + samples.length);
+    *voice = (Voice){.rate = rate, .asked = mach_continuous_time(), .level = 1, .count = samples.length / sizeof(float)};
+    memcpy(voice->samples, samples.bytes, samples.length);
+    free(atomic_exchange(&sg_voice, voice));
+}
 
 AudioUnit SGPlayerMusicOutput(void) {
     Output *output = music();
