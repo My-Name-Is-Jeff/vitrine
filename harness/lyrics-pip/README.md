@@ -20,7 +20,7 @@ a backdrop, a line's layout and one step of a word cost on this Mac's CPU, which
 player, lyrics and settings of its own. It plays silence. An iPhone simulator has no Picture in Picture, so give it
 the UDID of a booted iPad simulator:
 
-    window/build.sh <udid> [pictures | buttons | leaving | landscape | stay | held]
+    window/build.sh <udid> [pictures | buttons | leaving | landscape | covers | stay | held]
 
 `pictures`, the default, takes about 75 seconds. It starts and stops the window, pauses, changes to songs without
 lyrics, timed by the line and timed by the word, and counts the pictures given to the display layer: about 14 a second
@@ -36,6 +36,8 @@ state, set by the app. Locked, no pictures are drawn.
 
 `landscape` starts the window from lyrics in a window over the app's, as the landscape player has them, and takes that
 window away: the layer has to be in the app's own.
+
+`covers` counts how often the window looks for a cover that never comes, and with the Black background.
 
 `stay` leaves the window up for its buttons, or the simulator's, to be pressed by hand. `held` has one ready that starts
 by itself.

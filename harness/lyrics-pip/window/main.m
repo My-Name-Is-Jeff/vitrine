@@ -5,6 +5,7 @@
 // one of those without end. build.sh runs it. Exits 1 on any failure. The lines are made up.
 #import <AVFoundation/AVFoundation.h>
 #import <AVKit/AVKit.h>
+#import <MediaPlayer/MediaPlayer.h>
 #import <notify.h>
 #import <objc/message.h>
 #import <objc/runtime.h>
@@ -12,6 +13,7 @@
 #import "Settings/SGPageStyle.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/LyricsPiP/LyricsPiP.h"
+#import "Shared/LyricsPiP/SGLyricsPiPFrame.h"
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
 #import "Shared/Player/PlayerEvents.h"
 #import "Shared/Player/PlayerSettings.h"
@@ -320,6 +322,29 @@ static AVAudioPlayer *silence(void) {
     return [player play] ? player : nil;
 }
 
+// How often the window looks for the song's cover, which this app never gives.
+static void covers(void) {
+    static _Atomic int asked;
+    Method method = class_getInstanceMethod(MPNowPlayingInfoCenter.class, @selector(nowPlayingInfo));
+    method_setImplementation(method, imp_implementationWithBlock(^NSDictionary *(id self) { asked++; return nil; }));
+    say(@"a song with no cover");
+    toggle(YES, @"the window comes up");
+    [NSThread sleepForTimeInterval:6];
+    asked = 0;
+    double drawn = perSecond(6);
+    check(drawn > 5 && asked >= 1 && asked <= 2, [NSString stringWithFormat:@"looked for %d times in 6 s, at %.1f pictures a second", asked, drawn]);
+    onMain(^{
+        [NSUserDefaults.standardUserDefaults setInteger:SGLyricsPiPBlack forKey:SGKeyLyricsPiPBackground];
+        SGLyricsPiPSettingsChanged();
+        play(@"words");
+    });
+    asked = 0;
+    drawn = perSecond(3);
+    check(drawn > 5 && asked == 0, [NSString stringWithFormat:@"with the Black background %d times in 3 s, at %.1f pictures a second", asked, drawn]);
+    onMain(^{ [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyLyricsPiPBackground]; });
+    toggle(NO, @"the window goes");
+}
+
 static void pictures(void) {
     say(@"start, on a song timed by the word");
     toggle(YES, @"the window comes up");
@@ -499,6 +524,7 @@ static void run(void) {
     if ([part isEqualToString:@"buttons"]) buttons();
     else if ([part isEqualToString:@"leaving"]) leaving();
     else if ([part isEqualToString:@"landscape"]) landscape();
+    else if ([part isEqualToString:@"covers"]) covers();
     else pictures();
     if (sg_ways.count) say([NSString stringWithFormat:@"ways back into the drawing:\n    %@", [sg_ways.array componentsJoinedByString:@"\n    "]]);
     say(failures ? [NSString stringWithFormat:@"%d failed", failures] : @"all passed");
@@ -519,7 +545,8 @@ static void run(void) {
     _silence = silence();
     check(AVPictureInPictureController.isPictureInPictureSupported, @"this simulator has Picture in Picture");
     check(_silence != nil, @"silence plays");
-    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyLyricsPiPAuto];
+    // A run that is killed leaves them on.
+    for (NSString *key in @[SGKeyLyricsPiPAuto, SGKeyLyricsPiPBackground]) [NSUserDefaults.standardUserDefaults removeObjectForKey:key];
     watchPictures();
     watchCalls();
     watchReason();

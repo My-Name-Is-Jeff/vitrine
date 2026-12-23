@@ -27,6 +27,7 @@ static const NSInteger kStepMs = 66;
 static const NSTimeInterval kNoPosition = 0.25;
 // How long the system gets to say that a window is possible before the start is given up.
 static const NSTimeInterval kGiveUp = 6, kAskAgain = 0.1;
+static const CFTimeInterval kCoverSoon = 5, kCoverAgain = 5;
 // The player takes a moment to do as it is told: for this long the window goes by what it was told.
 static const NSTimeInterval kTold = 1.5;
 // The first picture's width, before the window says how large it is drawn, and the most and least drawn.
@@ -73,6 +74,7 @@ static BOOL locked(void) {
     NSString *_frameKey, *_track;
     NSInteger _drawnMs;
     UIImage *_cover;
+    CFTimeInterval _songAt, _coverAskedAt;
     CGImageRef _backdrop;
     NSString *_backdropKey;
 
@@ -356,9 +358,7 @@ static SGLyricsPiPScene *message(NSString *title, NSString *artist, NSString *no
 - (void)findCover:(SPTPlayerTrack *)track {
     NSDictionary *info = MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo;
     MPMediaItemArtwork *artwork = info[MPMediaItemPropertyArtwork];
-    // The second is how the lock screen's lyrics write it with the artist in the title (LockScreenLyrics.x).
-    NSArray<NSString *> *titles = @[track.trackTitle ?: @"", [NSString stringWithFormat:@"%@ · %@", track.trackTitle, track.artistName]];
-    if ([titles containsObject:info[MPMediaItemPropertyTitle] ?: @"-"] && [artwork isKindOfClass:MPMediaItemArtwork.class]) {
+    if (track.trackTitle && [info[MPMediaItemPropertyTitle] isEqual:track.trackTitle] && [artwork isKindOfClass:MPMediaItemArtwork.class]) {
         _cover = [artwork imageWithSize:CGSizeMake(600, 600)];
     }
 }
@@ -371,8 +371,15 @@ static SGLyricsPiPScene *message(NSString *title, NSString *artist, NSString *no
     if (![uri isEqualToString:_track]) {
         _track = uri;
         _cover = nil;
+        _songAt = CACurrentMediaTime();
     }
-    if (!_cover) [self findCover:state.track];
+    SGLyricsPiPBackground background = (SGLyricsPiPBackground)SGInt(SGKeyLyricsPiPBackground, SGLyricsPiPCover);
+    // Spotify gives the cover a little after the song. One that has not come by then is not looked for at every picture.
+    CFTimeInterval now = CACurrentMediaTime();
+    if (!_cover && background != SGLyricsPiPBlack && (now - _songAt < kCoverSoon || now - _coverAskedAt >= kCoverAgain)) {
+        _coverAskedAt = now;
+        [self findCover:state.track];
+    }
 
     SGLyricsPiPKind kind = kindOf(state);
     NSString *trackID = kind == SGLyricsPiPSong ? SGKaraokePlayingTrack() : nil;
@@ -416,7 +423,6 @@ static SGLyricsPiPScene *message(NSString *title, NSString *artist, NSString *no
         scene = ^{ return message(title, artist, note); };
     }
 
-    SGLyricsPiPBackground background = (SGLyricsPiPBackground)SGInt(SGKeyLyricsPiPBackground, SGLyricsPiPCover);
     NSInteger textSize = MIN(MAX(SGInt(SGKeyLyricsPiPTextSize, 1), 0), 2);
     CGSize size = SGLyricsPiPSize((SGLyricsPiPShape)SGInt(SGKeyLyricsPiPShape, SGLyricsPiPWide), _width);
     BOOL contrast = UIAccessibilityDarkerSystemColorsEnabled();
