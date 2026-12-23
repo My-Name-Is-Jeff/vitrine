@@ -478,6 +478,9 @@ Shared:
                   `mixer limit: follows 2.00x (Spotify's bucket seen)` when it works. After a song has played, "not
                   seen yet" or "half seen" in place of "seen" means this Spotify build's bucket code differs and
                   the cap stays at 1.2x.
+                  The speed is this iPhone's sound's alone: with no sound from the mixer for 2 s while Spotify reports
+                  that it plays, the song is on another device, and SPTPlayerState's speed and position are Spotify's own
+                  until the mixer has sound again.
                   Pitch follows speed (on until switched off,
                   spotifyglass.speed.pitchFollows) plays the speed through Apple's Varispeed instead, faster and higher
                   together like a record; Varispeed also carries 1x while it is on, so a return to normal speed changes

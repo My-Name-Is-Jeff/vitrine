@@ -174,6 +174,10 @@ static Output *music(void) {
 // Microseconds of song the music's mixer has handed over with sound, the own clock's (sg_clock).
 static _Atomic uint64_t sg_playedMicros;
 
+// When it last did, and whether the music plays elsewhere (playsElsewhere below) as far as anyone looked.
+static _Atomic CFAbsoluteTime sg_playedAt;
+static atomic_bool sg_elsewhere;
+
 static double playedSeconds(void) {
     return atomic_load_explicit(&sg_playedMicros, memory_order_relaxed) / 1e6;
 }
@@ -340,6 +344,8 @@ static OSStatus pullSource(Output *output, AudioUnit source, const AudioTimeStam
         } else if (output == music()) {
             double rate = rateOf(&output->client);
             if (rate > 0) atomic_fetch_add_explicit(&sg_playedMicros, (uint64_t)llround(count * 1e6 / rate), memory_order_relaxed);
+            atomic_store_explicit(&sg_playedAt, CFAbsoluteTimeGetCurrent(), memory_order_relaxed);
+            atomic_store_explicit(&sg_elsewhere, false, memory_order_relaxed);
         }
         SGPlayerSourceSelector selector = atomic_load(&sg_sourceSelector);
         if (selector && output == music()) {
@@ -851,6 +857,11 @@ static void tellWatchers(void) {
 
 static void applyToFormat(void);
 
+// Whether `at` is within kSilentFor of `now`. It may be later: a render thread stamps its sound while choose() looks.
+static BOOL isRecent(uint64_t at, uint64_t now) {
+    return at >= now || seconds(now - at) < kSilentFor;
+}
+
 // The output that should carry the processors, Spotify's newest of the best kind: running and connected
 // with sound in the last second, then running and connected, then running and fed by Spotify itself, then
 // connected but not started, so speed can be chosen before Spotify starts it.
@@ -863,7 +874,7 @@ static Output *choose(void) {
         if (!atomic_load(&output->unit)) continue;
         BOOL connected = atomic_load(&output->source) != NULL, running = atomic_load(&output->running);
         if (!running && !connected) continue;
-        BOOL sounds = seconds(now - MAX(atomic_load(&output->loudAt), output->eventAt)) < kSilentFor;
+        BOOL sounds = isRecent(MAX(atomic_load(&output->loudAt), output->eventAt), now);
         int rank = running * 4 + connected * 2 + (running && connected && sounds);
         if (rank > bestRank || (rank == bestRank && output->order > best->order)) {
             best = output;
@@ -1229,10 +1240,26 @@ static BOOL needsClock(void) {
     return loadFloat(&sg_speedBits) != 1 || atomic_load(&sg_trims);
 }
 
+// Whether a state's sound comes from another device: it plays, and for kNoSound since it was reported the mixer here has
+// handed over none. Then until it does again, so a new report from there does not count as this iPhone's for its first 2 s.
+static BOOL playsElsewhere(SPTPlayerState *state) {
+    if (atomic_load_explicit(&sg_elsewhere, memory_order_relaxed)) return YES;
+    if (state.isPaused || !state.isPlaying) return NO;
+    CFAbsoluteTime last = MAX(atomic_load_explicit(&sg_playedAt, memory_order_relaxed), state.timestamp.timeIntervalSinceReferenceDate);
+    if (CFAbsoluteTimeGetCurrent() - last <= kNoSound) return NO;
+    atomic_store_explicit(&sg_elsewhere, true, memory_order_relaxed);
+    return YES;
+}
+
+// -playbackSpeed answers Spotify's own, without the mod's, on this thread.
+static _Thread_local BOOL sg_ownSpeedAsked;
+
 // The speed the mixer's sound was made at, 1 but for an episode. A state that stands still may not say: the clock's then.
 // Under sg_clockLock.
 static double sourceSpeed(SPTPlayerState *state) {
-    double speed = state.isPaused ? 0 : state.playbackSpeed / MAX(0.25, loadFloat(&sg_speedBits));
+    sg_ownSpeedAsked = YES;
+    double speed = state.isPaused ? 0 : state.playbackSpeed;
+    sg_ownSpeedAsked = NO;
     return speed > 0 ? speed : sg_clock.on ? sg_clock.speed : 1;
 }
 
@@ -1540,7 +1567,9 @@ BOOL SGPlayerWatchMusicOutput(SGPlayerOutputWatcher watcher) {
 - (double)playbackSpeed {
     double speed = %orig;
     float ours = loadFloat(&sg_speedBits);
-    return ours > 0 && ours != 1 ? speed * ours : speed;
+    if (ours <= 0 || ours == 1 || sg_ownSpeedAsked) return speed;
+    // The speed is this iPhone's sound's: another device plays the song at Spotify's.
+    return playsElsewhere(self) ? speed : speed * ours;
 }
 
 - (double)position {
@@ -1568,8 +1597,9 @@ BOOL SGPlayerWatchMusicOutput(SGPlayerOutputWatcher watcher) {
         if (sg_lastReport.stamp > sg_speedChangedAt) seeked = fabs(asOf - (sg_lastReport.asOf + (stamp - sg_lastReport.stamp) * sg_lastReport.speed + (leftOut - sg_lastReport.leftOut) * source)) > kSeekGap;
         sg_lastReport = (typeof(sg_lastReport)){stamp, asOf, speed, leftOut};
     }
-    BOOL seekedAway = sg_clock.on && seeked;
-    if (seekedAway || (sg_clock.on && ![track isEqualToString:sg_clockTrack])) {
+    // Silent, Spotify's clock shows, and a report from the other device is no news to this one, whatever it says.
+    BOOL counts = sg_clock.on && !sg_clock.silent, seekedAway = counts && seeked;
+    if (seekedAway || (counts && ![track isEqualToString:sg_clockTrack])) {
         sg_clock = (typeof(sg_clock)){.armed = needsClock(), .played = -1};
     } else if (sg_clock.on && source != sg_clock.speed) {
         sg_clock.position += (heard - sg_clock.heard) * sg_clock.speed;

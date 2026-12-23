@@ -141,16 +141,21 @@ static void test(double ours, double own) {
     SGPlayerSetTrimsSilence(YES);
     expect(@"after it was switched on again", playFor(30, NULL), old);
 
-    // Another device takes over: nothing more is pulled, and Spotify's reports are the truth.
+    // Another device takes over: nothing more is pulled, and Spotify's reports are the truth, at the episode's own speed.
     reportAt(2000, NO);
     double start = sg_now, late = 0;
     for (; sg_now < start + 30; sg_now += 0.1) {
-        double off = fabs(sg_state.position - (2000 + (sg_now - start) * sg_state.playbackSpeed));
+        double off = fabs(sg_state.position - (2000 + (sg_now - start) * sg_ownSpeed));
         if (sg_now > start + 2.2) late = MAX(late, off);
     }
     expect(@"on another device, from 2 s on", late, 0.002);
+    reportAt(2000 + (sg_now - start) * sg_ownSpeed, NO);
+    double again = sg_now, from = sg_state.asOf;
+    late = 0;
+    for (; sg_now < again + 10; sg_now += 0.1) late = MAX(late, fabs(sg_state.position - (from + (sg_now - again) * sg_ownSpeed)));
+    expect(@"right after another report from there", late, 0.002);
     // And it comes back where that one had got, which is no seek.
-    double back = sg_state.asOf + (sg_now - start) * sg_state.playbackSpeed;
+    double back = from + (sg_now - again) * sg_ownSpeed;
     sg_ownSpeed = own;
     sg_place = back;
     sg_from = sg_at;
@@ -271,6 +276,16 @@ static void testLateReports(double late) {
     SGPlayerSetTrimsSilence(NO);
 }
 
+// The choice of the music's output reads the clock before each output's last sound, which its render thread may stamp in
+// between.
+static void testChoice(void) {
+    puts("the output the processors go to");
+    uint64_t now = mach_absolute_time(), second = (uint64_t)(1 / sg_secondsPerTick);
+    BOOL right = isRecent(now + 1, now) && isRecent(now, now) && isRecent(now - second / 2, now) && !isRecent(now - 2 * second, now) && !isRecent(0, now);
+    printf("  sound stamped just after the clock was read counts as sound%s\n", right ? "" : "   FAILED");
+    if (!right) sg_failed++;
+}
+
 int main(void) {
     @autoreleasepool {
         sg_track = [SPTPlayerTrack new];
@@ -298,6 +313,7 @@ int main(void) {
         test(1, 1.5);
         test(1, 3);
         test(2, 1);
+        testChoice();
         testLateSound();
         testStall();
         testLateReports(0);
