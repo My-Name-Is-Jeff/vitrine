@@ -12,6 +12,7 @@
 #import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
 #import "Shared/AlbumQueue/AlbumQueue.h"
+#import "Shared/ArtistBlock/ArtistBlock.h"
 #import "Shared/ListeningStats/ListeningStats.h"
 #import "Shared/ListeningStats/SGPlayLog.h"
 #import "Shared/LyricsSources/LyricsSources.h"
@@ -130,7 +131,6 @@ static NSString *filled(NSString *format, NSString *name) { return [SGL(format) 
 
 #pragma mark - Sources
 
-// The songs of the last 30 days in Listening stats, most played first.
 // Nil when it is there already.
 static SGDJSource *addSource(NSString *uri, SGDJKind kind, double share) {
     if ([uri isEqualToString:SGDJPlaylistURI] || [[sSources valueForKey:@"uri"] containsObject:uri]) return nil;
@@ -180,8 +180,6 @@ static void findSources(void (^done)(void)) {
     };
     if (!sSources) {
         sSources = [NSMutableArray array];
-        sNames = [NSMutableDictionary dictionary];
-        sBy = [NSMutableDictionary dictionary];
         addSource(kDaylist, SGDJKindNow, 1);
         addSource(@"spotify:playlist:37i9dQZF1DXcBWIGoYBM5M", SGDJKindPopular, 1);   // Today's Top Hits
         addSource(@"spotify:playlist:37i9dQZF1DXbYM3nMM0oPk", SGDJKindPopular, 1);   // Mega Hit Mix
@@ -248,33 +246,48 @@ static NSString *logged(SGDJSource *source) {
     return [source.uri isEqualToString:kRequest] ? @"a request" : source.uri;
 }
 
-// `songs` but those of the artist the user does not want, nil when their artists could not be read, and the seconds of each as far as known.
-// One request, with the names that the voice says. Without the voice and such an artist it is not made.
+// The addresses of the artists that are skipped as they come up (ArtistSkip.x), nil for none.
+static NSSet<NSString *> *blockedArtists(void) {
+    NSArray<NSDictionary *> *blocked = SGFlag(SGKeyArtistBlock, NO) ? SGBlockedArtists() : nil;
+    return blocked.count ? [NSSet setWithArray:[blocked valueForKey:SGArtistURI]] : nil;
+}
+
+// `songs` but the blocked ones and those of the artist the user does not want, nil when the artists of the latter could not be read, and
+// the seconds of each as far as known. One request, with the names that the voice says. It is not made when nothing needs it.
 static void lookUp(NSArray<NSString *> *songs, void (^done)(NSArray<NSString *> *songs, NSDictionary<NSString *, NSNumber *> *lengths)) {
     NSString *name = SGLyricsFoldedText(sWithout);
-    if (!name.length && SGDJVoiceSilence()) { done(songs, @{}); return; }
+    NSSet<NSString *> *blocked = blockedArtists();
+    BOOL featured = SGFlag(SGKeyArtistBlockFeatured, NO);
+    songs = [songs filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSString *song, NSDictionary *bindings) { return !SGSongBlocked(song); }]];
+    if (!songs.count || (!name.length && !blocked && SGDJVoiceSilence())) { done(songs, @{}); return; }
     __block BOOL over = NO;
     void (^once)(NSArray *, NSDictionary *) = ^(NSArray *kept, NSDictionary *lengths) {
         if (over) return;
         over = YES;
         done(kept, lengths);
     };
-    // A set can start without the lengths, but not with an unwanted artist.
+    // A set can start without the lengths, but not with an unwanted artist. A blocked one is skipped when it plays.
     if (!name.length) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ once(songs, @{}); });
     SGSpotifyMetadata(SGMetadataRequest(songs, @[@(SGMetadataTrack)]), ^(NSData *data, NSInteger status, NSError *error) {
-        NSMutableSet<NSString *> *wanted = [NSMutableSet set];
+        NSMutableSet<NSString *> *wanted = [NSMutableSet set], *skipped = [NSMutableSet set];
         NSMutableDictionary *lengths = [NSMutableDictionary dictionary], *names = [NSMutableDictionary dictionary], *by = [NSMutableDictionary dictionary];
         SGMetadataEach(data, ^(NSString *uri, uint64_t kind, NSArray<SGPBField *> *track) {
             uint64_t length = SGPBFirst(track, kTrackDuration).varint >> 1;   // milliseconds as a signed number: the lowest bit is the sign
             if (length) lengths[uri] = @(length / 1000.0);
             names[uri] = SGDJSpokenTitle(SGPBText(SGPBFirst(track, kTrackName)));
             by[uri] = SGPBText(SGPBFirst(SGPBParse(SGPBFirst(track, kTrackArtist).payload), kArtistName));
+            BOOL unwanted = NO, main = YES;
             for (SGPBField *field in track) {
-                if (name.length && field.number == kTrackArtist && [SGLyricsFoldedText(SGPBText(SGPBFirst(SGPBParse(field.payload), kArtistName))) isEqualToString:name]) return;
+                if (field.number != kTrackArtist) continue;
+                NSArray<SGPBField *> *artist = SGPBParse(field.payload);
+                if (name.length && [SGLyricsFoldedText(SGPBText(SGPBFirst(artist, kArtistName))) isEqualToString:name]) unwanted = YES;
+                if ((main || featured) && [blocked containsObject:SGDJArtistURI(SGPBFirst(artist, kArtistID).payload) ?: @""]) [skipped addObject:uri];
+                main = NO;
             }
-            [wanted addObject:uri];
+            if (!unwanted) [wanted addObject:uri];
         });
         NSArray *kept = !name.length ? songs : wanted.count || status == 200 ? [songs filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF IN %@", wanted]] : nil;
+        kept = [kept filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"NOT SELF IN %@", skipped]];
         dispatch_async(dispatch_get_main_queue(), ^{
             [sNames addEntriesFromDictionary:names];
             [sBy addEntriesFromDictionary:by];
@@ -336,7 +349,8 @@ static void newRadio(SGDJSource *known) {
     readArtists(known, ^{
         if (![sSources containsObject:known]) return;   // another account signed in
         NSCountedSet<NSString *> *artists = [NSCountedSet set];
-        for (SGDJSource *source in sSources) if (source.played) [artists addObjectsFromArray:source.artists ?: @[]];
+        NSSet<NSString *> *blocked = blockedArtists();
+        for (SGDJSource *source in sSources) if (source.played) for (NSString *artist in source.artists) if (![blocked containsObject:artist]) [artists addObject:artist];
         SGDJSource *song = SGDJRadio(known, [NSSet setWithArray:memory()[@"recent"] ?: @[]], sHeard, chance), *artist = SGDJArtistRadio(artists, sArtist, chance);
         SGDJSource *radio = artist && (!song || chance() < 0.5) ? artist : song;
         if (!radio) return;
@@ -410,7 +424,7 @@ static void setFrom(SGDJSource *source, NSUInteger failures, SetDone done) {
         if (source.kind == SGDJKindFamiliar && !asked) newRadio(source);
         double seconds = 0;
         for (NSString *song in set) seconds += [lengths[song] doubleValue];
-        SGLog(@"vitrine dj: set %lu, %lu songs from %@, %.0f min of %lu whose length is known", (unsigned long)sSet, (unsigned long)set.count, logged(source), seconds / 60, (unsigned long)[[NSSet setWithArray:set] objectsPassingTest:^BOOL(NSString *song, BOOL *stop) { return lengths[song] != nil; }].count);
+        SGLog(@"vitrine dj: set %lu, %lu songs from %@, %lu not wanted, %.0f min of %lu whose length is known", (unsigned long)sSet, (unsigned long)set.count, logged(source), (unsigned long)(songs.count - kept.count), seconds / 60, (unsigned long)[[NSSet setWithArray:set] objectsPassingTest:^BOOL(NSString *song, BOOL *stop) { return lengths[song] != nil; }].count);
         if (set.count >= SGDJSetMinimum || (set.count && kept.count == songs.count)) done(set, source);
         else nextSet(failures + 1, done);
     });
