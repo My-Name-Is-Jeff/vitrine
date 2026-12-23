@@ -121,6 +121,7 @@ const char *const SGLanguage_vi[] = {
     "All lyrics are downloaded", "Đã tải xuống tất cả lời bài hát",
     "Browse Spotify offline music", "Duyệt nhạc ngoại tuyến của Spotify",
     "Changing…", "Đang thay đổi…",
+    "Check the spelling or try another word.", "Kiểm tra chính tả hoặc thử từ khác.",
     "Checking downloads · %lu / %lu", "Đang kiểm tra bản tải xuống · %lu / %lu",
     "Checking saved lyrics…", "Đang kiểm tra lời bài hát đã lưu…",
     "Checking Spotify…", "Đang kiểm tra Spotify…",
@@ -1721,5 +1722,8 @@ const char *const SGLanguage_vi[] = {
     "%d changes need a restart", "%d thay đổi cần khởi động lại",
     "Restart", "Khởi động lại",
     "Your changes apply when Spotify starts again. Spotify closes now; open it again to see them.", "Các thay đổi có hiệu lực khi Spotify khởi động lại. Spotify sẽ đóng ngay bây giờ; hãy mở lại để xem.",
+    "Trim silence", "Cắt khoảng lặng",
+    "Shorten long pauses in podcasts and audiobooks", "Rút ngắn các khoảng nghỉ dài trong podcast và sách nói",
+    "A short pause always stays. Does nothing for music, while Karaoke is on or on another device.", "Luôn giữ lại một khoảng nghỉ ngắn. Không có tác dụng với nhạc, khi Karaoke đang bật hoặc trên thiết bị khác.",
     0,
 };

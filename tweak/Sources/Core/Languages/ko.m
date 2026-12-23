@@ -121,6 +121,7 @@ const char *const SGLanguage_ko[] = {
     "All lyrics are downloaded", "모든 가사를 다운로드했습니다",
     "Browse Spotify offline music", "Spotify 오프라인 음악 둘러보기",
     "Changing…", "변경 중…",
+    "Check the spelling or try another word.", "철자를 확인하거나 다른 단어로 검색해 보세요.",
     "Checking downloads · %lu / %lu", "다운로드 확인 중 · %lu / %lu",
     "Checking saved lyrics…", "저장된 가사 확인 중…",
     "Checking Spotify…", "Spotify 확인 중…",
@@ -1721,5 +1722,8 @@ const char *const SGLanguage_ko[] = {
     "%d changes need a restart", "변경 사항 %d개를 적용하려면 재시작이 필요해요",
     "Restart", "재시작",
     "Your changes apply when Spotify starts again. Spotify closes now; open it again to see them.", "변경 사항은 Spotify를 다시 시작하면 적용돼요. 지금 Spotify가 종료돼요. 다시 열어 확인하세요.",
+    "Trim silence", "무음 줄이기",
+    "Shorten long pauses in podcasts and audiobooks", "팟캐스트와 오디오북의 긴 공백 줄이기",
+    "A short pause always stays. Does nothing for music, while Karaoke is on or on another device.", "짧은 공백은 항상 남아요. 음악, Karaoke가 켜져 있을 때, 다른 기기에서는 작동하지 않아요.",
     0,
 };
