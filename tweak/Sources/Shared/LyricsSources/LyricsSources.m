@@ -33,6 +33,7 @@ static const NSTimeInterval kTimeout = 6;
 // time for the next source to answer.
 static const NSTimeInterval kHeadStart = 2 * SGLyricsSecond;
 // How long an answer waits for the sources above it that are still out. They have had more than kHeadStart by then.
+// It waits for a source the user picked for the track until that answers or the walk ends.
 static const NSTimeInterval kHigherWait = 0.5 * SGLyricsSecond;
 // The longest a walk takes: with every source hanging, enough for ten to be asked, which is the default order without
 // the user's files and Spicy Lyrics, neither of which waits for a server when not set up.
@@ -527,7 +528,7 @@ void SGLyricsOpenCreditLinks(NSArray<SGLyricsLink *> *links, UIView *from) {
 // `open` and `failed`: of those that count, one is still out, and one lost a request.
 @property (nonatomic, strong) SGLyricsResult *merged;
 @property (nonatomic) BOOL ended, open, failed;
-// kHigherWait has begun, and is over.
+// kHigherWait has begun, and is over with no pick still out.
 @property (nonatomic) BOOL waiting, waited;
 // The walk's answer is out. Whatever a source says after that changes nothing.
 @property (nonatomic) BOOL over;
@@ -689,6 +690,14 @@ static void merge(SGLyricsWalk *walk) {
     }
 }
 
+// Whether the source picked for the track, and still the pick, has not answered yet.
+static BOOL pickIsOut(SGLyricsWalk *walk) {
+    for (SGLyricsWalkAsk *ask in walk.asks) {
+        if (!ask.answered && [ask.provider.key isEqualToString:walk.picked]) return [walk.picked isEqualToString:SGLyricsChosenSource(walk.query.trackID)];
+    }
+    return NO;
+}
+
 static void proceed(SGLyricsWalk *walk);
 
 static void askSource(SGLyricsWalk *walk, SGLyricsProvider *provider) {
@@ -778,7 +787,9 @@ static void proceed(SGLyricsWalk *walk) {
     walk.waiting = YES;
     after(kHigherWait, ^{
         if (walk.over) return;
-        walk.waited = YES;
+        walk.waiting = NO;
+        // A pick is what the user asked for, so the order's answer waits again while it is out.
+        walk.waited = !pickIsOut(walk);
         proceed(walk);
     });
 }

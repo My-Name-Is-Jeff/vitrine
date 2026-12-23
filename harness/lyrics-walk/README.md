@@ -25,7 +25,8 @@ redesigned player's ⋯ (`LyricsPick.m`, issue #67). Every source is answered by
   - with all hanging the walk ends at its limit, and nothing is not kept as "no lyrics";
   - nor is it when the limit comes with a source out that was only just asked, or when a source below one still
     out says the song is instrumental;
-  - a picked source that hangs keeps its pick, and the order's answer goes out as the order's;
+  - a picked source that is out is waited for until it answers, fails or the walk reaches its limit, or until the
+    pick is dropped; when it never answers it stays the pick, and the order's answer goes out as the order's;
   - a failed request of one source does not make another's "nothing" uncertain.
 
 - the saved lyrics (`LyricsCache.m`, the walk's answers written to disk), kept in a temporary folder made

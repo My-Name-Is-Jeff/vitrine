@@ -268,7 +268,7 @@ Shared:
                   lines (KaraokeSource.x), which the view picks up. The walk asks one source at a time and stops at the first timed answer. A source
                   still out after 2 s no longer holds the next one, which is asked beside it. The order stays the
                   priority: the answers are merged in the order asked, and one from below waits 0.5 s for a source above it
-                  that is still out. After 20 s the walk ends with the best it has. A source still out counts as a failed
+                  that is still out, or as long as the walk runs when that is the source picked for the track. After 20 s the walk ends with the best it has. A source still out counts as a failed
                   request, so its walk is not saved and its "nothing" is not kept as no lyrics; what it says later is not used
                   in that walk. Spotify's own timed lines wait for the walk at most 3 s after the server's reply
                   (kSourcesWait in LyricsHook.x) and then go to its page and the lyrics view as they are; as fine or finer

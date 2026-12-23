@@ -806,17 +806,41 @@ int main(int argc, char **argv) {
         got = fetch(at);
         CHECK([got.provider isEqualToString:@"BiniLyrics"] && !got.synced && CACurrentMediaTime() - began < 0.6 && !isSaved(at));
 
-        // The picked source hangs: the order's answer goes out, not as the pick's, and the pick stands.
-        at = song();
-        sg_answers[@"binilyrics"] = sg_answers[@"lrclib"] = lines(YES);
-        offers(at);
-        SGLyricsChooseSource(at, @"lrclib");
-        walkOthers(NO);
-        [sg_asked removeAllObjects];
-        [sg_hung addObject:@"lrclib"];
+        // The picked source hangs: it is waited for to the walk's limit. Then the order's answer goes out, not as the
+        // pick's, and the pick stands.
+        NSString *(^pickedSong)(void) = ^NSString *{
+            NSString *track = song();
+            sg_answers[@"binilyrics"] = sg_answers[@"lrclib"] = lines(YES);
+            offers(track);
+            SGLyricsChooseSource(track, @"lrclib");
+            walkOthers(NO);
+            [sg_asked removeAllObjects];
+            [sg_hung addObject:@"lrclib"];
+            return track;
+        };
+        at = pickedSong();
+        began = CACurrentMediaTime();
         got = fetch(at);
-        CHECK([got.provider isEqualToString:@"BiniLyrics"] && !got.picked && [SGLyricsChosenSource(at) isEqualToString:@"lrclib"]);
+        took = CACurrentMediaTime() - began;
+        CHECK([got.provider isEqualToString:@"BiniLyrics"] && !got.picked && [SGLyricsChosenSource(at) isEqualToString:@"lrclib"] && took > 1.8);
         CHECK([sg_asked isEqualToArray:askedFor(at, @[@"lrclib", @"binilyrics"])]);
+        // It answers long after the order's: it is the walk's answer. Its request fails: the order's is, at once.
+        for (NSNumber *fails in @[@NO, @YES]) {
+            at = pickedSong();
+            if (fails.boolValue) sg_answers[@"lrclib"] = failing();
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ sg_out[@"lrclib"](); });
+            began = CACurrentMediaTime();
+            got = fetch(at);
+            took = CACurrentMediaTime() - began;
+            CHECK([got.provider isEqualToString:fails.boolValue ? @"BiniLyrics" : @"LRCLIB"] && got.picked == !fails.boolValue && took > 0.7 && took < 1.2);
+        }
+        // Back to Automatic while it hangs: the order's answer waits for it no longer.
+        at = pickedSong();
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ SGLyricsChooseAutomatic(at); });
+        began = CACurrentMediaTime();
+        got = fetch(at);
+        took = CACurrentMediaTime() - began;
+        CHECK([got.provider isEqualToString:@"BiniLyrics"] && !got.picked && took > 0.5 && took < 1.0);
 
         // A request of one source fails while another, asked beside it, says it has nothing: that one is certain. The
         // pick it was is dropped, and it is not asked again for a starred word.
