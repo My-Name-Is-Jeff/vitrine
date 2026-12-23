@@ -246,7 +246,7 @@ static void layoutLandscape(UIViewController *controller, SEL cmd) {
     UIView *cover = ShaderHostObject(controller, "_cover");
     if (![field isKindOfClass:UIView.class] || ![cover isKindOfClass:UIView.class]) return;
     [landscapeCovers setObject:cover forKey:field];
-    SGPortShader *pick = SGShaderPortOn() && !ShaderHostBool(controller, "_bare") ? SGShaderPortPick(SGShaderPortSpotLyrics) : nil;
+    SGPortShader *pick = SGShaderPortOn() && ShaderHostBool(controller, "_lines") ? SGShaderPortPick(SGShaderPortSpotLyrics) : nil;
     SGShaderPortAttach(field, pick && !pick.linePass ? SGShaderPortSpotLyrics : SGShaderPortSpotPlayer, YES);
     updateCovers(field);
 }

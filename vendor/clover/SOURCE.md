@@ -20,10 +20,12 @@ what it needs. Cargo downloads them; they are not in this repo.
 
 ## Changes to upstream's files
 
-One, in `harness/shader-port/companion/Lyrics.m`:
+Two, in `harness/shader-port/companion/`:
 
-- `shaderLines` reads the ivar `_anchor` of `SGRKaraokeView`. Upstream reads `_anchorTop`, which Vitrine does not have,
+- `Lyrics.m`: `shaderLines` reads the ivar `_anchor` of `SGRKaraokeView`. Upstream reads `_anchorTop`, which Vitrine does not have,
   so a shader that draws the lyric lines got the default height of the sung line where the player sets its own.
+- `Player.m`: `layoutLandscape` reads the ivar `_lines` of `SGRLandscapeLyricsController`, YES while the lyrics are open.
+  Upstream reads its opposite, `_bare`, which Vitrine had until its landscape player came.
 
 `build.sh` differs from upstream's in two ways. It uses Rust's prebuilt iOS standard library, so it needs neither
 `rust-src` nor `RUSTC_BOOTSTRAP`. It builds the translator with `panic = "unwind"`: upstream's `abort` closes Spotify

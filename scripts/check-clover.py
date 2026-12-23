@@ -23,7 +23,7 @@ IVARS = {
                        '_browsing': BOOL, '_sweepsEstimates': BOOL, '_focus': INTEGER, '_openBreak': INTEGER,
                        '_fontSize': FLOAT, '_margin': FLOAT, '_anchor': FLOAT},
     'SGRPlayerMotionView': {'_player': OBJECT},
-    'SGRLandscapeLyricsController': {'_field': OBJECT, '_cover': OBJECT, '_bare': BOOL},
+    'SGRLandscapeLyricsController': {'_field': OBJECT, '_cover': OBJECT, '_lines': BOOL},
 }
 METHODS = {'SGRPlayerMotionView playFile:poster:', 'SGModPage initWithTitle:intro:sections:footer:',
            'SGModPage settingsSections', 'SGModPage replaceSettingsSections:', 'SGModPage refreshVisibility'}
