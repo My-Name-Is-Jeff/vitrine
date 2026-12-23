@@ -1016,6 +1016,7 @@ Redesigned:
                   on passes the header never sees) and the filter
                   chips are glass as the Library's are (LibraryHeader.x takes both rows). The search in the Library, the podcast
                   "Find in this show" page and "Find on this page" have their field and Cancel on glass the same way.
+                  From iOS 26 the filter chips get the glass in place of Spotify's flat blur (SearchFilterGlass.x).
                   The results page takes the color of its top result (SearchResultColor.x): a wash 480pt tall, the color the
                   first row's cover gives on Home's palette call, fading to clear at the top of the results list, crossfading
                   as the query or a filter changes item 0 and kept while that row is scrolled off. The first result is a
@@ -1023,7 +1024,7 @@ Redesigned:
                   tap, its cell grown, a fill in the cover's color behind it, the cover larger and the title and the line
                   under it drawn larger. A taller row (an episode) and the pages of one filter keep Spotify's rows. While
                   typing, Spotify's first suggestion that goes on from the text completes it in gray after the caret, with an
-                  arrow that takes it, and the other suggestions are one row of pills in place of a row each
+                  arrow that takes it, and the other suggestions are one row of glass pills in place of a row each
                   (SearchCompletion.x); a pill's tap is its row's. Left-to-right fields only for the gray text. The switches
                   "Top result's color", "Top result card" and "Search completion" (on until switched off, read at launch) sit
                   on the Search page of Mod Settings
@@ -1544,11 +1545,14 @@ A glass bar at the bottom of the settings pages (`Settings/SGRestartBar.m`) coun
 Spotify was launched with. Its Restart button asks, then closes Spotify. The bar is hidden while the main page is being
 searched, and pages presented in a sheet have none. To make a setting count:
 
-- A switch or choice row: give its page or section the note `SGRestartNote`, which counts every row in it. If the note has
-  other words, wrap each row that waits in `SGNeedsRestart(row)`.
+- A switch or choice row: give its page as intro, or its section as note, `SGRestartNote`, which counts every row in it. It is
+  a mark and is not shown: do not write in a note that a setting needs a restart, since the bar says it. If the page or section
+  has a note of its own, wrap each row that waits in `SGNeedsRestart(row)`.
 - A row under `SGRestartNote` that applies at once: wrap it in `SGAppliesAtOnce(row)`, and it is not counted.
 - A menu row, or a page that stores its setting itself (Font, App language, the accent color): call `SGRestartWillChange`
   (`Core/SGPrefs.h`) just before the write. It keeps the value from launch, so a setting put back stops counting.
+- A switch or choice row that applies at once but for a part read at launch (the lock screen's artwork, whose lyrics need the
+  lyrics caught from launch): set `row.willChange` to a block that calls `SGRestartWillChange` with that part as the value.
 - A Spotify flag set through `SGSetFlagOverride`: nothing to do.
 
 After an update the rows named in `App/Pages.m`'s `SGSettingsNewPages` (edited at each
