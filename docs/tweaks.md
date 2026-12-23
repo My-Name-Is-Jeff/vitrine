@@ -2136,6 +2136,7 @@ no line for it. The lookup is by the exact English text. These places call it:
   subtitle, ⓘ text, value, choices and menu, and the page's title and section footers.
 - `SGNote` (the gray note above or below a page) and `SGSectionHeader`, both in Settings/SGPageStyle.m.
 - `SGOfferRestart`, the restart alert, and `Settings/SGRestartBar.m`, the restart bar.
+- The sources page (Settings/SGSourcesPage.m), for a source's name and its description.
 - Settings search (App/ModSearchPage.m), which finds a row by its English text and by the text shown.
 
 So a page built from those rows is translated with no code of its own. Code that draws its own text must call
@@ -2156,7 +2157,9 @@ A table is one C array, `const char *const SGLanguage_<code>[] = { … 0, };`, w
 line in every table. A machine translation will do until a speaker reads it. For a new language, add the file `Core/Languages/<code>.m` (no Makefile change is needed), then add an entry to `kLanguages` in Core/SGLanguage.m: the code, the language's own
 name, its English name and the array the file defines (`{"de", "Deutsch", "German", SGLanguage_de}`). The App language page lists the entries of `kLanguages`. `scripts/check-languages.py` runs before every
 build. It fails when the tables do not hold the same English lines, when a translation is empty, or when its
-format specifiers differ from the English or come in another order (the arguments are read by position). It warns about a line whose English is no longer a string in the
+format specifiers differ from the English or come in another order (the arguments are read by position). It also fails when text written in a call that shows it through `SGL` (`SGL` itself, a row, a section, a
+page's title or note) has no line in the tables. It does not see text that reaches such a call through a variable or a function, nor text that
+never reaches `SGL`; the test language below shows both. It warns about a line whose English is no longer a string in the
 sources.
 
 To find text that is not translated, use a build with the phone driver (the environment variable `SG_DRIVER=1` for
