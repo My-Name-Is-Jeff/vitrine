@@ -761,7 +761,10 @@ void SGRPlayerShowLandscape(BOOL show) {
         [window.rootViewController setNeedsUpdateOfSupportedInterfaceOrientations];
         requestOrientations(scene, wayBack());
         // Spotify's window turns as it becomes key. Onto an app on its side that has to be under this one, not after it.
-        if (closedOntoTurningApp()) [giveKeyBack(scene, window) layoutIfNeeded];
+        if (closedOntoTurningApp()) {
+            [giveKeyBack(scene, window) layoutIfNeeded];
+            SGRAppPlaceUnderPlayer();
+        }
         // Faded out as the scene turns back; the player is key again once it is gone, unless the screen
         // came back meanwhile.
         SGRAnimate(SGRMotionFade, ^{ window.alpha = 0; }, ^(BOOL finished) {
@@ -770,6 +773,8 @@ void SGRPlayerShowLandscape(BOOL show) {
             window.rootViewController = nil;
             if (sg_window) return;
             giveKeyBack(scene, window);
+            // The app's safe area follows only now, and UIKit moves an album by the difference.
+            if (closedOntoTurningApp()) dispatch_async(dispatch_get_main_queue(), ^{ SGRAppPlaceUnderPlayer(); });
             // The phone may have been laid on its side again meanwhile, when this window still counted as over the player.
             followPlayer();
         });

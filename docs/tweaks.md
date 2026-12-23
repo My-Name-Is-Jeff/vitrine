@@ -771,7 +771,8 @@ Redesigned:
                   SGRSideways.h says whether a view is on its side and where a header goes then: an album, artist and
                   playlist put the cover beside the title and the buttons (SGRHeaderInfo's `leading`), since upright the
                   cover alone is taller than a phone on its side. A list at its top stays there through a turn, and a
-                  scrolled playlist goes back to the song that was in the middle. The sideways header follows a design by
+                  scrolled playlist goes back to the song that was in the middle. The places are kept from before
+                  the player opens too, since the app can turn twice under it. The sideways header follows a design by
                   the GitHub user michaelmelita1, from pull request 199
                   Below iOS 26 every UIAlertController (alert or action sheet) comes up as Telegram's alert, a glass
                   card with 35pt corners and capsule buttons (SGRAlertScreen.m, swapped in at presentViewController by

@@ -21,6 +21,14 @@
 #import "Shared/Player/PlayerEvents.h"
 
 static __weak UIViewController *sg_root;
+// What puts the lists back that were on screen when the player opened. The app can turn twice under it, and behind it Spotify
+// sends a scrolled playlist to its top.
+static void (^sg_underPlayer)(void);
+static BOOL sg_playerClosed = YES;
+
+void SGRAppPlaceUnderPlayer(void) {
+    if (sg_underPlayer) sg_underPlayer();
+}
 
 // Of what is presented over the app: Spotify's own sheets (a menu, a picker), the system's menus, which close when the app
 // turns, the system's alerts and share sheet, and the mod's pages with their popovers. Not the alert of the redesign's own
@@ -52,41 +60,57 @@ static CGFloat fromTop(UIScrollView *list) {
 
 static const CGFloat kNearTop = 80;
 
+static void moveTo(UIScrollView *list, CGFloat y) {
+    if (!list.isDragging && !list.isDecelerating) list.contentOffset = CGPointMake(list.contentOffset.x, y);
+}
+
 static void placeFromTop(NSMapTable<UIScrollView *, NSNumber *> *lists) {
-    for (UIScrollView *list in lists) {
-        CGFloat y = [lists objectForKey:list].doubleValue - list.adjustedContentInset.top;
-        if (!list.isTracking) list.contentOffset = CGPointMake(list.contentOffset.x, y);
-    }
+    for (UIScrollView *list in lists) moveTo(list, [lists objectForKey:list].doubleValue - list.adjustedContentInset.top);
 }
 
 // Keeps every list of the page where it was, and answers what puts it back once the app has turned. A list near its top would
 // be left a little way off, since the inset there changes more than once in a turn (the safe area, then the header the
-// redesign measures). A playlist that was scrolled is sent to its top by Spotify: it goes back to the song that was in the middle.
+// redesign measures). A playlist that was scrolled is sent to its top by Spotify: it goes back to the song that was in the middle,
+// and on a page as wide as it was, turned twice under the player, to the point of it that was there.
 static void (^placeOfLists(UIView *root))(void) {
-    NSMapTable<UIScrollView *, NSNumber *> *near = [NSMapTable strongToStrongObjectsMapTable];
-    NSMapTable<UICollectionView *, NSIndexPath *> *middle = [NSMapTable strongToStrongObjectsMapTable];
+    NSMapTable<UIScrollView *, NSNumber *> *near = [NSMapTable weakToStrongObjectsMapTable], *plain = [NSMapTable weakToStrongObjectsMapTable];
+    NSMapTable<UICollectionView *, NSIndexPath *> *middle = [NSMapTable weakToStrongObjectsMapTable];
+    NSMapTable<UICollectionView *, NSNumber *> *into = [NSMapTable weakToStrongObjectsMapTable];
+    CGFloat width = root.bounds.size.width;
     SGForEachView(root, ^(UIView *view) {
         if (![view isKindOfClass:UIScrollView.class] || view.bounds.size.height < root.bounds.size.height / 2) return;
         UIScrollView *list = (UIScrollView *)view;
-        if (fromTop(list) <= kNearTop) {
-            // An album and an artist rest at 0, under the bar, and stay there by themselves.
-            if (list.contentOffset.y < 0) [near setObject:@(MAX(0, fromTop(list))) forKey:list];
-        } else if ([list isKindOfClass:UICollectionView.class]) {
+        if (fromTop(list) <= kNearTop && list.contentOffset.y < 0) {
+            [near setObject:@(MAX(0, fromTop(list))) forKey:list];
+        } else if (fromTop(list) > kNearTop && [list isKindOfClass:UICollectionView.class]) {
             NSIndexPath *path = [(UICollectionView *)list indexPathForItemAtPoint:CGPointMake(CGRectGetMidX(list.bounds), CGRectGetMidY(list.bounds))];
-            if (path) [middle setObject:path forKey:(UICollectionView *)list];
+            if (!path) return;
+            [middle setObject:path forKey:(UICollectionView *)list];
+            [into setObject:@(list.contentOffset.y - CGRectGetMinY([(UICollectionView *)list layoutAttributesForItemAtIndexPath:path].frame)) forKey:(UICollectionView *)list];
+        } else {
+            // An album and an artist rest at 0, under the bar.
+            [plain setObject:@(list.contentOffset.y) forKey:list];
         }
     });
     return ^{
+        BOOL sameWidth = root.bounds.size.width == width;
         placeFromTop(near);
         // The Library takes its new inset only from a list at its top (reconcileLibraryHeaderInset in LibraryHeader.x).
         for (UIScrollView *list in near) for (UIView *up = list.superview; up; up = up.superview) [up setNeedsLayout];
         [root layoutIfNeeded];
         placeFromTop(near);
+        // Scrolled, and turned, an album's header is another height above the songs, so it stays where UIKit has it.
+        for (UIScrollView *list in plain) {
+            CGFloat y = [plain objectForKey:list].doubleValue;
+            if (sameWidth || y < 1) moveTo(list, y);
+        }
         for (UICollectionView *list in middle) {
             NSIndexPath *path = [middle objectForKey:list];
-            if (fromTop(list) <= kNearTop && path.section < list.numberOfSections && path.item < [list numberOfItemsInSection:path.section]) {
-                [list scrollToItemAtIndexPath:path atScrollPosition:UICollectionViewScrollPositionCenteredVertically animated:NO];
-            }
+            if (path.section >= list.numberOfSections || path.item >= [list numberOfItemsInSection:path.section]) continue;
+            if (fromTop(list) <= kNearTop) [list scrollToItemAtIndexPath:path atScrollPosition:UICollectionViewScrollPositionCenteredVertically animated:NO];
+            if (!sameWidth) continue;
+            [list layoutIfNeeded];
+            moveTo(list, CGRectGetMinY([list layoutAttributesForItemAtIndexPath:path].frame) + [into objectForKey:list].doubleValue);
         }
     };
 }
@@ -174,6 +198,13 @@ static CGFloat sidewaysHeight(id<SGPlaylistHeaderHeights> header) {
     // The player answers for itself while it is open; the app is asked again once it has gone.
     [NSNotificationCenter.defaultCenter addObserverForName:SGPlayerTransitionEndedNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
         [sg_root setNeedsUpdateOfSupportedInterfaceOrientations];
+        sg_playerClosed = !SGPlayerIsOpen();
+    }];
+    // Posted before the app turns for the player.
+    [NSNotificationCenter.defaultCenter addObserverForName:SGPlayerTransitionNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+        if (!SGPlayerIsOpen()) SGRAppPlaceUnderPlayer();
+        else if (sg_playerClosed) sg_underPlayer = placeOfLists(sg_root.view);
+        sg_playerClosed = NO;
     }];
     [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidFinishLaunchingNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
         // The delegate is there by now. Every window of the app asks its own root controller after this.

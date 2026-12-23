@@ -912,24 +912,29 @@ static CGFloat aboveHeader(UIScrollView *list, UIView *page) {
 }
 
 // Sideways the header is as tall as the cover and not as Spotify's column, all of it concealed, which hangs out under it:
-// the one constraint that sizes the header ties its bottom to the column's, and takes up the difference. 0 gives it
-// back what Spotify last set. Called on every pass, since Spotify may write it again.
+// the one constraint that sizes the header, its bottom to the column's, makes way for a height of ours. 0 puts it back. Called
+// on every pass, since Spotify may lay a new column. The constraint is kept on its column, and so never outlives it.
 static void holdHeight(UIView *header, CGFloat height) {
     static char kOwnKey, kOursKey;
-    NSNumber *ours = objc_getAssociatedObject(header, &kOursKey), *own = objc_getAssociatedObject(header, &kOwnKey);
-    if (!ours && height <= 0) return;
-    for (NSLayoutConstraint *c in header.constraints) {
-        if (c.firstAttribute != NSLayoutAttributeBottom || c.secondAttribute != NSLayoutAttributeBottom || c.secondItem != header) continue;
-        if (!ours || fabs(ours.doubleValue - c.constant) > 0.5) {
-            own = @(c.constant);
-            objc_setAssociatedObject(header, &kOwnKey, own, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        }
-        ours = height > 0 ? @(round(CGRectGetMaxY(((UIView *)c.firstItem).frame) - height)) : nil;
-        objc_setAssociatedObject(header, &kOursKey, ours, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        CGFloat constant = (ours ?: own).doubleValue;
-        if (fabs(c.constant - constant) > 0.5) c.constant = constant;
+    NSLayoutConstraint *ours = objc_getAssociatedObject(header, &kOursKey);
+    if (height <= 0) {
+        if (!ours.active) return;
+        ours.active = NO;
+        for (UIView *column in header.subviews) ((NSLayoutConstraint *)objc_getAssociatedObject(column, &kOwnKey)).active = YES;
         return;
     }
+    for (NSLayoutConstraint *c in header.constraints) {
+        if (c.firstAttribute != NSLayoutAttributeBottom || c.secondAttribute != NSLayoutAttributeBottom || c.secondItem != header) continue;
+        objc_setAssociatedObject(c.firstItem, &kOwnKey, c, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        c.active = NO;
+        break;
+    }
+    if (!ours) {
+        ours = [header.heightAnchor constraintEqualToConstant:height];
+        objc_setAssociatedObject(header, &kOursKey, ours, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (fabs(ours.constant - height) > 0.5) ours.constant = height;
+    if (!ours.active) ours.active = YES;
 }
 
 // The room is a margin over the rows of Spotify's own column in the header, so the header itself is that much taller:
