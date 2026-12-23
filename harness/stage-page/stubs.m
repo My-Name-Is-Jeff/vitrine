@@ -50,6 +50,8 @@ void SGSetStageOn(BOOL on) {
 BOOL SGStageHead(void) { return SGHidden(SGKeyStageHead); }
 void SGSetStageHead(BOOL on) { SGSetEnabled(SGKeyStageHead, on); }
 SGSingState SGStageCurrentState(void) { return SGStageOn() ? sg_singState : SGSingStateOff; }
+void SGStageShown(BOOL shown) { NSLog(@"[harness] the page is %@", shown ? @"shown: the engine separates" : @"gone: the engine may rest"); }
+BOOL SGStageSounds(void) { return SGStageCurrentState() == SGSingStateSinging; }
 NSString *SGStageStatusText(void) { return SGStageOn() ? @"As recorded" : @"Off"; }
 NSString *SGStageStatusDetail(void) { return nil; }
 BOOL SGStagePartsApart(void) { return SGSingChosenModel() == SGSingModelStems; }

@@ -88,9 +88,12 @@ the parts thrown about and the venues switched while it plays; parts stacked on 
 venue's level and how long it rings; the time a render takes; and nothing allocated. `build/stage listen <dir>` writes short
 examples of all of it, made from sounds of its own, as WAV files.
 
-`THEOS=$HOME/theos ./settings.sh` runs Sing.x itself on the Mac, as a Mac Catalyst program with no window, no sound and no
-model: what a user of Spatial voice finds once the stage has taken it over, when the engine is wanted, and when nothing on
-the stage changes the song.
+`THEOS=$HOME/theos ./settings.sh` runs Sing.x itself on the Mac, as a Mac Catalyst program with no window, no sound
+and no model: what a user of Spatial voice finds once the stage has taken it over, when the engine is wanted, and when
+nothing on the stage changes the song (settings.m). Then the Stage page's drawing and the head with the engine running
+on a stand-in for the voice model (page.m): the page open keeps the parts told apart; a pause, a closed page and a
+locked phone stop the lights' timer and the drawing's listener; and Head tracking alone runs the model only while a
+head is heard. It takes about half a minute.
 
 The voice is macOS's own speech, `say -o speech.aiff "..."` (any file ExtAudioFile reads will do), repeated a
 second apart over 30 seconds.

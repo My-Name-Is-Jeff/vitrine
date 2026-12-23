@@ -35,8 +35,9 @@ stub logs each listener coming and going, and each part placed:
 
     xcrun simctl launch --console-pty <udid> com.vojta.stagepageharness model=2 on allowed head=sweep stage move=1.-60.55 dump pop
 
-More for the Stage page. `model=2` draws four parts, the other models two. `state=7` has the song playing, which the
-lights need. A part is `<part>.<degrees>.<tenths of a meter>`, degrees to the left below 0:
+More for the Stage page. `model=2` draws four parts, the other models two. `state=7` has the song playing, which
+the lights need. The log says when the page asks the engine to separate (`the page is shown`) and lets it rest.
+A part is `<part>.<degrees>.<tenths of a meter>`, degrees to the left below 0:
 
 - `venue=<0 to 5>` changes the venue as its picture does: Off, Voice only, Studio, Club, Concert hall, Open air.
 - `hold=<part>` keeps a part in the hand there, with its line, the arc through it and its picture faint at its home.
