@@ -207,7 +207,7 @@ static __weak SGAlbumQueueNotice *sg_notice;
 
 + (void)hideTitled:(NSString *)title {
     SGAlbumQueueNotice *notice = sg_notice;
-    if ([notice->_top.text isEqualToString:title]) [notice leave:0];
+    if (notice && [notice->_top.text isEqualToString:title]) [notice leave:0];
 }
 
 - (void)updateTitle:(NSString *)title detail:(NSString *)detail symbol:(NSString *)symbol persistent:(BOOL)persistent {

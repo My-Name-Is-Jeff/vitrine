@@ -31,40 +31,43 @@ static AVSpeechSynthesisVoice *voiceFor(NSString *language) {
 }
 
 // The pieces of SGDJPieces one after the other: together they take as long, within a fifth (four pieces on a Mac, 2026-12-23).
-// `done` runs on the main queue, with nil when nothing could be said. `times` gets what each piece took.
+// On the main queue, and `done` runs there too, with nil when nothing could be said. `times` gets what each piece took. The engine itself is
+// asked on another queue: its first use in a launch holds the thread.
 static void render(NSArray<NSArray<NSString *> *> *pieces, NSUInteger index, NSString *language, NSMutableData *said, double saidRate, NSMutableArray<NSString *> *times, void (^done)(SGDJClip *clip)) {
     if (index == pieces.count) { done(said.length ? [SGDJClip clip:said rate:saidRate] : nil); return; }
-    BOOL foreign = pieces[index].count > 1;
-    CFAbsoluteTime asked = CFAbsoluteTimeGetCurrent();
-    AVSpeechUtterance *utterance = [AVSpeechUtterance speechUtteranceWithString:pieces[index][0]];
-    AVSpeechSynthesisVoice *voice = voiceFor(foreign ? pieces[index][1] : language);
-    double looked = CFAbsoluteTimeGetCurrent() - asked;
-    utterance.voice = voice;
-    utterance.prefersAssistiveTechnologySettings = !foreign;   // the listener's own voice for spoken text, where one is set
-    NSMutableData *samples = [NSMutableData data];
-    __block double rate = 0, first = 0;
-    __block AVSpeechSynthesizer *speaking = [AVSpeechSynthesizer new];   // it says nothing more once it is let go
-    [speaking writeUtterance:utterance toBufferCallback:^(AVAudioBuffer *buffer) {
-        AVAudioPCMBuffer *pcm = (AVAudioPCMBuffer *)buffer;
-        if (pcm.frameLength) {
-            if (!rate) first = CFAbsoluteTimeGetCurrent() - asked;
-            rate = pcm.format.sampleRate;
-            if (pcm.floatChannelData) [samples appendBytes:pcm.floatChannelData[0] length:pcm.frameLength * sizeof(float)];
-            else if (pcm.int16ChannelData) for (AVAudioFrameCount i = 0; i < pcm.frameLength; i++) {
-                float value = pcm.int16ChannelData[0][i] / 32768.0f;
-                [samples appendBytes:&value length:sizeof value];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        BOOL foreign = pieces[index].count > 1;
+        CFAbsoluteTime asked = CFAbsoluteTimeGetCurrent();
+        AVSpeechUtterance *utterance = [AVSpeechUtterance speechUtteranceWithString:pieces[index][0]];
+        AVSpeechSynthesisVoice *voice = voiceFor(foreign ? pieces[index][1] : language);
+        double looked = CFAbsoluteTimeGetCurrent() - asked;
+        utterance.voice = voice;
+        utterance.prefersAssistiveTechnologySettings = !foreign;   // the listener's own voice for spoken text, where one is set
+        NSMutableData *samples = [NSMutableData data];
+        __block double rate = 0, first = 0;
+        __block AVSpeechSynthesizer *speaking = [AVSpeechSynthesizer new];   // it says nothing more once it is let go
+        [speaking writeUtterance:utterance toBufferCallback:^(AVAudioBuffer *buffer) {
+            AVAudioPCMBuffer *pcm = (AVAudioPCMBuffer *)buffer;
+            if (pcm.frameLength) {
+                if (!rate) first = CFAbsoluteTimeGetCurrent() - asked;
+                rate = pcm.format.sampleRate;
+                if (pcm.floatChannelData) [samples appendBytes:pcm.floatChannelData[0] length:pcm.frameLength * sizeof(float)];
+                else if (pcm.int16ChannelData) for (AVAudioFrameCount i = 0; i < pcm.frameLength; i++) {
+                    float value = pcm.int16ChannelData[0][i] / 32768.0f;
+                    [samples appendBytes:&value length:sizeof value];
+                }
+                return;
             }
-            return;
-        }
-        // An empty buffer ends the piece, and can come twice.
-        dispatch_async(dispatch_get_main_queue(), ^{
-            if (!speaking) return;
-            speaking = nil;
-            [times addObject:[NSString stringWithFormat:@"%@ quality %ld: voice found after %.1f, first sound %.1f, all %.1f s", voice.language, (long)voice.quality, looked, first, CFAbsoluteTimeGetCurrent() - asked]];
-            if (rate) [said appendData:SGDJResampled(samples, rate, saidRate ?: rate)];
-            render(pieces, index + 1, language, said, saidRate ?: rate, times, done);
-        });
-    }];
+            // An empty buffer ends the piece, and can come twice.
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (!speaking) return;
+                speaking = nil;
+                [times addObject:[NSString stringWithFormat:@"%@ quality %ld: voice found after %.1f, first sound %.1f, all %.1f s", voice.language, (long)voice.quality, looked, first, CFAbsoluteTimeGetCurrent() - asked]];
+                if (rate) [said appendData:SGDJResampled(samples, rate, saidRate ?: rate)];
+                render(pieces, index + 1, language, said, saidRate ?: rate, times, done);
+            });
+        }];
+    });
 }
 
 #pragma mark - When it speaks
@@ -92,15 +95,12 @@ static void recordLead(SGDJLead lead) {
     if (sLeads[lead] || under[lead] || SGDJVoiceSilence()) return;
     under[lead] = YES;
     NSString *line = SGL(sLines[lead] = SGDJLeadLine(lead, sLines[lead], chance));
-    // Off the main queue: the first use of the speech engine holds the thread.
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        NSMutableArray<NSString *> *times = [NSMutableArray array];
-        render(@[@[line]], 0, language, [NSMutableData data], 0, times, ^(SGDJClip *clip) {
-            under[lead] = NO;
-            if (![language isEqualToString:sTongue]) return;
-            sLeads[lead] = clip;
-            SGLog(@"vitrine dj: lead %d of %.1f s recorded, %@", (int)lead, clip.length, times.firstObject);
-        });
+    NSMutableArray<NSString *> *times = [NSMutableArray array];
+    render(@[@[line]], 0, language, [NSMutableData data], 0, times, ^(SGDJClip *clip) {
+        under[lead] = NO;
+        if (![language isEqualToString:sTongue]) return;
+        sLeads[lead] = clip;
+        SGLog(@"vitrine dj: lead %d of %.1f s recorded, %@", (int)lead, clip.length, times.firstObject);
     });
 }
 

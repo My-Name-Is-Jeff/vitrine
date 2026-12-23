@@ -10,6 +10,7 @@ static const double kStarts = 15;      // the longest from the command to play u
 static const double kWhile = 15 * 60;  // seconds without the DJ, after which it greets the listener again
 static const double kHolds = 2;        // the output keeps the music silent for so long after a lead
 static const double kHeard = 5;        // seconds of a song after which the session works
+static const double kSilent = 2;       // without a song for so long, an introduction is over
 enum { kRestarts = 3 };                // in a row with no song heard: offline, or songs that do not play
 
 NSData *SGDJResampled(NSData *samples, double from, double to) {
@@ -78,6 +79,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     double _heardAt;              // when its first song was first seen playing, 0 until then
     SGDJTalk *_talk;
     NSUInteger _restarts;
+    BOOL _ending;   // the session was reported without a song
 }
 
 - (instancetype)initWithStudio:(id<SGDJStudio>)studio {
@@ -236,9 +238,12 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     // 9.1.90 and 9.2.10). The second report is not something else that plays.
     if (!now.song) {
         SGDJNow *last = _now;
-        if (now.mine && [now.context isEqualToString:last.context]) [_studio after:kStopped do:^{ [self ranOut:last]; }];
+        if (now.mine) _ending = [now.context isEqualToString:last.context];
+        else if (_ending) [_studio after:kStopped do:^{ [self ranOut:last]; }];
+        if (_talk) [_studio after:kSilent do:^{ if (self->_now == last) [self endTalk:@"nothing plays"]; }];
         return;
     }
+    _ending = NO;
     SGDJNow *before = _now;
     _now = now;
     BOOL changed = !before || ![now.song isEqualToString:before.song] || ![now.context isEqualToString:before.context];
@@ -386,9 +391,13 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     }
     if (step & (SGDJTalkRewind | SGDJTalkStop) && _talk.waits) [self leaveOut:@"its introduction came too late"];
     if (step & SGDJTalkRewind) [_studio seek:_talk.back];
-    if (!(step & SGDJTalkStop)) return;
+    if (step & SGDJTalkStop) [self endTalk:_talk.outcome];
+}
+
+- (void)endTalk:(NSString *)outcome {
+    if (!_talk) return;
     [_studio say:nil alone:NO];
-    if (_talk.outcome) [_studio log:[NSString stringWithFormat:@"the introduction ends after %.1f s, %@", _studio.said, _talk.outcome]];
+    if (outcome) [_studio log:[NSString stringWithFormat:@"the introduction ends after %.1f s, %@", _studio.said, outcome]];
     else if (_talk.alone) [_studio log:[NSString stringWithFormat:@"the song starts at %.1f s after the introduction", _now.position]];
     _talk = nil;
 }

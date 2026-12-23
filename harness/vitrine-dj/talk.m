@@ -474,6 +474,14 @@ static void checkShow(void) {
     CHECK(sPlayed == 2 && [sSong isEqualToString:@"s2a"], "also when the listener skips on in the songs that come again");
     started(); NSString *song = sSong; plays(nil, 0); plays(song, 0); live(5);
     CHECK(sPlayed == 1, "not when a report without a song is followed by the same one, as on another device");
+    started(); plays(nil, 0); skip(); live(5);
+    CHECK(sPlayed == 1 && [sSong isEqualToString:@"s1b"], "nor when another song of the set follows one, without a report that the session is over");
+    started(); [sShow start:NO]; live(1.5);
+    CHECK(sShow.talks, "an introduction is followed ten times a second");
+    // The sound goes on in this model, and only the reports end.
+    sSong = @""; for (int i = 0; i < 2; i++) { if (i) sContext = nil; SGDJNow *none = nowPlaying(); none.song = nil; none.plays = NO; [sShow now:none left:0]; }
+    live(4);
+    CHECK(!sShow.talks, "and no more when nothing plays after it");
     started(); sPaused = YES; plays(sSong, sPosition); live(5);
     CHECK(sPlayed == 1, "not when the listener pauses");
     started(); sContext = @"album"; sQueue = [NSMutableArray array]; plays(@"album", 0); live(1);

@@ -190,12 +190,18 @@ static void findSources(void (^done)(void)) {
         dispatch_group_enter(group);
         [SGListeningLog() read:^(NSArray<SGPlay *> *all) {
             [SGListeningChosenLog() read:^(NSArray<SGPlay *> *chosen) {
-                NSArray<SGPlay *> *log = SGDJOwnPlays(all, chosen);
-                int64_t now = (int64_t)NSDate.date.timeIntervalSince1970;
-                sListened = SGDJListened(log, now);
-                NSArray *played = SGDJTopSongs(log, now, kMostPlayed);
-                if (played.count >= SGDJSetMinimum) addSource(SGDJMostPlayed, SGDJKindFamiliar, 1).tracks = played;
-                dispatch_group_leave(group);
+                // An imported history can hold years of plays.
+                dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+                    NSArray<SGPlay *> *log = SGDJOwnPlays(all, chosen);
+                    int64_t now = (int64_t)NSDate.date.timeIntervalSince1970;
+                    NSSet<NSString *> *listened = SGDJListened(log, now);
+                    NSArray<NSString *> *played = SGDJTopSongs(log, now, kMostPlayed);
+                    dispatch_async(dispatch_get_main_queue(), ^{
+                        sListened = listened;
+                        if (played.count >= SGDJSetMinimum) addSource(SGDJMostPlayed, SGDJKindFamiliar, 1).tracks = played;
+                        dispatch_group_leave(group);
+                    });
+                });
             }];
         }];
         // Made For You's sections are listed at /playlist/v2/genre/0JQ5DAt0tbjZptfcdMSKl3, without names, and "2026 in
@@ -429,7 +435,7 @@ static void setFrom(SGDJSource *source, NSUInteger failures, SetDone done) {
         double seconds = 0;
         for (NSString *song in set) seconds += [lengths[song] doubleValue];
         SGLog(@"vitrine dj: set %lu, %lu songs from %@, %lu not wanted, %.0f min of %lu whose length is known", (unsigned long)sSet, (unsigned long)set.count, logged(source), (unsigned long)(songs.count - kept.count), seconds / 60, (unsigned long)[[NSSet setWithArray:set] objectsPassingTest:^BOOL(NSString *song, BOOL *stop) { return lengths[song] != nil; }].count);
-        if (set.count >= SGDJSetMinimum || (set.count && kept.count == songs.count)) done(set, source);
+        if (set.count >= SGDJSetMinimum || (set.count && (source.ordered || kept.count == songs.count))) done(set, source);
         else nextSet(failures + 1, done);
     });
 }
