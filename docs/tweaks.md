@@ -423,7 +423,8 @@ Shared:
                   sheet as the system menu (Redesigned/ContextMenu), whose own items stand in for the block, so the
                   block stays out of it unless the sheet itself is shown (SGPlayerMenuReplaced). Switch to video,
                   the chip over the title of a song with a music video, is hidden under either look on request
-                  (VideoSwitch.x, spotifyglass.hide.videoSwitch), by its identifier in FloatingElementsUnit.
+                  (VideoSwitch.x, spotifyglass.hide.videoSwitch), by its identifier in FloatingElementsUnit: the view around
+                  it is made clear, since Spotify sets the chip's own alpha back at a change of track.
                   Picture in Picture (VideoPiP.x, spotifyglass.pictureInPicture, on until switched off) is Spotify's own:
                   the switch only answers whether the player's video surface allows it, which Spotify leaves to a server
                   flag on the iPhone and refuses for music videos on the iPad. It applies from the next video.
@@ -818,7 +819,8 @@ Redesigned:
                   (PlayerFooter.x). Hide on the player's Shuffle and Repeat (spotifyglass.redesign.player.hideShuffle,
                   .hideRepeat, read at launch) take those buttons off the controls by alpha in their slots, as the
                   Music app keeps them off its own (PlayerControls.x); with both off, previous and next are translated
-                  out to a quarter of the row either side of play, the Music app's spacing (issue #162). A Free account gets it too: Spotify's Reinvented Free player mode, whose units none of
+                  out to a quarter of the row either side of play, the Music app's spacing (issue #162). While a hidden one is on, a small disc
+                  on the footer's queue button and its VoiceOver value say so (PlayerFooter.x). A Free account gets it too: Spotify's Reinvented Free player mode, whose units none of
                   the hooks reach, declines while the redesign runs, so the track falls to Spotify's other Free mode,
                   built from the units the redesign styles (PlayerFree.x, read from the binary, not yet seen on a Free
                   account). Animated artwork (PlayerMotion.x)
@@ -980,7 +982,8 @@ Redesigned:
                   opens the system menu, as every other redesigned page's does. Its download button is the plain one, not the Granular one, so its state is read from its
                   owner's `currentStatus`, whose cases are its own (none, waiting, downloading, downloaded); it keeps no
                   progress while it downloads, so the ring turns (Kit/SGRDownload.m). When Spotify supplies Add and an
-                  enabled Download button for a playlist, mix or album, each gets its own glass control. Play sits on the
+                  enabled Download button for a playlist, mix or album, each gets its own circle. The header's circles beside Play
+                  are flat gray, not glass, and lighter while shuffle is on or the item is added (`SGRKeepFlatCircle`). Play sits on the
                   right and the other controls, to Play's left, scroll when they don't fit the header's width. This
                   multi-control row is derived from [Vitrine-Pixie](https://github.com/Glongq/Vitrine-Pixie);
                   each control fires Spotify's own action. Both pages use `SGRHeaderDownloadControl` in
@@ -1051,7 +1054,7 @@ Redesigned:
                   its frame: a held frame makes UIKit lay the cell out without end during a sheet's animation, and the
                   app hangs. The header's buttons were laid out on the Mac against
                   harness/album/, the rest on the simulator
-    Artist/       the artist page on the same field and header (Artist.h lists its files), whose one row is a glass "i"
+    Artist/       the artist page on the same field and header (Artist.h lists its files), whose one row is an "i"
                   that opens About (Spotify's own spotify:artist:<id>:about link), a round white Play drawn play or
                   pause by the player's context (the artist's own, or its popular tracks' list, which ends in artist_<id>; not its radio), and Follow, no shuffle; its Music / Video / Merch
                   strip gone so the Music list is the page, and off that list its videos (on until switched off) and,
@@ -1492,7 +1495,7 @@ Ignore heat warnings, and under Advanced Runs on (Automatic: the Neural Engine
 beside the CPU; CPU only) and Prepare after updates, all applying straight away. Lock screen, on the main
 page under either look, opens the lock screen widget's page, titled Lock screen: Widget (the line in place of the artist, Artist in the title, which makes the title "Song · Artist" while a line is in the artist's row,
 its translation in the line's place,
-and Spotify's like and dislike buttons' flag, locked off while the star is on) then Artwork (Off, Moving artwork, Lyrics,
+Spotify's like and dislike buttons' flag, locked off while the star is on, and Video available, Spotify's label for a song or episode with a video, whose two flags are forced off once it is switched off (Player/LockScreenVideoLabel.m)) then Artwork (Off, Moving artwork, Lyrics,
 Every song or Moving artwork with lyrics, the lyrics' style (Still, Animated, Poster, Record or Chat), Translation under the line, Switch with the star, the sources and Low Data Mode; below iOS 26
 one row saying why not, or with a jailbreak Canvas for the large cover and Lyrics on the large cover, grayed out
 while the first is off). Spotify's podcast, audiobook and artwork flags stay in All flags. Player: Gestures and Blocked artists & songs (with the count on the row), which work with either look;
@@ -1559,7 +1562,8 @@ Auto / Off / On control per flag (a text field for the number and text ones), an
 (the row reads out where the build stands and opens the changelog of everything newer than it, read
 from the releases Release Please cuts, with Check now, the release to get, all the releases and Tell
 me when one is out, the sheet a newer release brings up a few seconds after Spotify opens), the
-build and Spotify's version, the site and the repo, What's New and the welcome tour again, Clear Keychain and Reset all
+build and Spotify's version (the build's with its commit, plus a time when it had uncommitted changes, from
+`scripts/build-stamp.sh`; empty without a git checkout), the site and the repo, What's New and the welcome tour again, Clear Keychain and Reset all
 settings. A flag switch on a page forces that one flag and off leaves Spotify's own value, so the All
 flags page is where a flag goes back to Auto. Spotify ships its newer design behind several flags at
 once, and the redesign is built on it (the glass navigation bar, the new player slider, the sheet style
