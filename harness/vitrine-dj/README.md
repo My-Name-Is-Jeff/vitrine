@@ -2,24 +2,24 @@
 
 Vitrine is a mod for the Spotify iOS app. Spotify has a DJ that picks songs and talks between them, but its server
 refuses it to Free accounts. Vitrine DJ is a replacement that runs on the phone. It is switched on in Vitrine settings › DJ, and
-then plays instead of Spotify's DJ on every account, a Premium one too. It picks songs in sets of five, from the account's playlists, Spotify's
-charts and radios, and shows them in the screen Spotify made for its DJ. With the setting "DJ voice" on, it says a sentence before each set: what the set
+then plays instead of Spotify's DJ, on Premium accounts too. It picks songs in sets of five, from the account's playlists, Spotify's
+charts and radios (a radio is an endless list that Spotify makes from one song or artist), and shows them in the screen Spotify made for its DJ. With the setting "DJ voice" on, it says a sentence before each set: what the set
 is, then its first song. The listener starts the DJ from a row in Your
 Library, and can type a request such as "music for work" or "songs like Radiohead". Requests are looked up in Spotify's search; where
-the iPhone has it, Apple's language model reads them first.
+the iPhone has it, Apple's language model reads them first. With the setting "Song match" on, the DJ also uses a downloaded file, the match file,
+to pick songs that go together.
 [docs/tweaks.md](../../docs/tweaks.md#vitrine-dj) describes the feature; the code is in `tweak/Sources/Shared/VitrineDJ/`.
 
 The program in this directory checks, on the Mac and without Spotify:
 
-- which songs are picked for a set, and from which song or artist the DJ makes a radio, the endless list Spotify makes from one
-  song (`SGDJSets.m`)
+- which songs are picked for a set, and from which song or artist the DJ takes a radio (`SGDJSets.m`)
 - that a set goes in the queue before the songs the listener had queued when the DJ started (`SGDJSets.m`)
 - that no song the listener queued is lost or comes back twice (`SGDJKeeper.m`, checked by `queue.m`; see below)
 - what a request is taken to mean, and what plays next when the listener skips two songs in a row, which the DJ takes
   as a wrong guess (`SGDJRequest.m`)
 - which sentence the DJ says, and how titles and names go into it (`SGDJLines.m`)
-- whether the DJ says its sentence over the first bars of a song or before the song starts, and that the music always gets its sound back (`SGDJTalk.m`, checked by `talk.m`; see below)
-- which songs go together best by a match file, and that a damaged file does no harm (`SGDJMatch.m`, checked by `match.m` with a small file it makes)
+- whether the DJ says its sentence over the first bars of a song or before the song starts, and that the music, which is turned down or silent under the voice, always gets its sound back (`SGDJTalk.m`, checked by `talk.m`; see below)
+- which songs of a list go together best, by a match file, and that a damaged file does no harm (`SGDJMatch.m`, checked by `match.m` with a small file it makes)
 - that Vitrine recognises the two messages with which Spotify's app starts its DJ and lists Your Library, and answers
   them itself (`SGDJMessages.m`)
 
@@ -106,8 +106,9 @@ In one of the two runs the stand-in sets that label on silent pieces, in the oth
 
 ## song_match.py
 
-Song match is a setting of the DJ's that needs a file to download. This script makes the two files from Embeat's Track2Vec, a published model of
-which songs people put in the same playlists. Its first comment says how to run it. [Song match](../../docs/tweaks.md#song-match) in docs/tweaks.md says what the files are for and where they go.
+Makes the match files, from which the DJ tells how well songs go together. There are two, and the listener picks one to download: 500,000 songs or 1 million.
+You need this script only to make new ones. It takes them from Track2Vec, a model of which songs people put in the same playlists, which the Embeat
+project published under the MIT license. The comment at the top of the script says how to run it. [Song match](../../docs/tweaks.md#song-match) in docs/tweaks.md says how the DJ uses the files and where they go.
 
 ## requests.json
 
