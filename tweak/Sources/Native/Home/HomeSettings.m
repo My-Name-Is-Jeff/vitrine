@@ -13,7 +13,7 @@ static SGModRow *choiceRow(NSString *title, NSString *subtitle, SGHomeChoice cho
 
 UIViewController *SGHomeGradientPage(void) {
     return [[SGModPage alloc] initWithTitle:@"Gradient"
-                                      intro:@"Turning it on or off applies after you restart Spotify."
+                                      intro:nil
                                    sections:@[
         SGSection(@"Gradient", @[
             SGNeedsRestart(SGOptionRow(@"Show", nil, SGKeyHomeGradient)),

@@ -130,7 +130,8 @@
 - (CGFloat)layOutHeaderForWidth:(CGFloat)width;
 @end
 
-// The intro of every page whose switches the hooks read at launch.
+// Given as the intro of a page, or the footer of a section, whose switches the hooks read at launch: every row in it
+// counts in the restart bar. It is a mark and is not shown.
 extern NSString *const SGRestartNote;
 
 SGModRow *SGSwitchRow(NSString *title, NSString *subtitle, NSString *key);   // on until switched off
