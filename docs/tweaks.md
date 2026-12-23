@@ -149,7 +149,7 @@ Shared:
                   AIBadges.m: one switch on the Appearance page forces Spotify's own AI labels on (the "AI Persona" badge in
                   search, on the artist page and, from 9.1.88, on track rows; AI in a song's credits). Spotify decides who
                   gets one. The redesign's artist page shows it under the name (ArtistHeader.x).
-    Gestures/     the double tap zones on the player: the grid, what each cell does, the recognizer (each look hooks it on)
+    Gestures/     the double tap zones on the player: the grid, what each cell does (Like adds to Liked Songs, never removes), the recognizer (each look hooks it on)
     Lyrics/       the lyrics engine for the redesign's Apple Music style lyrics and the lock screen: lines read from
                   color-lyrics and the player's clock (KaraokeSource.x), words timed by estimate inside Spotify's line
                   times (KaraokeTiming.m, which splits Thai, Lao, Khmer and Burmese at the system's dictionary words), which line to name where two voices sing at once (the one that came in first,
@@ -857,8 +857,13 @@ Redesigned:
                   instrumental break of 7 s or more held by three dots
                   that breathe and fill over its length on a Core Animation timeline laid against the song's clock; and
                   a line's pronunciation (under the words it spells) and translation, switched on from a glass button in
-                  the lyrics' corner that shows only for a song that has them, in the order of sizes the Lyrics page sets
-                  (LyricsText.h). With the Lyrics page's Romanized lyrics on, a line in another alphabet has the same
+                  the lyrics' corner, in the order of sizes the Lyrics page sets (LyricsText.h). That button's menu ends in
+                  Share Lyrics; for a song with nothing to pronounce or translate it is a share button. A hold on a line
+                  opens a menu with Copy (the translation too while it shows), Share Lyrics and, when Genius has one,
+                  Show Meaning; VoiceOver has the same three as the line's actions. Share Lyrics (LyricsShare.m) is a list
+                  of the song's lines to choose up to five of, starting on the held or the sung one, and shares a picture of
+                  them with the cover, title and artist. Spotify's own line picker is not used: it has no way in from
+                  Objective-C and knows only Spotify's lines, and these can come from another source. With the Lyrics page's Romanized lyrics on, a line in another alphabet has the same
                   again in Latin letters right under its words (the source's own pronunciation where it is hidden, none
                   where it shows), before the translation, at the pronunciation's size, lit with its line but never swept.
                   With the Lyrics page's Highlight rhymes on (`spotifyglass.lyricsRhymes`, off by default), words of
@@ -1496,6 +1501,7 @@ radius at 1.25 px a step on the 128 px cover), Saturation (0-250 %) and Brightne
 light that the luminance ceiling for the player's text, 0.07 or 0.04 with Increase Contrast, still caps); the
 card and the player follow each step at once through SGRFluidSettingsDidChangeNotification, the last three by
 blurring the cover again off the main thread, and Animated and Visualizer's Fluid with them,
+Streaming quality (off by default, PlayerQuality.x: Low, Normal, High, Very High or Lossless between the two times, from `-[SPTPlaybackQuality bitrateLevelToString:]` of the player state; nothing for other values, on the AI DJ's player, or while Lossless files is on; harness/player-quality/),
 and Mini player: Apple Music style (the tab bar's minimize on scroll), Device button (the now playing bar keeps
 Spotify's device button in that minimized row, off by default), the device button hidden on the full bar, and the
 like button hidden (Spotify's own flag ios-feature-nowplayingbar.add_button forced off),
