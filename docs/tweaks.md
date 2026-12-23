@@ -783,7 +783,8 @@ Redesigned:
                   (`spotifyglass.redesign.landscape`, off by default, read at launch; with it off nothing is hooked, and an
                   iPad, whose Spotify turns by itself, does not show the row). iOS asks two objects which way the app may
                   turn: Pages/AppLandscape.x answers for Spotify's root controller, and SGROrientation.m for the app
-                  delegate, which the sideways player uses too.
+                  delegate, which the sideways player uses too. Any other window, such as one of the mod's menus, gets the
+                  root controller's answer, so it cannot turn an app that is to stay upright.
                   The app stays upright while signing in and while the player is open (the sideways player is a window of
                   its own, PlayerLandscape.x). It also stays upright under anything presented over it, with these exceptions,
                   listed in `turns()` in Pages/AppLandscape.x: Spotify's sheets, the system's menus, share sheet and alerts, and
