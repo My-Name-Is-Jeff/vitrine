@@ -36,6 +36,7 @@
 #import "Redesigned/Navbar/TabBarGeometry.h"
 #import "Redesigned/Pages/Pages.h"
 #import "Redesigned/Player/Player.h"
+#import "Redesigned/Theme/AppLook.h"
 #import <objc/message.h>
 #import <QuartzCore/QuartzCore.h>
 
@@ -377,7 +378,7 @@ static void restyleSystemCardContent(UIView *card, CGRect pillRect) {
     if (!card) return;
     BOOL compact = SGRIsEffectiveCompact();
     BOOL isCircle = SGInt(SGRKeyBarArtworkShape, SGRBarArtworkShapeCircle) == SGRBarArtworkShapeCircle;
-    styleCardArtwork(card, compact, isCircle);
+    styleCardArtwork(card, compact, isCircle && !SGRLookNow().square);
 
     __block UIView *progress = sg_progress;
     if (![progress isDescendantOfView:card]) {
@@ -874,7 +875,7 @@ static UIImageView *makeSkipArrow(void) {
     UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:16.0 weight:UIImageSymbolWeightRegular];
     UIImage *img = [[UIImage systemImageNamed:@"play.fill" withConfiguration:cfg] imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
     UIImageView *iv = [[UIImageView alloc] initWithImage:img];
-    iv.tintColor = SGRPrimary();
+    iv.tintColor = SGRLookNow().barInk ?: SGRPrimary();
     iv.contentMode = UIViewContentModeCenter;
     iv.isAccessibilityElement = NO;
     iv.accessibilityElementsHidden = YES;
@@ -1197,10 +1198,10 @@ static void tuckExtras(UIView *bar, BOOL tuck) {
     self.accessibilityElementsHidden = YES;
     _title = [SGMarqueeLabel new];
     _title.textColor = SGRPrimary();
-    _title.font = SGRFont(UIFontTextStyleSubheadline, UIFontWeightSemibold, UIContentSizeCategoryLarge);
+    _title.font = SGRLookFont(SGRFont(UIFontTextStyleSubheadline, UIFontWeightSemibold, UIContentSizeCategoryLarge));
     _artists = [SGMarqueeLabel new];
     _artists.textColor = SGRSecondary();
-    _artists.font = SGRFont(UIFontTextStyleFootnote, UIFontWeightRegular, UIContentSizeCategoryLarge);
+    _artists.font = SGRLookFont(SGRFont(UIFontTextStyleFootnote, UIFontWeightRegular, UIContentSizeCategoryLarge));
     [self addSubview:_title];
     [self addSubview:_artists];
     return self;
@@ -1210,11 +1211,11 @@ static void tuckExtras(UIView *bar, BOOL tuck) {
     [super layoutSubviews];
     if (!SGRIsEffectiveCompact()) {
         CGSize size = self.bounds.size;
-        UIColor *primary = SGRPrimary(), *secondary = SGRSecondary();
+        UIColor *primary = SGRLookNow().barInk ?: SGRPrimary(), *secondary = SGRLookNow().barDim ?: SGRSecondary();
         if (![_title.textColor isEqual:primary]) _title.textColor = primary;
         if (![_artists.textColor isEqual:secondary]) _artists.textColor = secondary;
-        UIFont *titleFont = SGRFont(UIFontTextStyleSubheadline, UIFontWeightSemibold, UIContentSizeCategoryLarge);
-        UIFont *artistsFont = SGRFont(UIFontTextStyleFootnote, UIFontWeightRegular, UIContentSizeCategoryLarge);
+        UIFont *titleFont = SGRLookFont(SGRFont(UIFontTextStyleSubheadline, UIFontWeightSemibold, UIContentSizeCategoryLarge));
+        UIFont *artistsFont = SGRLookFont(SGRFont(UIFontTextStyleFootnote, UIFontWeightRegular, UIContentSizeCategoryLarge));
         if (_title.font != titleFont && ![_title.font isEqual:titleFont]) _title.font = titleFont;
         if (_artists.font != artistsFont && ![_artists.font isEqual:artistsFont]) _artists.font = artistsFont;
         CGFloat titleHeight = ceil(_title.font.lineHeight), artistsHeight = ceil(_artists.font.lineHeight);
@@ -1234,15 +1235,15 @@ static void tuckExtras(UIView *bar, BOOL tuck) {
     static UIColor *artistGray;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        compactTitleFont = [UIFont systemFontOfSize:13.5 weight:UIFontWeightSemibold];
-        compactArtistsFont = [UIFont systemFontOfSize:12.0 weight:UIFontWeightRegular];
+        compactTitleFont = SGRLookFont([UIFont systemFontOfSize:13.5 weight:UIFontWeightSemibold]);
+        compactArtistsFont = SGRLookFont([UIFont systemFontOfSize:12.0 weight:UIFontWeightRegular]);
         artistGray = [UIColor colorWithWhite:0xB3 / 255.0 alpha:1.0];
     });
     [UIView performWithoutAnimation:^{
         CGSize size = self.bounds.size;
-        UIColor *primary = SGRPrimary();
+        UIColor *primary = SGRLookNow().barInk ?: SGRPrimary();
         if (![_title.textColor isEqual:primary]) _title.textColor = primary;
-        UIColor *artistColor = !SGRIncreaseContrast() ? artistGray : SGRSecondary();
+        UIColor *artistColor = SGRLookNow().barDim ?: !SGRIncreaseContrast() ? artistGray : SGRSecondary();
         if (![_artists.textColor isEqual:artistColor]) _artists.textColor = artistColor;
         if (_title.font != compactTitleFont && ![_title.font isEqual:compactTitleFont]) _title.font = compactTitleFont;
         if (_artists.font != compactArtistsFont && ![_artists.font isEqual:compactArtistsFont]) _artists.font = compactArtistsFont;
@@ -1713,7 +1714,7 @@ static void styleNowPlayingBar(UIViewController *container) {
             ? (midY - frame.size.height / 2)
             : round(midY - frame.size.height / 2);
     }
-    CGFloat radius = compactGlass ? frame.size.height / 2 : MIN(kCardRadius, frame.size.height / 2);
+    CGFloat radius = SGRLookNow().square ? 2 : compactGlass ? frame.size.height / 2 : MIN(kCardRadius, frame.size.height / 2);
     UIView *duration = nil;
     if (SGRLegacyTabBarOn()) {
         static char kDurationKey;
@@ -1755,6 +1756,8 @@ static void styleNowPlayingBar(UIViewController *container) {
     UIView *film = SGRGlassFilm(container.view, &kTintKey, glass, radius);
     if (SGRLegacyTabBarOn()) film.layer.cornerCurve = compactGlass ? kCACornerCurveCircular : kCACornerCurveContinuous;
     if (legacyCapsule && film) film.backgroundColor = [UIColor colorWithWhite:1 alpha:0.05];
+
+    SGRLookDressCard(glass, bar, radius);
 
     static dispatch_once_t once;
     dispatch_once(&once, ^{

@@ -19,6 +19,7 @@ static UIFont *scaled(UIFontTextStyle style, CGFloat size, BOOL bold) {
 }
 
 UIFont *SGTitleFont(void) { return scaled(UIFontTextStyleBody, 13, YES); }
+UIFont *SGHintFont(void) { return scaled(UIFontTextStyleSubheadline, 15, NO); }
 UIFont *SGSubtitleFont(void) { return scaled(UIFontTextStyleFootnote, 11, NO); }
 UIFont *SGCappedFont(UIFont *font, CGFloat largest) {
     return font.pointSize > largest ? [font fontWithSize:largest] : font;
@@ -136,9 +137,11 @@ CGFloat SGBarBottomInsetForView(UIView *view, CGFloat *floating) {
     // The bar's own view stays in place while the card inside it moves into the tab bar's row.
     CGFloat drop = SGPlayerBarDrop ? MAX(0, SGPlayerBarDrop()) : 0;
     __block CGFloat top = window.bounds.size.height, moved = top;
+    // On a phone on its side the now playing bar stands in the tab bar's row, but Spotify's container of it stays a row up.
+    BOOL oneRow = window.traitCollection.verticalSizeClass == UIUserInterfaceSizeClassCompact;
     SGForEachView(window, ^(UIView *v) {
         // The cached class tests: this walks the whole window on every layout of every settings page.
-        BOOL player = SGClassNamed(v.class, @"NowPlaying_BarPageImpl");
+        BOOL player = !oneRow && SGClassNamed(v.class, @"NowPlaying_BarPageImpl");
         BOOL bar = player || SGClassIs(v.class, @"_TtC23NavigationUI_TabBarImpl10TabBarView");
         if (!bar || v.hidden || v.alpha == 0 || v.bounds.size.height == 0) return;
         CGFloat y = SGFrameIn(v, window).origin.y;
@@ -228,6 +231,23 @@ UIImageView *SGChevronView(void) {
 CGFloat SGSectionHeaderHeight(void) { return MAX(38, ceil(SGSubtitleFont().lineHeight) + 14); }
 const CGFloat SGSectionGap = 20;
 
+// The system stands the switch, the value or the chevron 20pt in on wider iPhones: on the 16pt of the rest of the page here.
+// A plain table's cells go under the notch of a phone on its side, which the safe area leaves out.
+@interface SGPageCell : UITableViewCell
+@end
+
+@implementation SGPageCell
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    UIView *end = self.accessoryView;
+    if (!end || self.editing) return;
+    CGRect frame = end.frame;
+    BOOL mirrored = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    frame.origin.x = mirrored ? self.safeAreaInsets.left + 16 : self.bounds.size.width - self.safeAreaInsets.right - 16 - frame.size.width;
+    end.frame = frame;
+}
+@end
+
 // Every page below draws the same row: a bold 13pt white title over an 11pt gray subtitle in Spotify's typeface,
 // with an optional symbol in the leading slot.
 void SGFillCell(UITableViewCell *cell, NSString *title, NSString *subtitle, UIColor *color, NSString *symbolName) {
@@ -240,6 +260,8 @@ void SGFillCell(UITableViewCell *cell, NSString *title, NSString *subtitle, UICo
     content.secondaryTextProperties.color = SGGrey();
     content.textToSecondaryTextVerticalPadding = 2;
     content.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(11, 16, 11, 16);
+    // Only these: the cell's own margins are 20 on the widest iPhones, past the sliders and the separators.
+    content.axesPreservingSuperviewLayoutMargins = UIAxisNeither;
     if (symbolName) {
         content.image = [UIImage systemImageNamed:symbolName withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:17 weight:UIImageSymbolWeightRegular]];
         content.imageProperties.tintColor = color ?: UIColor.whiteColor;
@@ -302,7 +324,7 @@ CGFloat SGSectionFooterHeight(UITableView *table, NSString *text) {
 
 UITableViewCell *SGDequeueCell(UITableView *table, NSString *identifier) {
     return [table dequeueReusableCellWithIdentifier:identifier]
-        ?: [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:identifier];
+        ?: [[SGPageCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:identifier];
 }
 
 void SGCheckCell(UITableViewCell *cell, BOOL checked, UIColor *color) {
