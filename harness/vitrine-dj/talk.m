@@ -114,8 +114,10 @@ static BOOL loud(void) {
 }
 
 static void checkTalks(void) {
-    CHECK(SGDJFitsIntro(5.2, 0.1, 9) && SGDJFitsIntro(4.9, 0, -1), "a sentence goes over an intro that is long enough");
-    CHECK(!SGDJFitsIntro(5.2, 1.4, 3.9) && !SGDJFitsIntro(5.2, 0, -1) && !SGDJFitsIntro(5.2, 10, 30), "not over the singing, and not a long one where nothing tells the singing");
+    CHECK(SGDJFitsIntro(5.2, 0.1, 9, 1) && SGDJFitsIntro(4.9, 0, -1, 1), "a sentence goes over an intro that is long enough");
+    CHECK(!SGDJFitsIntro(7, 0, 8, 1.5) && SGDJFitsIntro(7, 0, 5, 0.5), "a song that plays faster reaches the singing sooner");
+    CHECK(SGDJFitsIntro(4.9, 0, -1, 1.5) && !SGDJFitsIntro(5.2, 0, -1, 0.5), "where nothing tells the singing the sentence is as long as it is said");
+    CHECK(!SGDJFitsIntro(5.2, 1.4, 3.9, 1) && !SGDJFitsIntro(5.2, 0, -1, 1) && !SGDJFitsIntro(5.2, 10, 30, 1), "not over the singing, and not a long one where nothing tells the singing");
 
     begin(5, 0, NO);
     run(6);

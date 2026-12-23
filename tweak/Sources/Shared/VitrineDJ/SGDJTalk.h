@@ -4,8 +4,8 @@
 #import <Foundation/Foundation.h>
 
 // Whether a sentence of `length` seconds, said from `position` in the song, is over before the singing starts at
-// `singing` (-1 when that is not known).
-BOOL SGDJFitsIntro(double length, double position, double singing);
+// `singing` (-1 when that is not known). The song plays at `speed`, the sentence always at 1.
+BOOL SGDJFitsIntro(double length, double position, double singing, double speed);
 
 typedef NS_OPTIONS(NSUInteger, SGDJTalkStep) {
     SGDJTalkGoesOn = 0,

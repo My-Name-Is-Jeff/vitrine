@@ -9,8 +9,8 @@ static const double kJump = 2;          // further ahead than the time that pass
 static const double kSettles = 0.5;     // from the change to the song, until a report of another song counts
 static const double kLands = 1.5;       // the longest wait for the song to be back at its start
 
-BOOL SGDJFitsIntro(double length, double position, double singing) {
-    double over = position + length;
+BOOL SGDJFitsIntro(double length, double position, double singing, double speed) {
+    double over = position + length * speed;
     return over <= kLatestEnd && (singing < 0 ? length < kLongestBlind : over <= singing);
 }
 

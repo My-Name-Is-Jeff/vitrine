@@ -126,7 +126,7 @@ static void look(SPTPlayerState *state) {
 // Says the sentence that waits, over the first bars of its song when it is over before the singing starts, else alone.
 static void say(SPTPlayerState *state) {
     double length = sSamples.length / sizeof(float) / sRate, position = state.position;
-    BOOL alone = !SGDJFitsIntro(length, position, sSinging);
+    BOOL alone = !SGDJFitsIntro(length, position, sSinging, SGPlayerSpeed());
     SGLog(@"vitrine dj: the sentence is said %@ at %.1f s, singing from %.1f s", alone ? @"before the song" : @"over the song", position, sSinging);
     sTalk = [[SGDJTalk alloc] initWithSong:sSong length:length alone:alone position:position now:CFAbsoluteTimeGetCurrent()];
     SGPlayerSpeak(sSamples, sRate, alone);
@@ -212,7 +212,7 @@ void SGDJAnnounce(NSString *song, SGDJFacts facts, NSDictionary<NSString *, NSSt
             // The song can play already: that of a first set did not wait longer, and the listener can skip on to a later set.
             SPTPlayerState *state = SGPlayerState();
             if ([SGURIString(state.track.URI) isEqualToString:song] && state.position > kLatestStart &&
-                !SGDJFitsIntro(samples.length / sizeof(float) / rate, state.position, sSinging)) leaveOut(@"its song had begun");
+                !SGDJFitsIntro(samples.length / sizeof(float) / rate, state.position, sSinging, SGPlayerSpeed())) leaveOut(@"its song had begun");
             else SGDJVoiceFollow(state);
         });
     });
