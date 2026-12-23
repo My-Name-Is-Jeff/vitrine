@@ -722,7 +722,7 @@ SGModSection *SGVitrineDJSettingsSection(void) {
         if (problem) SGShowNotice(nil, SGAIProviderName(provider), problem);
     });
     requests.subtitle = @"Who picks songs for what you ask the DJ";
-    SGModRow *voice = SGOptionRow(@"Voice", @"The DJ says which song starts a set", SGKeyVitrineDJVoice);
+    SGModRow *voice = SGOptionRow(@"DJ voice", @"The DJ says which song starts a set", SGKeyVitrineDJVoice);
     start.waitsOn = requests.waitsOn = voice.waitsOn = SGKeyVitrineDJ;
     return SGNotedSection(SGDJName, @[
         SGNeedsRestart(SGOptionRow(SGDJName, @"A DJ made on your phone, in place of Spotify's", SGKeyVitrineDJ)), requests, voice, start,
