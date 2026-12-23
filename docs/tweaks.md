@@ -1466,6 +1466,8 @@ searched, and pages presented in a sheet have none. To make a setting count:
 - A row under `SGRestartNote` that applies at once: wrap it in `SGAppliesAtOnce(row)`, and it is not counted.
 - A menu row, or a page that stores its setting itself (Font, App language, the accent color): call `SGRestartWillChange`
   (`Core/SGPrefs.h`) just before the write. It keeps the value from launch, so a setting put back stops counting.
+- A switch or choice row that applies at once but for a part read at launch (the lock screen's artwork, whose lyrics need the
+  lyrics caught from launch): set `row.willChange` to a block that calls `SGRestartWillChange` with that part as the value.
 - A Spotify flag set through `SGSetFlagOverride`: nothing to do.
 
 After an update the rows named in `App/Pages.m`'s `SGSettingsNewPages` (edited at each

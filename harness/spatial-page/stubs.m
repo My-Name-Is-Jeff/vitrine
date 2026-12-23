@@ -39,6 +39,7 @@ void SGSetSingLevel(float level) {
 void SGSetSingIgnoresHeat(BOOL ignores) {}
 void SGSingPartChanged(void) {}
 BOOL SGKaraokeRuns(void) { return YES; }
+void SGKaraokeReaderWillChange(void) {}
 BOOL SGSingSpatialAvailable(void) { return YES; }
 BOOL SGSingSpatial(void) { return SGHidden(SGKeySingSpatial); }
 void SGSetSingSpatial(BOOL on) {

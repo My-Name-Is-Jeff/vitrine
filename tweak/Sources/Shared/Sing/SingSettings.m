@@ -135,7 +135,7 @@ UIViewController *SGSingSettingsPage(void) {
     SGModRow *breaks = SGOptionRow(@"Rest in long breaks", @"Less heat and battery, but singing the lyrics leave out is heard there", SGKeySingBreaks);
     backing.changed = breaks.changed = ^(BOOL on) { SGSingPartChanged(); };
     // In the native look with nothing else reading the lyrics, they come in from the next launch.
-    if (!SGKaraokeRuns()) part.needsRestart = backing.needsRestart = breaks.needsRestart = YES;
+    part.willChange = backing.willChange = breaks.willChange = ^{ SGKaraokeReaderWillChange(); };
     SGModRow *spatial = SGIndexedPageRow(@"Spatial voice", ^UIViewController *{ return SGSpatialVoiceSettingsPage(); });
     spatial.subtitle = @"With AirPods, the voice stays in front of you as you turn your head";
     spatial.value = ^NSString *{ return SGSingSpatial() ? @"On" : @"Off"; };

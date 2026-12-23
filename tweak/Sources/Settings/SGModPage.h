@@ -52,6 +52,9 @@
 // counts. Whatever else writes such a setting (a menu row's block, a page of its own) calls SGRestartWillChange itself.
 @property (nonatomic) BOOL needsRestart;
 @property (nonatomic) BOOL appliesAtOnce;
+// Runs just before a switch row or a choice row stores a pick, for a setting that applies at once but for a part of it
+// read at launch: it calls SGRestartWillChange with that part, so only a change to that part counts.
+@property (nonatomic, copy) void (^willChange)(void);
 // A choice row's: a line under each name in its list, in the same order, and what runs once one is stored.
 @property (nonatomic, copy) NSArray<NSString *> *choiceNotes;
 @property (nonatomic, copy) NSString *choiceFooter;   // under a choice row's list

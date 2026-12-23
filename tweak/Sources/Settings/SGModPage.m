@@ -101,6 +101,7 @@ SGModRow *SGIndexedPageRow(NSString *title, UIViewController *(^page)(void)) {
 - (instancetype)initWithTitle:(NSString *)title key:(NSString *)key choices:(NSArray<NSString *> *)choices notes:(NSArray<NSString *> *)notes
                        footer:(NSString *)footer fallback:(NSInteger)fallback chosen:(void (^)(NSInteger index))chosen;
 @property (nonatomic) BOOL needsRestart;
+@property (nonatomic, copy) void (^willChange)(void);
 @end
 
 @implementation SGChoicePage {
@@ -167,6 +168,7 @@ SGModRow *SGIndexedPageRow(NSString *title, UIViewController *(^page)(void)) {
     NSString *key = _key;
     NSInteger fallback = _fallback;
     if (self.needsRestart) SGRestartWillChange(key, ^id { return @(SGInt(key, fallback)); });
+    if (self.willChange) self.willChange();
     SGSetInt(_key, path.row);
     if (_chosen) _chosen(path.row);
     [table reloadData];
@@ -191,6 +193,7 @@ SGModRow *SGChoiceRow(NSString *title, NSString *subtitle, NSString *key, NSArra
     row.page = ^UIViewController *{
         SGChoicePage *page = [[SGChoicePage alloc] initWithTitle:title key:key choices:choices notes:weakRow.choiceNotes footer:weakRow.choiceFooter fallback:fallback chosen:weakRow.chosen];
         page.needsRestart = weakRow.needsRestart;
+        page.willChange = weakRow.willChange;
         return page;
     };
     return row;
@@ -1679,6 +1682,7 @@ static const NSTimeInterval kGlassSwitchSettle = 0.95;
     NSString *key = row.key;
     BOOL fallback = row.defaultOn;
     if (row.needsRestart && !row.flag) SGRestartWillChange(key, ^id { return @(SGFlag(key, fallback)); });
+    if (row.willChange) row.willChange();
     if (row.flag) SGSetFlagOverride(row.key, on ? @(!row.forceOff) : nil);
     else SGSetEnabled(row.key, on != row.inverted);
     if (row.changed) row.changed(on);
