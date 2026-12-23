@@ -1,4 +1,4 @@
-// Submitting and voting, against mock.py: the id rules, the drafts, the two requests and the refusals.
+// Submitting and voting, against mock.py (the Keychain is keychain-stub.m here; sim.m has the real one): the id rules, the drafts, the two requests and the refusals.
 // The server addresses are build.sh's local mocks, never a real server.
 #import <Foundation/Foundation.h>
 #import "Shared/SponsorBlock/SGSponsorBlockContribute.h"
@@ -8,10 +8,12 @@ static int failures;
 
 static NSString *server;
 
+static BOOL answered;   // of the last send
+
 static NSString *send(NSURLRequest *request) {
     __block BOOL done = NO;
     __block NSString *result = nil;
-    SGSponsorBlockSend(request, ^(NSString *refusal) { result = refusal; done = YES; });
+    SGSponsorBlockSend(request, ^(NSString *problem, BOOL heard) { result = problem; answered = heard; done = YES; });
     while (!done) [NSRunLoop.currentRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
     return result;
 }
@@ -39,7 +41,7 @@ int main(int argc, char **argv) {
         server = @(argv[1]);
         if (![server hasPrefix:@"http://127.0.0.1:"]) return 2;
         NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
-        NSArray *keys = @[SGKeySponsorBlockUserIDs, SGKeySponsorBlockUserIDServer, SGKeySponsorBlockDrafts];
+        NSArray *keys = @[SGKeySponsorBlockUserIDServer, SGKeySponsorBlockDrafts];
         for (NSString *key in keys) [defaults removeObjectForKey:key];
         NSString *there = @(argv[2]);   // a second mock: another server
         if (![there hasPrefix:@"http://127.0.0.1:"]) return 2;
@@ -52,6 +54,7 @@ int main(int argc, char **argv) {
         CHECK(!SGSponsorBlockSetUserID([@"" stringByPaddingToLength:64 withString:@"0f" startingAtIndex:0], server));   // a public id
         CHECK([SGSponsorBlockUserID(server) isEqualToString:made]);
         CHECK(SGSponsorBlockSetUserID(@"  abcdefghijklmnopqrstuvwxyz1234\n", server) && [SGSponsorBlockUserID(server) isEqualToString:@"abcdefghijklmnopqrstuvwxyz1234"]);
+        CHECK(![defaults.dictionaryRepresentation.description containsString:@"abcdefghijklmnopqrstuvwxyz1234"]);   // Keychain only
         SGSponsorBlockResetUserID(server);
         CHECK(SGSponsorBlockUserID(server) == nil && ![SGSponsorBlockMakeUserID(server) isEqualToString:made]);
 
@@ -88,6 +91,8 @@ int main(int argc, char **argv) {
         CHECK(SGSponsorBlockDraftProblem(draft(@"intro", @"skip", 5, 5), 100));
         CHECK(SGSponsorBlockDraftProblem(draft(@"intro", @"full", 1, 5), 100));
         CHECK(SGSponsorBlockDraftProblem(draft(@"intro", @"skip", 1, 101), 100));
+        CHECK(SGSponsorBlockDraftProblem(draft(@"intro", @"skip", 1, 100.3), 100));
+        CHECK(!SGSponsorBlockDraftProblem(draft(@"intro", @"skip", 1, 100), 100));
 
         // A submission as the server reads it. A custom address ending in /api is not doubled.
         NSString *user = SGSponsorBlockUserID(server), *slashApi = [server stringByAppendingString:@"/api"];
@@ -111,17 +116,25 @@ int main(int argc, char **argv) {
         CHECK(send(SGSponsorBlockVoteRequest(server, @"uuid", SGSponsorBlockVoteWrong, @"intro", @"Vitrine/test")) == nil);
         CHECK(([lastPost()[@"query"] isEqualToDictionary:@{@"UUID": @"uuid", @"userID": user, @"category": @"intro"}]));
 
+        // A pasted id with a + or an & arrives as it is.
+        NSString *plus = @"abcdefghij+klmnopqrst&uvwxyz=123456";
+        CHECK(SGSponsorBlockSetUserID(plus, server));
+        CHECK(send(SGSponsorBlockVoteRequest(server, @"uuid", SGSponsorBlockVoteRight, nil, @"Vitrine/test")) == nil);
+        CHECK([lastPost()[@"query"][@"userID"] isEqualToString:plus]);
+        CHECK(SGSponsorBlockSetUserID(user, server));
+
         // Refusals carry the server's own words and the status.
         SGSponsorBlockDraft *fine = draft(@"sponsor", @"skip", 1, 9);
         NSString *refusal = send(SGSponsorBlockSubmitRequest(server, @"refuse-409", fine, 100, @"Vitrine/test"));
-        CHECK([refusal isEqualToString:@"Segment has already been submitted before. (409)"]);
+        CHECK([refusal isEqualToString:@"Segment has already been submitted before. (409)"] && answered);
         CHECK([send(SGSponsorBlockSubmitRequest(server, @"refuse-403", fine, 100, @"Vitrine/test")) containsString:@"mock reason (403)"]);
         CHECK([send(SGSponsorBlockVoteRequest(server, @"refuse-429", SGSponsorBlockVoteRight, nil, @"Vitrine/test")) hasSuffix:@"(429)"]);
         refusal = send(SGSponsorBlockVoteRequest(server, @"refuse-502", SGSponsorBlockVoteRight, nil, @"Vitrine/test"));
-        CHECK([refusal hasSuffix:@"(502)"] && ![refusal containsString:@"<"]);
+        CHECK([refusal hasSuffix:@"(502)"] && ![refusal containsString:@"<"] && !answered);
+        CHECK(send(SGSponsorBlockSubmitRequest(server, @"drop-ep", fine, 100, @"Vitrine/test")) != nil && !answered);
         NSString *nobody = @"http://127.0.0.1:1";
         SGSponsorBlockMakeUserID(nobody);
-        CHECK(send(SGSponsorBlockVoteRequest(nobody, @"uuid", SGSponsorBlockVoteRight, nil, @"Vitrine/test")) != nil);
+        CHECK(send(SGSponsorBlockVoteRequest(nobody, @"uuid", SGSponsorBlockVoteRight, nil, @"Vitrine/test")) != nil && !answered);
         SGSponsorBlockResetUserID(nobody);
         SGSponsorBlockSetUserID(user, server);
 
@@ -152,6 +165,9 @@ int main(int argc, char **argv) {
         CHECK([send(SGSponsorBlockSubmitRequest(server, elsewhere, fine, 100, @"Vitrine/test")) hasSuffix:@"(307)"]);
         CHECK([send(SGSponsorBlockVoteRequest(server, elsewhere, SGSponsorBlockVoteRight, nil, @"Vitrine/test")) hasSuffix:@"(307)"]);
         CHECK([lastPostAt(there) isEqualToDictionary:untouched]);
+
+        SGSponsorBlockForgetUserIDs();
+        CHECK(SGSponsorBlockUserID(server) == nil && SGSponsorBlockUserID(there) == nil && SGSponsorBlockOtherUserIDServer(there) == nil);
 
         for (NSString *key in keys) [defaults removeObjectForKey:key];
         printf(failures ? "%d failed\n" : "all passed\n", failures);

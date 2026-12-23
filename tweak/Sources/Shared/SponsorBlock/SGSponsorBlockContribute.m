@@ -1,5 +1,8 @@
 // See SGSponsorBlockContribute.h.
 #import "SGSponsorBlockContribute.h"
+#import "Core/SGKeychain.h"
+
+static NSString *const kKeychainService = @"Vitrine.SponsorBlock";   // the account is the server's origin
 
 @implementation SGSponsorBlockDraft
 - (instancetype)init {
@@ -33,19 +36,20 @@ NSString *SGSponsorBlockServerName(NSString *server) {
     return usual ? parts.host.lowercaseString : [NSString stringWithFormat:@"%@:%@", parts.host.lowercaseString, parts.port];
 }
 
-static NSDictionary *userIDs(void) {
-    return [NSUserDefaults.standardUserDefaults dictionaryForKey:SGKeySponsorBlockUserIDs] ?: @{};
+static NSString *storedUserID(NSString *account) {
+    return SGKeychainRead(kKeychainService, account);
 }
 
 NSString *SGSponsorBlockUserID(NSString *server) {
-    NSString *stored = userIDs()[origin(server)];
+    NSString *stored = storedUserID(origin(server));
     return SGSponsorBlockUserIDIsValid(stored) ? stored : nil;
 }
 
 static NSString *otherOrigin(NSString *server) {
     if (SGSponsorBlockUserID(server)) return nil;
+    NSArray<NSString *> *accounts = SGKeychainAccounts(kKeychainService);
     NSString *last = [NSUserDefaults.standardUserDefaults stringForKey:SGKeySponsorBlockUserIDServer];
-    return userIDs()[last] ? last : userIDs().allKeys.firstObject;
+    return last && [accounts containsObject:last] ? last : accounts.firstObject;
 }
 
 NSString *SGSponsorBlockOtherUserIDServer(NSString *server) {
@@ -53,16 +57,19 @@ NSString *SGSponsorBlockOtherUserIDServer(NSString *server) {
     return other ? SGSponsorBlockServerName(other) : nil;
 }
 
-static void storeUserID(NSString *userID, NSString *server) {
-    NSMutableDictionary *all = [userIDs() mutableCopy];
-    all[origin(server)] = userID;
-    [NSUserDefaults.standardUserDefaults setObject:all forKey:SGKeySponsorBlockUserIDs];
+static BOOL storeUserID(NSString *userID, NSString *server) {
+    if (SGKeychainStore(kKeychainService, origin(server), userID) != errSecSuccess) return NO;
     if (userID) [NSUserDefaults.standardUserDefaults setObject:origin(server) forKey:SGKeySponsorBlockUserIDServer];
+    return YES;
 }
 
 void SGSponsorBlockUseOtherUserID(NSString *server) {
     NSString *other = otherOrigin(server);
-    if (other) storeUserID(userIDs()[other], server);
+    if (other) storeUserID(storedUserID(other), server);
+}
+
+void SGSponsorBlockForgetUserIDs(void) {
+    SGKeychainForget(kKeychainService);
 }
 
 // The server takes 30 characters or more and ignores shorter ids without a word. 64 hex digits is the
@@ -76,9 +83,7 @@ BOOL SGSponsorBlockUserIDIsValid(NSString *text) {
 
 BOOL SGSponsorBlockSetUserID(NSString *text, NSString *server) {
     NSString *trimmed = [text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-    if (!SGSponsorBlockUserIDIsValid(trimmed)) return NO;
-    storeUserID(trimmed, server);
-    return YES;
+    return SGSponsorBlockUserIDIsValid(trimmed) && storeUserID(trimmed, server);
 }
 
 NSString *SGSponsorBlockMakeUserID(NSString *server) {
@@ -87,8 +92,7 @@ NSString *SGSponsorBlockMakeUserID(NSString *server) {
     static const char characters[] = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
     NSMutableString *made = [NSMutableString stringWithCapacity:36];
     for (int i = 0; i < 36; i++) [made appendFormat:@"%c", characters[arc4random_uniform(sizeof(characters) - 1)]];
-    storeUserID(made, server);
-    return made;
+    return storeUserID(made, server) ? made : nil;
 }
 
 void SGSponsorBlockResetUserID(NSString *server) {
@@ -162,7 +166,7 @@ NSString *SGSponsorBlockDraftProblem(SGSponsorBlockDraft *draft, double duration
     if ([draft.category isEqualToString:@"sponsor"] && [draft.action isEqualToString:@"skip"] && draft.end - draft.start < 1) {
         return @"A sponsor segment must be at least 1 second long";
     }
-    if (duration > 0 && draft.end > duration + 0.5) return @"The end is past the end of the episode";
+    if (duration > 0 && draft.end > duration) return @"The end is past the end of the episode";
     return nil;
 }
 
@@ -175,6 +179,8 @@ static NSMutableURLRequest *post(NSString *server, NSString *path, NSArray<NSURL
     if ([base hasSuffix:@"/api"]) base = [base substringToIndex:base.length - 4];
     components.path = [base stringByAppendingString:path];
     components.queryItems = query;
+    // The server reads a bare + in a query as a space, and NSURLComponents leaves it bare.
+    components.percentEncodedQuery = [components.percentEncodedQuery stringByReplacingOccurrencesOfString:@"+" withString:@"%2B"];
     NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:components.URL];
     request.HTTPMethod = @"POST";
     [request setValue:userAgent forHTTPHeaderField:@"User-Agent"];
@@ -232,9 +238,9 @@ NSURLRequest *SGSponsorBlockVoteRequest(NSString *server, NSString *uuid, SGSpon
 }
 @end
 
-void SGSponsorBlockSend(NSURLRequest *request, void (^completion)(NSString *refusal)) {
+void SGSponsorBlockSend(NSURLRequest *request, void (^completion)(NSString *problem, BOOL answered)) {
     if (!request) {
-        dispatch_async(dispatch_get_main_queue(), ^{ completion(@"No private ID for this server"); });
+        dispatch_async(dispatch_get_main_queue(), ^{ completion(@"No private ID for this server", YES); });
         return;
     }
     static NSURLSession *session;
@@ -257,6 +263,8 @@ void SGSponsorBlockSend(NSURLRequest *request, void (^completion)(NSString *refu
             if (text.length > 1000) text = [text substringToIndex:1000];
             refusal = [NSString stringWithFormat:@"%@ (%ld)", text, (long)status];
         }
-        dispatch_async(dispatch_get_main_queue(), ^{ completion(refusal); });
+        // 502 and 504 are a proxy's, not the server's answer: the request may have gone through behind it.
+        BOOL answered = !error && status != 502 && status != 504;
+        dispatch_async(dispatch_get_main_queue(), ^{ completion(refusal, answered); });
     }] resume];
 }

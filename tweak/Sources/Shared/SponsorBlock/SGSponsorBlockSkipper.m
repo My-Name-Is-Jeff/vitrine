@@ -647,7 +647,7 @@ void SGSponsorBlockSeek(double targetSec) {
     _fetchInFlight = YES;
     _fetchingCategories = [cats copy];
     __weak typeof(self) weakSelf = self;
-    [SGSponsorBlockAPI fetchSegmentsForEpisode:episodeID categories:cats completion:^(NSArray<SGSponsorBlockSegment *> *segments, NSError *error) {
+    [SGSponsorBlockAPI fetchSegmentsForEpisode:episodeID categories:cats actionTypes:nil completion:^(NSArray<SGSponsorBlockSegment *> *segments, NSError *error) {
         __strong typeof(weakSelf) self = weakSelf;
         if (!self) return;
         if (self->_fetchGeneration != gen || ![self->_currentEpisodeID isEqualToString:episodeID]) return;

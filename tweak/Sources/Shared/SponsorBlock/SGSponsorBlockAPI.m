@@ -202,12 +202,17 @@ static NSString *nonEmptyString(id value, NSString *fallback) {
     return fallback;
 }
 
+static NSString *jsonList(NSArray<NSString *> *strings) {
+    return [NSString stringWithFormat:@"[\"%@\"]", [strings componentsJoinedByString:@"\",\""]];
+}
+
 + (void)forgetCachedSegments {
     [segmentCache() removeAllObjects];
 }
 
 + (void)fetchSegmentsForEpisode:(NSString *)episodeID
                      categories:(NSArray<NSString *> *)categories
+                    actionTypes:(NSArray<NSString *> *)actionTypes
                      completion:(void (^)(NSArray<SGSponsorBlockSegment *> *segments, NSError *error))completion {
     if (!episodeID.length || !categories.count) {
         if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(@[], nil); });
@@ -215,7 +220,8 @@ static NSString *nonEmptyString(id value, NSString *fallback) {
     }
 
     NSString *server = SGSponsorBlockServerURL();
-    NSString *cacheKey = [NSString stringWithFormat:@"%@|%@|%@", server, episodeID, [categories componentsJoinedByString:@","]];
+    NSString *cacheKey = [NSString stringWithFormat:@"%@|%@|%@|%@", server, episodeID, [categories componentsJoinedByString:@","],
+                          [actionTypes componentsJoinedByString:@","] ?: @""];
     NSArray<SGSponsorBlockSegment *> *cached = [segmentCache() objectForKey:cacheKey];
     if (cached) {
         if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(cached, nil); });
@@ -223,22 +229,18 @@ static NSString *nonEmptyString(id value, NSString *fallback) {
     }
 
     NSString *prefix = sha256HexPrefix(episodeID, 4);
-    NSMutableArray<NSString *> *quoted = [NSMutableArray arrayWithCapacity:categories.count];
-    for (NSString *cat in categories) {
-        [quoted addObject:[NSString stringWithFormat:@"\"%@\"", cat]];
-    }
-    NSString *catsJSON = [NSString stringWithFormat:@"[%@]", [quoted componentsJoinedByString:@","]];
-
     NSURLComponents *components = [NSURLComponents componentsWithString:server];
     if (!components) components = [NSURLComponents componentsWithString:@"https://sponsor.ajay.app"];
     // A custom server's own path stays in front, and one saved with its /api is not asked for /api twice.
     NSString *base = components.path;
     if ([base hasSuffix:@"/api"]) base = [base substringToIndex:base.length - 4];
     components.path = [base stringByAppendingFormat:@"/api/skipSegments/%@", prefix];
-    components.queryItems = @[
+    NSMutableArray<NSURLQueryItem *> *query = [@[
         [NSURLQueryItem queryItemWithName:@"service" value:@"Spotify"],
-        [NSURLQueryItem queryItemWithName:@"categories" value:catsJSON],
-    ];
+        [NSURLQueryItem queryItemWithName:@"categories" value:jsonList(categories)],
+    ] mutableCopy];
+    if (actionTypes) [query addObject:[NSURLQueryItem queryItemWithName:@"actionTypes" value:jsonList(actionTypes)]];
+    components.queryItems = query;
 
     NSURL *url = components.URL;
     if (!url) {
@@ -302,13 +304,14 @@ static NSString *nonEmptyString(id value, NSString *fallback) {
 
                 double start = MAX(0.0, [pair[0] doubleValue]);
                 double end = [pair[1] doubleValue];
-                if (!isfinite(start) || !isfinite(end) || end <= start) continue;
 
                 NSString *category = [[nonEmptyString(s[@"category"], @"sponsor") lowercaseString]
                     stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
                 if ([category isEqualToString:@"exclusive"]) category = @"exclusive_access";
                 NSString *actionType = [[nonEmptyString(s[@"actionType"], @"skip") lowercaseString]
                     stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+                BOOL whole = [actionTypes containsObject:@"full"] && [actionType isEqualToString:@"full"] && start == 0 && end == 0;
+                if (!isfinite(start) || !isfinite(end) || (end <= start && !whole)) continue;
                 NSString *uuid = nonEmptyString(s[@"UUID"], nonEmptyString(s[@"uuid"], [[NSUUID UUID] UUIDString]));
 
                 SGSponsorBlockSegment *segment = [SGSponsorBlockSegment new];

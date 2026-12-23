@@ -12,6 +12,10 @@
 
 static const NSTimeInterval kPreviewLead = 3;
 
+// Posted when a submission's request has ended, however it ended: an open editor and confirmation page look again.
+static NSString *const kSubmissionEnded = @"SGSponsorBlockSubmissionEnded";
+static BOOL sg_submitting;   // one submission at a time, so a second page cannot send a draft that is on its way
+
 static NSString *userAgent(void) {
     return [@"Vitrine/" stringByAppendingString:@(SG_VERSION)];
 }
@@ -32,6 +36,12 @@ static NSString *actionName(NSString *action) {
     if ([action isEqualToString:@"mute"]) return SGL(@"Mute");
     if ([action isEqualToString:@"full"]) return SGL(@"Whole episode");
     return SGL(@"Skip");
+}
+
+// What a segment on the server is: "Skip · 1:00.0 – 1:30.0", or "Whole episode".
+static NSString *segmentText(SGSponsorBlockSegment *segment) {
+    if ([segment.actionType isEqualToString:@"full"]) return actionName(segment.actionType);
+    return [NSString stringWithFormat:@"%@ · %@ – %@", actionName(segment.actionType), timeText(segment.start), timeText(segment.end)];
 }
 
 static NSString *playingEpisode(void) {
@@ -98,9 +108,9 @@ static NSString *voteNote(NSString *server) {
 static void sendVote(NSString *server, SGSponsorBlockSegment *segment, SGSponsorBlockVote type, NSString *category) {
     withUserID(server, ^{
         NSURLRequest *request = SGSponsorBlockVoteRequest(server, segment.uuid, type, category, userAgent());
-        SGSponsorBlockSend(request, ^(NSString *refusal) {
-            if (refusal) {
-                showResult(SGL(@"Vote refused"), refusal);
+        SGSponsorBlockSend(request, ^(NSString *problem, BOOL answered) {
+            if (problem) {
+                showResult(SGL(@"Vote refused"), problem);
                 return;
             }
             SGSponsorBlockReload();
@@ -135,8 +145,7 @@ static void showCategoryVote(NSString *server, SGSponsorBlockSegment *segment) {
 
 void SGSponsorBlockShowVote(SGSponsorBlockSegment *segment) {
     NSString *server = SGSponsorBlockServerURL();
-    NSString *message = [NSString stringWithFormat:@"%@, %@ – %@\n%@", categoryName(segment.category),
-                         timeText(segment.start), timeText(segment.end), voteNote(server)];
+    NSString *message = [NSString stringWithFormat:@"%@, %@\n%@", categoryName(segment.category), segmentText(segment), voteNote(server)];
     UIAlertController *sheet = actionSheet(@"SponsorBlock", message);
     addAction(sheet, SGL(@"This segment is right"), ^{ sendVote(server, segment, SGSponsorBlockVoteRight, nil); });
     addAction(sheet, SGL(@"This segment is wrong"), ^{ sendVote(server, segment, SGSponsorBlockVoteWrong, nil); });
@@ -187,6 +196,7 @@ static UITableViewCell *buttonCell(NSString *title, UIColor *color, BOOL enabled
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.title = SGL(@"Submit segment");
+    [NSNotificationCenter.defaultCenter addObserver:self.tableView selector:@selector(reloadData) name:kSubmissionEnded object:nil];
 }
 
 - (NSArray<NSArray<NSString *> *> *)summary {
@@ -216,7 +226,7 @@ static UITableViewCell *buttonCell(NSString *title, UIColor *color, BOOL enabled
 
 - (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)path {
     if (!path.section) return valueCell(self.summary[path.row][0], self.summary[path.row][1]);
-    UITableViewCell *cell = buttonCell(SGL(@"Submit publicly"), nil, !_sending);
+    UITableViewCell *cell = buttonCell(SGL(@"Submit publicly"), nil, !sg_submitting);
     if (_sending) {
         UIActivityIndicatorView *spinner = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
         [spinner startAnimating];
@@ -227,34 +237,43 @@ static UITableViewCell *buttonCell(NSString *title, UIColor *color, BOOL enabled
 
 - (void)tableView:(UITableView *)table didSelectRowAtIndexPath:(NSIndexPath *)path {
     [table deselectRowAtIndexPath:path animated:YES];
-    if (!path.section || _sending) return;
+    if (!path.section || sg_submitting) return;
     __weak SGSponsorBlockConfirm *weakSelf = self;
     withUserID(_server, ^{ [weakSelf send]; });
 }
 
+// Leaving while it sends would lose the answer: the back button, both back swipes and the sheet's swipe down wait.
+- (void)hold:(BOOL)held sheet:(UINavigationController *)sheet {
+    self.navigationItem.hidesBackButton = held;
+    sheet.modalInPresentation = held;
+    sheet.interactivePopGestureRecognizer.enabled = !held;
+    if (@available(iOS 26.0, *)) sheet.interactiveContentPopGestureRecognizer.enabled = !held;
+}
+
 - (void)send {
-    if (_sending) return;
-    _sending = YES;
+    if (sg_submitting) return;
+    sg_submitting = _sending = YES;
+    UINavigationController *sheet = self.navigationController;
+    [self hold:YES sheet:sheet];
     [self.tableView reloadData];
     NSURLRequest *request = SGSponsorBlockSubmitRequest(_server, _episode, _draft, _duration, userAgent());
     NSString *episode = _episode;
     SGSponsorBlockDraft *draft = _draft;
-    __weak SGSponsorBlockConfirm *weakSelf = self;
-    SGSponsorBlockSend(request, ^(NSString *refusal) {
-        SGSponsorBlockConfirm *confirm = weakSelf;
-        if (refusal) {
-            // The draft stays; sending again is the user's own tap.
-            if (confirm) {
-                confirm->_sending = NO;
-                [confirm.tableView reloadData];
-            }
-            showResult(SGL(@"Submission refused"), refusal);
-            return;
-        }
-        SGSponsorBlockDeleteDraft(draft, episode);
-        SGSponsorBlockReload();
-        [confirm.navigationController popViewControllerAnimated:YES];
-        showResult(SGL(@"Segment submitted"), nil);
+    // Held until the answer, so what it blocked is put back.
+    SGSponsorBlockSend(request, ^(NSString *problem, BOOL answered) {
+        sg_submitting = self->_sending = NO;
+        [self hold:NO sheet:sheet];
+        BOOL refused = problem && answered;
+        // The draft stays unless the server took it; sending again is the user's own tap.
+        if (!problem) SGSponsorBlockDeleteDraft(draft, episode);
+        // Sent, or perhaps sent: the segments are loaded again, so what arrived is there to see.
+        if (!refused) SGSponsorBlockReload();
+        [NSNotificationCenter.defaultCenter postNotificationName:kSubmissionEnded object:nil];
+        if (!refused && sheet.topViewController == self) [sheet popViewControllerAnimated:YES];
+        if (!problem) showResult(SGL(@"Segment submitted"), nil);
+        else if (refused) showResult(SGL(@"Submission refused"), problem);
+        else showResult(SGL(@"Submission not confirmed"), [NSString stringWithFormat:@"%@\n\n%@",
+                        SGL(@"It is not known whether the segment arrived. Check the submitted segments before you send it again."), problem]);
     });
 }
 
@@ -277,6 +296,7 @@ static UITableViewCell *buttonCell(NSString *title, UIColor *color, BOOL enabled
     [UIColor.tertiarySystemFillColor setFill];
     [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(0, y, width, 8) cornerRadius:4] fill];
     for (SGSponsorBlockSegment *segment in _segments) {
+        if ([segment.actionType isEqualToString:@"full"]) continue;   // no place on the bar
         [SGSponsorBlockCategoryColor(segment.category) setFill];
         UIRectFill(CGRectMake(width * segment.start / _duration, y, MAX(2, width * segment.duration / _duration), 8));
     }
@@ -307,12 +327,13 @@ typedef NS_ENUM(NSInteger, SGEditorRow) { SGRowStart, SGRowEnd, SGRowCategory, S
     NSString *_episode, *_episodeTitle;
     double _duration;
     SGSponsorBlockDraft *_draft;   // the one being edited
+    NSArray<SGSponsorBlockDraft *> *_drafts;   // the stored ones as the table last saw them
     NSArray<SGSponsorBlockSegment *> *_segments;
     NSString *_segmentsNote;
     SGSponsorBlockTimeline *_timeline;
     UILabel *_clock;
     NSTimer *_timer;
-    BOOL _wasPaused;
+    BOOL _wasPaused, _wasLive;
 }
 
 - (instancetype)init {
@@ -328,12 +349,16 @@ typedef NS_ENUM(NSInteger, SGEditorRow) { SGRowStart, SGRowEnd, SGRowCategory, S
     _episodeTitle = SGPlayerState().track.trackTitle;
     _duration = SGSponsorBlockSkipper.sharedSkipper.episodeDuration;
     _draft = SGSponsorBlockDrafts(_episode).lastObject;
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(submissionEnded) name:kSubmissionEnded object:nil];
 
-    UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 320, 64)];
     _clock = [UILabel new];
     _clock.font = [UIFont monospacedDigitSystemFontOfSize:[UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline].pointSize weight:UIFontWeightRegular];
     _clock.textColor = UIColor.secondaryLabelColor;
     _clock.textAlignment = NSTextAlignmentCenter;
+    _clock.adjustsFontSizeToFitWidth = YES;
+    // The clock's row grows with the text size, and the timeline sits under it.
+    CGFloat clockHeight = MAX(24, ceil(_clock.font.lineHeight)), timelineTop = 8 + clockHeight;
+    UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 320, timelineTop + 32)];
     _timeline = [[SGSponsorBlockTimeline alloc] initWithFrame:CGRectZero];
     _timeline.backgroundColor = UIColor.clearColor;
     _timeline.contentMode = UIViewContentModeRedraw;
@@ -346,8 +371,8 @@ typedef NS_ENUM(NSInteger, SGEditorRow) { SGRowStart, SGRowEnd, SGRowCategory, S
         trailing.priority = UILayoutPriorityRequired - 1;
         [NSLayoutConstraint activateConstraints:@[
             [view.leadingAnchor constraintEqualToAnchor:header.leadingAnchor constant:20], trailing,
-            [view.topAnchor constraintEqualToAnchor:header.topAnchor constant:view == _clock ? 4 : 32],
-            [view.heightAnchor constraintEqualToConstant:24],
+            [view.topAnchor constraintEqualToAnchor:header.topAnchor constant:view == _clock ? 4 : timelineTop],
+            [view.heightAnchor constraintEqualToConstant:view == _clock ? clockHeight : 24],
         ]];
     }
     self.tableView.tableHeaderView = header;
@@ -355,11 +380,9 @@ typedef NS_ENUM(NSInteger, SGEditorRow) { SGRowStart, SGRowEnd, SGRowCategory, S
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
-    // Back from the confirmation, the sent draft is gone.
-    NSArray<SGSponsorBlockDraft *> *drafts = SGSponsorBlockDrafts(_episode);
-    if (_draft && ![[drafts valueForKey:@"identifier"] containsObject:_draft.identifier]) _draft = drafts.lastObject;
     [self loadSegments];
     [self changed];
+    [_timer invalidate];   // a cancelled swipe of the sheet appears again without disappearing
     __weak SGSponsorBlockEditorPage *weakSelf = self;
     _timer = [NSTimer scheduledTimerWithTimeInterval:0.25 repeats:YES block:^(NSTimer *timer) { [weakSelf tick]; }];
     _timer.tolerance = 0.025;
@@ -378,7 +401,7 @@ typedef NS_ENUM(NSInteger, SGEditorRow) { SGRowStart, SGRowEnd, SGRowCategory, S
 
 - (void)loadSegments {
     __weak SGSponsorBlockEditorPage *weakSelf = self;
-    [SGSponsorBlockAPI fetchSegmentsForEpisode:_episode categories:SGSponsorBlockAllCategories()
+    [SGSponsorBlockAPI fetchSegmentsForEpisode:_episode categories:SGSponsorBlockAllCategories() actionTypes:@[@"skip", @"mute", @"full"]
                                     completion:^(NSArray<SGSponsorBlockSegment *> *segments, NSError *error) {
         SGSponsorBlockEditorPage *page = weakSelf;
         if (!page) return;
@@ -400,8 +423,9 @@ typedef NS_ENUM(NSInteger, SGEditorRow) { SGRowStart, SGRowEnd, SGRowCategory, S
     _clock.text = live ? [NSString stringWithFormat:@"%@ / %@", timeText(playerPosition()), timeText(_duration)] : SGL(@"Something else is playing");
     _timeline.position = live ? playerPosition() : 0;
     [_timeline setNeedsDisplay];
-    if (paused != _wasPaused) {
+    if (paused != _wasPaused || live != _wasLive) {
         _wasPaused = paused;
+        _wasLive = live;
         [self.tableView reloadData];
     }
 }
@@ -409,16 +433,25 @@ typedef NS_ENUM(NSInteger, SGEditorRow) { SGRowStart, SGRowEnd, SGRowCategory, S
 // The draft as it now is: stored, on the sheet's timeline and on the player's bar.
 - (void)stored {
     SGSponsorBlockSaveDraft(_draft, _episode);
-    _timeline.drafts = SGSponsorBlockDrafts(_episode);
+    _drafts = SGSponsorBlockDrafts(_episode);
+    _timeline.drafts = _drafts;
     [_timeline setNeedsDisplay];
     [SGSponsorBlockOverlay refreshAll];
 }
 
+// Reads the drafts again and redraws. One that has been sent or deleted gives way to the newest.
 - (void)changed {
-    _timeline.drafts = SGSponsorBlockDrafts(_episode);
+    _drafts = SGSponsorBlockDrafts(_episode);
+    if (_draft && ![[_drafts valueForKey:@"identifier"] containsObject:_draft.identifier]) _draft = _drafts.lastObject;
+    _timeline.drafts = _drafts;
     [_timeline setNeedsDisplay];
     [SGSponsorBlockOverlay refreshAll];
     [self.tableView reloadData];
+}
+
+- (void)submissionEnded {
+    [self loadSegments];
+    [self changed];
 }
 
 #pragma mark rows
@@ -441,16 +474,13 @@ typedef NS_ENUM(NSInteger, SGEditorRow) { SGRowStart, SGRowEnd, SGRowCategory, S
 - (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section {
     if (section == SGEditorPlayback) return 1;
     if (section == SGEditorDraft) return self.draftRows.count;
-    if (section == SGEditorDrafts) {
-        NSUInteger count = SGSponsorBlockDrafts(_episode).count;
-        return count > 1 ? count : 0;
-    }
+    if (section == SGEditorDrafts) return _drafts.count > 1 ? _drafts.count : 0;
     return _segments.count;
 }
 
 - (NSString *)tableView:(UITableView *)table titleForHeaderInSection:(NSInteger)section {
     if (section == SGEditorDraft) return SGL(@"Your segment");
-    if (section == SGEditorDrafts) return SGSponsorBlockDrafts(_episode).count > 1 ? SGL(@"Drafts") : nil;
+    if (section == SGEditorDrafts) return _drafts.count > 1 ? SGL(@"Drafts") : nil;
     if (section == SGEditorSegments) return SGL(@"Submitted segments");
     return nil;
 }
@@ -461,7 +491,8 @@ typedef NS_ENUM(NSInteger, SGEditorRow) { SGRowStart, SGRowEnd, SGRowCategory, S
     return nil;
 }
 
-- (UIButton *)menuButton:(NSArray<NSString *> *)values current:(NSString *)current name:(NSString *(^)(NSString *))name picked:(void (^)(NSString *))picked {
+// `label` is what the button chooses; the choice it shows is its value.
+- (UIButton *)menuButton:(NSArray<NSString *> *)values label:(NSString *)label current:(NSString *)current name:(NSString *(^)(NSString *))name picked:(void (^)(NSString *))picked {
     NSMutableArray<UIAction *> *actions = [NSMutableArray array];
     for (NSString *value in values) {
         UIAction *action = [UIAction actionWithTitle:name(value) image:nil identifier:nil handler:^(UIAction *a) { picked(value); }];
@@ -477,6 +508,8 @@ typedef NS_ENUM(NSInteger, SGEditorRow) { SGRowStart, SGRowEnd, SGRowCategory, S
     button.tintColor = SGGreen();   // Spotify gives every UIButton its own green
     button.menu = [UIMenu menuWithChildren:actions];
     button.showsMenuAsPrimaryAction = YES;
+    button.accessibilityLabel = label;
+    button.accessibilityValue = name(current);
     [button sizeToFit];
     return button;
 }
@@ -538,6 +571,9 @@ typedef NS_ENUM(NSInteger, SGEditorRow) { SGRowStart, SGRowEnd, SGRowCategory, S
 }
 
 - (void)mark:(BOOL)start at:(double)time {
+    // Something else may have started since the button was drawn: its position is not this episode's.
+    if (!self.live) return;
+    if (_duration > 0) time = MIN(time, _duration);
     if (start) _draft.start = time;
     else _draft.end = time;
     [self stored];
@@ -552,7 +588,7 @@ typedef NS_ENUM(NSInteger, SGEditorRow) { SGRowStart, SGRowEnd, SGRowCategory, S
             return [self timeCell:row];
         case SGRowCategory: {
             UITableViewCell *cell = valueCell(SGL(@"Category"), nil);
-            cell.accessoryView = [self menuButton:SGSponsorBlockAllCategories() current:_draft.category name:^(NSString *c) { return categoryName(c); } picked:^(NSString *category) {
+            cell.accessoryView = [self menuButton:SGSponsorBlockAllCategories() label:SGL(@"Category") current:_draft.category name:^(NSString *c) { return categoryName(c); } picked:^(NSString *category) {
                 SGSponsorBlockEditorPage *page = weakSelf;
                 if (!page) return;
                 page->_draft.category = category;
@@ -564,7 +600,7 @@ typedef NS_ENUM(NSInteger, SGEditorRow) { SGRowStart, SGRowEnd, SGRowCategory, S
         }
         case SGRowAction: {
             UITableViewCell *cell = valueCell(SGL(@"Action"), nil);
-            cell.accessoryView = [self menuButton:SGSponsorBlockActions(_draft.category) current:_draft.action name:^(NSString *a) { return actionName(a); } picked:^(NSString *action) {
+            cell.accessoryView = [self menuButton:SGSponsorBlockActions(_draft.category) label:SGL(@"Action") current:_draft.action name:^(NSString *a) { return actionName(a); } picked:^(NSString *action) {
                 SGSponsorBlockEditorPage *page = weakSelf;
                 if (!page) return;
                 page->_draft.action = action;
@@ -598,14 +634,14 @@ typedef NS_ENUM(NSInteger, SGEditorRow) { SGRowStart, SGRowEnd, SGRowCategory, S
     }
     if (path.section == SGEditorDraft) return [self draftCell:self.draftRows[path.row].integerValue];
     if (path.section == SGEditorDrafts) {
-        SGSponsorBlockDraft *draft = SGSponsorBlockDrafts(_episode)[path.row];
+        SGSponsorBlockDraft *draft = _drafts[path.row];
         UITableViewCell *cell = valueCell(categoryName(draft.category), [NSString stringWithFormat:@"%@ – %@", timeText(draft.start), timeText(draft.end)]);
         cell.selectionStyle = UITableViewCellSelectionStyleDefault;
         cell.accessoryType = [draft.identifier isEqualToString:_draft.identifier] ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
         return cell;
     }
     SGSponsorBlockSegment *segment = _segments[path.row];
-    UITableViewCell *cell = valueCell(categoryName(segment.category), [NSString stringWithFormat:@"%@ – %@", timeText(segment.start), timeText(segment.end)]);
+    UITableViewCell *cell = valueCell(categoryName(segment.category), segmentText(segment));
     cell.selectionStyle = UITableViewCellSelectionStyleDefault;
     cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     return cell;
@@ -618,7 +654,7 @@ typedef NS_ENUM(NSInteger, SGEditorRow) { SGRowStart, SGRowEnd, SGRowCategory, S
         if (SGPlayerState().isPaused) [(id<SPTPlayer>)SGPlayer() resume:nil];
         else [(id<SPTPlayer>)SGPlayer() pause:nil];
     } else if (path.section == SGEditorDrafts) {
-        _draft = SGSponsorBlockDrafts(_episode)[path.row];
+        _draft = _drafts[path.row];
         [table reloadData];
     } else if (path.section == SGEditorSegments) {
         SGSponsorBlockShowVote(_segments[path.row]);
@@ -651,7 +687,6 @@ typedef NS_ENUM(NSInteger, SGEditorRow) { SGRowStart, SGRowEnd, SGRowCategory, S
             SGSponsorBlockEditorPage *page = weakSelf;
             if (!page) return;
             SGSponsorBlockDeleteDraft(page->_draft, page->_episode);
-            page->_draft = SGSponsorBlockDrafts(page->_episode).lastObject;
             [page changed];
         }]];
         [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
@@ -668,5 +703,7 @@ void SGSponsorBlockShowContribute(void) {
     // Half height leaves the player's title and artwork in view; large for the whole list.
     sheet.sheetPresentationController.detents = @[UISheetPresentationControllerDetent.mediumDetent, UISheetPresentationControllerDetent.largeDetent];
     sheet.sheetPresentationController.prefersGrabberVisible = YES;
-    present(sheet);
+    // Opened from the player's ⋯ menu, which is still closing.
+    SGPresentDark(sheet);
+    SGPresentAfterMenu(sheet);
 }

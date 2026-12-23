@@ -2,16 +2,19 @@
 """A SponsorBlock server on 127.0.0.1 for testing submitting and voting. Nothing leaves this Mac.
 
 POSTs are checked the way SponsorBlockServer checks them and answered in its words. A videoID or UUID of
-"refuse-<status>" is answered with that status, and one of "redirect:<base>" is
-redirected there. GET /_last returns the last POST. With --episode <id>,
-GET /api/skipSegments/<prefix> offers two segments for that episode, for a simulator.
+"refuse-<status>" is answered with that status, one of "redirect:<base>" is redirected there, one starting
+"slow-" is answered after 3 s, and one starting "drop-" gets the connection closed with no answer. GET /_last
+returns the last POST and how many there have been. With --episode <id>, GET /api/skipSegments/<prefix> offers
+that episode two skip segments, a mute one and one over the whole episode, filtered by actionTypes as the server
+does ("skip" when not asked), for a simulator.
 
 Usage: mock.py [port, 0 for any free one] [--episode <id>]; prints the port it listens on.
 """
 import hashlib
 import json
 import sys
-from http.server import BaseHTTPRequestHandler, HTTPServer
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
 REFUSALS = {
@@ -22,6 +25,7 @@ REFUSALS = {
 }
 EPISODE = sys.argv[sys.argv.index("--episode") + 1] if "--episode" in sys.argv else None
 last = {}
+posts = 0
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -38,8 +42,11 @@ class Handler(BaseHTTPRequestHandler):
         if EPISODE and self.path.startswith("/api/skipSegments/"):
             prefix = urlsplit(self.path).path.rsplit("/", 1)[1]
             if hashlib.sha256(EPISODE.encode()).hexdigest().startswith(prefix):
-                segments = [{"segment": [s, s + 30], "category": c, "actionType": "skip", "UUID": f"mock-{c}"}
-                            for s, c in ((60, "sponsor"), (200, "selfpromo"))]
+                asked = json.loads(parse_qs(urlsplit(self.path).query).get("actionTypes", ['["skip"]'])[0])
+                segments = [{"segment": [s, e], "category": c, "actionType": a, "UUID": f"mock-{c}-{a}"}
+                            for s, e, c, a in ((60, 90, "sponsor", "skip"), (200, 230, "selfpromo", "skip"),
+                                               (300, 330, "intro", "mute"), (0, 0, "sponsor", "full"))
+                            if a in asked]
                 return self.answer(200, json.dumps([{"videoID": EPISODE, "segments": segments}]))
         self.answer(404, "Not Found")
 
@@ -48,8 +55,10 @@ class Handler(BaseHTTPRequestHandler):
         query = {k: v[0] for k, v in parse_qs(url.query).items()}
         raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
         body = json.loads(raw) if raw else None
+        global posts
+        posts += 1
         last.clear()
-        last.update(path=url.path, query=query, body=body, agent=self.headers.get("User-Agent"))
+        last.update(path=url.path, query=query, body=body, agent=self.headers.get("User-Agent"), count=posts)
         print("POST", url.path, file=sys.stderr)  # never the query or body: they carry the private id
 
         if url.path == "/api/skipSegments":
@@ -67,6 +76,11 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Location", target[9:] + self.path)
             self.send_header("Content-Length", "0")
             return self.end_headers()
+        if target.startswith("drop-"):
+            self.close_connection = True
+            return
+        if target.startswith("slow-"):
+            time.sleep(3)
         if len(user) < 30:
             return self.answer(400, "No valid userID. userID must be at least 30 characters long")
         if target.startswith("refuse-"):
@@ -79,6 +93,6 @@ class Handler(BaseHTTPRequestHandler):
 
 
 port = int(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1].isdigit() else 0
-server = HTTPServer(("127.0.0.1", port), Handler)
+server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
 print(server.server_port, flush=True)
 server.serve_forever()
