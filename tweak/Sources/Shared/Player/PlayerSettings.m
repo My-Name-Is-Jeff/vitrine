@@ -5,6 +5,7 @@
 #import "DJQueue.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Shared/Lyrics/Lyrics.h"
+#import "Shared/SponsorBlock/SGSponsorBlock.h"
 
 // Widget first: the line in place of the artist (on the Lyrics page too, the same switch) and Like and dislike,
 // the one lock screen control a song gets, which the Artwork section's star takes the place of
@@ -13,10 +14,21 @@
 UIViewController *SGLockScreenWidgetPage(void) {
     SGModRow *likes = SGFlagRow(@"Like and dislike buttons", @"ios-feature-lockscreen.like_dislike_enabled");
     likes.subtitle = @"Off and locked while Switch with the star is on: the star takes their place";
+    SGModRow *video = SGShownRow(@"Video available", @"Spotify's label for a song or episode with a video", SGKeyHideLockScreenVideoLabel);
     return [[SGModPage alloc] initWithTitle:@"Lock screen" intro:SGRestartNote sections:@[
-        SGSection(@"Widget", @[SGLockScreenLyricsRow(), SGLockScreenArtistInTitleRow(), SGLockScreenTranslationRow(), likes]),
+        SGSection(@"Widget", @[SGLockScreenLyricsRow(), SGLockScreenArtistInTitleRow(), SGLockScreenTranslationRow(), likes, video]),
         SGSection(@"Artwork", SGLockScreenMotionRows()),
     ] footer:nil];
+}
+
+SGModSection *SGTrimSilenceSection(void) {
+    SGModRow *trim = SGWithSymbol(SGAppliesAtOnce(SGOptionRow(@"Trim silence", @"Shorten long pauses in podcasts and audiobooks", SGKeyTrimSilence)), @"waveform");
+    trim.changed = ^(BOOL on) { SGTrimSilenceChanged(); };
+    SGModRow *saved = SGWithSymbol(SGStatRow(@"Time saved", ^NSString *{
+        return SGFormattedTimeSaved([NSUserDefaults.standardUserDefaults doubleForKey:SGKeyTrimSilenceSaved]);
+    }), @"clock");
+    saved.waitsOn = SGKeyTrimSilence;
+    return SGNotedSection(nil, @[trim, saved], @"A short pause always stays. Does nothing for music, while Karaoke or Stage is on, or on another device.");
 }
 
 SGModSection *SGDJSettingsSection(void) {

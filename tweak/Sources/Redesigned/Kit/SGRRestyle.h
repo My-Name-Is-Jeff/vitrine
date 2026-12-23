@@ -104,6 +104,7 @@ Class SGRPrivateSwiftClass(NSString *module, NSString *suffix);
 // holds when Spotify shows the view again with -setHidden:NO. Out of touches and VoiceOver, still there to be read
 // and fired.
 void SGRConceal(UIView *view);
+void SGRReveal(UIView *view);   // gives such a view back
 
 // Whether `view` is the profile avatar that opens the side drawer, in the Home, Search and Library headers. Known by
 // its identifier, which every version gives it: 9.1.88 draws it in an AdaptiveFaceContainer, 9.1.90 in an Encore
@@ -136,6 +137,10 @@ void SGRClearCellPaint(UIView *cell);
 // again. Spotify's content squeezed or stretched with its cell breaks its required constraints on every layout pass
 // (Home/HomeSections.x). Returns whether the frame changed.
 BOOL SGRHoldContent(UICollectionViewCell *cell, CGRect frame);
+// Whether the content is still where it was put. The layoutSubviews hook of the feature that holds it, and no other,
+// leaves %orig out then: UIKit's pass fills the cell with its content, holding it moves it back, and inside an animation
+// each of the two starts another pass. On an iPad, opening the player beside a page with such a cell never ended.
+BOOL SGRContentHeld(UICollectionViewCell *cell);
 void SGRReleaseContent(UICollectionViewCell *cell);
 
 // Fires one of Spotify's own buttons the way a tap on it would: the first control under `source`, through

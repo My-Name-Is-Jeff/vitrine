@@ -14,12 +14,13 @@
                                 on one nudging that switch, an ⓘ on some switches' rows that shows two
                                 drawings of Spotify, with the setting off and with it on, a tap on one choosing it
                                 (SGModRow.looks), a preview pinned over the rows), SGPageStyle (the system
-                                Settings look), SGRestartBar (the bar that counts what waits for a restart), SGGlowSwitch,
+                                Settings look), SGRestartBar (the bar that counts what waits for a restart), SGGlowSwitch
+                                (and SGGlowRing, its rainbow, for other views),
                                 SGMarquee (a title that glides side to side when it is too long, for every layer)
     tweak/Sources/Shared/       what works the same with either look, see Layers below
     tweak/Sources/Native/       tweaks on Spotify's own screens, running only while Redesigned UI is off
     tweak/Sources/Redesigned/   the redesign, running only while Redesigned UI is on
-    tweak/Sources/App/          what brings the layers together: Mod Settings' root and composed pages, the Mod page,
+    tweak/Sources/App/          what brings the layers together: Mod Settings' root and composed pages, the About page,
                                 backup and signing, the welcome tour
     tweak/Sources/Diagnostics/  screen dumps, the tree server, the phone driver and the main thread hang sampler of FLEX builds
     extension/LiveActivity/     the Live Activity widget, a WidgetKit extension of its own
@@ -72,7 +73,7 @@ screens works under both. So the sources are four layers, each a directory of fe
     Shared/       works the same with either look
     Native/       Spotify's own screens tweaked; every %ctor starts with `if (!SGNativeUI()) return;`
     Redesigned/   the redesign; every %ctor starts with `if (!SGRedesignedUI()) return;`
-    App/          Mod Settings' root and the pages that combine the layers, the Mod page, the tour
+    App/          Mod Settings' root and the pages that combine the layers, the About page, the tour
 
 One exception: the Redesigned %ctors that register forced flags call `SGRedesignForceFlags` before the gate,
 because the settings rows need that list whichever look is on (Redesigned/Kit/SGRedesign.h). check-layers.sh
@@ -130,6 +131,21 @@ Shared:
     SponsorBlock/ skipping sponsored segments and filler in podcasts via the community API (sponsor.ajay.app),
                   observed through PlayerState.x and skipped via SPTPlayer/SGKaraokeSeek, with an undo toast
                   (SGSponsorBlockToast.m) and category settings. Ported from EeveeSpotify Reincarnated (GPL-3.0).
+                  Submit and vote (`spotifyglass.sponsorblock.contribute`, off) adds a SponsorBlock sheet to the
+                  player's ⋯ menu for episodes and a vote button to the banner (SGSponsorBlockEditor.m): mark
+                  start and end, check each edge, confirm, send. Marking is off while an ad or another episode
+                  plays. Drafts (`.drafts`) stay on the phone until sent or deleted and are drawn outlined on the
+                  bar; an end past the episode's length is refused. While a submission is on its way the back button,
+                  the back swipes and the sheet's swipe down wait, and no other page sends. Without an answer (a
+                  network error, a timeout, a proxy's 502 or 504) it says that it is not known whether the segment
+                  arrived, keeps the draft and loads the segments again. The sheet lists Skip, Mute and Whole
+                  episode segments (it alone asks for `actionTypes`); the skipper and the player's bar get Skip only.
+                  A private id is made at the first send or vote, is kept in the Keychain (service
+                  `Vitrine.SponsorBlock`, one item per server origin) and is removed by Reset ID or Clear Keychain,
+                  not by Reset all settings. A changed address asks before anything is sent, and no redirect is
+                  followed. No export, import or diagnostics carries ids or drafts. Nothing is sent or retried on
+                  its own. Requests are SGSponsorBlockContribute.m, checked by harness/sponsorblock/ against a local
+                  mock; never test against a real server.
     AlbumQueue/   With Spoof Premium on, adds Add to Queue to an album page's header menu when Spotify leaves
                   that row out, under either look. The Creative Work page's template.creativeWork.uri is read
                   by named Swift reflection and checked against the header's menu button; a track menu is
@@ -144,7 +160,10 @@ Shared:
                   Spotify 9.1.90 simulator evidence and the remaining device checks are in its README.
     Privacy/      telemetry blocking and its counters, and the tracking taken off shared open.spotify.com links
                   (CleanLinks.x over the cleaner in CleanLinks.m)
-    ArtistBlock/  tracks by blocked artists skipped as they start (ArtistSkip.x), the list and the Blocked artists page under Player
+    ArtistBlock/  blocked songs and tracks by blocked artists skipped as they start (ArtistSkip.x), at most 10 in a row, then
+                  one plays; Block This Song in a song's menu (SongBlockMenu.x; the song is read off the menu's own rows,
+                  SheetSong.swift), kept by URI and by ISRC (SGSpotifyISRC in Haptics/SystemMusicHaptics.x), so the
+                  recording is blocked on every album; the lists and the Blocked artists & songs page under Player (harness/artist-block)
     Flags/        Spotify's remote-config flags: the provider hook, the generated table, the All flags page and the Labs page;
                   the provider pins 9.1.88's ios-reprise-liquid-glass-override.mode to default in both looks (after an All flags
                   override) and logs the server's own value once, as a force_disabled would take the glass off the redesign.
@@ -152,7 +171,7 @@ Shared:
                   AIBadges.m: one switch on the Appearance page forces Spotify's own AI labels on (the "AI Persona" badge in
                   search, on the artist page and, from 9.1.88, on track rows; AI in a song's credits). Spotify decides who
                   gets one. The redesign's artist page shows it under the name (ArtistHeader.x).
-    Gestures/     the double tap zones on the player: the grid, what each cell does, the recognizer (each look hooks it on)
+    Gestures/     the double tap zones on the player: the grid, what each cell does (Like adds to Liked Songs, never removes), the recognizer (each look hooks it on)
     Lyrics/       the lyrics engine for the redesign's Apple Music style lyrics and the lock screen: lines read from
                   color-lyrics and the player's clock (KaraokeSource.x), words timed by estimate inside Spotify's line
                   times (KaraokeTiming.m, which splits Thai, Lao, Khmer and Burmese at the system's dictionary words), which line to name where two voices sing at once (the one that came in first,
@@ -178,7 +197,10 @@ Shared:
     LyricsSources/ the sources lyrics come from, asked in the order the Lyrics page puts them in and merged into the
                   best answer (LyricsSources.m, the list to drag built by SGSourcesPageMake in Settings/SGSourcesPage.m): Apple Music's TTML from
                   BiniLyrics.m (now lrc.red: first the TTML filed under Spotify's ISRC for the track, from
-                  SGSpotifyISRC in Haptics/SystemMusicHaptics.x, else its search by name) and Unison.m, read by SGTTML.m,
+                  SGSpotifyISRC in Haptics/SystemMusicHaptics.x, else its search by name), Unison.m and
+                  AMLL.m (the AMLL TTML DB's API, api.amll.dev, by Spotify's track id alone; a
+                  small CC0 collection timed by the word, after BiniLyrics, which files most of the same songs; a miss is
+                  kept for an hour, and lines running more than 4 s past the track are refused), all read by SGTTML.m,
                   which carries a second voice and the backing vocals, and in its head Apple's translation and its
                   pronunciation of a line, each keyed to the line by its itunes:key or lrc:key, the pronunciation
                   timed word by word (the translation taken in the Lyrics page's language); from a file made with AMLL's
@@ -253,7 +275,7 @@ Shared:
                   still missing the alert offers Open Settings) and by Apple
                   Intelligence's model (iOS 26 where it is on and speaks the language; permissive guardrails for changing
                   the user's own text, 12 lines a session, greedy and capped at 60 tokens a line, exactly one string a line by a generation schema; Translate retried once, as its first ask can fail while it loads), both in
-                  OnDeviceTranslation.swift (prepareLanguageDownload, openTranslateSettings), the frameworks weak linked; and by a translator on the user's own key, picked in the Lyrics page's Translator row (SGKeyAITranslator): an AI, Gemini, an OpenAI-compatible server (chat completions; OpenAI's unless a server URL is given, such as OpenRouter's or an Ollama on the network, which Spotify's ATS allows for local addresses) or Anthropic (the Messages API), or a machine translator, DeepL (/v2/translate, on api-free.deepl.com for a Free plan's key, which ends in ":fx", with preserve_formatting so a line is not made a sentence) or Google Translate (Cloud Translation Basic, v2, the key in x-goog-api-key rather than the URL, format text). Each provider is one entry of LyricsTranslation.m's table: its Keychain slot (one key each, never in the settings, so an export never has one), its model presets (the cheapest first; OpenAI-compatible has none and needs a model), its request and its reply's reader; a machine translator's entry has instead how many lines go in a request (DeepL 50, Google 128), the code it takes for the language (SGTranslationCodes.h turns the language's BCP-47 tag into DeepL's target_lang and Google's target, plain C checked by scripts/tests/translation-language-codes.c), its request and its reader. A machine translator takes the lines themselves, with no model or prompt, so the model, prompt and batch rows go while one is chosen: only lines with words are sent, one request after another, a song is kept whole or not at all (a failed request, or an answer with another number of lines, ends it with the reason), and an album is translated a song at a time. The answer's shape is forced where the API can (Gemini a bare array, the others {"lines": [...]} by a strict schema), the reader takes either, and a 400 that names an optional field (Gemini's thinking level, OpenAI's schema or reasoning effort, Anthropic's output_config) is asked once more without them. The prompt is shared (Vitrine's with {language} and {count}, editable in a sheet, SGKeyAIPrompt, whose Style menu fills the field with one of four prompts, Natural, the default, Literal, Singable or Casual, each the same frame with its own sentence on how to translate) and the provider adds its sentence on the answer's shape; the model (spotifyglass.lyrics.<id>.model), the server, Gemini's thinking level (SGKeyAIThinking: Low, Medium or High, unset low, as 3.8 Flash refuses minimal) and the request timeout (SGKeyAITimeout: 30 to 300 s, unset 120, the request's timeoutInterval) are read at each ask and checked as they are read, a new thinking level asks again, and the log names the provider, the model, the host and the prompt's SHA-256 prefix, never the key. Temperature is not offered: Anthropic's API turns it down and OpenAI's reasoning models take only the default. The menu item says where the lyrics go. Translate on iPhone and Apple Intelligence each have a switch that leaves them out of the menu (SGKeyLyricsTranslateOnDevice, SGKeyLyricsAppleIntelligence, both on). A translation that reads the same as its line (SGLyricsBareText) is not drawn under it, and the line still counts as translated. The translate items show for every song with Translate any song on (SGKeyLyricsTranslateEverySong, off), else only for a song NaturalLanguage finds in another language than the Lyrics page's (or the iPhone's): one distinct line in five it is at least 80% sure of, or two in another script (a verse in Hangul among English), not the whole song's guess (short lines sway that: Havana reads as Dutch), so songs half in English count and a repeated chorus weighs as one line; Translate on iPhone translates from the language most of those lines are in and leaves lines already in the target as they are. Apple Intelligence's lines show and are saved a batch at a time, only lines without a translation are sent, and a batch it turns down is skipped (asking again sends only those lines). Every finished translation is kept by SavedTranslations.m in Caches/Vitrine/Translations, one JSON file a song and language with each line's text to its translation under "lines" and who made it and when ("by", "model", "made"; a file from before has the lines alone and reads as Unknown), the newest 200, synced when the song's lines are shown: each line knows whether its translation was made here (SGKaraokeLine.translationMade), and a made one with nothing saved is taken off, so the Lyrics page's Saved translations row deletes them at once, posting SGLyricsTranslationsDidChangeNotification as Translate any song does for the open lyrics to sync and redraw. The translate menu names who made a saved translation and when, and for one an AI made (or no one known) offers Delete This Translation, which removes the song's file and the launch's answer for it, so asking again sends the song. Gemini's reply read and checked on the Mac
+                  OnDeviceTranslation.swift (prepareLanguageDownload, openTranslateSettings), the frameworks weak linked; and by a translator on the user's own key, picked in the Lyrics page's Translator row (SGKeyAITranslator), its key, server, model, thinking level and the timeout set on the API keys page (SGAIKeySections, laid out by App/Pages.m; see API keys below): an AI, Gemini, an OpenAI-compatible server (chat completions; OpenAI's unless a server URL is given, such as OpenRouter's or an Ollama on the network, which Spotify's ATS allows for local addresses) or Anthropic (the Messages API), or a machine translator, DeepL (/v2/translate, on api-free.deepl.com for a Free plan's key, which ends in ":fx", with preserve_formatting so a line is not made a sentence) or Google Translate (Cloud Translation Basic, v2, the key in x-goog-api-key rather than the URL, format text). Each provider is one entry of LyricsTranslation.m's table: its Keychain slot (one key each, never in the settings, so an export never has one), its model presets (the cheapest first; OpenAI-compatible has none and needs a model), its request and its reply's reader; a machine translator's entry has instead how many lines go in a request (DeepL 50, Google 128), the code it takes for the language (SGTranslationCodes.h turns the language's BCP-47 tag into DeepL's target_lang and Google's target, plain C checked by scripts/tests/translation-language-codes.c), its request and its reader. A machine translator takes the lines themselves, with no model or prompt, so the prompt and batch rows go while one is chosen: only lines with words are sent, one request after another, a song is kept whole or not at all (a failed request, or an answer with another number of lines, ends it with the reason), and an album is translated a song at a time. The answer's shape is forced where the API can (Gemini a bare array, the others {"lines": [...]} by a strict schema), the reader takes either, and a 400 that names an optional field (Gemini's thinking level, OpenAI's schema or reasoning effort, Anthropic's output_config) is asked once more without them. The prompt is shared (Vitrine's with {language} and {count}, editable in a sheet, SGKeyAIPrompt, whose Style menu fills the field with one of four prompts, Natural, the default, Literal, Singable or Casual, each the same frame with its own sentence on how to translate) and the provider adds its sentence on the answer's shape; the model (spotifyglass.lyrics.<id>.model), the server, Gemini's thinking level (SGKeyAIThinking: Low, Medium or High, unset low, as 3.8 Flash refuses minimal) and the request timeout (SGKeyAITimeout: 30 to 300 s, unset 120, the request's timeoutInterval) are read at each ask and checked as they are read, a new thinking level asks again, and the log names the provider, the model, the host and the prompt's SHA-256 prefix, never the key. Temperature is not offered: Anthropic's API turns it down and OpenAI's reasoning models take only the default. The menu item says where the lyrics go. Translate on iPhone and Apple Intelligence each have a switch that leaves them out of the menu (SGKeyLyricsTranslateOnDevice, SGKeyLyricsAppleIntelligence, both on). A translation that reads the same as its line (SGLyricsBareText) is not drawn under it, and the line still counts as translated. The translate items show for every song with Translate any song on (SGKeyLyricsTranslateEverySong, off), else only for a song NaturalLanguage finds in another language than the Lyrics page's (or the iPhone's): one distinct line in five it is at least 80% sure of, or two in another script (a verse in Hangul among English), not the whole song's guess (short lines sway that: Havana reads as Dutch), so songs half in English count and a repeated chorus weighs as one line; Translate on iPhone translates from the language most of those lines are in and leaves lines already in the target as they are. Apple Intelligence's lines show and are saved a batch at a time, only lines without a translation are sent, and a batch it turns down is skipped (asking again sends only those lines). Every finished translation is kept by SavedTranslations.m in Caches/Vitrine/Translations, one JSON file a song and language with each line's text to its translation under "lines" and who made it and when ("by", "model", "made"; a file from before has the lines alone and reads as Unknown), the newest 200, synced when the song's lines are shown: each line knows whether its translation was made here (SGKaraokeLine.translationMade), and a made one with nothing saved is taken off, so the Lyrics page's Saved translations row deletes them at once, posting SGLyricsTranslationsDidChangeNotification as Translate any song does for the open lyrics to sync and redraw. The translate menu names who made a saved translation and when, and for one an AI made (or no one known) offers Delete This Translation, which removes the song's file and the launch's answer for it, so asking again sends the song. Gemini's reply read and checked on the Mac
                   against harness/lyrics-translation/
     LockScreenLyrics/ the line being sung in the system's now playing (Lock screen translation, SGKeyLockScreenTranslation,
                   off: a translation the line has in its place, its words timed over the line's and cut in pieces
@@ -319,9 +341,11 @@ Shared:
                   artwork (LockScreenMotion.x). With Every song, a song with neither gets its cover over copies of it
                   blurred and swaying, a seamless 8 s 3:4 loop drawn on the CPU only when the lock screen asks for it
                   and kept per picture (SGFluidClip.m). Rendered on the Mac against harness/fluid-clip/. A track whose
-                  metadata names no Canvas has it asked of Spotify's Canvas service (MotionSources.m); each track is
-                  looked up again when its Canvas comes in a later state, and the next track's clip is fetched ahead
-                  (SGMotionFollower.m). The lock screen takes a clip under a key the system lists, cut to that key's
+                  metadata names no Canvas has it asked of Spotify's Canvas service (MotionSources.m). For the first
+                  three songs of a launch it has none for, one log line each gives the song's status in Spotify's
+                  metadata, asked without a country: 404 is no Canvas, 451 one withheld for legal reasons. Each track is
+                  looked up again when its Canvas comes in a later state or, at launch, once Spotify's first request
+                  lets the service be asked, and the next track's clip is fetched ahead (SGMotionFollower.m). The lock screen takes a clip under a key the system lists, cut to that key's
                   shape when it is not, with its still filled to the size asked (SGMotionClip.m), and a change of the
                   choice applies at once, Lyrics too. Switch with the star (spotifyglass.lockscreen.star, off;
                   LockScreenStar.x) puts a star on the lock screen widget, MediaPlayer's like command, whose tap swaps
@@ -377,6 +401,8 @@ Shared:
     Navigation/   the page transition fix (PageTransition.x), opening a spotify: link (Links.x), and either look's
                   Add a Tab sheet (AddTabSheet.m) with the icons a tab can wear, Encore's glyphs or SF Symbols
                   (TabIcons.m). The sheet runs in the simulator in harness/addtab/
+                  Which of Spotify's own tabs a tab is comes from its label, looked up in Spotify's string tables, so
+                  a composed bar keeps its order in every language (StockTabs.m, harness/stock-tabs)
     Player/       the player's open and close announced (PlayerEvents.x), what the player is doing read through
                   one hook for every feature that wants it (PlayerState.x), the last track played for the settings
                   pages' previews to show when nothing plays (SGLastTrack.m), the lock screen widget's flags, and in the
@@ -420,7 +446,8 @@ Shared:
                   sheet as the system menu (Redesigned/ContextMenu), whose own items stand in for the block, so the
                   block stays out of it unless the sheet itself is shown (SGPlayerMenuReplaced). Switch to video,
                   the chip over the title of a song with a music video, is hidden under either look on request
-                  (VideoSwitch.x, spotifyglass.hide.videoSwitch), by its identifier in FloatingElementsUnit.
+                  (VideoSwitch.x, spotifyglass.hide.videoSwitch), by its identifier in FloatingElementsUnit: the view around
+                  it is made clear, since Spotify sets the chip's own alpha back at a change of track.
                   Picture in Picture (VideoPiP.x, spotifyglass.pictureInPicture, on until switched off) is Spotify's own:
                   the switch only answers whether the player's video surface allows it, which Spotify leaves to a server
                   flag on the iPhone and refuses for music videos on the iPad. It applies from the next video.
@@ -435,13 +462,32 @@ Shared:
                   having played already when it repeats. Over the last seconds (the Live Activity page's Fade out: Off,
                   10 s, 30 s, 1 minute or 2 minutes, 30 s unless picked; at the end of a track, over the whole track
                   when it is shorter) it fades the sound 60 dB through a gain of the mod's own, applied by SpeedPitch.x's notify on the music's RemoteIO unit (never the system
-                  volume), and puts the gain back a second after the pause. Spotify's own timer, from the player's
+                  volume), and puts the gain back a second after the pause. Both timers check on a strict GCD timer, since
+                  the main run loop's are throttled with the screen off, and wait in one go for a time far off. The
+                  player's state, track or context lost for a moment is no end: the timer waits for it to come back.
+                  Spotify's own timer, from the player's
                   ⋯ menu, fades by the same choice and gain (SpotifySleepTimer.m): the core reports it in the player's
                   state (SPTPlayerState's sleepTimer: type 1 at a timestamp, 2 at the end of the track), checked four
                   times a second while Spotify plays; Spotify pauses, the gain is held down from its end until that
                   pause and back a second later, at once on a cancel or a later time. It stands aside while the mod's
                   own timer runs and while Spotify's own Fade out flag (its DuckHandlerImpl's duck) is forced on.
                   Tested on the Mac against harness/sleep-timer/, the gain in the simulator against harness/speed/
+                  Trim silence (TrimSilence.x, SGTrimSilence.m, spotifyglass.trimSilence, off until switched on; its row
+                  is under SponsorBlock on Premium, ads & privacy) leaves out part of the long pauses in podcasts and
+                  audiobooks (spotify:episode:). Spotify's own flag for it,
+                  ios-playbackcontrol-playbackspeed-impl.enable_trim_silence, does nothing on 9.1.78, 9.1.90 and 9.2.10:
+                  its value is stored in the properties object and no code reads it. The trimmer sits right after
+                  Spotify's mixer, before Karaoke's stage. 200 ms into a pause it pulls up to 2x, and when the next
+                  word turns up in what it holds, or it holds a second, it goes there in a 20 ms crossfade, so 320 ms of
+                  a pause always play and about half of a long one goes. A pause is a level near the show's own noise
+                  floor and 22 dB under its speech; one with a moving level or a tone in it (a music bed) is left alone.
+                  The chain never pulls more than 2x in all, so at the mod's 2x nothing is left out (an episode's own
+                  speed is applied before the mixer and does not count). A pull that comes up short stops the reading
+                  ahead for 1 to 10 s, and a buffering report for a minute, except in the 5 s after a seek or a new
+                  episode, which only loads then. It stands aside for Karaoke and Lossless.
+                  What is left out moves the position with no report, so SpeedPitch.x's own clock runs at 1x too while it
+                  is on, reports go to the mod's observers again (SGReportPlayerStateAgain) and the lock screen is sent its
+                  elapsed time once it is 2 s behind. Tested on the Mac against harness/trim-silence/.
     AudioEffects/ the audio effects on Spotify's sound (AudioEffects.h has the keys and the page's calls): a render
                   notify on the music's RemoteIO unit (SGPlayerMusicOutput, Shared/Player) runs each finished buffer through the mod's own engine, re-blocked to 1024 frames one block late,
                   in place (AudioEffects.x, SGDSPEngine.m), then hands it, mixed to mono, to one reader that only
@@ -451,7 +497,9 @@ Shared:
                   buffer passes untouched: one engine never runs on two threads. A flat Graphic EQ curve installs no
                   stage, the compander with every amount at 0 is not run, and a frequency a GraphicEQ text gives twice
                   keeps the gain given last (SGDSPFilters.m). The effects are the SGDSP*.m files, on Accelerate,
-                  Apple's Reverb2 unit, libbs2b and EEL2 (vendor/audio). Ambient sound (SGDSPAmbient.m) adds rain,
+                  Apple's Reverb2 unit, libbs2b and EEL2 (vendor/audio). A Liveprog script runs on the render
+                  thread with a limit on its steps for each block (SGDSPLiveprog.m); one that passes it is
+                  turned off and the page says so, as it does for an @init that never ends. Ambient sound (SGDSPAmbient.m) adds rain,
                   waves, wind or a colored noise to the music, made from random numbers as it plays, so there are no
                   sound files. It runs last, so no other effect changes it. Music Haptics
                   hears the music without it (SGAudioMusicAlone). Settings apply as they change, on a queue of
@@ -566,7 +614,7 @@ Shared:
                   but its output has not rendered for 3 s (Connect to another device: "Not on this iPhone"); an
                   interruption (a call, Siri, another app's audio) holds the worker and keeps the lead until iOS says it
                   ended or the sound comes back, Spotify deciding whether to resume. At As
-                  sung with Spatial voice off it rests (held as for the heat, the model kept a minute as for a mic
+                  sung with nothing on the stage it rests (held as for the heat, the model kept a minute as for a mic
                   switched off, "sing: rests" in the log) unless the Karaoke page's card is on screen with Spotify in
                   front: its reads of its two lines (SGSingReadLevels; the card's traces, not the lyrics, which are no
                   viewer) keep Karaoke separating the playing song, so the lines move and the slider is heard at once
@@ -579,24 +627,40 @@ Shared:
                   no lead is sung over them. Rest in long breaks lets the model rest where nothing is sung for 8 s or
                   more (SGSingEngineSetBreak). It rests through the other singer's long parts whatever that switch
                   says, and never near a line, within 12 s of either end of the song (a crossfade may play another one
-                  there), with Spatial voice on or with an instrument below 1. A song with no timed lyrics plays as
+                  there), with the stage in use or with an instrument below 1. A song with no timed lyrics plays as
                   with all three off. From the thermal state Serious up Karaoke is held and lets the model go,
-                  unless Ignore heat warnings is on, and runs again at Fair. Spatial
-                  voice holds the separated vocals in front as the head turns: HeadGestures' motion gives the yaw off a
-                  front that follows the head (Back in front, 5 s unless set), and the render thread pans the vocals' middle at equal power,
-                  narrowed, with the far ear up to 0.65 ms late and low-passed; it stands down for iOS's own spatial
-                  audio. Its Sound section sets Distance (the voice down by the square root of the distance), Room
-                  (a wet-only AUReverb2 fed the voice's middle, emptied by a seek) and Instruments width (the rest's side
-                  scaled); off, all three leave the song exactly as it was. The Spatial voice page's preview (SGSpatialPreview.m) turns a disc of dots under the listener by
-                  the same front (SGSpatialVoiceAngle, SGSingEngine.h), on Core Animation alone and only while the page
-                  shows. The mic is on the redesign's lyrics (Redesigned/Lyrics/SGRSingButton.m). Tested on the Mac
-                  against harness/sing/ (the lead, its cap, a slow decoder, a track boundary, spatial voice and its front without the model: `build/sing spatial`, or `check.sh` for the same checks side by side; who sings when: `parts/run.sh`; the
+                  unless Ignore heat warnings is on, and runs again at Fair. The
+                  stage (SGSingStage.m the sound, StageSettings.m and SGStageView.m the page) places each part the model
+                  tells apart around the listener, in a venue; the engine runs while Karaoke or the stage is on
+                  (SGSingRuns), Karaoke's levels only while Karaoke is. Each part has a home where it plays exactly as the
+                  song has it, so with all of them home, Venue off, the width at 100% and no head to follow nothing is done
+                  to the song and the model rests. Head tracking counts only while motion comes (readHead): on the speaker,
+                  without Motion & Fitness or with iOS's own spatial audio the model rests all the same. Stage is a switch
+                  of its own, apart from the Karaoke mic, also for a user carried over from Spatial voice. Moved, a part's
+                  middle is panned at equal power, the far ear up to 0.65 ms late and low-passed, louder near and quieter
+                  far; under 150 Hz all but the voice stays in the middle. The Light and Best quality models give the voice
+                  alone, so the rest is one part, the band. The venues (Voice only, Studio, Club, Concert hall, Open air;
+                  stored by number) are early reflections and a feedback delay network of Vitrine's own. Head tracking turns
+                  the whole stage off HeadGestures' yaw and a front that follows the head (Recenter, 5 s unless set), and
+                  stands down for iOS's own spatial audio, which the line under the drawing then says, as it does with
+                  Motion & Fitness off. While the page is on screen with Stage on the engine separates whatever is on the
+                  stage (SGStageShown), as it does for the Karaoke page's lines, so the first part dragged is heard at once;
+                  until then the Status row says what it waits for. The drawing (SGStageArt.m the floor, the parts and the
+                  venues, all paths) lights each part by its own loudness, read with SGStageReadLoudness 10 times a second
+                  (the engine's worker has measured it, so a read is a few atomic loads), only while the page is in a
+                  window, the parts are heard apart (SGStageSounds) and Spotify is not in the background. Paused, too slow,
+                  held or failed, in Low Power Mode and under Reduce Motion nothing is read, and the lights fade to their
+                  rest. The stage took over Spatial voice, whose switch, distance, room, front and width keys it keeps: at
+                  launch Sing.x's takeOverSpatialVoice stores what that had on by default for a user who had it on (or
+                  switches the stage off where Karaoke was off, as it was not heard then).
+                  The mic is on the redesign's lyrics (Redesigned/Lyrics/SGRSingButton.m). Tested on the Mac
+                  against harness/sing/ (the lead, its cap, a slow decoder, a track boundary, the stage and its front without the model: `build/sing spatial`, or `check.sh` for the same checks side by side; who sings when: `parts/run.sh`; the
                   model as both copies with `ane`, as the CPU's alone with `cpu`), the download against its download/
-                  (`update` for the old model kept until it, `dev` for the dev folder), the pages in the simulator against harness/spatial-page/
+                  (`update` for the old model kept until it, `dev` for the dev folder), the pages in the simulator against harness/stage-page/
     Haptics/      Vibrations (Haptics.h lists its files): a tap of UIKit's feedback generators for the player's and the now
                   playing bar's controls, the scrubber's tenths and ends, the ends of the redesigned player's volume slider
-                  (Redesigned/Player/PlayerVolume.m), the redesign's landscape lyrics screen's play, previous and next,
-                  which carry no identifier of Spotify's and play their own (PlayerLandscape.x), cover swipes, gestures and the lyrics page's tap to
+                  (Redesigned/Player/PlayerVolume.m), the redesign's landscape player's play, previous, next and progress bar,
+                  which carry no identifier of Spotify's and play their own (PlayerLandscape.x, PlayerScrubber.m), cover swipes, gestures and the lyrics page's tap to
                   seek, at the strength set for them (ControlHaptics.x, SGFeedback.m); and Music Haptics, Core Haptics
                   playing along with the song: the music's RemoteIO output unit (SGPlayerMusicOutput, Shared/Player)
                   gets a render notify, the samples, in the unit's output format (the hardware's), go through a drum
@@ -629,7 +693,7 @@ Shared:
                   what landed, with Redo last; the threshold kept is the one that fires on all five but one at least, the nod
                   stored before the shakes begin, so Cancel keeps it. Forget shows only while something is learned.
                   The one CMHeadphoneMotionManager is lent to other features
-                  (SGHeadMotionListen: Karaoke's spatial voice), and runs for them with the switch off, the detector then
+                  (SGHeadMotionListen: the stage), and runs for them with the switch off, the detector then
                   unfed. The detector is
                   tested on the Mac against harness/head-gestures/, the hook and the page in the simulator against its sim/
     LiveActivity/ a Live Activity on the lock screen and in the Dynamic Island in one of three views, the line being
@@ -737,6 +801,24 @@ Redesigned:
                   apart from the native look's). The playlist, album and artist pages take their field's color from the
                   cover's main color (checked on the Mac by harness/palette/), and come in whole: a black veil over the
                   page until the cover has been read, at most SGRFieldHoldLimit (1 s), then faded away (SGRField.h)
+                  The whole app turns sideways with a phone when Landscape app on the Appearance page is on
+                  (`spotifyglass.redesign.landscape`, off by default, read at launch; with it off nothing is hooked, and an
+                  iPad, whose Spotify turns by itself, does not show the row). iOS asks two objects which way the app may
+                  turn: Pages/AppLandscape.x answers for Spotify's root controller, and SGROrientation.m for the app
+                  delegate, which the sideways player uses too. Any other window, such as one of the mod's menus, gets the
+                  root controller's answer, so it cannot turn an app that is to stay upright.
+                  The app stays upright while signing in and while the player is open (the sideways player is a window of
+                  its own, PlayerLandscape.x). It also stays upright under anything presented over it, with these exceptions,
+                  listed in `turns()` in Pages/AppLandscape.x: Spotify's sheets, the system's menus, share sheet and alerts, and
+                  the mod's own pages and popovers. So a camera, a web page or a system file or photo picker turns the app
+                  upright until it closes, and so does the mod's own alert below iOS 26. To add a kind of screen, let it
+                  turn in a test build, open it with the phone on its side, turn both ways, and keep it only if it looks right.
+                  SGRSideways.h says whether a view is on its side and where a header goes then: an album, artist and
+                  playlist put the cover beside the title and the buttons (SGRHeaderInfo's `leading`), since upright the
+                  cover alone is taller than a phone on its side. A list at its top stays there through a turn, and a
+                  scrolled playlist goes back to the song that was in the middle. The places are kept from before
+                  the player opens too, since the app can turn twice under it. The sideways header follows a design by
+                  the GitHub user michaelmelita1, from pull request 199
                   Below iOS 26 every UIAlertController (alert or action sheet) comes up as Telegram's alert, a glass
                   card with 35pt corners and capsule buttons (SGRAlertScreen.m, swapped in at presentViewController by
                   SGRAlertHook.x); the system's alert is never shown, its handlers and text fields are used as they are.
@@ -755,8 +837,11 @@ Redesigned:
                   minimizes the bar to two circles, the first or current tab and the last, with the now playing card
                   between them, and a scroll back up, its top or another tab brings it back
                   (TabBarMinimize.x, MinimizeStep.h; the Player page's Apple Music style). It stays minimized while the
-                  player opens and closes; with Stay minimized in player off, under Reduce Motion, or at an iPad's width, the player
-                  brings it back too (SGRTabBarKeepsMinimized). Spotify's container is no
+                  player opens and closes; upright with Stay minimized in player off or under Reduce Motion, and always at an iPad's
+                  width, the player brings it back too (SGRTabBarKeepsMinimized). On a phone on its side the bar is
+                  minimized as soon as the app turns, whatever the tab bar switches say, so the bar and the card take one
+                  row. A scroll up does not open it there. A tap on its circle, another tab or the search field does, and the
+                  next scroll down minimizes it again (made for iOS 26's bar; the capsule bar below iOS 26 was not checked on its side). Spotify's container is no
                   UITabBarController, so UIKit's tabBarMinimizeBehavior and bottomAccessory cannot do it. The bars,
                   their circles and the card move as one, on one spring of their own (SGRMotionBar, 0.26 s, no
                   overshoot; at once under Reduce Motion), from what is on screen, so a change turned back half way
@@ -794,7 +879,8 @@ Redesigned:
                   (PlayerFooter.x). Hide on the player's Shuffle and Repeat (spotifyglass.redesign.player.hideShuffle,
                   .hideRepeat, read at launch) take those buttons off the controls by alpha in their slots, as the
                   Music app keeps them off its own (PlayerControls.x); with both off, previous and next are translated
-                  out to a quarter of the row either side of play, the Music app's spacing (issue #162). A Free account gets it too: Spotify's Reinvented Free player mode, whose units none of
+                  out to a quarter of the row either side of play, the Music app's spacing (issue #162). While a hidden one is on, a small disc
+                  on the footer's queue button and its VoiceOver value say so (PlayerFooter.x). A Free account gets it too: Spotify's Reinvented Free player mode, whose units none of
                   the hooks reach, declines while the redesign runs, so the track falls to Spotify's other Free mode,
                   built from the units the redesign styles (PlayerFree.x, read from the binary, not yet seen on a Free
                   account). Animated artwork (PlayerMotion.x)
@@ -825,7 +911,48 @@ Redesigned:
                   with Reduce Motion, where the bands ease over seconds) draws them while the player is on screen,
                   Spotify is in front, the player is not opening or closing and Low Power Mode is off, and stops once
                   a paused song's hills have settled. The spectrum is checked on the Mac against harness/visualiser/,
-                  the view in the simulator against harness/player/ (`visualiser`)
+                  the view in the simulator against harness/player/ (`visualiser`).
+                  The player turns sideways with the phone onto a screen of its own (PlayerLandscape.x). That screen
+                  is a separate window above Spotify's, and only it allows landscape, so Spotify's own windows stay
+                  upright (unless Landscape app is on; see Kit/ above). The cover or its clip is on the leading side from edge to edge and fades into the field
+                  toward the controls (PlayerLandscapeCover.m, one gradient mask, no blur). Beside it are
+                  the title, the progress bar (PlayerScrubber.m), the controls and the volume, or the lyrics in their
+                  place. It opens as the phone turns with the player open, or as the player opens on a phone already
+                  on its side; not under a sheet, nor over Spotify's music video unless the lyrics are open, and on an
+                  iPad, where Spotify turns by itself, only for the lyrics. Whether the lyrics are open is the
+                  portrait player's state, and add, shuffle, repeat, Connect, the queue and the ⋯ fire Spotify's
+                  buttons there. A sheet of Spotify's turns the screen back, and so does its music video while the
+                  lyrics are closed; the screen returns once that has gone if the phone is still on its side. For
+                  Sleep timer the ⋯ menu opens Spotify's sheet out of sight to read its rows, and that one turns
+                  nothing (SGRSystemMenuHolds). A sheet the menu shows in its own window (Show Spotify Code) comes up
+                  over the screen, still sideways (SGRSystemMenuShowsSheet). Exit Full Screen in the ⋯ menu turns it
+                  back until the phone has stood upright again. Once it covers the portrait player, that one's field,
+                  clip, visualizer and lines hold still (SGRSetCoveringWindow). The landscape screen's progress timer
+                  runs only while its bar shows and the song plays. Its clip does not play while the song is paused,
+                  under Reduce Motion or in Low Power Mode. The Lyrics page's Landscape player switch
+                  (`spotifyglass.redesign.lyrics.landscape`, on by default) was Landscape lyrics and kept its key, so
+                  whoever had that off has no player that turns. The layout is michaelmelita1's (PR 199). Checked
+                  against harness/player/ (`landscape`)
+    Theme/        player styles (PlayerSkin.h lists its files), picked on the Player page and read at launch: Print, Record,
+                  Handheld and Deep water. Each is one opaque view in the player's list, over Spotify's own controls, which
+                  stay laid out under it and are fired from the style's buttons. It shows for songs and local files on an
+                  upright iPhone; podcasts, ads, the AI DJ, a music video, iPad and the open lyrics keep the
+                  Standard player. The landscape screen has one look in every style; the style waits under it, still. Each style's colors, type and measures are at the top of its own file (SkinPrint.m and so on),
+                  in points of a 440 wide screen. Every drawing is made in code, once, off the main thread
+                  (SkinTextures.m). What moves is Core Animation at 15 to 30 frames a second, and stops when the song is paused,
+                  the player hidden, opening or closing, the phone hot, or with Low Power Mode or Reduce Motion. While a style shows, the
+                  field, the clip and the visualizer under it stop, and the cover does not fly between the bar and the player. With
+                  Standard no hook of PlayerSkin.x is installed
+                  App looks (AppLook.h lists their files), picked on the Appearance page and read at launch: Home, Library, the
+                  tab bar and the now playing bar drawn as something else, with every other screen as it is. A look is one SGRLook
+                  in AppLook.m, which holds its colors, type and shapes. It draws under or over Spotify's own views, which keep
+                  their touches and VoiceOver. The backdrop is one picture, drawn once per page size off the main thread, and it
+                  stands still: scrolling moves it only on Home, and only until its water fills the page. A light look puts dark
+                  text on Library and on Home's title and tiles (the UILabel hooks of LookPages.x). Pixel night has Core
+                  Animation keep a small picture of each cover and show its pixels (SGRLookCoarsen), and sets the pages in
+                  the system's monospaced type. Bubbles cuts small covers round, gives large ones soft corners, and draws its backdrop from the playing cover, once
+                  for each cover, off the main thread. With Standard no hook of
+                  LookPages.x is installed
     Lyrics/       the full screen lyrics page on glass with Apple Music style lyrics over it, always on (SGRKaraokeView,
                   which the player shows in itself too, Player/PlayerLyrics.x, where with Hide the controls set to
                   Everything, everything else -- the header row, the thumbnail, the title row and the controls --
@@ -837,8 +964,13 @@ Redesigned:
                   instrumental break of 7 s or more held by three dots
                   that breathe and fill over its length on a Core Animation timeline laid against the song's clock; and
                   a line's pronunciation (under the words it spells) and translation, switched on from a glass button in
-                  the lyrics' corner that shows only for a song that has them, in the order of sizes the Lyrics page sets
-                  (LyricsText.h). With the Lyrics page's Romanized lyrics on, a line in another alphabet has the same
+                  the lyrics' corner, in the order of sizes the Lyrics page sets (LyricsText.h). That button's menu ends in
+                  Share Lyrics; for a song with nothing to pronounce or translate it is a share button. A hold on a line
+                  opens a menu with Copy (the translation too while it shows), Share Lyrics and, when Genius has one,
+                  Show Meaning; VoiceOver has the same three as the line's actions. Share Lyrics (LyricsShare.m) is a list
+                  of the song's lines to choose up to five of, starting on the held or the sung one, and shares a picture of
+                  them with the cover, title and artist. Spotify's own line picker is not used: it has no way in from
+                  Objective-C and knows only Spotify's lines, and these can come from another source. With the Lyrics page's Romanized lyrics on, a line in another alphabet has the same
                   again in Latin letters right under its words (the source's own pronunciation where it is hidden, none
                   where it shows), before the translation, at the pronunciation's size, lit with its line but never swept.
                   With the Lyrics page's Highlight rhymes on (`spotifyglass.lyricsRhymes`, off by default), words of
@@ -913,7 +1045,10 @@ Redesigned:
                   sorting a library is not something the page can do without, and Spotify already draws them on the
                   system's own glass. Playing song's color (the Library page of Mod Settings, off until switched on, read at
                   launch) lays the playing cover's tint behind the header, fading to clear at the header's foot since the
-                  rows paint their own black, with no view while nothing is in the player (LibraryPlayingColour.x)
+                  rows paint their own black, with no view while nothing is in the player (LibraryPlayingColour.x). Pinned items in a row (the same page,
+                  `spotifyglass.redesign.library.pinnedRow`, off until switched on, read at launch) forces Spotify's own
+                  unreleased Pins group and lays its section out sideways with large covers (LibraryPinnedRow.x); from Spotify
+                  9.1.90, whose Pins section it is made of
     Playlist/     the playlist page (Liked Songs and one's own too, all three being the same page) the way the Music
                   app lays one out: the cover full bleed across the top dissolving into the page's field with no seam,
                   the title, the creator and the length centered under it, one row of glass controls (shuffle, a
@@ -951,7 +1086,8 @@ Redesigned:
                   opens the system menu, as every other redesigned page's does. Its download button is the plain one, not the Granular one, so its state is read from its
                   owner's `currentStatus`, whose cases are its own (none, waiting, downloading, downloaded); it keeps no
                   progress while it downloads, so the ring turns (Kit/SGRDownload.m). When Spotify supplies Add and an
-                  enabled Download button for a playlist, mix or album, each gets its own glass control. Play sits on the
+                  enabled Download button for a playlist, mix or album, each gets its own circle. The header's circles beside Play
+                  are flat gray, not glass, and lighter while shuffle is on or the item is added (`SGRKeepFlatCircle`). Play sits on the
                   right and the other controls, to Play's left, scroll when they don't fit the header's width. This
                   multi-control row is derived from [Vitrine-Pixie](https://github.com/Glongq/Vitrine-Pixie);
                   each control fires Spotify's own action. Both pages use `SGRHeaderDownloadControl` in
@@ -1022,7 +1158,7 @@ Redesigned:
                   its frame: a held frame makes UIKit lay the cell out without end during a sheet's animation, and the
                   app hangs. The header's buttons were laid out on the Mac against
                   harness/album/, the rest on the simulator
-    Artist/       the artist page on the same field and header (Artist.h lists its files), whose one row is a glass "i"
+    Artist/       the artist page on the same field and header (Artist.h lists its files), whose one row is an "i"
                   that opens About (Spotify's own spotify:artist:<id>:about link), a round white Play drawn play or
                   pause by the player's context (the artist's own, or its popular tracks' list, which ends in artist_<id>; not its radio), and Follow, no shuffle; its Music / Video / Merch
                   strip gone so the Music list is the page, and off that list its videos (on until switched off) and,
@@ -1056,8 +1192,8 @@ App:
                    the changelog of every release newer than the build, a line per commit), betas counted only
                    while Mod > Include betas is on (unset, on for a beta build), and the sheet a newer
                    release brings up on its own a few seconds after Spotify opens, once per release; backup, the
-                   signing warning, the date the provisioning profile runs out (on the Mod page, and at the top of
-                   Mod Settings for a free Apple ID's week) and the Mod page with the reset
+                   signing warning, the date the provisioning profile runs out (on the About page, and at the top of
+                   Mod Settings for a free Apple ID's week) and the About page with the reset
     Onboarding/    the welcome page over Home on the first launch, opening on the logo in glass, with Redesigned UI,
                    a No ads switch that sets Hide ads, Hide upsells and Spoof Premium together (off leaves each as it is;
                    on, like a changed look, ends the tour in a restart, as all are read at launch), a SponsorBlock switch
@@ -1081,10 +1217,18 @@ App:
                    effects) is offered for deleting once, and stays a row there until it goes. Laid out on the simulator by harness/onboarding/
 
 Every key a feature stores starts with `spotifyglass.`, whatever it holds: Reset all settings on
-the Mod page removes by that prefix and has no list to keep up to date. It leaves `SGKeyStock` behind,
+the About page removes by that prefix and has no list to keep up to date. It leaves `SGKeyStock` behind,
 which makes every unset switch read off, so a reset is stock Spotify whatever switches exist. The API keys
-(each translator's, the OpenAI-compatible server, Spicy Lyrics') live in the Keychain, which a reset leaves
-alone; Clear Keychain beside it deletes each by its own service and keeps the settings.
+(each translator's, the OpenAI-compatible server, Spicy Lyrics') and SponsorBlock's private ids live in the
+Keychain (Core/SGKeychain.h; Spicy Lyrics keeps its own), which a reset leaves alone; Clear Keychain beside it
+deletes each by its own service and keeps the settings.
+
+They are set on one page, Mod Settings › API keys (`SGAPIKeysPage` in `App/Pages.m`), whichever feature
+uses them. It has a section for each AI provider (its key, its model, and Gemini's thinking level), the machine
+translators' keys, the Spicy Lyrics key, and how long an AI or a translator may
+take to answer. The machine translators show only in the redesign, which has
+the lyrics translation. A provider has one key and one model, shared by all that ask it. The Lyrics page keeps the
+choice of translator.
 
 A settings export (App/About/Backup.m) carries every key under the prefix as well, so a new switch needs
 nothing there, except the keys that belong to the install rather than to its user's choices: tokens and
@@ -1112,9 +1256,11 @@ Documents/Lossless folder (Files app › Spotify › Lossless) plays in place of
   from that frame at the gain that matches Spotify's loudness (`SGLosslessEngine.m`).
 - **Playback:** a static 2^19-frame ring that a worker thread fills ahead of where Spotify plays. A block the
   ring does not hold yet keeps Spotify's sound. The swap is in Shared/Player's source selector, before Sing.
-- **Data:** Spotify still downloads and decodes its own copy, and it downloads a song as it starts. So while
-  the next song in its queue has a file, at 1x with Karaoke off, Spotify's quality is set to low, and the user's value comes back
-  afterwards, also at the next launch (`LosslessQuality.x`).
+- **Data:** Spotify still downloads and decodes its own copy, and it downloads a song as it starts. So while the
+  next song in its queue has a file, at 1x with Karaoke and Stage off, Spotify's quality is set to low, and the
+  user's value comes back afterwards, also at the next launch (`LosslessQuality.x`).
+- **Stage:** on and changing nothing, a file plays (`SGSingChangesSound`). The first part moved, or the Stage page
+  opened, brings Spotify's sound back in mid-song, so Spotify's quality is not lowered while Stage is on.
 - **Not yet:** Karaoke and speeds other than 1 keep Spotify's sound; the first 4 s after each start, seek or
   resume are Spotify's; a silent block drops the anchor until the next try. Sources that download files are a
   design only: [Lossless sources](lossless-sources.md), [addons](lossless-addons.md),
@@ -1350,7 +1496,8 @@ the simulator by harness/driver/.
 ## Mod Settings
 
 Mod Settings, opened by holding Home on the tab bar or from the first row of the side drawer and the
-last row of Spotify's Settings, looks like the system Settings app in its dark appearance under either look:
+row above Account in Spotify's Settings (both called Vitrine settings; the drawer's is a pill in line with the profile card,
+with a softer, still ring of Redesigned UI's rainbow, and a New version badge while GitHub has a newer release), looks like the system Settings app in its dark appearance under either look:
 cards of #1C1C1E on black, 17pt rows that follow Dynamic Type up to xxxLarge and the app font, each part of
 Spotify behind a symbol on a tile of its own color, gray chevrons and footnote headers. It has no account
 page. It sorts every
@@ -1364,15 +1511,19 @@ The main page (`modSettingsPage` in App/ModSettings.x) groups its rows under hea
 |---|---|
 | Look | Redesigned UI, Appearance, Tab bar, App language |
 | Screens | Home, Search, Library, Albums, Artists (redesign); Home & Library (native look); Player, Lyrics and DJ (both) |
-| Sound | Karaoke, Spatial voice (where the iPhone reads headphone motion), Audio effects, AutoMix, Vibrations |
+| Sound | Karaoke, Stage, Audio effects, AutoMix, Vibrations |
 | Outside Spotify | Lock screen, Live Activity (iOS 17 and later), AirPods gestures |
-| Advanced | Premium, ads & privacy; Labs; All flags |
+| Advanced | Premium, ads & privacy; API keys; Labs; All flags |
 | More | Listening stats, Mod |
 
 Above them, with no heading, come warnings when there are any: a signature under which the lock screen cannot open
 Spotify (`SGSigningWarningRow`), another Spotify mod injected too (EeveeSpotify), an unsupported Spotify version, an install without the IPA
-build's app changes, or files left behind by Chroma, another mod (`SGEnvironmentWarningRows`). The page has a search field; under each
-result it shows the pages that lead to the setting.
+build's app changes, or files left behind by Chroma, another mod (`SGEnvironmentWarningRows`).
+
+A search field in glass (`App/ModSearchPage.m`) floats over the foot of the page in both looks, above the player and tab
+bars and the restart bar, and rises with the keyboard. It lies in the navigation controller's view and not in the list, because
+a table scrolls a focused field in it above the keyboard and takes its rows along. Under each result it shows the page and
+section of the setting. Close puts the page back where it was.
 
 A row whose page is mostly one setting shows it beside the chevron: the player's background and the lyrics' look (the
 redesign only), the lock screen's artwork (iOS 26 and later), On or Off for a feature, the language and the version.
@@ -1380,12 +1531,18 @@ The row's `value` block gives the text (the Player row in App/ModSettings.x is a
 second, so keep it to reading what is stored.
 
 Six pages have a live preview over their rows: the redesign's Player and Lyrics, Live Activity, Vibrations, Karaoke and
-Spatial voice. Such a page calls `[self leadWithPreview:preview below:@[control, note]]` (`Settings/SGModPage.h`) in
+Stage. Such a page calls `[self leadWithPreview:preview below:@[control, note]]` (`Settings/SGModPage.h`) in
 `viewDidLoad`. The preview is pinned under the navigation bar, and the rows fade out as they pass under it. The views given
 as `below` sit between the preview and the first row and scroll away with the rows; pass nil for none. The preview is not
 pinned, and scrolls away too, when it is taller than 56% of the room between the bars or while VoiceOver or Switch Control
 is on. When the page scrolls to a row by itself (a search result, or the switch a gray row waits on), the row stops clear of
 the preview. A pinned preview keeps running for as long as the page is open, so keep what it does each second cheap.
+
+A row that changes one part of the preview can point at it: `[page ringInPreview:^UIView *{ return part; }]` draws a ring
+around that view for a moment, once the change is drawn (Live Activity's rows do).
+
+A slider row with a value that changes nothing, such as 100% or 0 dB, sets `row.neutral`. A dot under the track marks the
+value, and the thumb catches there with a tick.
 
 A glass bar at the bottom of the settings pages (`Settings/SGRestartBar.m`) counts the settings that differ from what
 Spotify was launched with. Its Restart button asks, then closes Spotify. The bar is hidden while the main page is being
@@ -1409,9 +1566,9 @@ effect, which opens the system picker in a sheet that stores only from its check
 kept aside while a preset is in place, so Custom brings it back. The redesign has one row in place of those two
 (`Redesigned/Kit/SGRAccentSwatches.m`): circles for Spotify, Apple Music, Apple Music (Classic), Vitrine
 (#37F200, the default), Orange, Purple and a rainbow circle that opens the picker, on the custom color kept aside when there is one.
-The chosen circle wears a white ring, and its name, or a custom color's hex, reads across from the title. From iOS 26 the redesign's page then has a Liquid Glass section (`SGRGlassSection`):
+The chosen circle wears a white ring, and its name, or a custom color's hex, reads across from the title. On a phone the redesign's page also has a Landscape app row, under Cover. From iOS 26 the redesign's page then has a Liquid Glass section (`SGRGlassSection`):
 Glass, Regular or Clear (`spotifyglass.redesign.glassStyle`, 0 Regular, 1 Clear), Tint glass (`spotifyglass.redesign.glassTint`, a 20% tint of the
-accent color) and Glass reacts to touch (`spotifyglass.redesign.glassTouch`, sets `UIGlassEffect.interactive`, which reacts only where the glass view itself takes touches: the SponsorBlock toast and the capsule that confirms an album added to the queue (`SGAlbumQueueNotice`); every other pane has `userInteractionEnabled` off); all default off or Regular.
+accent color) and Glass reacts to touch (`spotifyglass.redesign.glassTouch`, sets `UIGlassEffect.interactive`, which reacts only where the glass view itself takes touches: the SponsorBlock toast, the capsule that confirms an album added to the queue (`SGAlbumQueueNotice`) and the three tiles at the top of Spotify's settings (`SettingsTiles.x`); every other pane has `userInteractionEnabled` off); all default off or Regular.
 `Redesigned/Kit/SGRGlassLook.x` reads them once at launch, so a change shows after a restart, and passes them to
 `SGGlassSetLook` (`Core/SGGlass.h`), which `SGGlassEffect()` applies. Glass made outside `SGGlassEffect()` ignores them (the Search category cards, one pane of the welcome tour), and so does the tab bar, whose glass UIKit draws. Then comes the Font, under either look and on any
 iOS, below 26 too, a page of its own with each choice drawn in itself: Default (Spotify's), San Francisco, SF
@@ -1433,10 +1590,12 @@ and Highlight rhymes (both applied at once), and the translation's language. Kar
 Off or how far the voice model's download has come, kept up to date while the page shows: Karaoke's switch, which turns
 the mic on and off at once, a card at its top (SGSingCard.m: the song, what Karaoke is doing, a tap saying more, the vocals
 and the rest traced live from the engine's loudness, Karaoke running on the playing song while they show even at As sung, still under Reduce Motion, play and pause, and a tall Vocals slider
-from gone through as sung to the vocals alone, with Sing along, Original and Vocals only under it), Spatial voice
-(where the iPhone reads headphone motion; a page of its own, reading out On or Off, with a live preview at its top that
-follows the head through AirPods, or sways gently without them and holds still under Reduce Motion, a line under it
-saying which, then the switch; its row is on the main page too, under Karaoke's), a Voice model section (Shared/Sing/SGSingModelPicker.m: Best quality,
+from gone through as sung to the vocals alone, with Sing along, Original and Vocals only under it), Stage
+(a page of its own, reading out On or Off, on the main page too under Karaoke's row: the stage from above at its top, in the
+venue chosen, each part drawn and named in its own light and dragged to where it is heard, its own picture faint at its home while it is held,
+double-tapped back, moved by VoiceOver in steps, the listener (You) turning with AirPods; no name may cover a drawing or another name; under it one line, Put every part back once a part was moved; then its
+switch, a Status row only where something is wrong, Venue as pictures, Echo, Stereo width, Head tracking and
+Recenter where the iPhone reads headphone motion, the same Voice model card, and a link to Karaoke), a Voice model section (Shared/Sing/SGSingModelPicker.m: Best quality,
 Light and Instruments on a segmented control over one card for the chosen one, with what it is for, how clean it takes the
 voice out in three steps (no speed, which is not measured on an iPhone), its size, a button that reads Download, Pause,
 Use cellular, Resume, Update or Downloaded, its removal, and Remove the other models, with their size, while one not
@@ -1446,10 +1605,10 @@ Ignore heat warnings, and under Advanced Runs on (Automatic: the Neural Engine
 beside the CPU; CPU only) and Prepare after updates, all applying straight away. Lock screen, on the main
 page under either look, opens the lock screen widget's page, titled Lock screen: Widget (the line in place of the artist, Artist in the title, which makes the title "Song · Artist" while a line is in the artist's row,
 its translation in the line's place,
-and Spotify's like and dislike buttons' flag, locked off while the star is on) then Artwork (Off, Moving artwork, Lyrics,
+Spotify's like and dislike buttons' flag, locked off while the star is on, and Video available, Spotify's label for a song or episode with a video, whose two flags are forced off once it is switched off (Player/LockScreenVideoLabel.m)) then Artwork (Off, Moving artwork, Lyrics,
 Every song or Moving artwork with lyrics, the lyrics' style (Still, Animated, Poster, Record or Chat), Translation under the line, Switch with the star, the sources and Low Data Mode; below iOS 26
 one row saying why not, or with a jailbreak Canvas for the large cover and Lyrics on the large cover, grayed out
-while the first is off). Spotify's podcast, audiobook and artwork flags stay in All flags. Player: Gestures and Blocked artists (with the count on the row), which work with either look;
+while the first is off). Spotify's podcast, audiobook and artwork flags stay in All flags. Player: Gestures and Blocked artists & songs (with the count on the row), which work with either look;
 in the native look also Now playing bar (its device button and its flags), Queue & devices, and
 Spotify's own player screen (artwork background, glass header buttons, Disable Canvas and the sheet,
 header, slider and sticky header flags, the cards under the player and the lyrics preview and player
@@ -1458,7 +1617,7 @@ PlayerSettings.m): the background chosen edge to edge, and over its foot the cov
 for Animated while the player has no clip, the card looks the playing track's up itself while it is on screen
 (SGMotionClipFor, the player's sources, size and Low Data Mode, into the store the player reads), Fluid until it
 is in, then the clip over it, poster first (harness/player/ `preview`);
-under it a segmented control of the seven backgrounds (Still, Colors, Fluid, Animated, Visualizer, Black, Photo, changing the card at once; Black is plain #000000 with no color read from the cover, no backdrop and no display link, in the player and in the landscape lyrics, SGRArtworkField's solidBlack; Photo is a picture picked from the photo library through the system picker with the Choose photo row, scaled down to what aspect-fills the screen in pixels (at most twice the screen's longer side, so a panorama stays small), stored as Application Support/Vitrine/Player/Photo.jpg (a new pick replaces the file, and of two quick picks the newer wins) and drawn with nothing moving, aspect-fill over the screen's part of the field under a 50 % black veil over black, read from its file off the main thread when the player first opens, the `photo` property of SGRArtworkField in Redesigned/Kit/SGRField.h; the player and the card are plain black while no picture is stored or the file cannot be read; like Still, Colors and Black, choosing Photo changes the player at the next launch of Spotify)
+under it a segmented control of the seven backgrounds (Still, Colors, Fluid, Animated, Visualizer, Black, Photo, changing the card at once; Black is plain #000000 with no color read from the cover, no backdrop and no display link, in the player and in the landscape one, SGRArtworkField's solidBlack; Photo is a picture picked from the photo library through the system picker with the Choose photo row, scaled down to what aspect-fills the screen in pixels (at most twice the screen's longer side, so a panorama stays small), stored as Application Support/Vitrine/Player/Photo.jpg (a new pick replaces the file, and of two quick picks the newer wins) and drawn with nothing moving, aspect-fill over the screen's part of the field under a 50 % black veil over black, read from its file off the main thread when the player first opens, the `photo` property of SGRArtworkField in Redesigned/Kit/SGRField.h; the player and the card are plain black while no picture is stored or the file cannot be read; like Still, Colors and Black, choosing Photo changes the player at the next launch of Spotify)
 with a note on what the one picked does, Artwork sources and Download in Low Data Mode while Animated is chosen,
 while Fluid is chosen its five sliders and a red Reset (Redesigned/Kit/SGRFluid.h, spotifyglass.redesign.fluid.*):
 Speed (25-300 %, how fast the four blurred copies turn, picked up from the angle each is at), Warp (0-100 %, how
@@ -1467,6 +1626,7 @@ radius at 1.25 px a step on the 128 px cover), Saturation (0-250 %) and Brightne
 light that the luminance ceiling for the player's text, 0.07 or 0.04 with Increase Contrast, still caps); the
 card and the player follow each step at once through SGRFluidSettingsDidChangeNotification, the last three by
 blurring the cover again off the main thread, and Animated and Visualizer's Fluid with them,
+Streaming quality (off by default, PlayerQuality.x: Low, Normal, High, Very High or Lossless between the two times, from `-[SPTPlaybackQuality bitrateLevelToString:]` of the player state; nothing for other values, on the AI DJ's player, or while Lossless files is on; harness/player-quality/),
 and Mini player: Apple Music style (the tab bar's minimize on scroll), Device button (the now playing bar keeps
 Spotify's device button in that minimized row, off by default), the device button hidden on the full bar, and the
 like button hidden (Spotify's own flag ios-feature-nowplayingbar.add_button forced off),
@@ -1505,14 +1665,15 @@ four heights) and the Home flags, the parts of Home to hide including the DJ but
 playlist header, buttons and pills to hide, and the Library flags. Then Premium, ads & privacy
 (EeveeSpotify's Hide ads and Hide upsells, in the native look hiding the video carousel in Search, and
 an Ad and upsell flags page under them, every switch there forcing a flag Spotify ships on to off;
-SponsorBlock and its Categories & behavior page; Spoof Premium; Block telemetry; Clean shared links; then what the ad
+SponsorBlock and its Categories & behavior page; Trim silence and the time it saved; Spoof Premium; Block telemetry; Clean shared links; then what the ad
 blocking and the telemetry blocking have stopped) and Labs (features Spotify built and did not ship,
 AI Chat (Martini) first). Last, All flags, Spotify's remote-config flags with a search field and an
 Auto / Off / On control per flag (a text field for the number and text ones), and Mod: Updates
 (the row reads out where the build stands and opens the changelog of everything newer than it, read
 from the releases Release Please cuts, with Check now, the release to get, all the releases and Tell
 me when one is out, the sheet a newer release brings up a few seconds after Spotify opens), the
-build and Spotify's version, the site and the repo, What's New and the welcome tour again, Clear Keychain and Reset all
+build and Spotify's version (the build's with its commit, plus a time when it had uncommitted changes, from
+`scripts/build-stamp.sh`; empty without a git checkout), the site and the repo, What's New and the welcome tour again, Clear Keychain and Reset all
 settings. A flag switch on a page forces that one flag and off leaves Spotify's own value, so the All
 flags page is where a flag goes back to Auto. Spotify ships its newer design behind several flags at
 once, and the redesign is built on it (the glass navigation bar, the new player slider, the sheet style
@@ -1543,8 +1704,8 @@ the drag handle, a tap on a tab opening the Add a Tab sheet as Edit Tab, with Sa
 Tab; Add a tab and Use Spotify's tabs; and Split tabs. On the glass bar a tap on one of Spotify's own tabs opens the same sheet with
 only a name and an icon and a Reset row: the new name shows under the tab on the bar, in the list, on the Split tabs page and in the preview (VoiceOver included), and the new icon
 replaces Spotify's glyph in both states (an SF Symbol shows its `.fill` variant when selected) and wins over Apple-style icons for that tab;
-the name and the icon apply without a restart. They are stored on the tab's entry in the list under `customTitle`, `icon` and `iconSet`, next to `id`, which stays
-Spotify's own label because that is how the bar finds the tab; an empty name brings back Spotify's name, the Use Spotify's icon row (shown once the tab has another icon) brings back its icon, Reset brings back both, and Use Spotify's tabs clears them.
+the name and the icon apply without a restart. They are stored on the tab's entry in the list under `customTitle`, `icon` and `iconSet`, next to `id`, which
+says which of Spotify's tabs it is in any language (`tab:home`, StockTabs.h); a list from when that was the tab's label is moved over at the first layout of the bar; an empty name brings back Spotify's name, the Use Spotify's icon row (shown once the tab has another icon) brings back its icon, Reset brings back both, and Use Spotify's tabs clears them.
 The capsule bar below iOS 26 keeps Spotify's names and glyphs, and there a tap on one of Spotify's tabs still shows or hides it.
 Apple-style icons is a switch on the Tab bar page (`spotifyglass.redesign.tabbar.appleIcons`, default off). On, Spotify's own tabs show
 Apple's SF Symbols in place of Spotify's tab icons: Home shows house, Search magnifyingglass, Your Library square.stack, Create plus and

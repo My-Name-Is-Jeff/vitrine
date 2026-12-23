@@ -7,6 +7,7 @@
 #import "Core/SGCore.h"
 #import "Gestures.h"
 #import "Headers/SPTNowPlayingPlaybackController.h"
+#import "Shared/HeadGestures/HeadGestures.h"
 #import "Shared/Player/PlayerState.h"
 
 static __weak SPTNowPlayingPlaybackControllerImplementation *sg_player;
@@ -57,10 +58,17 @@ static void performOnPlayer(SGGestureAction action, id<SPTPlayer> player, SPTPla
                 [player setRepeatingContext:YES];
             }
             break;
+        case SGGestureLike:   // perform's, before either player
+            break;
     }
 }
 
 static void perform(SGGestureAction action) {
+    // Needs no player, and is answered only when something was liked: an episode or an ad gets nothing.
+    if (action == SGGestureLike) {
+        if (SGLikePlayingTrack() && sg_observer) sg_observer(action);
+        return;
+    }
     SPTNowPlayingPlaybackControllerImplementation *player = sg_player;
     id<SPTPlayer> core = player ? nil : SGPlayer();
     SPTPlayerState *state = core ? SGPlayerState() : nil;
@@ -96,6 +104,8 @@ static void perform(SGGestureAction action) {
         case SGGestureRepeat:
             [player toggleRepeatMode];
             break;
+        case SGGestureLike:
+            break;
     }
 }
 
@@ -107,9 +117,11 @@ static void perform(SGGestureAction action) {
 @implementation SGGestureTarget
 
 // The recognizer outlives the switch: it stays on the player once attached. Given no touch while the switch is
-// off, it takes no double tap and holds no single tap back.
+// off, it takes no double tap and holds no single tap back. Two quick taps on a button are the button's where the host
+// has some: a player style (Redesigned/Theme/). Spotify's cover list has none, and the cover in it (CoverArtTiltView) is
+// itself a UIControl.
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)tap shouldReceiveTouch:(UITouch *)touch {
-    return SGFlag(SGKeyGestures, NO);
+    return SGFlag(SGKeyGestures, NO) && ([tap.view isKindOfClass:UICollectionView.class] || ![touch.view isKindOfClass:UIControl.class]);
 }
 
 - (void)doubleTapped:(UITapGestureRecognizer *)tap {
