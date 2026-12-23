@@ -18,6 +18,7 @@ static UIFont *scaled(UIFontTextStyle style, CGFloat size, BOOL bold) {
 }
 
 UIFont *SGTitleFont(void) { return scaled(UIFontTextStyleBody, 13, YES); }
+UIFont *SGHintFont(void) { return scaled(UIFontTextStyleSubheadline, 15, NO); }
 UIFont *SGSubtitleFont(void) { return scaled(UIFontTextStyleFootnote, 11, NO); }
 UIFont *SGCappedFont(UIFont *font, CGFloat largest) {
     return font.pointSize > largest ? [font fontWithSize:largest] : font;
@@ -201,6 +202,22 @@ UIImageView *SGChevronView(void) {
 CGFloat SGSectionHeaderHeight(void) { return MAX(38, ceil(SGSubtitleFont().lineHeight) + 14); }
 const CGFloat SGSectionGap = 20;
 
+// The system stands the switch, the value or the chevron 20pt in on wider iPhones: on the 16pt of the rest of the page here.
+@interface SGPageCell : UITableViewCell
+@end
+
+@implementation SGPageCell
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    UIView *end = self.accessoryView;
+    if (!end || self.editing) return;
+    CGRect frame = end.frame;
+    BOOL mirrored = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    frame.origin.x = mirrored ? 16 : self.bounds.size.width - 16 - frame.size.width;
+    end.frame = frame;
+}
+@end
+
 // Every page below draws the same row: a bold 13pt white title over an 11pt gray subtitle in Spotify's typeface,
 // with an optional symbol in the leading slot.
 void SGFillCell(UITableViewCell *cell, NSString *title, NSString *subtitle, UIColor *color, NSString *symbolName) {
@@ -277,7 +294,7 @@ CGFloat SGSectionFooterHeight(UITableView *table, NSString *text) {
 
 UITableViewCell *SGDequeueCell(UITableView *table, NSString *identifier) {
     return [table dequeueReusableCellWithIdentifier:identifier]
-        ?: [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:identifier];
+        ?: [[SGPageCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:identifier];
 }
 
 void SGCheckCell(UITableViewCell *cell, BOOL checked, UIColor *color) {
