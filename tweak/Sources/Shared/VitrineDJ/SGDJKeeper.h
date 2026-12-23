@@ -39,9 +39,9 @@
 // Vitrine DJ was switched off: what is stored is put back, whatever plays.
 @property (nonatomic) BOOL off;
 @property (nonatomic, readonly, getter=isDone) BOOL done;   // off, and nothing of this account's is stored
-// Gives the address for a new session, once the queue was read and the listener's songs in it are stored; nil when it could not
-// be read for 15 s.
-- (void)start:(void (^)(NSString *address))play;
+// Gives the address for a new session of `count` songs, once the queue was read and the listener's songs in it are stored; nil
+// when it could not be read for 15 s.
+- (void)start:(NSUInteger)count play:(void (^)(NSString *address))play;
 // Whether this device started the session at `context`: only that one adds sets to it and keeps its queue.
 - (BOOL)owns:(NSString *)context;
 // At each change of the player's state.

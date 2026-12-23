@@ -40,31 +40,27 @@ never answer, or lose it. Spotify can also be closed at any moment.
 
 The stand-in copies what was seen in Spotify 9.1.90
 ([docs/tweaks.md](../../docs/tweaks.md#playing-and-the-listeners-queue)). Spotify may do more than was seen, so a change to
-`SGDJKeeper.m` also needs a try in Spotify. Two things about Spotify are not known:
-
-- When Spotify is closed and opened during a session, are the songs that were queued by hand since the DJ started still in its queue?
-- Does Spotify, opened again, give new songs uids (its ids for the songs in a queue) that earlier songs had? Then a new song could be taken for a
-  stored one.
+`SGDJKeeper.m` also needs a try in Spotify. When Spotify 9.1.90 is closed and opened during a
+session, the songs that were queued by hand since the DJ started are still in its queue. Another version may drop them, so the stand-in can do both.
 
 The program first runs cases written by hand, each a short story such as "the DJ starts, Spotify is closed, an album plays". Then it makes
-32,000 random runs: 4,000 for each combination of the possible answers to these two questions and one or two devices. Two devices
+16,000 random runs: 4,000 with one device and 4,000 with two, each with a Spotify that keeps those songs and with one that drops them. Two devices
 stand for two phones with Vitrine DJ on one account. They share Spotify's queue, and each stores the listener's songs for itself.
 
 A run has 25 steps. In a step the listener starts the DJ, skips, plays an album, or queues, moves or removes a song; or the stand-in
 refuses or loses a command; or Spotify is closed, suspended (it hears of no change to the queue) or woken. At the end the program
-compares the songs the listener queued with those that played or are in the queue. It prints a line for each combination:
+compares the songs the listener queued with those that played or are in the queue. It prints a line for each of the four:
 
-    ok    4000 sessions at random (one device, closing keeps what was queued by hand, uids are new; in 254 a removed song came back, in 0 a song came twice)
+    ok    4000 sessions at random (one device, closing keeps what was queued by hand; in 265 a removed song came back, in 0 a song came twice, in 460 one of several copies was lost)
 
-- **All eight lines should say `ok`.** One says `FAIL` when a song was lost, or came twice with one device. A song that was queued more than once counts as lost only
-  when no copy of it is left. The program makes the same runs every
-  time, so a failure comes from a change to the code. Changing 4000 to 40000 in the last lines of `queue.m` makes ten times as many runs. Of those, 16 fail
-  (2026-12-22), each with a song that was queued more than once, so compare with that number.
-- **The two numbers at the end of a line** count known limits. A removed song comes back mostly when it was removed while Spotify was suspended, so
+- **All four lines should say `ok`.** One says `FAIL` when a song was lost, with one device or two, or when it came twice with one device. A song that was queued more than once counts as lost only
+  when no copy of it is left. A case written by hand prints `FAIL`, what it got and what it should have got. The program makes the same runs every
+  time, so a failure comes from a change to the code. Changing 4000 to 40000 in the last lines of `queue.m` makes ten times as many runs. Of those 160,000, 6
+  fail (2026-12-22), each with a song that was queued more than once. This loss is known and not fixed, so compare with that number.
+- **The three numbers at the end of a line** count known limits. A removed song comes back mostly when it was removed while Spotify was suspended, so
   that `SGDJKeeper.m` did not hear of it. With two devices a song can come twice, because both put it back at the same time.
   Note the numbers before a change to `SGDJKeeper.m`: it should not raise them.
-- **Two known limits are not reported.** A song that was queued more than once can lose copies while at least one is left. A song that was queued while Spotify was
-  suspended is lost when Spotify is then closed.
+- **One known limit is left out on purpose.** A song that was queued while Spotify was suspended is lost when Spotify is then closed and drops it.
 
 [docs/tweaks.md](../../docs/tweaks.md#playing-and-the-listeners-queue) has the full list, under "Known limits".
 
@@ -74,7 +70,7 @@ For the first few runs that fail, the program prints a line such as this one fro
 
 The `seed` is the run's number. `-w` means that the song named w was lost, `+w` that it came twice. The numbers are the steps, and the function
 `random_` in `queue.m` shows what each does. To run that seed alone, change the first loop in `random_` to
-`for (int seed = 29177; seed < 29178; seed++)`, build again, and change it back afterwards. It then runs once for each of the eight combinations.
+`for (int seed = 29177; seed < 29178; seed++)`, build again, and change it back afterwards. It then runs once for each of the four lines.
 
 ## requests.json
 

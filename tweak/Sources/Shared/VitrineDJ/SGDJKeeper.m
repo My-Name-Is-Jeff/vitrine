@@ -15,7 +15,7 @@ static NSString *address(id<SGDJQueued> song) {
     return [song.URI isKindOfClass:NSURL.class] ? [(NSURL *)song.URI absoluteString] : song.URI;
 }
 
-// Spotify's uids may start over when it is opened, so a song is known by its uid and address together.
+// A song is known by its uid and address together.
 static NSString *key(NSString *uri, NSString *uid) { return [NSString stringWithFormat:@"%@ %@", uid, uri]; }
 
 static NSSet<NSString *> *keys(NSArray<id<SGDJQueued>> *songs) {
@@ -33,7 +33,7 @@ static NSSet<NSString *> *keys(NSArray<id<SGDJQueued>> *songs) {
     NSArray<NSArray *> *_songs;
     NSArray<NSArray *> *_theirs;   // the listener's songs in the queue of another device's session
     NSArray<NSString *> *_sessions;
-    NSMutableSet<NSString *> *_started;   // since the launch
+    NSMutableDictionary<NSString *, NSNumber *> *_started;   // since the launch, with how many songs
     NSString *_context;
     BOOL _launched;            // a session comes back, and songs may have been put behind it before Spotify was closed
     BOOL _held, _later;
@@ -61,7 +61,7 @@ static NSSet<NSString *> *keys(NSArray<id<SGDJQueued>> *songs) {
     _songs = @[];
     _sessions = @[];
     _theirs = @[];
-    _started = [NSMutableSet set];
+    _started = [NSMutableDictionary dictionary];
     _old = [NSCountedSet set];
     return self;
 }
@@ -96,7 +96,7 @@ static NSSet<NSString *> *keys(NSArray<id<SGDJQueued>> *songs) {
     _save(@{kAccounts: [_accounts copy]});
 }
 
-- (BOOL)owns:(NSString *)context { return context && !_off && ([_sessions containsObject:context] || [_started containsObject:context]); }
+- (BOOL)owns:(NSString *)context { return context && !_off && ([_sessions containsObject:context] || _started[context]); }
 
 - (void)keep:(NSArray<NSArray *> *)songs {
     if ([songs isEqualToArray:_songs]) return;
@@ -291,7 +291,7 @@ static BOOL arrived(NSArray *song, NSCountedSet<NSString *> *queued) {
         _edited = NO;
         [self addEnds:NO];
         // The first of two starts in a row can be the one that plays.
-        if ([_started containsObject:context] && ![_sessions containsObject:context]) {
+        if (_started[context] && ![_sessions containsObject:context]) {
             _sessions = @[context, _sessions.lastObject];
             [self store];
         }
@@ -344,9 +344,9 @@ static BOOL arrived(NSArray *song, NSCountedSet<NSString *> *queued) {
 // A session's own id, and those it took over.
 - (NSArray<NSString *> *)ids:(NSString *)context { return [[context substringFromIndex:_mark.length] componentsSeparatedByString:@":"]; }
 
-- (void)start:(void (^)(NSString *))play { [self start:play waited:0]; }
+- (void)start:(NSUInteger)count play:(void (^)(NSString *))play { [self start:count play:play waited:0]; }
 
-- (void)start:(void (^)(NSString *))play waited:(double)waited {
+- (void)start:(NSUInteger)count play:(void (^)(NSString *))play waited:(double)waited {
     __block BOOL over = NO;
     void (^then)(SGDJQueueNow *) = ^(SGDJQueueNow *now) {
         if (over) return;
@@ -354,23 +354,23 @@ static BOOL arrived(NSArray *song, NSCountedSet<NSString *> *queued) {
         BOOL known = [self knowsAccount];
         BOOL nothing = now && !now.context && waited >= kNothing;   // right after a launch Spotify may still bring something back
         if (![self isNow:now] && !nothing) now = [self isNow:self->_last] ? self->_last : nil;
-        if (known && now) play([self addressAfter:now]);
+        if (known && now) play([self addressAfter:now count:count]);
         else if (waited >= kLimit) play(nil);
-        else [self->_player after:0.5 do:^{ [self start:play waited:waited + 0.5]; }];
+        else [self->_player after:0.5 do:^{ [self start:count play:play waited:waited + 0.5]; }];
     };
     [_player readQueue:then];
     [_player after:kLimit do:^{ if (!over) { over = YES; play(nil); } }];
 }
 
 // A new session's address, with what waits in `now` stored. It names the sessions it took the place of.
-- (NSString *)addressAfter:(SGDJQueueNow *)now {
+- (NSString *)addressAfter:(SGDJQueueNow *)now count:(NSUInteger)count {
     NSString *address = [_mark stringByAppendingString:NSUUID.UUID.UUIDString];
     if ([now.context hasPrefix:_mark]) {
         NSArray *ids = [self ids:now.context];
         if ([self owns:now.context]) ids = [ids subarrayWithRange:NSMakeRange(1, ids.count - 1)];
         for (NSString *taken in ids) address = [address stringByAppendingFormat:@":%@", taken];
     }
-    [_started addObject:address];
+    _started[address] = @(count);
     _later = NO;
     _sessions = [self owns:now.context] ? @[now.context, address] : @[address];
     _theirs = @[];
@@ -386,9 +386,18 @@ static BOOL arrived(NSArray *song, NSCountedSet<NSString *> *queued) {
     return address;
 }
 
+// Spotify puts a new session's songs in the queue in parts, and the later ones at its end.
+- (BOOL)isWhole:(SGDJQueueNow *)now {
+    if (!SGDJLeft(now.next, now.context, now.played)) return NO;
+    NSMutableSet *all = [now.played mutableCopy];
+    for (id<SGDJQueued> song in now.next) if (song.UID) [all addObject:song.UID];
+    [all filterUsingPredicate:[NSPredicate predicateWithFormat:@"SELF BEGINSWITH %@", now.context]];
+    return all.count >= _started[now.context].unsignedIntegerValue;
+}
+
 - (void)session:(SGDJQueueNow *)now {
     NSArray<id<SGDJQueued>> *next = now.next;
-    if (!_filled && _tries && !SGDJLeft(next, now.context, now.played)) {
+    if (!_filled && _tries && ![self isWhole:now]) {
         [self keep:[self songsWith:now filled:NO]];
         [self retry];
         return;
@@ -396,7 +405,7 @@ static BOOL arrived(NSArray *song, NSCountedSet<NSString *> *queued) {
     _filled = YES;
     [self keep:[self songsWith:now filled:YES]];
 
-    BOOL started = [_started containsObject:now.context];
+    BOOL started = _started[now.context] != nil;
     NSMutableArray<id<SGDJQueued>> *whole = [next mutableCopy];
     if (!_settled) {
         NSUInteger end = [next indexOfObjectPassingTest:^BOOL(id<SGDJQueued> song, NSUInteger i, BOOL *stop) { return SGDJIsAutoplay(song); }];
