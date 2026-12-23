@@ -2239,7 +2239,8 @@ and would then be shown as that line's translation. So a row whose subtitle is f
 Not translated, because their code does not call `SGL`: the names of Spotify's pages in the tab editor (a
 name becomes the tab's stored title), icon names, the Karaoke state line ("Needs its voice model"), the mock lock
 screen in the Live Activity preview, the dates on the Updates page, error text that iOS or a server wrote,
-context menus, most of the tour, and all text outside Mod Settings, including the Karaoke level in the player.
+context menus, most of the tour, and most text outside Mod Settings, including the Karaoke level in the player
+(the speed and pitch panel and the DJ's menu are translated).
 This list is not complete: the test language described below shows
 what a page leaves in English.
 
