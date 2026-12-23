@@ -563,7 +563,7 @@ Shared:
                   in, about 3 s into a launch, so SGSpotifyPreferences is nil until the playback speed (a percent, never
                   0) is set; then what Lossless and AutoMix left to do is done
     ModelDownload/ files a feature runs on, downloaded by choice: the store that downloads, checks, keeps and removes
-                  them (SGModelStore.m), and the card that shows it (SGModelPicker.m). Karaoke's voice models use it.
+                  them (SGModelStore.m), and the card that shows it (SGModelPicker.m). Karaoke's voice models and Vitrine DJ's match files use it.
                   Checked by harness/sing/download and harness/stage-page
     Sing/         Karaoke (Sing in the code and its keys), a song's vocals turned down while it plays (Sing.h lists
                   its files): the voice model Voice model chooses (spotifyglass.sing.model, read live: Best quality,
@@ -778,8 +778,8 @@ Shared:
     VitrineDJ/    a DJ made on the phone, played in Spotify's DJ screen in place of Spotify's own: the picker
                   (SGDJSets.m), what a request means (SGDJRequest.m, SGDJReading.swift), the sentences and the voice
                   that says them (SGDJLines.m, SGDJVoice.m, SGDJTalk.m), Spotify's two messages it answers (SGDJMessages.m), the
-                  sessions and hooks (VitrineDJ.x), the heading and greeting (DJLabels.x), and the region dialog closed
-                  (RegionDialog.x); see Vitrine DJ below. Checked by harness/vitrine-dj/
+                  sessions and hooks (VitrineDJ.x), the heading and greeting (DJLabels.x), the region dialog closed (RegionDialog.x),
+                  and the match files, downloaded by choice, with which songs that go together are picked (SGDJMatch.m, SGDJMatches.m); see Vitrine DJ below. Checked by harness/vitrine-dj/
 
 Native:
 
@@ -1306,6 +1306,8 @@ else is played.
 | Vitrine DJ | `spotifyglass.vitrineDJ` | off until switched on; read at launch |
 | Song requests | `spotifyglass.vitrineDJ.requests` | who picks the songs for a request: Automatic (the default), or an AI service whose key is on Vitrine settings › API keys |
 | DJ voice | `spotifyglass.vitrineDJ.voice` | a spoken sentence at the start of a set, which says what the set is and names its first song; off until switched on |
+| Song match | `spotifyglass.vitrineDJ.match` | picks songs that go together better, with a file to download; off until switched on, and it works without a restart. See [Song match](#song-match) |
+| Match file | `spotifyglass.vitrineDJ.match.file` | which of the two files: 0 for 500,000 songs (the default), 1 for 1 million |
 
 A **source** is a list the DJ picks from, such as a playlist. A **set** is the five songs it picks at
 once. A **session** is everything from the DJ's start until something else plays, and holds many sets. To Spotify it is
@@ -1324,10 +1326,12 @@ The code is in `Shared/VitrineDJ/`:
 | `SGDJLines.m`, `SGDJVoice.m` | pick the spoken sentence, and make its sound |
 | `SGDJTalk.m` | decides whether the sentence is said over the song or before it, and when it ends |
 | `SGDJMessages.m` | reads and writes Spotify's messages for starting its DJ and listing Your Library |
+| `SGDJMatch.m` | reads a match file and puts songs in order, the ones that go together best first. Foundation and zlib only, so the harness can run it on a Mac |
+| `SGDJMatches.m` | the two match files, their download and the settings |
 | `DJLabels.x` | writes the player's heading and the greeting on the DJ button's sheet |
 | `RegionDialog.x` | closes Spotify's "DJ is not available in your country" |
 
-`harness/vitrine-dj/` checks picking, the queue's order, requests, sentences, when the voice starts and stops, and messages on the Mac.
+`harness/vitrine-dj/` checks picking, the queue's order, requests, sentences, when the voice starts and stops, match files and messages on the Mac.
 
 ### Which songs play
 
@@ -1464,6 +1468,34 @@ Special cases:
   - When Spotify takes more than 15 s to add a song that the mod puts back, the mod tries again and the song can come twice.
   - Two phones that put the same songs back at the same time put them in twice.
 
+### Song match
+
+Without Song match, the DJ plays the first songs of the playlists found for a request, and any five songs of a radio. With it, the DJ first looks
+up how well those songs go together, in a file on the phone. Nothing about the songs is sent anywhere.
+
+- **The file** holds 64 numbers for each song. Songs that people put in the same playlists have similar numbers. They come from
+  [Embeat's Track2Vec](https://huggingface.co/GD-Studio/embeat-track2vec) (MIT). `harness/vitrine-dj/song_match.py` makes two files of it: the
+  500,000 songs that are in the most playlists (14.1 MB), and all 1,093,603 (30.8 MB). Songs released later are not in them.
+- **Picking:** the DJ takes the average of the songs it could play, leaves out the quarter farthest from it, and takes the average again. A request then plays
+  the songs nearest to that first. A radio plays five at random from its nearest third. A song that is not in the file goes in the middle
+  of the order. When the file has fewer than 8 of the songs, the DJ picks as it does without it.
+- **Where it is used:** requests that are answered with playlists, requests for songs like another one, and radios. An artist's songs, an album and one named
+  song are what was asked for already.
+- **Cost:** nothing stays in memory. A match reads the file once: 7 ms with the small file and 14 ms with the large one on a Mac, with about 3 MB of memory while it
+  runs. In the simulator it took 31 and 46 ms with the large one.
+- **Does it help?** In a blind test on 2026-12-23, two judges counted how many of five songs fit. 145 sets were compared:
+
+  | | Without | 500,000 songs | 1 million songs |
+  |---|---|---|---|
+  | 123 requests | 4.19 | 4.56 | 4.56 |
+  | 22 radios of artists | 3.09 | 3.59 | 3.34 |
+
+  The large file is no better than the small one: for radios the difference between them is within chance. So the settings show no quality meter.
+- **The download is not public yet** (2026-12-23). `SGDJMatches.m` names a Hugging Face repository, `My-Name-Is-Jeff/vitrine-dj`, that does not exist, so a download
+  fails until the two files are uploaded there, as `song-match-500k/songs.vsm` and `song-match-1m/songs.vsm`. Upload the files whose SHA-256 is in
+  `SGDJMatches.m`: a new run of the script can give other bytes. On a build with FLEX, a file put in
+  `Library/Application Support/Vitrine/DJ/dev/song-match-500k/` is used without a download.
+
 ### The voice
 
 With DJ voice on, the DJ introduces each set: it says what the set is, then which song starts it, such as "Here are a few songs you already know.
@@ -1517,6 +1549,7 @@ was closed. The voice was not heard, because that version left the sentence out 
 | The DJ adds its next five songs when few are left | works | works |
 | Requests, with Song requests on Automatic | works | only "songs like Radiohead" and "more like this", which work |
 | Radios of artists and songs come after Familiar sets, with a sentence that names the artist or song | not run | works |
+| Song match: download, pause, resume, a request and a radio picked with the 1 million songs | not run | works, with the files on a server on the Mac |
 | The voice introduces a set, over the first bars or before the song | not run with the current code | works, not heard |
 | A pause, a skip, a new start or a jump in the song ends the voice, and the music is back | not run | works |
 | The listener's queue comes back, in order and with no song twice, when an album is played after the DJ | works | works |

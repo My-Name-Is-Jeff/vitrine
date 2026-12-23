@@ -1,6 +1,6 @@
 // The card of a store of downloads (SGModelStore.h): its models on a segmented control over one card for the one chosen, with
 // what it is, its download and its removal. Karaoke's Voice model (Shared/Sing/SGSingModelPicker.m) and Vitrine DJ's song
-// match (Shared/VitrineDJ/SGDJMatchPicker.m) subclass it for their words.
+// match (Shared/VitrineDJ/SGDJMatches.m) subclass it for their words.
 #import <UIKit/UIKit.h>
 #import "SGModelStore.h"
 
@@ -30,9 +30,9 @@ void SGModelAsk(NSString *title, NSString *message, NSString *action, BOOL destr
 // Starts with `failure`, what the last try failed on, or nothing.
 - (NSString *)downloadMessageAfter:(NSString *)failure;
 @property (nonatomic, readonly) NSString *switchMessage;   // another model chosen while one comes in
-@property (nonatomic, readonly) NSString *removeName;      // the button
-@property (nonatomic, readonly) NSString *removeTitle, *removeMessage;
-@property (nonatomic, readonly) NSString *othersMessage;
+// The chosen model's removal and that of the others: the button, and its question.
+@property (nonatomic, readonly) NSString *removeName, *removeTitle, *removeMessage;
+@property (nonatomic, readonly) NSString *othersName, *othersTitle, *othersMessage;
 // Before the chosen model is removed.
 - (void)willRemove;
 @end

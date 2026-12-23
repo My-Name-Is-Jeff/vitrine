@@ -19,6 +19,7 @@ The program in this directory checks, on the Mac and without Spotify:
   as a wrong guess (`SGDJRequest.m`)
 - which sentence the DJ says, and how titles and names go into it (`SGDJLines.m`)
 - whether the DJ says its sentence over the first bars of a song or before the song starts, and that the music always gets its sound back (`SGDJTalk.m`, checked by `talk.m`; see below)
+- which songs go together best by a match file, and that a damaged file does no harm (`SGDJMatch.m`, checked by `match.m` with a small file it makes)
 - that Vitrine recognises the two messages with which Spotify's app starts its DJ and lists Your Library, and answers
   them itself (`SGDJMessages.m`)
 
@@ -101,6 +102,11 @@ After each case the music must have its sound again. The cases are:
 
 Each check prints `ok` or `FAIL` and what it is about. All cases run twice. iOS takes sound in short pieces, and Spotify can label a piece as silence.
 In one of the two runs the stand-in sets that label on silent pieces, in the other it does not, and the voice has to be heard in both.
+
+## song_match.py
+
+Song match is a setting of the DJ's that needs a file to download. This script makes the two files from Embeat's Track2Vec, a published model of
+which songs people put in the same playlists. Its first comment says how to run it. [Song match](../../docs/tweaks.md#song-match) in docs/tweaks.md says what the files are for and where they go.
 
 ## requests.json
 

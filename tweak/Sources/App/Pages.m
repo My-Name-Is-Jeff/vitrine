@@ -23,6 +23,7 @@
 #import "Native/Player/NowPlaying.h"
 #import "Shared/LiveActivity/LiveActivity.h"
 #import "Shared/Lossless/SGLossless.h"
+#import "Shared/VitrineDJ/SGDJMatches.h"
 #import "Shared/VitrineDJ/VitrineDJ.h"
 #import "Redesigned/Lyrics/LyricsText.h"
 #import "Redesigned/Lyrics/LyricsLook.h"
@@ -253,7 +254,9 @@ UIViewController *SGDJSettingsPage(void) {
         SGKillRow(@"DJ beta badge", @"ios-home-evopage-impl.dj_mdc_beta_badge_enabled"),
     ]];
     NSString *heading = SGRedesignedUIStored() ? @"On Home" : @"Hide on Home";   // the native switches are on to hide
-    NSMutableArray *sections = [NSMutableArray arrayWithArray:@[SGVitrineDJSettingsSection(), SGDJSettingsSection(), SGSection(heading, home)]];
+    NSMutableArray *sections = [NSMutableArray arrayWithObject:SGVitrineDJSettingsSection()];
+    [sections addObjectsFromArray:SGDJMatchSettingsSections()];
+    [sections addObjectsFromArray:@[SGDJSettingsSection(), SGSection(heading, home)]];
     SGModSection *labs = SGDJLabsSection();
     if (labs) [sections addObject:labs];
     return [[SGModPage alloc] initWithTitle:@"DJ" intro:SGRestartNote sections:sections footer:nil];

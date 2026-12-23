@@ -17,6 +17,10 @@
 // The voice, off until switched on.
 #define SGKeyVitrineDJVoice @"spotifyglass.vitrineDJ.voice"
 
+// Song match (SGDJMatches.h), off until switched on, and which file it uses: 0 for 500,000 songs, 1 for 1 million.
+#define SGKeyVitrineDJMatch @"spotifyglass.vitrineDJ.match"
+#define SGKeyVitrineDJMatchFile @"spotifyglass.vitrineDJ.match.file"
+
 // Whether it is switched on and this Spotify has all it needs.
 BOOL SGVitrineDJOn(void);
 

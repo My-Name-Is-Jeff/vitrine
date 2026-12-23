@@ -130,6 +130,13 @@ static UIView *separator(void) {
     return self;
 }
 
+// A button knows that its title wraps only once it has been laid out at its width, and the row is measured before that.
+- (CGSize)systemLayoutSizeFittingSize:(CGSize)size withHorizontalFittingPriority:(UILayoutPriority)horizontal verticalFittingPriority:(UILayoutPriority)vertical {
+    if (self.bounds.size.width != size.width) self.bounds = CGRectMake(0, 0, size.width, self.bounds.size.height);
+    [self layoutIfNeeded];
+    return [super systemLayoutSizeFittingSize:size withHorizontalFittingPriority:horizontal verticalFittingPriority:vertical];
+}
+
 - (UIButton *)redButton:(SEL)action {
     // A configuration, so a title that wraps makes the button taller.
     UIButtonConfiguration *look = [UIButtonConfiguration plainButtonConfiguration];
@@ -248,7 +255,7 @@ static UIView *separator(void) {
     _remove.hidden = _removeLine.hidden = !removable;
     _others.hidden = _othersLine.hidden = others <= 0;
     [self title:self.removeName on:_remove];
-    [self title:[NSString stringWithFormat:@"%@ · %@", SGL(@"Remove the other models"), SGModelBytes(others)] on:_others];
+    [self title:[NSString stringWithFormat:@"%@ · %@", self.othersName, SGModelBytes(others)] on:_others];
 
     if (!resize) return;
     if (UIAccessibilityIsReduceMotionEnabled()) [UIView performWithoutAnimation:^{ [self invalidateIntrinsicContentSize]; }];
@@ -317,7 +324,7 @@ static UIView *separator(void) {
 }
 
 - (void)removeOthersTapped {
-    SGModelAsk(SGL(@"Remove the other models?"), self.othersMessage, SGL(@"Remove"), YES, ^{
+    SGModelAsk(self.othersTitle, self.othersMessage, SGL(@"Remove"), YES, ^{
         [self.store removeOthers];
         [self refresh];
         self->_changed();
@@ -338,6 +345,8 @@ static UIView *separator(void) {
 - (NSString *)removeName { return nil; }
 - (NSString *)removeTitle { return nil; }
 - (NSString *)removeMessage { return nil; }
+- (NSString *)othersName { return nil; }
+- (NSString *)othersTitle { return nil; }
 - (NSString *)othersMessage { return nil; }
 - (void)willRemove {}
 

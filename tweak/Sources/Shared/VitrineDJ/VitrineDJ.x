@@ -19,6 +19,7 @@
 #import "Shared/Player/PlayerState.h"
 #import "Shared/SpotifyMetadata/SpotifyMetadata.h"
 #import "PlayerQueue.h"
+#import "SGDJMatches.h"
 #import "SGDJMessages.h"
 #import "SGDJRequest.h"
 #import "SGDJSets.h"
@@ -29,7 +30,7 @@ static NSString *const kDaylist = @"spotify:playlist:37i9dQZF1EP6YuccBxUcC1";
 static NSString *const kSearch = @"spotify:search:";
 static NSString *const kRequest = @"vitrine:request";
 static NSString *const kMost = @"vitrine:most-played";
-enum { kRecent = 300, kMostPlayed = 50, kGiveUpAfter = 3, kAISongs = 15, kCrossfade = 15, kTrackName = 2, kTrackArtist = 4, kArtistID = 1, kArtistName = 2 };
+enum { kRecent = 300, kMostPlayed = 50, kGiveUpAfter = 3, kAISongs = 15, kMatchedOfList = 50, kCrossfade = 15, kTrackName = 2, kTrackArtist = 4, kArtistID = 1, kArtistName = 2 };
 
 @interface SGDJReading : NSObject   // SGDJReading.swift
 + (void (^)(void))of:(NSString *)request done:(void (^)(SGDJReading *reading))done;
@@ -280,7 +281,12 @@ static void setFrom(SGDJSource *source, NSUInteger failures, SetDone done) {
             if (tracks.count >= SGDJSetMinimum) {
                 source.tracks = tracks;
                 source.name = SGDJNameIn(json);
-                setFrom(source, failures, done);
+                if (source.kind != SGDJKindRadio) { setFrom(source, failures, done); return; }
+                SGDJMatch(tracks, NO, ^(NSArray<NSString *> *nearest) {
+                    if (nearest) source.tracks = nearest;
+                    source.matched = nearest != nil;
+                    setFrom(source, failures, done);
+                });
                 return;
             }
             SGLog(@"vitrine dj: nothing from %@", logged(source));
@@ -467,6 +473,21 @@ static void nothingElse(NSString *said) {
     [SGAlbumQueueNotice showIn:nil title:filled(@"Nothing else fits “%@”", said) detail:SGL(@"Ask for it in other words.") symbol:@"exclamationmark.circle"];
 }
 
+// Plays the songs that `choice` was found to have.
+static void playFound(SGDJChoice *choice, NSArray<NSString *> *songs, NSUInteger start) {
+    [sTried addObjectsFromArray:choice.sources];
+    if (choice.first) [sTried addObject:choice.first];
+    NSMutableArray *details = [NSMutableArray array];
+    NSMutableArray *names = [NSMutableArray array];
+    for (NSString *source in choice.sources) if (choice.lists[source]) [names addObject:choice.lists[source]];
+    if (names.count) [details addObject:[names componentsJoinedByString:@", "]];
+    if (sWithout) [details insertObject:filled(@"Without %@", sWithout) atIndex:0];
+    // "You asked for Hello, so let's start with Hello" says it twice.
+    NSString *asked = choice.heard == SGDJHeardSong || choice.heard == SGDJHeardLike ? nil : choice.name;
+    playRequest(start, songs, choice, asked, filled(choice.heard == SGDJHeardLike ? @"Playing songs like %@" : @"Playing %@", choice.name),
+                details.count ? [details componentsJoinedByString:@" · "] : nil);
+}
+
 // Plays what `said` was understood as. A request for songs that Spotify does not list says so, and what plays goes on.
 static void playChoice(SGDJChoice *choice, NSString *said, NSUInteger start) {
     each(choice.sources, ^(NSString *source, void (^answer)(id)) {
@@ -480,17 +501,15 @@ static void playChoice(SGDJChoice *choice, NSString *said, NSUInteger start) {
             else [SGAlbumQueueNotice showIn:nil title:filled(@"Nothing found for “%@”", said) detail:SGL(@"Try an artist, a song, a mood or a genre.") symbol:@"exclamationmark.circle"];
             return;
         }
-        [sTried addObjectsFromArray:choice.sources];
-        if (choice.first) [sTried addObject:choice.first];
-        NSMutableArray *details = [NSMutableArray array];
-        NSMutableArray *names = [NSMutableArray array];
-        for (NSString *source in choice.sources) if (choice.lists[source]) [names addObject:choice.lists[source]];
-        if (names.count) [details addObject:[names componentsJoinedByString:@", "]];
-        if (sWithout) [details insertObject:filled(@"Without %@", sWithout) atIndex:0];
-        // "You asked for Hello, so let's start with Hello" says it twice.
-        NSString *asked = choice.heard == SGDJHeardSong || choice.heard == SGDJHeardLike ? nil : choice.name;
-        playRequest(start, songs, choice, asked, filled(choice.heard == SGDJHeardLike ? @"Playing songs like %@" : @"Playing %@", choice.name),
-                    details.count ? [details componentsJoinedByString:@" · "] : nil);
+        // An artist's songs, an album and a song's radio after it are what was asked for already.
+        if (choice.heard != SGDJHeardPlaylists && choice.heard != SGDJHeardLike) { playFound(choice, songs, start); return; }
+        // The same share of each list, or a long one alone would say what goes together.
+        NSMutableArray<NSArray<NSString *> *> *tops = [NSMutableArray array];
+        for (NSArray *list in lists) [tops addObject:lists.count > 1 ? [list subarrayWithRange:NSMakeRange(0, MIN(list.count, (NSUInteger)kMatchedOfList))] : list];
+        SGDJMatch(SGDJTurns(tops), YES, ^(NSArray<NSString *> *nearest) {
+            if (start != sStart) return;
+            playFound(choice, nearest ? [NSOrderedSet orderedSetWithArray:[nearest arrayByAddingObjectsFromArray:songs]].array : songs, start);
+        });
     });
 }
 

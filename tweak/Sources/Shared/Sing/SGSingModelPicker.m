@@ -57,6 +57,8 @@ static BOOL untestedChip(void) {
 - (NSString *)removeMessage {
     return [NSString stringWithFormat:SGL(@"It frees %@. Karaoke needs it again to turn the vocals down."), SGSingModelInUseSizeText()];
 }
+- (NSString *)othersName { return SGL(@"Remove the other models"); }
+- (NSString *)othersTitle { return SGL(@"Remove the other models?"); }
 - (NSString *)othersMessage {
     return [NSString stringWithFormat:SGL(@"Karaoke uses only the chosen model. Removing the others frees %@, and choosing one again downloads it again."),
             SGModelBytes(self.store.otherBytes)];

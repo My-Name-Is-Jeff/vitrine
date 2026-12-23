@@ -1,6 +1,7 @@
 // Checks what Vitrine DJ picks (SGDJSets.m) and the Spotify messages it reads and edits (SGDJMessages.m).
 #import "Shared/AdBlock/Protobuf.h"
 #import "queue.h"
+#import "match.h"
 #import "talk.h"
 #import "Shared/VitrineDJ/SGDJMessages.h"
 #import "Shared/VitrineDJ/SGDJRequest.h"
@@ -363,6 +364,7 @@ int main(int argc, const char **argv) {
         CHECK(others && !again, "after two skips %lu of them have something else that fits, never what was skipped", (unsigned long)others);
         CHECK(requests.count && right == requests.count, "%lu of %lu requests are understood", (unsigned long)right, (unsigned long)requests.count);
         sFailed += DJTalkChecks();
+        sFailed += DJMatchChecks();
         sFailed += DJQueueChecks();
         printf(sFailed ? "%d FAILED\n" : "all passed\n", sFailed);
     }

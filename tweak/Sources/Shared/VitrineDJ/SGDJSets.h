@@ -22,6 +22,7 @@ enum { SGDJSetSize = 5, SGDJSetMinimum = 3 };
 @property (nonatomic, copy) NSString *seed, *seedName;   // of a radio: the song or artist it is made from, and its name when that is known
 @property (nonatomic, copy) NSString *first;   // starts the source's first set, played lately or not
 @property (nonatomic) double share;   // its chance beside the others of its kind, 1 unless set
+@property (nonatomic) BOOL matched;   // `tracks` has the ones that go together best first (SGDJMatch.h): a set is picked from the nearest third
 @property (nonatomic) BOOL ordered;   // an album, played from its start in its order
 @property (nonatomic) BOOL spent;   // too few songs left that were not played lately
 @property (nonatomic) BOOL missed;   // did not load for the set being picked

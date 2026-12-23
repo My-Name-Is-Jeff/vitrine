@@ -53,8 +53,9 @@ NSArray<NSString *> *SGDJPickSongs(SGDJSource *source, NSSet<NSString *> *recent
         [left removeObject:source.first];
         source.first = nil;
     } else if (left.count < SGDJSetMinimum) return songs;
-    while (songs.count < SGDJSetSize && left.count) {
-        NSUInteger i = MIN((NSUInteger)(random() * left.count), left.count - 1);
+    NSUInteger from = source.matched ? MAX((NSUInteger)SGDJSetSize, left.count / 3) : left.count;
+    for (; songs.count < SGDJSetSize && left.count; from--) {
+        NSUInteger count = MIN(from, left.count), i = MIN((NSUInteger)(random() * count), count - 1);
         [songs addObject:left[i]];
         [left removeObjectAtIndex:i];
     }
