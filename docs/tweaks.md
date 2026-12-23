@@ -281,11 +281,14 @@ Shared:
                   the words around it are the same, within 8 s; a word no source has stays starred. Only the stars
                   change: timing, backing vocals, translation and credit stay. The words are put in the kept answer
                   and in the lines shown (SGKaraokeTakeWords, copies as for translations), so the lock screen, the Live
-                  Activity and sharing have them too. In the native look, Spotify's own page shows them from the
-                  next time it asks for the song's lyrics. The saved file holds both versions, so the switch works both ways without asking
+                  Activity and sharing have them too. Spotify reads the text of its own page once, for
+                  the page and for the line under the cover (both looks), so while a word of that text is being looked for the
+                  answer to its request waits, at most until 2 s after the server's reply (kWordsWait in LyricsHook.x; the
+                  player gives the lyrics card 5 s). The mod's own lyrics view never waits. Words that come later are on
+                  Spotify's page from the next time it asks for the song's lyrics. The saved file holds both versions, so the switch works both ways without asking
                   a source, and a date before which no source is asked about the song's stars again: 30 days, or one day when
-                  a request failed. Imported files are never changed. Checked on the Mac by harness/lyrics-words/ and
-                  harness/lyrics-walk/.
+                  a request failed. Imported files are never changed. Checked on the Mac by harness/lyrics-words/,
+                  harness/lyrics-walk/ and harness/lyrics-reply/ (the wait).
     LyricsTranslation/ a song's lines translated from the lyrics' corner menu, for the lines no source translated, three
                   ways, each its own item: on the iPhone by Apple's Translate (iOS 26, the song's language told by
                   NaturalLanguage, both languages downloaded: a missing pair brings up Apple's download sheet, and if they are

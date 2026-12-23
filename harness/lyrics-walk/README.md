@@ -44,5 +44,5 @@ redesigned player's ⋯ (`LyricsPick.m`, issue #67). Every source is answered by
 outside the Claude Code sandbox: the sandbox blocks the atomic file writes the saved lyrics use, and the
 first saved-lyrics check then fails.
 
-It does not cover the sources' own requests, Spotify's own lines weighed against the walk's (LyricsHook.x),
-or the menu.
+It does not cover the sources' own requests, what Spotify's request is answered with (LyricsHook.x, see
+`../lyrics-reply/`), or the menu.

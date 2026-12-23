@@ -1,10 +1,11 @@
 // The words the winning source stars out, filled in from the other sources (LyricsWordMatch.m) once the lyrics show.
 //
-// Nothing waits for them: the walk's answer goes out as it is, and only when it has a starred word are the other
-// sources asked, one after another in the user's order until every word is filled, those the walk or the player's ⋯
-// already asked not again. The result keeps the lines as the source gave them beside the filled ones, so the switch
-// goes both ways at once, and both go into the saved lyrics with the date the sources may be asked about the stars
-// again. The credit stays: the timing is still the first source's.
+// The lyrics do not wait for them: the walk's answer goes out as it is, and only when it has a starred word are the
+// other sources asked, one after another in the user's order until every word is filled, those the walk or the
+// player's ⋯ already asked not again. The one thing that waits, and not for long, is the text of Spotify's own page,
+// which Spotify reads once (SGLyricsWaitForWords). The result keeps the lines as the source gave them beside the
+// filled ones, so the switch goes both ways at once, and both go into the saved lyrics with the date the sources may
+// be asked about the stars again. The credit stays: the timing is still the first source's.
 //
 // Main queue only, but for the matching.
 #import "Core/SGCore.h"
@@ -160,6 +161,22 @@ void SGLyricsFetchFilled(NSString *trackID, void (^done)(SGLyricsResult *result)
         if (result && fill.result == result) [fill.waiting addObject:^{ done(result); }];
         else done(result);
     });
+}
+
+void SGLyricsWaitForWords(NSString *trackID, SGLyricsResult *result, NSTimeInterval most, void (^done)(void)) {
+    SGWordFill *fill = sg_fills[trackID];
+    if (!result || fill.result != result || !SGLyricsMaskedWords(result.texts)) {
+        done();
+        return;
+    }
+    __block BOOL over = NO;
+    void (^once)(void) = ^{
+        if (over) return;
+        over = YES;
+        done();
+    };
+    [fill.waiting addObject:once];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(most * NSEC_PER_SEC)), dispatch_get_main_queue(), once);
 }
 
 void SGLyricsUseWords(NSString *trackID, SGLyricsResult *result) {

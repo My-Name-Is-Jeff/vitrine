@@ -238,6 +238,9 @@ NSArray<NSString *> *SGLyricsFilledTexts(NSArray<NSString *> *texts, NSArray<NSN
 void SGLyricsFillWords(NSString *trackID, SGLyricsResult *result, SGLyricsQuery *query, NSDictionary<NSString *, id> *answers);
 // SGLyricsFetch for lyrics that are saved or sent on rather than shown: `done` once the words are in as well.
 void SGLyricsFetchFilled(NSString *trackID, void (^done)(SGLyricsResult *result));
+// `done` once the words being looked for in `result`, the track's kept answer, are in, or `most` seconds have passed;
+// at once when its page's text has no starred word or none is being looked for. Main queue.
+void SGLyricsWaitForWords(NSString *trackID, SGLyricsResult *result, NSTimeInterval most, void (^done)(void));
 // The filled or the given words, as the switch is now, in the result and in the lines shown for the track; the same
 // for every kept answer, with the playing song's words looked for when it was switched on. Main queue.
 void SGLyricsUseWords(NSString *trackID, SGLyricsResult *result);
