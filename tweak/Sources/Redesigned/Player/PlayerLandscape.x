@@ -1,6 +1,6 @@
 // Player redesign: the player turns sideways with the phone onto a landscape screen of its own, laid out as the Music
 // app's is and in the shares of michaelmelita1's design (PR 199). The cover, or its clip, fills the screen's leading
-// side from edge to edge and melts into the field (PlayerLandscapeCover.m). The trailing side has the title and the
+// side from edge to edge and fades into the field (PlayerLandscapeCover.m). The trailing side has the title and the
 // artist with the add button and the ⋯, then the progress bar, the controls and the volume, or the lyrics in their
 // place, and the lyrics, Connect and queue buttons along the bottom.
 //
@@ -259,12 +259,11 @@ static id<SPTPlayer> player(void) {
         button.center = CGPointMake(round(x), y);
     };
 
-    // A phone always ends up on its side: the picture is laid out for that from the first pass, upright still, so it is
-    // drawn by the time the screen has turned, and not drawn anew as the screen turns back.
+    // A phone always ends up on its side: the picture is laid out for that from the first pass, upright still, so it does
+    // not change size as the screen turns.
     BOOL upright = [self upright];
     CGFloat tall = upright ? width : height, picture = MIN(tall, round((upright ? height : width) * kColumnLeft * kCoverShare));
-    _cover.pictureWidth = picture;
-    _cover.frame = CGRectMake(0, 0, ceil(picture * SGRLandscapeCoverReach), tall);
+    _cover.frame = CGRectMake(0, 0, picture, tall);
 
     // The glyphs stand on the column's two edges, the 44pt squares they are touched in past them.
     CGFloat headMiddle = _lines ? round(kLinesHeadRow * rows) : row(kHeadRow);

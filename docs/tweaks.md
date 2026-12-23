@@ -822,9 +822,8 @@ Redesigned:
                   the view in the simulator against harness/player/ (`visualiser`).
                   The player turns sideways with the phone onto a screen of its own (PlayerLandscape.x). That screen
                   is a separate window above Spotify's, and only it allows landscape, so Spotify's own windows stay
-                  upright. The cover or its clip is on the leading side from edge to edge and melts into the field
-                  (PlayerLandscapeCover.m: the picture's mirror image goes on past its edge under a growing blur,
-                  which is drawn once for each picture off the main thread, so no frame has blur work). Beside it are
+                  upright. The cover or its clip is on the leading side from edge to edge and fades into the field
+                  toward the controls (PlayerLandscapeCover.m, one gradient mask, no blur). Beside it are
                   the title, the progress bar (PlayerScrubber.m), the controls and the volume, or the lyrics in their
                   place. It opens as the phone turns with the player open, or as the player opens on a phone already
                   on its side; not under a sheet, nor over Spotify's music video unless the lyrics are open, and on an
