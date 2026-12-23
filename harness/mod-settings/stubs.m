@@ -88,12 +88,13 @@ SGModRow *SGMotionSourcesRow(void) { return SGStatRow(@"Sources", ^NSString *{ r
 // Rows, sections, search words and pages added to Mod Settings since: the same stand-ins. The add-on is current
 // and offers nothing for the lock screen.
 ROW(SGAIBadgesRow) ROW(SGLockScreenArtistInTitleRow) ROW(SGLockScreenTranslationRow) ROW(SGLyricsRhymesRow)
-ROW(SGLyricsRomanisedReplaceRow) ROW(SGRLyricsHideRow) ROW(SGRSearchCodesRow) ROW(SGRSearchCompletionRow)
+ROW(SGLyricsRomanisedReplaceRow) ROW(SGLyricsFuriganaRow) ROW(SGRLyricsHideRow) ROW(SGRSearchCodesRow) ROW(SGRSearchCompletionRow)
 ROW(SGRSearchResultColorRow) ROW(SGRSearchTopCardRow)
 PAGE(SGLanguagePage) PAGE(SGRLibrarySettingsPage)
 NSString *SGLanguageSummary(void) { return @"English"; }
 SGModSection *SGDJLabsSection(void) { return SGSection(nil, @[]); }
 SGModSection *SGDJSettingsSection(void) { return SGSection(nil, @[]); }
+NSArray<SGModSection *> *SGDJMatchSettingsSections(void) { return @[]; }
 SGModSection *SGVitrineDJSettingsSection(void) { return SGSection(nil, @[]); }
 NSArray<NSString *> *SGDSPSettingsSearchTerms(void) { return @[]; }
 NSArray<NSString *> *SGRNavbarSearchTerms(void) { return @[]; }

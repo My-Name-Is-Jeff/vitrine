@@ -188,7 +188,9 @@ Shared:
                   times (KaraokeTiming.m, which splits Thai, Lao, Khmer and Burmese at the system's dictionary words), which line to name where two voices sing at once (the one that came in first,
                   for the lock screen and the Live Activity), a line in another alphabet in Latin letters, offline by Apple's
                   transforms, kanji read the Japanese way in a song with kana (Romanise.m; checked on the simulator by
-                  harness/lyrics' -romanise), the search for the words that rhyme, which the redesign's lyrics view colors when the
+                  harness/lyrics' -romanise), how a Japanese song's kanji read, for Furigana (Furigana.m; checked on the Mac by
+                  harness/lyrics-furigana/), kanji that a source writes with a look-alike radical's code point put as the ordinary
+                  ones as a word is made (SGKaraokeWord), the search for the words that rhyme, which the redesign's lyrics view colors when the
                   Lyrics page's Highlight rhymes is on (Rhymes.m: English lyrics, on the phone, from the table Rhymes.bin that
                   scripts/make-rhymes.py makes; checked on the Mac by harness/rhymes/), and the Lyrics page's parts. Lines are kept in time order
                   whatever order a source lists them in. The Lyrics page's Delay (Timing, 0 to 1000 ms, either look)
@@ -633,7 +635,10 @@ Shared:
                   separator-light.mlmodelc, 31 MB, more of the voice left in and the music dipping under it; Instruments is
                   SCNet, MIT, exported in float16 by harness/sing/export_stems.py: separator-stems.mlmodelc, 22 MB, which finds
                   the drums and the bass besides the vocals, so the page shows a level for each and for the rest of the song
-                  (SGSingSeparator tells from the name of a model's output which kind it is and which STFT it takes); all three from the same Hugging Face repo, each with its own pins, staging folder, resume data and paused
+                  (SGSingSeparator tells from the name of a model's output which kind it is and which STFT it takes); Combined has no files of its own and
+                  runs two of them for each window, Best quality and then Instruments on what that leaves, so it has Instruments' levels,
+                  needs both downloads (232 MB, only the missing one fetched) and counts both models' time as the window's; the three from
+                  the same Hugging Face repo, each with its own pins, staging folder, resume data and paused
                   bytes; on a FLEX build a copy of the chosen one in Sing/dev/<its folder> comes first; a switch
                   stops a running download, keeping what came in, and Sing.x loads the chosen model at once, no
                   restart, or lets the old one go if the chosen one is not downloaded) downloaded and checked file by
@@ -644,7 +649,7 @@ Shared:
                   (SGSingRemoveOldModel, which logs the space freed), Sing moving to the new one at its next load;
                   loaded only while Spotify
                   is active (SGSingLoader.m), on any iPhone with iOS 18, a CPU copy first and warmed, only with 1 GB left to the
-                  process (0.4 GB for Light and Instruments, and 1.6 or 0.65 GB beside a load still out; no floor on the iPhone's memory: both copies warm add 0.1 GB of footprint), then on Automatic, where the iPhone has a
+                  process (0.4 GB for Light and Instruments, and 1.6 or 0.65 GB beside a load still out, Combined wanting both its models' room; no floor on the iPhone's memory: both copies warm add 0.1 GB of footprint), then on Automatic, where the iPhone has a
                   Neural Engine, a Neural Engine copy of the same model beside it, which takes every window once it is
                   in, in the background too, each load with a deadline and kept a minute after the mic goes off; the
                   Neural Engine copy loads only with 0.5 GB left to the process (0.25 GB for Light and Instruments), its first load after every install
@@ -707,7 +712,7 @@ Shared:
                   of its own, apart from the Karaoke mic, also for a user carried over from Spatial voice. Moved, a part's
                   middle is panned at equal power, the far ear up to 0.65 ms late and low-passed, louder near and quieter
                   far; under 150 Hz all but the voice stays in the middle. The Light and Best quality models give the voice
-                  alone, so the rest is one part, the band. The venues (Voice only, Studio, Club, Concert hall, Open air;
+                  alone, so the rest is one part, the band; Instruments and Combined give every part. The venues (Voice only, Studio, Club, Concert hall, Open air;
                   stored by number) are early reflections and a feedback delay network of Vitrine's own. Head tracking turns
                   the whole stage off HeadGestures' yaw and a front that follows the head (Recenter, 5 s unless set), and
                   stands down for iOS's own spatial audio, which the line under the drawing then says, as it does with
@@ -1015,7 +1020,7 @@ Redesigned:
                   in points of a 440 wide screen. Every drawing is made in code, once, off the main thread
                   (SkinTextures.m). What moves is Core Animation at 15 to 30 frames a second, and stops when the song is paused,
                   the player hidden, opening or closing, the phone hot, or with Low Power Mode or Reduce Motion. While a style shows, the
-                  field, the clip and the visualizer under it stop, and the cover does not fly between the bar and the player. With
+                  field, the clip and the visualizer under it stop, the cover does not fly between the bar and the player, and the lyrics page fades in and out in place (PlayerLyrics.x). With
                   Standard no hook of PlayerSkin.x is installed
                   App looks (AppLook.h lists their files), picked on the Appearance page and read at launch: Home, Library, the
                   tab bar and the now playing bar drawn as something else, with every other screen as it is. A look is one SGRLook
@@ -1047,6 +1052,15 @@ Redesigned:
                   Objective-C and knows only Spotify's lines, and these can come from another source. With the Lyrics page's Romanized lyrics on, a line in another alphabet has the same
                   again in Latin letters right under its words (the source's own pronunciation where it is hidden, none
                   where it shows), before the translation, at the pronunciation's size, lit with its line but never swept.
+                  With the Lyrics page's Furigana on (`spotifyglass.lyricsFurigana`, off by default), small hiragana sit
+                  over the kanji of a Japanese song: over the kanji alone, never over okurigana. A song counts as Japanese when
+                  at least a fifth of its kana and kanji are kana, so a Chinese song has none. The reading is
+                  taken from the source's own pronunciation where the line has one that fits, else from the
+                  system's tokenizer, off the main thread before the lines are measured, and kept on each line.
+                  Only a row with a reading is taller. A reading belongs to its word's view, so it dims, lights,
+                  rises and waves with it. It is squeezed where it would run into the next one, so words and row breaks
+                  stay as they are without it. VoiceOver leaves it out. Share cards, Picture in Picture, the lock
+                  screen and the Live Activity do not show it.
                   With the Lyrics page's Highlight rhymes on (`spotifyglass.lyricsRhymes`, off by default), words of
                   English lyrics that rhyme share one of six colors, each on a chip of it: the ends of lines at most
                   four apart, or two where they only nearly rhyme (time, line), and the words inside those lines that
@@ -1151,7 +1165,11 @@ Redesigned:
                   misc.scdn.co and cached, is drawn as a playlist's cover is. Liked Songs colors (the Library page,
                   `spotifyglass.redesign.liked.colors`, applies at once) picks a gradient instead from picture cards, drawn here with the white
                   heart and no download: five of the mod's or one from the accent color (`SGRLikedSongsPicture`). 0, the
-                  default, is Spotify's picture. Spotify's own views of it (Your Library, Home) keep Spotify's.
+                  default, is Spotify's picture. LikedCovers.x puts the same colors on every cover Spotify shows of Liked Songs
+                  (Home, Your Library, Search, the Saved in sheet): `SPTImageLoaderImplementation` hands each loaded image to its
+                  view in one method, where the one from `/liked-songs/` is exchanged, after Spotify's caches. Covers already
+                  loaded when a color is picked are found by comparing a 10 px thumbnail with the cover before, since
+                  Home redraws its images with round corners. Spotify's Home Screen widget keeps Spotify's picture.
                   The page of the songs the user liked by one artist (CollectionArtist) is Liked Songs' header kit
                   with no cover and goes through the same files: the artist's photo for a cover, found through
                   Spotify's public oEmbed by the id in the page's link and kept a week in Caches, with the header's height
@@ -2006,16 +2024,16 @@ Typewriter), each weight taken as the family's nearest face; and Your fonts, the
 together) added from Files, refused when their faces name more than one family, copied to Application Support/Vitrine/Font
 and registered again at each launch, each weight taken as the family's nearest face, Spotify's font coming back when
 the files are gone. Swiping the row deletes the family. An import from before families (one file under
-spotifyglass.font.file) moves to spotifyglass.font.files and the family name on first use. Then come the App icon and AI badges. Everything else on the page applies after a restart. Redesigned UI, the main page's
+spotifyglass.font.file) moves to spotifyglass.font.files and the family name on first use. Then come the App icon, a strip of the icons the IPA carries that scrolls sideways, each over its name (`SGModRow.iconPictures`), which applies at once, and AI badges. Everything else on the page applies after a restart. Redesigned UI, the main page's
 first row, is the one switch between the two looks (see Layers): it glows (Settings/SGGlowSwitch), its ⓘ says what
-it changes, and flipping it offers to restart Spotify. The pages show only what the stored look has: a page opened
+it changes, and flipping it counts in the restart bar. The pages show only what the stored look has: a page opened
 after flipping the switch already shows what the restart will bring, and the main page swaps Home & Library for
 the redesign's Home, Search, Library, Albums and Artists as it is flipped. Tab bar: the tab editor of the stored look, each with
 its own list of tabs. Lyrics, on the main page of its own: in the redesign a live preview of the lyrics first, with the presets of their look
 under it and their sliders in a sheet (Text size, Line spacing, Blur, Glow, Wave), applying at once; then Karaoke, then the ordered list of lyrics sources,
 lyrics for every track, naming the source in the redesign, the lock screen, and glass lyrics in the native look; in
-the redesign also which of the lyrics, their pronunciation and their translation is set largest, Romanized lyrics
-and Highlight rhymes (both applied at once), and the translation's language. Karaoke, under either look, on the main page and as the first row of Lyrics, the row reading out On,
+the redesign also which of the lyrics, their pronunciation and their translation is set largest, Romanized lyrics,
+Furigana and Highlight rhymes (all applied at once), and the translation's language. Karaoke, under either look, on the main page and as the first row of Lyrics, the row reading out On,
 Off or how far the voice model's download has come, kept up to date while the page shows: Karaoke's switch, which turns
 the mic on and off at once, a card at its top (SGSingCard.m: the song, what Karaoke is doing, a tap saying more, the vocals
 and the rest traced live from the engine's loudness, Karaoke running on the playing song while they show even at As sung, still under Reduce Motion, play and pause, and a tall Vocals slider
@@ -2025,11 +2043,11 @@ venue chosen, each part drawn and named in its own light and dragged to where it
 double-tapped back, moved by VoiceOver in steps, the listener (You) turning with AirPods; no name may cover a drawing or another name; under it one line, Put every part back once a part was moved; then its
 switch, a Status row only where something is wrong, Venue as pictures, Echo, Stereo width, Head tracking and
 Recenter where the iPhone reads headphone motion, the same Voice model card, and a link to Karaoke), a Voice model section (Shared/Sing/SGSingModelPicker.m on Shared/ModelDownload's card: Best quality,
-Light and Instruments on a segmented control over one card for the chosen one, with what it is for, how clean it takes the
+Light, Instruments and Combined on a segmented control over one card for the chosen one, with what it is for, how clean it takes the
 voice out in three steps (no speed, which is not measured on an iPhone), its size, a button that reads Download, Pause,
 Use cellular, Resume, Update or Downloaded, its removal, and Remove the other models, with their size, while one not
 chosen, or the old model with the full one, is on the iPhone), With the lyrics (Your part: All vocals, First singer or Second singer;
-Keep backing vocals; Rest in long breaks), with Instruments chosen a slider each for the drums, the bass and Other, Toggle from lyrics (the redesign's mic, on until switched off, issue #12),
+Keep backing vocals; Rest in long breaks), with Instruments or Combined chosen a slider each for the drums, the bass and Other, Toggle from lyrics (the redesign's mic, on until switched off, issue #12),
 Ignore heat warnings, and under Advanced Runs on (Automatic: the Neural Engine
 beside the CPU; CPU only) and Prepare after updates, all applying straight away. Lock screen, on the main
 page under either look, opens the lock screen widget's page, titled Lock screen: Widget (the line in place of the artist, Artist in the title, which makes the title "Song · Artist" while a line is in the artist's row,
@@ -2046,9 +2064,9 @@ PlayerSettings.m): the background chosen edge to edge, and over its foot the cov
 for Animated while the player has no clip, the card looks the playing track's up itself while it is on screen
 (SGMotionClipFor, the player's sources, size and Low Data Mode, into the store the player reads), Fluid until it
 is in, then the clip over it, poster first (harness/player/ `preview`);
-under it a segmented control of the seven backgrounds (Still, Colors, Fluid, Animated, Visualizer, Black, Photo, changing the card at once; Black is plain #000000 with no color read from the cover, no backdrop and no display link, in the player and in the landscape one, SGRArtworkField's solidBlack; Photo is a picture picked from the photo library through the system picker with the Choose photo row, scaled down to what aspect-fills the screen in pixels (at most twice the screen's longer side, so a panorama stays small), stored as Application Support/Vitrine/Player/Photo.jpg (a new pick replaces the file, and of two quick picks the newer wins) and drawn with nothing moving, aspect-fill over the screen's part of the field under a 50 % black veil over black, read from its file off the main thread when the player first opens, the `photo` property of SGRArtworkField in Redesigned/Kit/SGRField.h; the player and the card are plain black while no picture is stored or the file cannot be read; like Still, Colors and Black, choosing Photo changes the player at the next launch of Spotify)
-with a note on what the one picked does, Artwork sources and Download in Low Data Mode while Animated is chosen,
-while Fluid is chosen its five sliders and a red Reset (Redesigned/Kit/SGRFluid.h, spotifyglass.redesign.fluid.*):
+under it the Background row (Redesigned/Player/BackgroundPictures.m): a drawn swatch for each of the seven, which scroll sideways so that a name is whole in every language, a note under them on what the one picked does, and, while a player style other than Standard is picked, a row saying where the background still shows; the Standard card of the Player style row is drawn over the background picked (Still, Colors, Fluid, Animated, Visualizer, Black, Photo, changing the card at once; Black is plain #000000 with no color read from the cover, no backdrop and no display link, in the player and in the landscape one, SGRArtworkField's solidBlack; Photo is a picture picked from the photo library through the system picker with the Choose photo row, scaled down to what aspect-fills the screen in pixels (at most twice the screen's longer side, so a panorama stays small), stored as Application Support/Vitrine/Player/Photo.jpg (a new pick replaces the file, and of two quick picks the newer wins) and drawn with nothing moving, aspect-fill over the screen's part of the field under a 50 % black veil over black, read from its file off the main thread when the player first opens, the `photo` property of SGRArtworkField in Redesigned/Kit/SGRField.h; the player and the card are plain black while no picture is stored or the file cannot be read; like Still, Colors and Black, choosing Photo changes the player at the next launch of Spotify)
+with Artwork sources and Download in Low Data Mode while Animated is chosen,
+while Fluid, Animated or Visualizer is chosen (the last two show Fluid, with the same values) its five sliders, without Speed for Visualizer, which holds Fluid still, and a red Reset (Redesigned/Kit/SGRFluid.h, spotifyglass.redesign.fluid.*):
 Speed (25-300 %, how fast the four blurred copies turn, picked up from the angle each is at), Warp (0-100 %, how
 far from the middle they turn and how much the upper three show; at none one copy turns alone), Blur (2-24, the
 radius at 1.25 px a step on the 128 px cover), Saturation (0-250 %) and Brightness (40-150 %, a gain on linear
@@ -2153,12 +2171,15 @@ stored the page shows Automatic (picking Automatic removes the key), which follo
 and English when there is no translation for that language. A regional form uses its language's translation
 (`fr-CA` uses `fr`), except Chinese, where only `zh-Hans` matches and every other form gets English, as there is no table in the
 traditional script. The language is read once, at the first text
-drawn, so a change needs a restart of Spotify, which the page offers.
+drawn, so a change needs a restart of Spotify and counts in the restart bar.
 
-The text in the code is English. There are eleven translations: `zh-Hans`, `nl`, `fr`, `de`, `it`, `ja`, `ko`,
-`pt-BR`, `es`, `ru` and `vi`. Each is a table compiled into the tweak, `Core/Languages/<code>.m` (with `_` for `-`
+The text in the code is English. There are twelve translations: `zh-Hans`, `nl`, `fr`, `de`, `it`, `ja`, `ko`,
+`pl`, `pt-BR`, `es`, `ru` and `vi`. Each is a table compiled into the tweak, `Core/Languages/<code>.m` (with `_` for `-`
 in the file name), because the tweak ships no resource bundle. A language model wrote them and no speaker has checked
 them. The page says so.
+The page lists them by their own names in alphabetical order, the Latin alphabet first; that is the order of
+`kLanguages` in Core/SGLanguage.m, so a new one goes in its place there.
+Under each is its name in the language in use, which iOS gives (`SGLanguageTranslatedName`), so the tables have no line for it.
 
 `SGL(text)` (Core/SGLanguage.h) returns the text in the chosen language, or the English text when the table has
 no line for it. The lookup is by the exact English text. These places call it:
@@ -2166,7 +2187,8 @@ no line for it. The lookup is by the exact English text. These places call it:
 - SGModPage (Settings/SGModPage.m), for everything a row built from Settings/SGModPage.h shows: its title,
   subtitle, ⓘ text, value, choices and menu, and the page's title and section footers.
 - `SGNote` (the gray note above or below a page) and `SGSectionHeader`, both in Settings/SGPageStyle.m.
-- `SGOfferRestart`, the restart alert, and `Settings/SGRestartBar.m`, the restart bar.
+- `SGOfferRestart`, the alert behind the restart bar's button, and `Settings/SGRestartBar.m`, the restart bar.
+- The sources page (Settings/SGSourcesPage.m), for a source's name and its description.
 - Settings search (App/ModSearchPage.m), which finds a row by its English text and by the text shown.
 
 So a page built from those rows is translated with no code of its own. Code that draws its own text must call
@@ -2187,14 +2209,16 @@ A table is one C array, `const char *const SGLanguage_<code>[] = { … 0, };`, w
 line in every table. A machine translation will do until a speaker reads it. For a new language, add the file `Core/Languages/<code>.m` (no Makefile change is needed), then add an entry to `kLanguages` in Core/SGLanguage.m: the code, the language's own
 name, its English name and the array the file defines (`{"de", "Deutsch", "German", SGLanguage_de}`). The App language page lists the entries of `kLanguages`. `scripts/check-languages.py` runs before every
 build. It fails when the tables do not hold the same English lines, when a translation is empty, or when its
-format specifiers differ from the English or come in another order (the arguments are read by position). It warns about a line whose English is no longer a string in the
+format specifiers differ from the English or come in another order (the arguments are read by position). It also fails when text written in a call that shows it through `SGL` (`SGL` itself, a row, a section, a
+page's title or note) has no line in the tables. It does not see text that reaches such a call through a variable or a function, nor text that
+never reaches `SGL`; the test language below shows both. It warns about a line whose English is no longer a string in the
 sources.
 
 To find text that is not translated, use a build with the phone driver (the environment variable `SG_DRIVER=1` for
 scripts/sim-build.sh; scripts/pipeline.sh sets it for a build with FLEX) and store the test language: `scripts/phone.py pref --key spotifyglass.language
 --text x-test`, then restart Spotify. Every text that reaches `SGL` is then shown in brackets (`[Lyrics]`), so text without
 brackets never reached it. Each text with no line in the tables is written once per launch to `tmp/sg-language-missed.txt` in Spotify's data
-container (the German table is the one read; all nine hold the same lines). `x-test` works only in a driver
+container (the German table is the one read; they all hold the same lines). `x-test` works only in a driver
 build. On the simulator that is under
 `xcrun simctl get_app_container <device> com.spotify.client data`.
 
