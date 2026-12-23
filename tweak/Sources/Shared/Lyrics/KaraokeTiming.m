@@ -434,3 +434,44 @@ BOOL SGKaraokeHasTranslations(NSArray<SGKaraokeLine *> *lines) {
     }
     return NO;
 }
+
+NSArray<SGKaraokeLine *> *SGKaraokeLinesTakingWords(NSArray<SGKaraokeLine *> *lines, NSArray<SGKaraokeLine *> *from, NSArray<SGKaraokeLine *> *to) {
+    // A copy of a line shares its words, so they tell which line it was copied from.
+    NSMapTable<NSArray<SGKaraokeWord *> *, NSArray<SGKaraokeWord *> *> *taking = [NSMapTable mapTableWithKeyOptions:NSPointerFunctionsObjectPointerPersonality | NSPointerFunctionsStrongMemory
+                                                                                                      valueOptions:NSPointerFunctionsStrongMemory];
+    void (^note)(SGKaraokeLine *, SGKaraokeLine *) = ^(SGKaraokeLine *was, SGKaraokeLine *is) {
+        if (was.words && is.words && was.words != is.words) [taking setObject:is.words forKey:was.words];
+    };
+    for (NSUInteger i = 0; i < MIN(from.count, to.count); i++) {
+        note(from[i], to[i]);
+        note(from[i].backing, to[i].backing);
+    }
+    NSMutableArray<SGKaraokeLine *> *taken = nil;
+    for (NSUInteger i = 0; i < lines.count; i++) {
+        NSArray<SGKaraokeWord *> *words = [taking objectForKey:lines[i].words];
+        NSArray<SGKaraokeWord *> *backing = lines[i].backing ? [taking objectForKey:lines[i].backing.words] : nil;
+        if (!words && !backing) continue;
+        if (!taken) taken = [lines mutableCopy];
+        SGKaraokeLine *copy = [lines[i] copy];
+        if (words) copy.words = words;
+        if (backing) {
+            copy.backing = [copy.backing copy];
+            copy.backing.words = backing;
+        }
+        taken[i] = copy;
+    }
+    return taken;
+}
+
+BOOL SGKaraokeOnlyWordsDiffer(NSArray<SGKaraokeLine *> *a, NSArray<SGKaraokeLine *> *b) {
+    if (a.count != b.count || SGKaraokeLinesTiming(a) != SGKaraokeLinesTiming(b)) return NO;
+    BOOL (^differ)(SGKaraokeLine *, SGKaraokeLine *) = ^BOOL(SGKaraokeLine *x, SGKaraokeLine *y) {
+        return x.words != y.words && ![SGKaraokeLineText(x) isEqualToString:SGKaraokeLineText(y)];
+    };
+    BOOL found = NO;
+    for (NSUInteger i = 0; i < a.count; i++) {
+        if (a[i].start != b[i].start) return NO;
+        found = found || differ(a[i], b[i]) || differ(a[i].backing, b[i].backing);
+    }
+    return found;
+}
