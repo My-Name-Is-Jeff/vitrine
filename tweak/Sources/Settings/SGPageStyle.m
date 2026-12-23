@@ -5,19 +5,20 @@
 // The rows' title font of Spotify's settings list ([0]) and of its side drawer ([1]).
 static UIFont *sg_spotifyFont[2];
 
-// The dark appearance's secondary label, fixed rather than dynamic so a view that is not set dark reads it too.
-UIColor *SGGrey(void) { return [UIColor colorWithRed:0xEB / 255.0 green:0xEB / 255.0 blue:0xF5 / 255.0 alpha:0.6]; }
+// Fixed rather than dynamic, so a view that is not set dark reads it too. 9:1 on a card, for text as small as 11pt.
+UIColor *SGGrey(void) { return [UIColor colorWithWhite:1 alpha:UIAccessibilityDarkerSystemColorsEnabled() ? 0.85 : 0.7]; }
 
 // Spotify's typeface at the sizes of its own lists, asked for by name so the app font of Shared/Fonts follows,
 // and the system font before Spotify has registered it. Grown with Dynamic Type through the accessibility
 // sizes, with no cap: the rows laid out by hand measure their text from these fonts.
-static UIFont *scaled(UIFontTextStyle style, CGFloat size) {
-    UIFont *font = [UIFont fontWithName:@"SpotifyMixUI-Regular" size:size] ?: [UIFont systemFontOfSize:size];
+static UIFont *scaled(UIFontTextStyle style, CGFloat size, BOOL bold) {
+    UIFont *font = [UIFont fontWithName:bold ? @"SpotifyMixUI-Bold" : @"SpotifyMixUI-Regular" size:size]
+        ?: [UIFont systemFontOfSize:size weight:bold ? UIFontWeightSemibold : UIFontWeightRegular];
     return [[UIFontMetrics metricsForTextStyle:style] scaledFontForFont:font];
 }
 
-UIFont *SGTitleFont(void) { return scaled(UIFontTextStyleBody, 13); }
-UIFont *SGSubtitleFont(void) { return scaled(UIFontTextStyleFootnote, 11); }
+UIFont *SGTitleFont(void) { return scaled(UIFontTextStyleBody, 13, YES); }
+UIFont *SGSubtitleFont(void) { return scaled(UIFontTextStyleFootnote, 11, NO); }
 UIFont *SGCappedFont(UIFont *font, CGFloat largest) {
     return font.pointSize > largest ? [font fontWithSize:largest] : font;
 }
@@ -200,7 +201,7 @@ UIImageView *SGChevronView(void) {
 CGFloat SGSectionHeaderHeight(void) { return MAX(38, ceil(SGSubtitleFont().lineHeight) + 14); }
 const CGFloat SGSectionGap = 20;
 
-// Every page below draws the same row: a 13pt white title over an 11pt gray subtitle in Spotify's typeface,
+// Every page below draws the same row: a bold 13pt white title over an 11pt gray subtitle in Spotify's typeface,
 // with an optional symbol in the leading slot.
 void SGFillCell(UITableViewCell *cell, NSString *title, NSString *subtitle, UIColor *color, NSString *symbolName) {
     UIListContentConfiguration *content = [UIListContentConfiguration subtitleCellConfiguration];
@@ -345,6 +346,21 @@ BOOL SGIsAlertController(UIViewController *controller) {
 }
 @end
 
+void SGPresentAfterMenu(UIViewController *controller) {
+    __block int tries = 0;
+    __block void (^present)(void);
+    present = ^{
+        UIViewController *top = SGTopController();
+        if ((top.isBeingDismissed || top.isBeingPresented || top.transitionCoordinator) && ++tries < 20) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.05 * NSEC_PER_SEC)), dispatch_get_main_queue(), present);
+            return;
+        }
+        present = nil;
+        [top presentViewController:controller animated:YES completion:nil];
+    };
+    dispatch_async(dispatch_get_main_queue(), present);
+}
+
 void SGPresentPopover(UIViewController *panel, UIView *from) {
     if (!from.window) return;
     static SGPopoverStyle *style;
@@ -356,18 +372,7 @@ void SGPresentPopover(UIViewController *panel, UIView *from) {
     popover.permittedArrowDirections = UIPopoverArrowDirectionUp | UIPopoverArrowDirectionDown;
     popover.delegate = style;
     SGPresentDark(panel);
-    __block int tries = 0;
-    __block void (^present)(void);
-    present = ^{
-        UIViewController *top = SGTopController();
-        if ((top.isBeingDismissed || top.isBeingPresented || top.transitionCoordinator) && ++tries < 20) {
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.05 * NSEC_PER_SEC)), dispatch_get_main_queue(), present);
-            return;
-        }
-        present = nil;
-        [top presentViewController:panel animated:YES completion:nil];
-    };
-    dispatch_async(dispatch_get_main_queue(), present);
+    SGPresentAfterMenu(panel);
 }
 
 // The fork's repo. Its links stay hidden while this is nil.
