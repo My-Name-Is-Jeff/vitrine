@@ -125,6 +125,7 @@ const char *const SGLanguage_it[] = {
     "All lyrics are downloaded", "Tutti i testi sono scaricati",
     "Browse Spotify offline music", "Sfoglia la musica offline di Spotify",
     "Changing…", "Modifica in corso…",
+    "Check the spelling or try another word.", "Controlla l’ortografia o prova un’altra parola.",
     "Checking downloads · %lu / %lu", "Verifica dei download · %lu / %lu",
     "Checking saved lyrics…", "Verifica dei testi salvati…",
     "Checking Spotify…", "Verifica di Spotify…",
@@ -1725,5 +1726,8 @@ const char *const SGLanguage_it[] = {
     "%d changes need a restart", "%d modifiche richiedono il riavvio",
     "Restart", "Riavvia",
     "Your changes apply when Spotify starts again. Spotify closes now; open it again to see them.", "Le modifiche si applicano al prossimo avvio di Spotify. Spotify si chiude ora: riaprilo per vederle.",
+    "Trim silence", "Accorcia i silenzi",
+    "Shorten long pauses in podcasts and audiobooks", "Abbrevia le pause lunghe di podcast e audiolibri",
+    "A short pause always stays. Does nothing for music, while Karaoke is on or on another device.", "Una breve pausa resta sempre. Non ha effetto sulla musica, con Karaoke attivo o su un altro dispositivo.",
     0,
 };

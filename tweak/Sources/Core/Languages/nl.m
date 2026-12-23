@@ -125,6 +125,7 @@ const char *const SGLanguage_nl[] = {
     "All lyrics are downloaded", "Alle songteksten zijn gedownload",
     "Browse Spotify offline music", "Offline muziek van Spotify bekijken",
     "Changing…", "Wijzigen…",
+    "Check the spelling or try another word.", "Controleer de spelling of probeer een ander woord.",
     "Checking downloads · %lu / %lu", "Downloads controleren · %lu / %lu",
     "Checking saved lyrics…", "Opgeslagen songteksten controleren…",
     "Checking Spotify…", "Spotify controleren…",
@@ -1725,5 +1726,8 @@ const char *const SGLanguage_nl[] = {
     "%d changes need a restart", "%d wijzigingen vereisen een herstart",
     "Restart", "Herstarten",
     "Your changes apply when Spotify starts again. Spotify closes now; open it again to see them.", "Je wijzigingen gelden als Spotify opnieuw start. Spotify sluit nu; open het opnieuw om ze te zien.",
+    "Trim silence", "Stiltes inkorten",
+    "Shorten long pauses in podcasts and audiobooks", "Maak lange pauzes in podcasts en audioboeken korter",
+    "A short pause always stays. Does nothing for music, while Karaoke is on or on another device.", "Een korte pauze blijft altijd. Doet niets bij muziek, als Karaoke aanstaat of op een ander apparaat.",
     0,
 };
