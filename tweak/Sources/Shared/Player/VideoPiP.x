@@ -6,6 +6,7 @@
 // in the simulator, 2026-12-22). Only the player's surface is allowed here, not the now playing bar's.
 #import "Core/SGCore.h"
 #import "PlayerSettings.h"
+#import "SGVideoSurface.h"
 
 @interface SPTVideoSurfaceImpl : UIView
 @property (nonatomic, copy) NSString *identifier;
@@ -20,7 +21,8 @@ static NSHashTable<SPTVideoSurfaceImpl *> *sg_playerSurfaces;   // the player's,
 BOOL SGPlayerVideoShowing(void) {
     for (SPTVideoSurfaceImpl *surface in sg_playerSurfaces) {
         // Read in 9.1.88 and 9.1.90; a version without it says no video.
-        if (surface.window && [surface respondsToSelector:@selector(isAttached)] && surface.isAttached) return YES;
+        if (surface.window && [surface respondsToSelector:@selector(isAttached)] && surface.isAttached &&
+            SGVideoSurfaceDraws(surface)) return YES;
     }
     return NO;
 }
