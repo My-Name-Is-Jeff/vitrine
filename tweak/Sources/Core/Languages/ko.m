@@ -1738,6 +1738,8 @@ const char *const SGLanguage_ko[] = {
     "Song requests", "곡 신청",
     "Who picks songs for what you ask the DJ", "DJ에게 신청한 내용에 맞는 곡을 고르는 주체",
     "%@ is picking songs", "%@에서 곡을 고르는 중",
+    "Finding songs", "곡을 찾는 중",
+    "“%@”", "“%@”",
     "Playing %@", "재생 중: %@",
     "Playing songs like %@", "%@와(과) 비슷한 곡 재생 중",
     "Playing something new", "새로운 곡 재생 중",

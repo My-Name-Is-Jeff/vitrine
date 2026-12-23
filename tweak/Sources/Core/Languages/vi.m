@@ -1738,6 +1738,8 @@ const char *const SGLanguage_vi[] = {
     "Song requests", "Yêu cầu bài hát",
     "Who picks songs for what you ask the DJ", "Ai chọn bài hát cho điều bạn yêu cầu DJ",
     "%@ is picking songs", "%@ đang chọn bài hát",
+    "Finding songs", "Đang tìm bài hát",
+    "“%@”", "“%@”",
     "Playing %@", "Đang phát: %@",
     "Playing songs like %@", "Đang phát những bài giống %@",
     "Playing something new", "Đang phát nhạc mới",

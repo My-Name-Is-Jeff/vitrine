@@ -102,9 +102,26 @@ static void remember(NSArray *recent) {
     store(@"recent", recent.count > kRecent ? [recent subarrayWithRange:NSMakeRange(recent.count - kRecent, kRecent)] : recent);
 }
 
-static void notice(NSString *title) {
-    [SGAlbumQueueNotice showIn:nil title:SGL(title) detail:nil symbol:@"exclamationmark.circle"];
+static NSUInteger sWaits;                             // the start that songs are looked for, 0 for none
+static NSString *sWaiting, *sWaitingIn;               // the title of the notice that says so, and what played then
+
+// While songs are looked for. The notice stays until one of the two below.
+static void waiting(NSString *title, NSString *detail) {
+    sWaiting = title;
+    sWaitingIn = SGURIString(SGPlayerState().contextURI) ?: @"";
+    [SGAlbumQueueNotice showIn:nil title:title detail:detail symbol:@"sparkles" persistent:YES];
 }
+static void waitsNoMore(void) {
+    sWaits = 0;
+    if (sWaiting) [SGAlbumQueueNotice hideTitled:sWaiting];
+    sWaiting = nil;
+}
+static void tell(NSString *title, NSString *detail, NSString *symbol) {
+    sWaits = 0;
+    sWaiting = nil;
+    [SGAlbumQueueNotice showIn:nil title:title detail:detail symbol:symbol];
+}
+static void notice(NSString *title) { tell(SGL(title), nil, @"exclamationmark.circle"); }
 
 static NSString *filled(NSString *format, NSString *name) { return [SGL(format) stringByReplacingOccurrencesOfString:@"%@" withString:name]; }
 
@@ -449,7 +466,8 @@ static void begin(NSArray<NSString *> *songs, void (^done)(BOOL starts)) {
         sPlaying = nil;   // the song a new set cuts off was not skipped
         sSkips = 0;
         // Not when nothing of the kind asked for was left, and the set is another kind's.
-        if (sTitle && (sRequest || sKind || sWithout)) [SGAlbumQueueNotice showIn:nil title:sTitle detail:sDetail symbol:@"sparkles"];
+        if (sTitle && (sRequest || sKind || sWithout)) tell(sTitle, sDetail, @"sparkles");
+        else waitsNoMore();
         sTitle = sDetail = nil;
         [player playContext:context options:options];
         done(YES);
@@ -512,7 +530,7 @@ static void askAI(NSString *provider, NSString *request, NSString *name, NSUInte
 
 static void nothingElse(NSString *said) {
     sNext = nil;
-    [SGAlbumQueueNotice showIn:nil title:filled(@"Nothing else fits “%@”", said) detail:SGL(@"Ask for it in other words.") symbol:@"exclamationmark.circle"];
+    tell(filled(@"Nothing else fits “%@”", said), SGL(@"Ask for it in other words."), @"exclamationmark.circle");
 }
 
 // Plays the songs that `choice` was found to have.
@@ -540,7 +558,7 @@ static void playChoice(SGDJChoice *choice, NSString *said, NSUInteger start) {
         SGLog(@"vitrine dj: a request heard as %ld, %lu songs", (long)choice.heard, (unsigned long)songs.count);
         if (!songs.count) {
             if (sTried.count) nothingElse(said);
-            else [SGAlbumQueueNotice showIn:nil title:filled(@"Nothing found for “%@”", said) detail:SGL(@"Try an artist, a song, a mood or a genre.") symbol:@"exclamationmark.circle"];
+            else tell(filled(@"Nothing found for “%@”", said), SGL(@"Try an artist, a song, a mood or a genre."), @"exclamationmark.circle");
             return;
         }
         // An artist's songs, an album and a song's radio after it are what was asked for already.
@@ -685,17 +703,24 @@ void SGVitrineDJStart(NSString *said) {
         sRequest = nil;
         sKind = nil;
         sAsked = nil;
+        waitsNoMore();
+        if (fresh || !sShow.ready) {
+            sWaits = number;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC / 2), dispatch_get_main_queue(), ^{
+                if (sWaits == number) waiting(SGL(@"Finding songs"), nil);
+            });
+        }
         play(number, fresh, nil, nil);
         return;
     }
     [sShow hear];
     NSString *provider = request.words ? requestAI() : nil;
+    // An answer takes seconds, and what plays goes on until then.
+    waiting(provider ? [NSString stringWithFormat:SGL(@"%@ is picking songs"), SGAIProviderName(provider)] : SGL(@"Finding songs"), filled(@"“%@”", said));
     if (provider) {
         if (request.change && sAsked) said = [NSString stringWithFormat:@"%@, %@", sAsked, said];
         sAsked = said;
         sWithout = nil;   // the AI reads that in the words
-        // An answer takes seconds, and what plays goes on until then.
-        [SGAlbumQueueNotice showIn:nil title:[NSString stringWithFormat:SGL(@"%@ is picking songs"), SGAIProviderName(provider)] detail:nil symbol:@"sparkles"];
         askAI(provider, said, request.words, number);
         return;
     }
@@ -705,7 +730,7 @@ void SGVitrineDJStart(NSString *said) {
         SGSpotifySearch(@"artist", request.without, ^(NSData *answer) {
             if (number != sStart) return;
             sWithout = SGDJArtistNamed(request.without, SGDJFoundIn(answer)).name;
-            if (!sWithout) [SGAlbumQueueNotice showIn:nil title:filled(@"No artist called “%@”", request.without) detail:SGL(@"The DJ can leave out artists only.") symbol:@"exclamationmark.circle"];
+            if (!sWithout) tell(filled(@"No artist called “%@”", request.without), SGL(@"The DJ can leave out artists only."), @"exclamationmark.circle");
             else if (request.words) start(request, said, number);
             else play(number, YES, filled(@"Without %@", sWithout), nil);   // goes on with what was asked before
         });
@@ -777,6 +802,7 @@ static SGDJNow *nowOf(SPTPlayerState *state) {
 - (void)playerStateDidChange:(SPTPlayerState *)state {
     SPTPlayerState *before = sPlaying;
     sPlaying = isOurs(state) ? state : nil;
+    if (sWaiting && ![(SGURIString(state.contextURI) ?: @"") isEqualToString:sWaitingIn]) waitsNoMore();   // the listener plays something else
     [sShow now:nowOf(state) left:before.position];
     if (sPlaying && before && ![SGURIString(before.track.URI) isEqualToString:SGURIString(state.track.URI)]) { learn(before); judge(before); }
 }

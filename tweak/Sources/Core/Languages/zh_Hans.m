@@ -1738,6 +1738,8 @@ const char *const SGLanguage_zh_Hans[] = {
     "Song requests", "点歌",
     "Who picks songs for what you ask the DJ", "由谁按你对 DJ 的要求选歌",
     "%@ is picking songs", "%@ 正在选歌",
+    "Finding songs", "正在找歌",
+    "“%@”", "“%@”",
     "Playing %@", "正在播放：%@",
     "Playing songs like %@", "正在播放与 %@ 相似的歌曲",
     "Playing something new", "正在播放新歌",

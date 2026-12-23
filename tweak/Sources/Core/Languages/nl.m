@@ -1738,6 +1738,8 @@ const char *const SGLanguage_nl[] = {
     "Song requests", "Nummers aanvragen",
     "Who picks songs for what you ask the DJ", "Wie de nummers kiest voor wat je de dj vraagt",
     "%@ is picking songs", "%@ kiest nummers",
+    "Finding songs", "Nummers zoeken",
+    "“%@”", "‘%@’",
     "Playing %@", "Speelt nu: %@",
     "Playing songs like %@", "Speelt nummers zoals %@",
     "Playing something new", "Speelt iets nieuws",

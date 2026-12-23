@@ -1378,7 +1378,7 @@ The code is in `Shared/VitrineDJ/`:
 
 ### Requests
 
-A request is typed on the sheet of the DJ button. A banner says what was understood ("Playing songs like Radiohead"). When nothing is found, a banner says so and the current song goes
+A request is typed on the sheet of the DJ button. A banner says "Finding songs" with the words of the request at once, and stays until the songs start. Then it says what was understood ("Playing songs like Radiohead"). It goes away when something else is played meanwhile. For a set without a request the banner shows, without words, when no set was made ahead and it takes longer than half a second. When nothing is found, a banner says so and the current song goes
 on. Later sets use the songs left over from the request, and after them the kinds take turns again. When the listener skips two songs
 of a request in a row, something else that fits the same words plays, such as another playlist; after two more skips a banner asks for other words. The songs of a
 request change no source's score. The words are never logged.

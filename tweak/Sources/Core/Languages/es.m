@@ -1738,6 +1738,8 @@ const char *const SGLanguage_es[] = {
     "Song requests", "Peticiones de canciones",
     "Who picks songs for what you ask the DJ", "Quién elige las canciones para lo que le pides al DJ",
     "%@ is picking songs", "%@ está eligiendo canciones",
+    "Finding songs", "Buscando canciones",
+    "“%@”", "«%@»",
     "Playing %@", "Suena: %@",
     "Playing songs like %@", "Suenan canciones como %@",
     "Playing something new", "Suena algo nuevo",

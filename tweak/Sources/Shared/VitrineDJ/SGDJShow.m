@@ -86,6 +86,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     return self;
 }
 
+- (BOOL)ready { return _next != nil; }
 - (BOOL)talks { return _talk || _lead; }
 
 #pragma mark - The next set

@@ -12,6 +12,8 @@ NSString *SGSanitizeEntityURI(NSString *raw);
 @interface SGAlbumQueueNotice : UIView
 + (void)showIn:(UIWindow *)window title:(NSString *)title detail:(NSString *)detail symbol:(NSString *)symbol;
 + (void)showIn:(UIWindow *)window title:(NSString *)title detail:(NSString *)detail symbol:(NSString *)symbol persistent:(BOOL)persistent;
+// Takes it away while it still has that title: another part of the mod can have put its own there.
++ (void)hideTitled:(NSString *)title;
 @end
 #endif
 

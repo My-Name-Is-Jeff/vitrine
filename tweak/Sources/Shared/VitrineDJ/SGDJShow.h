@@ -69,6 +69,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to);
 - (instancetype)initWithStudio:(id<SGDJStudio>)studio;
 // The listener asked for a set. `fresh`: what was picked before is not what they want now, as after a request.
 - (void)start:(BOOL)fresh;
+@property (nonatomic, readonly) BOOL ready;   // a set is ready for that
 // The listener asked for music in words, and what they mean is looked up. A start follows when something was found.
 - (void)hear;
 // At each report of the player's. `position` is where the song before was when it was left.

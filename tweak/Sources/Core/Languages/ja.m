@@ -1738,6 +1738,8 @@ const char *const SGLanguage_ja[] = {
     "Song requests", "曲のリクエスト",
     "Who picks songs for what you ask the DJ", "DJへのリクエストに合う曲を選ぶもの",
     "%@ is picking songs", "%@が曲を選んでいます",
+    "Finding songs", "曲を探しています",
+    "“%@”", "「%@」",
     "Playing %@", "再生中：%@",
     "Playing songs like %@", "%@に似た曲を再生中",
     "Playing something new", "新しい曲を再生中",

@@ -1739,6 +1739,8 @@ const char *const SGLanguage_ru[] = {
     "Song requests", "Заявки на треки",
     "Who picks songs for what you ask the DJ", "Кто подбирает треки по вашей заявке диджею",
     "%@ is picking songs", "%@ подбирает треки",
+    "Finding songs", "Подбираю треки",
+    "“%@”", "«%@»",
     "Playing %@", "Играет: %@",
     "Playing songs like %@", "Играют треки, похожие на %@",
     "Playing something new", "Играет что-то новое",
