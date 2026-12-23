@@ -154,7 +154,7 @@ SGStageSpot SGStageSpotOf(SGStagePlace place);
 void SGSetStageSpot(SGStagePlace place, SGStageSpot spot);
 void SGStageResetSpots(void);
 SGStageVenue SGStageVenueNow(void);
-// Room, Back in front or Instruments width, by its key.
+// Echo, Recenter or Stereo width, by its key.
 double SGStageNumber(NSString *key);
 // One of the keys above changed: heard at once.
 void SGStageChanged(void);

@@ -1,7 +1,7 @@
 // The Stage page's drawing (Sing.h): the stage from straight above, in the venue chosen, the listener at its front edge and
 // each part the voice model tells apart where it is placed (SGStageSpotOf; SGStageArt.h has the drawings). A part dragged is heard as
-// it moves; let go near its home it falls into it, where it plays as the song has it, and a double tap puts it there. A
-// piece of tape marks the home of a part that is away.
+// it moves; let go near its home it falls into it, where it plays as the song has it, and a double tap puts it there. While
+// it is in the hand its home shows it faintly.
 //
 // Each part stands in its own light, which is as bright as the part is loud and near. The loudness is read ten times a
 // second, as often as the engine measures it, and only while the drawing is in a window, Stage is on, a song plays,
@@ -29,8 +29,10 @@ static const CGFloat kMark = 44;         // a part's touch area
 static const CGFloat kWidest = 210;      // the stage's radius on an iPad
 static const CGFloat kAround = 30;       // from the farthest place to the drawing's edge
 static const CGFloat kOver = 40, kUnder = 54;   // over the farthest place, and under the listener
+static const CGFloat kListenerTop = 19;  // from the listener's middle to over the nose
+static const CGFloat kHintGap = 10;      // from the drawing to the words under it
 static const CGFloat kHomePull = 12;     // a part this near its home is in it
-static const CGFloat kLight = 150;       // a light's width, at the nearest place and full loudness
+static const CGFloat kLight = 104;       // a light's width, at the nearest place and full loudness
 static const float kDegreeStep = 10, kMeterStep = 0.5f;
 static const NSTimeInterval kReading = 0.1;   // as often as the engine measures
 
@@ -40,21 +42,25 @@ static UIColor *ink(CGFloat alpha) {
 
 static BOOL sameSpot(SGStageSpot a, SGStageSpot b) { return a.degrees == b.degrees && a.meters == b.meters; }
 
-static NSString *whereText(SGStageSpot spot, NSString *between) {
+static NSString *whereText(SGStageSpot spot) {
     long degrees = lroundf(spot.degrees);
     NSString *where = !degrees ? SGL(@"Straight ahead")
                                : [NSString stringWithFormat:SGL(degrees > 0 ? @"%ld° right" : @"%ld° left"), labs(degrees)];
-    return [NSString stringWithFormat:@"%@%@%.1f m", where, between, spot.meters];
+    return [NSString stringWithFormat:@"%@, %.1f m", where, spot.meters];
 }
+
+// Around the microphone, and off the drums' home on a small stage.
+static CGFloat boothSide(CGFloat size) { return size < 1 ? 46 : 62; }
 
 @interface SGStageMark : UIView
 @property (nonatomic) SGStagePlace place;
 @property (nonatomic, copy) void (^moved)(SGStageSpot spot);   // from VoiceOver
 @property (nonatomic, readonly) CALayer *light;                // on the floor, under every part
-@property (nonatomic, readonly) UIView *tape, *booth;
+@property (nonatomic, readonly) UIView *ghost, *booth;         // the part's own drawing at its home; the singer's walls
 @property (nonatomic, readonly) UILabel *name;
 @property (nonatomic) int side;                                // of its part the name is on, an index into placeNames' tries
 @property (nonatomic) float loudness;                          // 0 to 1, as its light shows it
+@property (nonatomic) CGFloat size;                            // of its drawing, 1 at full size; the touch area keeps its own
 @end
 
 @implementation SGStageMark {
@@ -71,13 +77,14 @@ static NSString *whereText(SGStageSpot spot, NSString *between) {
     _light.contents = (id)SGStageLightImage().CGImage;
     _light.bounds = CGRectMake(0, 0, kLight, kLight);
     _light.opacity = 0;
-    _tape = [self drawnTape];
+    _ghost = [[UIImageView alloc] initWithImage:SGStagePartImage(place)];
+    _ghost.alpha = 0;
     if (place == SGStageVoice) _booth = [self drawnBooth];
     _name = [UILabel new];
-    _name.font = SGCappedFont(SGSubtitleFont(), 15);
+    _name.text = [self title];
+    _name.font = SGCappedFont(SGTitleFont(), 15);
     _name.textColor = UIColor.whiteColor;
-    _name.textAlignment = NSTextAlignmentCenter;
-    _name.numberOfLines = 2;
+    _name.isAccessibilityElement = NO;   // the part says it
     // Over a light the letters keep a dark edge.
     _name.layer.shadowColor = UIColor.blackColor.CGColor;
     _name.layer.shadowOpacity = 0.9;
@@ -105,24 +112,14 @@ static NSString *whereText(SGStageSpot spot, NSString *between) {
     return self;
 }
 
-- (NSString *)title {
-    return SGL(@[@"Voice", @"Drums", @"Bass", @"Other", @"Band"][_place]);
+- (void)setSize:(CGFloat)size {
+    _size = size;
+    _picture.transform = _ghost.transform = CGAffineTransformMakeScale(size, size);
+    _booth.bounds = CGRectMake(0, 0, boothSide(size), boothSide(size));
 }
 
-- (UIView *)drawnTape {
-    UIView *tape = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 14, 14)];
-    CAShapeLayer *cross = [CAShapeLayer layer];
-    UIBezierPath *path = [UIBezierPath bezierPath];
-    [path moveToPoint:CGPointMake(1, 1)];
-    [path addLineToPoint:CGPointMake(13, 13)];
-    [path moveToPoint:CGPointMake(13, 1)];
-    [path addLineToPoint:CGPointMake(1, 13)];
-    cross.path = path.CGPath;
-    cross.lineWidth = 3;
-    cross.strokeColor = ink(0.5).CGColor;
-    [tape.layer addSublayer:cross];
-    tape.alpha = 0;
-    return tape;
+- (NSString *)title {
+    return SGL(@[@"Voice", @"Drums", @"Bass", @"Other", @"Band"][_place]);
 }
 
 // Voice only's room: four walls that go where the singer goes.
@@ -152,7 +149,7 @@ static NSString *whereText(SGStageSpot spot, NSString *between) {
 
 - (NSString *)accessibilityValue {
     SGStageSpot spot = SGStageSpotOf(_place);
-    return sameSpot(spot, SGStageHome(_place)) ? SGL(@"In its own place, as recorded") : whereText(spot, @", ");
+    return sameSpot(spot, SGStageHome(_place)) ? SGL(@"In its own place, as recorded") : whereText(spot);
 }
 
 @end
@@ -163,11 +160,13 @@ static NSString *whereText(SGStageSpot spot, NSString *between) {
     CALayer *_lights;
     CAGradientLayer *_farOff;
     UIView *_listener, *_head;
+    UILabel *_you;
     NSArray<SGStageMark *> *_marks;
     UIButton *_back;
     UILabel *_caption;
     UIImpactFeedbackGenerator *_snap;
     CGFloat _radius, _drawnWidth;     // the farthest place's distance in the venue drawn
+    CGFloat _size;                    // the parts' and the listener's: smaller on a small stage, or their names would not fit
     SGStageVenue _venue;
     // The part in the hand: from the finger to its middle, and whether it was moved at all.
     SGStageMark *_held;
@@ -232,26 +231,33 @@ static CAShapeLayer *shapeIn(CALayer *layer, UIColor *fill, UIColor *stroke, CGF
         twice.delegate = self;
         [mark addGestureRecognizer:twice];
         [_lights addSublayer:mark.light];
-        [_stage addSubview:mark.tape];
+        [_stage addSubview:mark.ghost];
         if (mark.booth) [_stage addSubview:mark.booth];
         [marks addObject:mark];
     }
     [_stage addSubview:_listener];
+    _you = [UILabel new];
+    _you.text = SGL(@"You");
+    _you.font = marks.firstObject.name.font;
+    _you.textColor = UIColor.whiteColor;
+    _you.isAccessibilityElement = NO;
+    [_you sizeToFit];
+    [_stage addSubview:_you];
     for (SGStageMark *mark in marks) [_stage addSubview:mark];
     for (SGStageMark *mark in marks) [_stage addSubview:mark.name];
     _marks = marks;
     _back = [UIButton buttonWithType:UIButtonTypeSystem];
     [_back setTitle:SGL(@"Put every part back") forState:UIControlStateNormal];
-    _back.titleLabel.font = SGSubtitleFont();
+    _back.titleLabel.font = SGHintFont();
     _back.titleLabel.adjustsFontForContentSizeCategory = YES;
     [_back setTitleColor:SGAccentMark() forState:UIControlStateNormal];
     _back.alpha = 0;
     [_back addTarget:self action:@selector(putBack) forControlEvents:UIControlEventTouchUpInside];
     [self addSubview:_back];
     _caption = [UILabel new];
-    _caption.font = SGSubtitleFont();
+    _caption.font = SGHintFont();
     _caption.adjustsFontForContentSizeCategory = YES;
-    _caption.textColor = SGGrey();
+    _caption.textColor = ink(0.75);
     _caption.textAlignment = NSTextAlignmentCenter;
     _caption.numberOfLines = 0;
     [self addSubview:_caption];
@@ -289,8 +295,15 @@ static CAShapeLayer *shapeIn(CALayer *layer, UIColor *fill, UIColor *stroke, CGF
     return CGPointMake(_stage.bounds.size.width / 2, kOver + _radius);
 }
 
+// How far a part reaches from its middle, the singer's walls with it.
+- (CGFloat)halfOf:(SGStageMark *)mark {
+    return mark.booth && _venue == SGStageVenueVoice ? boothSide(_size) / 2 + 2 : kMark / 2 * _size + 1;
+}
+
+// The voice's home, with its name between it and the listener.
 - (CGFloat)nearest {
-    return fmin(64, _radius * 0.46);
+    SGStageMark *voice = _marks[SGStageVoice];
+    return fmax(fmin(64, _radius * 0.5), [self halfOf:voice] + voice.name.intrinsicContentSize.height + kListenerTop * _size + 1);
 }
 
 - (CGFloat)pointsAt:(float)meters {
@@ -317,7 +330,7 @@ static CAShapeLayer *shapeIn(CALayer *layer, UIColor *fill, UIColor *stroke, CGF
 - (CGSize)sizeThatFits:(CGSize)size {
     CGFloat width = size.width - self.layoutMargins.left - self.layoutMargins.right;
     CGFloat caption = ceil([_caption sizeThatFits:CGSizeMake(width, CGFLOAT_MAX)].height);
-    return CGSizeMake(size.width, kOver + [self radiusFor:width] + kUnder + 4 + caption + 12);
+    return CGSizeMake(size.width, kOver + [self radiusFor:width] + kUnder + kHintGap + caption + 12);
 }
 
 - (void)layoutSubviews {
@@ -333,7 +346,7 @@ static CAShapeLayer *shapeIn(CALayer *layer, UIColor *fill, UIColor *stroke, CGF
         [self drawRoomAnimated:NO];
     }
     CGFloat caption = ceil([_caption sizeThatFits:CGSizeMake(width, CGFLOAT_MAX)].height);
-    _caption.frame = CGRectMake(inset, height + 4, width, caption);
+    _caption.frame = CGRectMake(inset, height + kHintGap, width, caption);
     CGFloat across = fmin(width, [_back sizeThatFits:CGSizeMake(width, 44)].width + 24);
     _back.frame = CGRectMake(inset + (width - across) / 2, CGRectGetMidY(_caption.frame) - 22, across, 44);
 }
@@ -359,6 +372,7 @@ static void setPath(CAShapeLayer *shape, UIBezierPath *path, CAMediaTimingFuncti
     CGFloat large = [self radiusFor:_drawnWidth];
     // A narrow drawing keeps its size, or the parts would not fit beside each other.
     _radius = large * (large < 120 ? 1 : SGStageZoom(_venue));
+    _size = _radius < 130 ? 0.85 : 1;
     CGPoint front = [self front];
     SGStagePlan plan = {fmin(_drawnWidth / 2, large + kAround + 20), front.y, size.height - front.y, _radius, size.width / 2};
     CAMediaTimingFunction *timing = animated ? [CAMediaTimingFunction functionWithControlPoints:0.2 :0.8 :0.2 :1] : nil;
@@ -397,8 +411,12 @@ static void setPath(CAShapeLayer *shape, UIBezierPath *path, CAMediaTimingFuncti
 - (void)placeMarksAnimated:(BOOL)animated {
     if (!_radius) return;
     void (^place)(void) = ^{
-        self->_listener.center = self.front;
+        CGPoint front = self.front;
+        self->_listener.center = front;
+        self->_listener.transform = CGAffineTransformMakeScale(self->_size, self->_size);
+        self->_you.center = CGPointMake(front.x, front.y + 9 + self->_you.bounds.size.height / 2);
         for (SGStageMark *mark in self->_marks) {
+            mark.size = self->_size;
             if (mark != self->_held) mark.center = [self pointOf:SGStageSpotOf(mark.place)];
             [self settle:mark];
         }
@@ -416,7 +434,7 @@ static void setPath(CAShapeLayer *shape, UIBezierPath *path, CAMediaTimingFuncti
                         options:UIViewAnimationOptionAllowUserInteraction | UIViewAnimationOptionBeginFromCurrentState animations:place completion:nil];
 }
 
-// What goes where `mark` goes: its light, its home's tape and the singer's booth.
+// What goes with `mark`: its light, itself faintly at its home, and the singer's booth.
 - (void)settle:(SGStageMark *)mark {
     SGStageSpot spot = SGStageSpotOf(mark.place), home = SGStageHome(mark.place);
     if ([UIView inheritedAnimationDuration] > 0) {
@@ -430,8 +448,8 @@ static void setPath(CAShapeLayer *shape, UIBezierPath *path, CAMediaTimingFuncti
     [CATransaction setDisableActions:YES];
     mark.light.position = mark.center;
     [CATransaction commit];
-    mark.tape.center = [self pointOf:home];
-    mark.tape.alpha = mark.hidden || sameSpot(spot, home) ? 0 : 1;
+    mark.ghost.center = [self pointOf:home];
+    mark.ghost.alpha = mark != _held || !_dragged || sameSpot(spot, home) ? 0 : UIAccessibilityDarkerSystemColorsEnabled() ? 0.45 : 0.25;
     mark.booth.center = mark.center;
     mark.booth.alpha = _venue == SGStageVenueVoice ? 1 : 0;
     [self shine:mark];
@@ -440,18 +458,18 @@ static void setPath(CAShapeLayer *shape, UIBezierPath *path, CAMediaTimingFuncti
 // A name goes under its part, or over it or beside it where another part, name or the listener is in the way; with no
 // room at all it is left out, the drawing says enough.
 - (void)placeNames {
-    NSMutableArray<NSValue *> *taken = [NSMutableArray arrayWithObject:[NSValue valueWithCGRect:CGRectInset((CGRect){{self.front.x - 22, self.front.y - 18}, {44, 34}}, -1, -1)]];
-    for (SGStageMark *mark in _marks) if (!mark.hidden) [taken addObject:[NSValue valueWithCGRect:[self boxOf:mark]]];
-    // The one in the hand first: its place is what is being read.
+    CGPoint front = self.front;
+    CGRect listener = CGRectMake(front.x - 23 * _size, front.y - kListenerTop * _size, 46 * _size, (kListenerTop + 9) * _size);
+    NSMutableArray<NSValue *> *taken = [@[[NSValue valueWithCGRect:listener], [NSValue valueWithCGRect:_you.frame]] mutableCopy];
+    for (SGStageMark *mark in _marks) if (!mark.hidden) [taken addObject:[NSValue valueWithCGRect:[self boxAt:mark.center half:[self halfOf:mark] - 1]]];
+    if (_held) [taken addObject:[NSValue valueWithCGRect:[self boxAt:_held.ghost.center half:kMark / 2 * _size]]];
+    // The one in the hand first.
     NSArray *order = _held ? [@[_held] arrayByAddingObjectsFromArray:[_marks filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(id mark, NSDictionary *b) { return mark != self->_held; }]]] : _marks;
     for (SGStageMark *mark in order) {
         BOOL held = mark == _held && _dragged;
-        NSString *text = held ? whereText(SGStageSpotOf(mark.place), @"\n") : [mark title];
-        if (![mark.name.text isEqualToString:text]) mark.name.text = text;
-        CGSize size = [mark.name sizeThatFits:CGSizeMake(140, CGFLOAT_MAX)];
+        CGSize size = mark.name.intrinsicContentSize;
         CGPoint at = mark.center;
-        // Outside the singer's booth, where one stands.
-        CGFloat half = mark.booth && _venue == SGStageVenueVoice ? mark.booth.bounds.size.width / 2 + 2 : kMark / 2 + 1;
+        CGFloat half = [self halfOf:mark];
         CGFloat down = half + size.height / 2, aside = half + 2 + size.width / 2;
         // Over the part in the hand, where the finger does not cover it.
         CGPoint tries[] = {{at.x, at.y + down}, {at.x, at.y - down}, {at.x + aside, at.y}, {at.x - aside, at.y}};
@@ -460,7 +478,7 @@ static void setPath(CAShapeLayer *shape, UIBezierPath *path, CAMediaTimingFuncti
         for (int k = 0; k < 4 && !fits; k++) {
             CGRect frame = CGRectMake(tries[k].x - size.width / 2, tries[k].y - size.height / 2, size.width, size.height);
             fits = !mark.hidden && CGRectContainsRect(CGRectInset(_stage.bounds, 1, 1), frame);
-            // The place in the hand is read over whatever it passes.
+            // The name in the hand is read over whatever it passes.
             if (!held) for (NSValue *other in taken) if (CGRectIntersectsRect(other.CGRectValue, frame)) { fits = NO; break; }
             if (!fits) continue;
             CGPoint to = tries[k];
@@ -482,8 +500,8 @@ static void setPath(CAShapeLayer *shape, UIBezierPath *path, CAMediaTimingFuncti
     }
 }
 
-- (CGRect)boxOf:(SGStageMark *)mark {
-    return CGRectMake(mark.center.x - kMark / 2, mark.center.y - kMark / 2, kMark, kMark);
+- (CGRect)boxAt:(CGPoint)middle half:(CGFloat)half {
+    return CGRectMake(middle.x - half, middle.y - half, 2 * half, 2 * half);
 }
 
 - (void)showBack {
@@ -509,7 +527,7 @@ static void setPath(CAShapeLayer *shape, UIBezierPath *path, CAMediaTimingFuncti
     float far = (SGStageSpotOf(mark.place).meters - SGStageNearest) / (SGStageFarthest - SGStageNearest);
     float near = 1 - 0.45f * far, loud = mark.loudness;
     CGFloat size = (0.78 + 0.22 * loud) * (1 - 0.34 * far) * (mark == _held ? 1.12 : 1) * fmin(1, _radius / 130);
-    mark.light.opacity = on ? near * (0.26f + 0.6f * loud) : 0;
+    mark.light.opacity = on ? near * (0.12f + 0.38f * loud) : 0;
     mark.light.transform = CATransform3DMakeScale(size, size, 1);
 }
 

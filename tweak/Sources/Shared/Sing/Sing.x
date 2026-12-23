@@ -50,7 +50,7 @@
 // comes back; Spotify decides whether it resumes.
 //
 // The stage's Head tracking listens to Shared/HeadGestures' motion (the app's one CMHeadphoneMotionManager) while the
-// stage is on and Spotify plays, and hands the engine the head's yaw off a front that follows where the head points (Back in front,
+// stage is on and Spotify plays, and hands the engine the head's yaw off a front that follows where the head points (Recenter,
 // 5 s unless set), so the stage drifts back ahead of a head that stays turned and the attitude's own drift never carries
 // it off. With no motion (no such headphones, Motion & Fitness not allowed) the stage stays ahead. iOS's own
 // spatial audio on the route already holds the whole song in place, so Head tracking stands down for it.
@@ -391,7 +391,7 @@ static void prepareAheadSoon(void) {
 static BOOL sg_headListening;
 // On HeadGestures' motion queue only.
 static SGStageFront sg_front;
-// Back in front, read on the motion queue: stored on the main thread.
+// Recenter, read on the motion queue: stored on the main thread.
 static _Atomic double sg_frontSeconds = 5;
 
 static void headMoved(CMDeviceMotion *motion) {

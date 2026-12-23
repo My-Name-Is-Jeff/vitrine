@@ -64,7 +64,7 @@ UIViewController *SGStageSettingsPage(BOOL linksToKaraoke) {
         [page.stage refresh];
     };
     head.waitsOn = SGKeyStage;
-    SGModRow *front = numberRow(@"Back in front", SGKeyStageFront, 5, 60, 1, ^NSString *(double value) { return [NSString stringWithFormat:SGL(@"After %.0f s"), value]; });
+    SGModRow *front = numberRow(@"Recenter", SGKeyStageFront, 5, 60, 1, ^NSString *(double value) { return [NSString stringWithFormat:SGL(@"After %.0f s"), value]; });
     front.waitsOn = SGKeyStageHead;
     head.visible = front.visible = ^BOOL { return SGStageHeadAvailable(); };
     // The aliases are what settings search finds on the picker.
@@ -76,18 +76,19 @@ UIViewController *SGStageSettingsPage(BOOL linksToKaraoke) {
             [page.tableView reloadData];
             [page.stage refresh];
         }];
+        picker.instrumentsLine = @"Separates voice, drums, bass and other";
         [picker refresh];
         return picker;
     };
-    SGModRow *width = numberRow(@"Instruments width", SGKeyStageWidth, 0, 200, 5, ^NSString *(double value) { return percent(value); });
+    SGModRow *width = numberRow(@"Stereo width", SGKeyStageWidth, 0, 200, 5, ^NSString *(double value) { return percent(value); });
     width.neutral = @100;
     NSMutableArray<SGModSection *> *sections = [NSMutableArray arrayWithObjects:
         SGNotedSection(nil, @[on, status, venue,
-            numberRow(@"Room", SGKeyStageRoom, 0, 100, 5, ^NSString *(double value) { return percent(value); }),
+            numberRow(@"Echo", SGKeyStageRoom, 0, 100, 5, ^NSString *(double value) { return percent(value); }),
             width,
         ], @"Best with headphones. Uses more battery and can warm the iPhone."),
-        SGNotedSection(@"Head tracking", @[head, front],
-                       @"Needs AirPods Pro, AirPods Max, or AirPods 3 or later. Turned away for this long, the stage comes back in front of you."),
+        SGNotedSection(nil, @[head, front],
+                       @"Needs AirPods Pro, AirPods Max, or AirPods 3 or later. If you stay turned away this long, the stage moves in front of you again."),
         SGNotedSection(@"Voice model", @[model], @"Karaoke uses this model too."),
         nil];
     if (linksToKaraoke) {
