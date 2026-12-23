@@ -1232,40 +1232,43 @@ In a test of 101 requests (2026-12-22), a language model judged that on average 
 
 The listener may have songs queued when the DJ starts. They wait behind the DJ's songs, and Spotify drops them when something else is
 played. So the mod keeps a list of them, and puts them back in the queue when the session is over. `SGDJKeeper.m` does this. The list
-is in `spotifyglass.vitrineDJ.memory`.
+is part of the setting `spotifyglass.vitrineDJ.memory`.
 
 During a session the queue has this order: songs queued since the DJ started, the DJ's songs, songs queued before it started, and last the
-songs Spotify adds by itself when a queue runs out (autoplay). A song that the listener moves to the top stays there, whichever of these it is.
+songs Spotify adds by itself when a queue runs out (autoplay). Any song that the listener moves to the top stays there.
 
-- **A session** starts with `playContext:options:` on Spotify's player and an address of the mod's making,
-  `spotify:internal:vitrine-dj:<id>`. No server knows it, so Spotify plays the songs the mod gives it and asks for no others. When under
+- **A session** starts with `playContext:options:` on Spotify's player. This takes the address (URI) of what to play, such as an
+  album's. The mod makes one up, `spotify:internal:vitrine-dj:<id>`. No server knows it, so Spotify plays the songs the mod gives it and asks for no others. When under
   three songs are left, the next set is written into the queue with the player's `setQueue:`. Spotify gives each song in a queue a uid. The
   uids of the DJ's songs start with the session's address, so the mod can tell them from the listener's.
 - **Putting songs back:** the list is stored before a session starts, and kept up to date. After the session the mod puts back the songs
   that were not played, in their order, with the player's `addToQueue:`. When Spotify is closed and opened during a session, the session
-  is still there, paused, but the songs behind it are gone. The mod then puts them back behind the DJ's songs.
+  is still there, paused, but the songs queued before it are gone. The mod then puts them back behind the DJ's songs. Whether Spotify
+  keeps those queued by hand since the DJ started is not known; the mod puts them back if they are gone.
 - **A song leaves the list** when it was seen playing, when the listener took it out of the queue, or once it is back in Spotify's queue
-  after the session. When Spotify refuses to take it back, the mod tries again at the next song or pause. When the listener edits the
-  queue, a listed song that is missing afterwards was taken out only if it was there just before. After a relaunch it may not be back yet,
-  so then it stays listed.
-- **Accounts:** each account has its own list, so songs of one are never put in the queue of another. The list is stored under part of a
-  hash of the user name.
-- **When the DJ does not start:** the mod first needs to know the account and to read the queue. If it cannot within 15 s, a banner says
-  "Spotify did not answer".
-- **Retries:** for up to a second after a session starts, Spotify's queue does not hold its songs yet. Spotify also refuses a write
-  when the queue changed after the mod read it ("Conflict"). In both cases the mod reads the queue again a second later, five
-  times at most, and again from the next song or pause on. A write or an added song that Spotify does not answer counts as failed after 15 s.
+  after the session. When Spotify refuses to take it back, the mod tries again at the next song or pause. After the
+  listener edits the queue, a missing song counts as taken out only if it was in the queue just before the edit. A song that the mod has
+  not put back yet, as right after a relaunch, stays on the list.
+- **Accounts:** each account has its own list, so songs of one are never put in the queue of another. The setting holds part of a hash of
+  the user name with each list, not the name.
+- **When the DJ does not start:** the list has to be stored before the DJ plays, so the mod first needs the account and the queue. If it
+  does not get both within 15 s, the DJ does not start, and a banner says "Spotify did not answer".
+- **Retries:** for up to a second after a session starts, the DJ's songs are not in Spotify's queue yet. Spotify also refuses a write
+  when the queue changed after the mod read it (its error is "Conflict"). In both cases the mod tries again every second, five times at
+  most. At the next song or pause it starts over with five more. A write or an added song that Spotify does not answer counts as failed after 15 s.
 - **When Vitrine DJ is switched off** while songs are listed, they are put back at the next launch. With an empty list, no code of the DJ's
   queue runs.
 - **Other devices:** the phone picks the sets, so its Spotify has to stay open. The DJ can be started while another Spotify Connect device
   plays: the songs play there, and new sets are written into that device's queue. The listener can then move playback to the phone.
-- **Two phones with Vitrine DJ:** the phone that started a session adds its sets and keeps the list. When phone B starts a session over
-  that of phone A, B lists the waiting songs, and A removes a song from its list once it sees it in B's queue. After B's session A waits
-  20 s before it puts back what it still has listed. By then B has put back its songs.
-- **Repeat:** a device with repeat on adds the songs the session already played to the queue again, with the same uids. The mod removes them.
+  The opposite way failed the one time it was tried.
+- **Two phones with Vitrine DJ on one account:** the phone that started a session keeps the list. When phone B starts a session over that
+  of phone A, B stores the songs that wait in the queue, and A removes those it sees in B's queue from its list. After B's session A waits
+  20 s before it puts back what is left on its list, to let B go first.
+- **Repeat:** with repeat on, Spotify queues songs that the session has already played once more, with the same uids. The mod removes them.
 - **Known limits:**
   - A song that was played or taken out on another device, while Spotify was closed or suspended on this phone, comes back.
-  - So does one that was taken out just after Spotify was opened or a session started, before the mod had read the queue.
+  - A song that was taken out just after Spotify was opened or a session started, before the mod had read the queue, comes back too.
+  - A song that was queued while Spotify was suspended on this phone is lost if Spotify drops it when it is closed.
   - When the same song was queued twice, one of the two can be lost.
   - When Spotify adds a song more than 15 s after it was asked to, the song can come twice.
   - Two phones that put the same songs back at the same time put them in twice.
@@ -1310,12 +1313,12 @@ Not run, or only in part:
 
 - **An iPhone:** the queue, the voice, Apple's model and other devices were never run on one.
 - **Spotify 9.2.10,** the version Vitrine is made for: the DJ screen, the labels and Your Top Songs were run in the simulator. The methods
-  the DJ calls for the queue and the account were compared in the binary, and are the same as in 9.1.90. The voice and other devices were not tried.
+  the DJ calls for the queue and the account have the same names and signatures in its binary as in that of 9.1.90. The voice and other devices were not tried.
 - **Keeping the listener's queue** (`SGDJKeeper.m`), also with two phones: only in
   [`harness/vitrine-dj`](../harness/vitrine-dj/README.md#queuem), against a stand-in for Spotify's player.
-- **Moving a session from the phone to another device:** tried once, and it failed: Spotify's device list showed the other device as
-  "Unavailable". The cause is not known. The other direction worked in the simulator.
-- **Accounts:** a Premium one, and a Free one without Spoof Premium.
+- **Moving a session to another device** from the one that started it: tried once, between two simulators, and it failed: Spotify's device list showed the other device as
+  "Unavailable". The cause is not known. Moving one back from the other device worked.
+- **Accounts:** a Premium one, and a Free one without Spoof Premium, were not tried.
 - **Your All-Time Top Songs,** a playlist beside the yearly ones: the account did not have it.
 - **An AI service:** tried with a stand-in server, never with a real key.
 - **Apple's model** never ran inside the app, since the simulators have it switched off. The answers in the harness's `requests.json` were
