@@ -25,6 +25,8 @@
 static const NSInteger kStepMs = 66;
 // While the player says no position, look again this soon.
 static const NSTimeInterval kNoPosition = 0.25;
+// How often to ask for lyrics that are not in while nothing is out for them, as LockScreenLyrics.x does.
+static const NSTimeInterval kAskLyricsAgain = 5;
 // How long the system gets to say that a window is possible before the start is given up.
 static const NSTimeInterval kGiveUp = 6, kAskAgain = 0.1;
 static const CFTimeInterval kCoverSoon = 5, kCoverAgain = 5;
@@ -97,10 +99,11 @@ static BOOL locked(void) {
     _behind = UIApplication.sharedApplication.applicationState == UIApplicationStateBackground;
     // All posted on the main thread.
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
-    for (NSNotificationName name in @[SGKaraokeLinesKeptNotification, SGLyricsDisplayDidChangeNotification, SGLyricsTranslationsDidChangeNotification,
-                                      SGPlayerTransitionEndedNotification]) {
+    for (NSNotificationName name in @[SGLyricsDisplayDidChangeNotification, SGLyricsTranslationsDidChangeNotification, SGPlayerTransitionEndedNotification]) {
         [center addObserver:self selector:@selector(sync) name:name object:nil];
     }
+    // Not sync: a request that can be answered at once posts this, and asking from here again would go on without end.
+    [center addObserver:self selector:@selector(follow) name:SGKaraokeLinesKeptNotification object:nil];
     notify_register_dispatch("com.apple.springboard.lockstate", &sg_lockToken, dispatch_get_main_queue(), ^(int token) { [self sync]; });
     [center addObserver:self selector:@selector(leaving) name:UIApplicationWillResignActiveNotification object:nil];
     [center addObserver:self selector:@selector(left) name:UIApplicationDidEnterBackgroundNotification object:nil];
@@ -320,8 +323,14 @@ static UIWindow *spotifysWindow(void) {
     if (fabs(CMTimeGetSeconds(CMTimebaseGetTime(clock)) - at) > 0.1) CMTimebaseSetTime(clock, CMTimeMakeWithSeconds(at, 1000));
 }
 
-// Draws what the song is at now and sleeps until that can change.
 - (void)sync {
+    // First: an imported file's lines are kept, and drawn, before this returns.
+    if ((_up || _asked) && !self.unseen) SGKaraokeRequestLyrics(SGKaraokePlayingTrack());
+    [self follow];
+}
+
+// Draws what the song is at now and sleeps until that can change.
+- (void)follow {
     [self settle];
     if (!_pip) return;
     BOOL linear = kindOf(SGPlayerState()) < SGLyricsPiPEpisode;
@@ -366,7 +375,7 @@ static SGLyricsPiPScene *message(NSString *title, NSString *artist, NSString *no
 }
 
 // Draws the picture for now, unless it is the one showing. Returns the seconds until another is due, negative for not
-// before the player or the lyrics say something.
+// before the player or the lyrics say something. It asks for no lyrics itself (sync).
 - (NSTimeInterval)draw {
     SPTPlayerState *state = SGPlayerState();
     NSString *uri = SGURIString(state.track.URI) ?: @"";
@@ -385,8 +394,6 @@ static SGLyricsPiPScene *message(NSString *title, NSString *artist, NSString *no
 
     SGLyricsPiPKind kind = kindOf(state);
     NSString *trackID = kind == SGLyricsPiPSong ? SGKaraokePlayingTrack() : nil;
-    // First: an imported file's lines are kept, and drawn, before this returns.
-    if (trackID && !SGKaraokeLinesForTrack(trackID)) SGKaraokeRequestLyrics(trackID);
     NSArray<SGKaraokeLine *> *lines = timedLines();
     NSTimeInterval wait = -1;
     NSInteger ms = 0;
@@ -418,8 +425,11 @@ static SGLyricsPiPScene *message(NSString *title, NSString *artist, NSString *no
         } else if (kind == SGLyricsPiPNothing) {
             note = SGL(@"Nothing is playing");
         } else if (trackID) {
-            BOOL plain = SGKaraokeLinesForTrack(trackID).count > 0;
-            note = plain ? SGL(@"These lyrics have no timing to follow") : SGKaraokeLooking(trackID) ? SGL(@"Looking for lyrics") : SGL(@"No lyrics for this song");
+            NSArray<SGKaraokeLine *> *kept = SGKaraokeLinesForTrack(trackID);
+            BOOL looking = SGKaraokeLooking(trackID);
+            note = kept.count ? SGL(@"These lyrics have no timing to follow") : looking ? SGL(@"Looking for lyrics") : SGL(@"No lyrics for this song");
+            // A look that ends says so (follow). A lost one is asked again after a pause that tells no one.
+            if (!kept && !looking) wait = kAskLyricsAgain;
         }
         key = [NSString stringWithFormat:@"%@ %@ %@ %@", uri, title, artist, note];
         scene = ^{ return message(title, artist, note); };

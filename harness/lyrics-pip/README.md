@@ -15,6 +15,16 @@ that the words stand out from the background. It writes one PNG per shape and st
 a backdrop, a line's layout and one step of a word cost on this Mac's CPU at 320, 720 and 1080 wide,
 which says nothing about a phone.
 
+## When it asks
+
+`logic/` runs the tweak's own `LyricsPiP.m` on the Mac, with a system window, a lock state, a player and lyrics of its
+own. Nothing comes on screen and nothing plays, so it needs no simulator:
+
+    logic/build.sh [lyrics]
+
+`lyrics` counts how often a song without lyrics is asked for, and has a lost request made again. `SRC=<path to another
+tweak/Sources>` runs the checks against that checkout, to see one fail before its fix.
+
 ## The window
 
 `window/` is a small app for the simulator with the tweak's own `LyricsPiP.m` in the system's real window, over a
