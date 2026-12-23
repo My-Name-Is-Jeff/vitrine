@@ -1,5 +1,7 @@
 #import "SGDJSets.h"
 
+NSString *const SGDJMostPlayed = @"vitrine:most-played";
+
 @implementation SGDJSource
 + (instancetype)source:(NSString *)uri kind:(SGDJKind)kind {
     SGDJSource *source = [self new];

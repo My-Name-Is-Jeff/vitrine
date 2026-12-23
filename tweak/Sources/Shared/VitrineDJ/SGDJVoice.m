@@ -21,7 +21,7 @@ enum { kTrackName = 2, kTrackArtist = 4, kArtistName = 2 };
 static NSString *sSong;
 static NSData *sSamples;
 static double sRate, sSinging;
-static NSString *sLastLine;
+static NSArray<NSString *> *sLast;   // its lines
 static SGDJTalk *sTalk;     // the sentence being said
 static NSTimer *sLooks;     // follows it
 
@@ -199,13 +199,15 @@ void SGDJAnnounce(NSString *song, SGDJFacts facts, NSDictionary<NSString *, NSSt
     dispatch_group_notify(group, dispatch_get_main_queue(), ^{
         if (ask != asks || !sSong) return;
         if (!all[@"song"] || !all[@"artist"]) { fail(@"Spotify did not name its song"); return; }
-        NSString *line = SGDJLine(facts, sLastLine, ^{ return arc4random_uniform(1u << 30) / (double)(1u << 30); });
+        NSArray<NSString *> *lines = SGDJIntroduction(facts, sLast, ^{ return arc4random_uniform(1u << 30) / (double)(1u << 30); });
+        NSMutableArray<NSString *> *shown = [NSMutableArray array];
+        for (NSString *line in lines) [shown addObject:SGL(line)];
         NSString *language = SGLanguageInUse();
-        render(SGDJPieces(SGL(line), all, language), 0, language, [NSMutableData data], 0, ^(NSData *samples, double rate) {
+        render(SGDJPieces([shown componentsJoinedByString:@" "], all, language), 0, language, [NSMutableData data], 0, ^(NSData *samples, double rate) {
             if (ask != asks || !sSong) return;
             if (!samples) { fail(@"the phone could not speak its sentence"); return; }
             SGLog(@"vitrine dj: a sentence of %.1f s was ready after %.1f s", samples.length / sizeof(float) / rate, CFAbsoluteTimeGetCurrent() - asked);
-            sLastLine = line;
+            sLast = lines;
             sSamples = samples;
             sRate = rate;
             if (waiting) { start(); return; }

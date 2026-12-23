@@ -1323,7 +1323,7 @@ The code is in `Shared/VitrineDJ/`:
 | `PlayerQueue.x` | gives `SGDJKeeper.m` Spotify's queue, and checks at launch that this Spotify has the methods the DJ calls; if not, the DJ stays off, and a banner says so when it is started |
 | `SGDJRequest.m` | works out what a request means and what fits it |
 | `SGDJReading.swift` | has Apple's on-device model read a request |
-| `SGDJLines.m`, `SGDJVoice.m` | pick the spoken sentence, and make its sound |
+| `SGDJLines.m`, `SGDJVoice.m` | pick the spoken lines, and make their sound |
 | `SGDJTalk.m` | decides whether the sentence is said over the song or before it, and when it ends |
 | `SGDJMessages.m` | reads and writes Spotify's messages for starting its DJ and listing Your Library |
 | `SGDJMatch.m` | reads a match file and puts songs in order, the ones that go together best first. Foundation and zlib only, so the harness can run it on a Mac |
@@ -1509,8 +1509,8 @@ listener downloads there in one of two sizes. The lookup sends nothing. With the
 
 ### The voice
 
-With DJ voice on, the DJ introduces each set: it says what the set is, then which song starts it, such as "Here are a few songs you already know.
-First, {song} by {artist}." The other songs are not introduced. DJ voice is a switch on the DJ's settings page, off by default.
+With DJ voice on, the DJ introduces each set: it says what the set is, then which song starts it, such as "Here are a few you already know.
+First up, {song} by {artist}." The other songs are not introduced. DJ voice is a switch on the DJ's settings page, off by default.
 
 - **Over the song or before it:** when the sentence ends before the singing starts, by the times in Spotify's lyrics, it is said over the first bars, with
   the music 13 dB lower. Else it is said before the song: Spotify plays the song without sound, and when the sentence is over the mod moves the song back to
@@ -1525,10 +1525,14 @@ First, {song} by {artist}." The other songs are not introduced. DJ voice is a sw
 - **When it is silent:** with VoiceOver, in the sleep timer's fade, and while the mod's Karaoke or Stage is on or its Lossless is switched on, since the voice was
   not tested with those three. Also when the sentence could not be made, or the song plays on another device. The log then has the line
   "a set is not announced" with the reason, or "the sentence ends" when the voice was stopped.
-- **The sentences:** there are 21, translated into each language of the mod. Each says what the set is in one sentence, and names its first song in the next.
-  `scripts/check-languages.py` fails when a translation names the song in the first sentence. A sentence is used only when it is true: "some of your most played
-  songs" only for a set from Listening stats, and "Here's more like {seed}" only for the radio of that artist or song, or a request for songs like it.
-  "Here's a new set" is only for a set of which nothing is known. None comes twice in a row.
+- **The lines:** there are 59 that say what a set is, and 6 that bring in its first song, such as "Kicking off with {song} by {artist}." The DJ says one of each, put together by chance, and
+  none twice in a row. They are translated into each language of the mod. A line is used only when it is true (`SGDJFactsOf` in `SGDJLines.m`):
+  - "some of your most played songs" only for a set from Listening stats, and "Here's more like {seed}" only for the radio of that artist or song, for an artist's mix, or for a request for songs like it.
+  - "I see you've been listening to {seed}" only when Listening stats has three plays of it in the last 7 days before the DJ was first used in this launch. An artist is looked up there by name, since no address is stored.
+  - "Got a fresh set for you" and three more are only for a set of which nothing is known.
+  - The DJ never says the word "Mix". Of "60s Mix" it says "the 60s", of "Rock Mix" "some Rock", and an artist's mix is announced like the artist's radio. "Let's go back to" is not said of the present decade. A mix whose name does
+    not end in " Mix", as in some languages, and a Daily Mix are "close to what you usually play".
+  - `scripts/check-languages.py` fails when a translation lacks a name or its full stop.
 - **The sound:** Apple's speech synthesis speaks with the best installed voice of the language: premium, then enhanced, then the
   language's default. Of two equally good ones the male voice is used. A title or an artist in
   another script gets a voice of that language. `SGPlayerSpeak` (`SpeedPitch.x`) mixes the voice into Spotify's output, so the mod's mute

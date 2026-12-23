@@ -11,6 +11,11 @@ typedef NS_ENUM(NSInteger, SGDJKind) {
     SGDJKindRadio,      // of a familiar song or artist: known songs and new ones
 };
 
+// Which list of Made For You a mix is on, and so what its name says.
+typedef NS_ENUM(NSInteger, SGDJAbout) { SGDJAboutNothing, SGDJAboutDaily, SGDJAboutGenre, SGDJAboutArtist, SGDJAboutDecade, SGDJAboutMood };   // activities are moods
+
+extern NSString *const SGDJMostPlayed;   // the address of the source of the most played songs
+
 enum { SGDJSetSize = 5, SGDJSetMinimum = 3 };
 // Of a mix's songs, how many in a hundred have to be by an artist of the listener's familiar songs for it to play. At 40, two
 // songs of a set of five are, on average, and 8 sets in 100 have none (0.6 to the 5th); at 30 it would be 17 in 100. Reasoned,
@@ -22,6 +27,7 @@ enum { SGDJLooks = 3 };   // mixes left out for one set before those not looked 
 + (instancetype)source:(NSString *)uri kind:(SGDJKind)kind;
 @property (nonatomic, copy) NSString *uri;   // what Spotify lists the songs of: a playlist, a station or a search
 @property (nonatomic) SGDJKind kind;
+@property (nonatomic) SGDJAbout about;
 @property (nonatomic, copy) NSString *name;   // the playlist's, or what the listener asked for; nil when it is not known
 @property (nonatomic, copy) NSArray<NSString *> *tracks;   // nil until loaded
 @property (nonatomic, copy) NSString *seed, *seedName;   // of a radio: the song or artist it is made from, and its name when that is known

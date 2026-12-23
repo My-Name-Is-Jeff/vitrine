@@ -22,6 +22,7 @@
 #import "SGDJMatches.h"
 #import "SGDJMessages.h"
 #import "SGDJRequest.h"
+#import "SGDJLines.h"
 #import "SGDJSets.h"
 #import "SGDJVoice.h"
 #import "VitrineDJ.h"
@@ -29,8 +30,6 @@
 static NSString *const kDaylist = @"spotify:playlist:37i9dQZF1EP6YuccBxUcC1";
 static NSString *const kSearch = @"spotify:search:";
 static NSString *const kRequest = @"vitrine:request";
-static NSString *const kMost = @"vitrine:most-played";
-static NSString *const kDailyMixes = @"0JQ5DACFo5h0jxzOyHOsIo";
 enum { kRecent = 300, kMostPlayed = 50, kGiveUpAfter = 3, kAISongs = 15, kMatchedOfList = 50, kCrossfade = 15, kTrackName = 2, kTrackArtist = 4, kArtistID = 1, kArtistName = 2 };
 
 @interface SGDJReading : NSObject   // SGDJReading.swift
@@ -77,6 +76,7 @@ static NSUInteger sSet, sStart;                       // sets picked since launc
 static NSString *sHeard;                              // the last song of an ordinary set that played to its end, this session
 static SGDJSource *sRadio;                            // the radio made from it, from another familiar song or from an artist
 static NSMutableDictionary<NSString *, NSString *> *sNames;   // of songs and artists, by address
+static NSSet<NSString *> *sListened;                  // SGDJListened's, of when the sources were found
 static NSUInteger sLooks;                             // mixes judged for the set being picked
 static NSString *sArtist;                             // whose radio came last
 static NSString *sLast;                               // the source of the last set
@@ -158,6 +158,14 @@ static void findSources(void (^done)(void)) {
         sHeard = sArtist = nil;
     }
     whose = account ?: whose;
+    NSDictionary<NSString *, NSNumber *> *mixes = @{
+        @"0JQ5DACFo5h0jxzOyHOsIo": @(SGDJAboutDaily),
+        @"0JQ5DACFo5h0jxzOyHOsIc": @(SGDJAboutMood),
+        @"0JQ5DACFo5h0jxzOyHOsI9": @(SGDJAboutGenre),
+        @"0JQ5DACFo5h0jxzOyHOsIa": @(SGDJAboutArtist),
+        @"0JQ5DACFo5h0jxzOyHOsIb": @(SGDJAboutDecade),
+        @"0JQ5DATaxswzruE2nWp3Lr": @(SGDJAboutMood),   // 50 more moods and activities: Cooking Mix, Road Trip Mix
+    };
     if (!sSources) {
         sSources = [NSMutableArray array];
         sNames = [NSMutableDictionary dictionary];
@@ -166,8 +174,9 @@ static void findSources(void (^done)(void)) {
         addSource(@"spotify:playlist:37i9dQZF1DXbYM3nMM0oPk", SGDJKindPopular, 1);   // Mega Hit Mix
         dispatch_group_enter(group);
         [SGListeningLog() read:^(NSArray<SGPlay *> *log) {
+            sListened = SGDJListened(log, (int64_t)NSDate.date.timeIntervalSince1970);
             NSArray *played = mostPlayed(log);
-            if (played.count >= SGDJSetMinimum) addSource(kMost, SGDJKindFamiliar, 1).tracks = played;
+            if (played.count >= SGDJSetMinimum) addSource(SGDJMostPlayed, SGDJKindFamiliar, 1).tracks = played;
             dispatch_group_leave(group);
         }];
         // Made For You's sections are listed at /playlist/v2/genre/0JQ5DAt0tbjZptfcdMSKl3, without names, and "2026 in
@@ -175,27 +184,25 @@ static void findSources(void (^done)(void)) {
         sLists = [@{
             @"0JQ5DACFo5h0jxzOyHOsIe": @(SGDJKindFamiliar),   // On Repeat, Repeat Rewind, daylist, Spotify's DJ
             @"0JQ5DACFo5h0jxzOyHOsIf": @(SGDJKindNew),        // Discover Weekly, Release Radar
-            kDailyMixes: @(SGDJKindMix),
-            @"0JQ5DACFo5h0jxzOyHOsIc": @(SGDJKindMix),        // moods
-            @"0JQ5DACFo5h0jxzOyHOsI9": @(SGDJKindMix),        // genres
-            @"0JQ5DACFo5h0jxzOyHOsIa": @(SGDJKindMix),        // artists
-            @"0JQ5DACFo5h0jxzOyHOsIb": @(SGDJKindMix),        // decades
-            @"0JQ5DATaxswzruE2nWp3Lr": @(SGDJKindMix),        // 50 more moods and activities: Cooking Mix, Road Trip Mix
             @"0JQ5IMCbQBLmgKhjXC6vSz": @(SGDJKindPopular),    // 2026 Most Streamed: Top Tracks and Top Artists of 2026
             // No page lists these, and their ids differ for each listener.
             [kSearch stringByAppendingString:@"Your Top Songs"]: @(SGDJKindFamiliar),   // one for each year
             [kSearch stringByAppendingString:@"Your All-Time Top Songs"]: @(SGDJKindFamiliar),
         } mutableCopy];
+        for (NSString *list in mixes) sLists[list] = @(SGDJKindMix);
     }
     [[sLists copy] enumerateKeysAndObjectsUsingBlock:^(NSString *list, NSNumber *kind, BOOL *stop) {
         dispatch_group_enter(group);
         void (^read)(NSArray<NSString *> *, BOOL) = ^(NSArray<NSString *> *playlists, BOOL answered) {
             if (answered) [sLists removeObjectForKey:list];
             // The mixes of one section count as one together: a section of 50 would leave the six Daily Mixes no turn.
-            BOOL mix = kind.integerValue == SGDJKindMix;
-            double share = mix ? 1.0 / playlists.count : 1;
-            // Daily Mixes are made from what the listener plays. The other lists hold every decade, genre and mood there is.
-            for (NSString *uri in playlists) addSource(uri, kind.integerValue, share).unproven = mix && ![list isEqualToString:kDailyMixes];
+            SGDJAbout about = mixes[list].integerValue;
+            for (NSString *uri in playlists) {
+                SGDJSource *source = addSource(uri, kind.integerValue, about ? 1.0 / playlists.count : 1);
+                source.about = about;
+                // Daily Mixes are made from what the listener plays. The other lists hold every decade, genre and mood there is.
+                source.unproven = about && about != SGDJAboutDaily;
+            }
             dispatch_group_leave(group);
         };
         if ([list hasPrefix:kSearch]) {
@@ -401,19 +408,11 @@ static NSArray<SPTPlayerTrack *> *tracksFor(NSArray<NSString *> *songs, NSString
     return tracks;
 }
 
-// The sentence for a set, of what is known to be true of it.
+// Introduces a set, with what is known to be true of it.
 static void announce(NSArray<NSString *> *songs, SGDJSource *source, void (^ready)(void)) {
-    BOOL request = source == sRequest, playlist = [source.uri hasPrefix:@"spotify:playlist:"];
-    SGDJFacts facts = request && source.name ? SGDJFactAsked : 0;
-    if (!request && source.kind == SGDJKindFamiliar) facts |= SGDJFactKnown;
-    if ([source.uri isEqualToString:kMost]) facts |= SGDJFactMostPlayed;
-    if (source.kind == SGDJKindNew) facts |= SGDJFactNew;
-    if (playlist && source.kind == SGDJKindPopular) facts |= SGDJFactPopular;
-    if (playlist && source.name) facts |= SGDJFactListed;
-    if ([source.seed isEqualToString:songs[0]]) facts |= SGDJFactAround;
-    else if (source.seedName) facts |= SGDJFactLike;
-    NSMutableDictionary *names = [NSMutableDictionary dictionaryWithObjectsAndKeys:source.name ?: @"", request ? @"request" : @"playlist", nil];
-    names[@"seed"] = source.seedName;
+    NSMutableDictionary *names = [NSMutableDictionary dictionary];
+    NSInteger year = [[NSCalendar calendarWithIdentifier:NSCalendarIdentifierGregorian] component:NSCalendarUnitYear fromDate:NSDate.date];
+    SGDJFacts facts = SGDJFactsOf(source, source == sRequest, songs[0], sListened, year, names);
     SGDJAnnounce(songs[0], facts, names, ready);
 }
 

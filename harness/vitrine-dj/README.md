@@ -18,7 +18,7 @@ The program in this directory checks, on the Mac and without Spotify:
 - that no song the listener queued is lost or comes back twice (`SGDJKeeper.m`, checked by `queue.m`; see below)
 - what a request is taken to mean, and what plays next when the listener skips two songs in a row, which the DJ takes
   as a wrong guess (`SGDJRequest.m`)
-- which sentence the DJ says, and how titles and names go into it (`SGDJLines.m`)
+- which lines the DJ says of a set, that they are true of it and never say "Mix", and how titles and names go into them (`SGDJLines.m`)
 - whether the DJ says its sentence over the first bars of a song or before the song starts, and that the music, which is turned down or silent under the voice, always gets its sound back (`SGDJTalk.m`, checked by `talk.m`; see below)
 - which songs of a list go together best, by a match file, and that a damaged file does no harm (`SGDJMatch.m`, checked by `match.m` with a small file it makes)
 - that Vitrine recognises the two requests to Spotify's server with which the app starts its DJ and lists Your Library, and answers

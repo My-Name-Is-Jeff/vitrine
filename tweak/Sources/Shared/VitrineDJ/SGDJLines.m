@@ -1,49 +1,170 @@
 #import "SGDJLines.h"
 #import <NaturalLanguage/NaturalLanguage.h>
+#import "Shared/ListeningStats/SGPlayLog.h"
 
 typedef struct { SGDJFacts needs; __unsafe_unretained NSString *text; } Line;
-// Each says what the set is, then which song starts it, in sentences of their own. Those that need nothing are for a set of which nothing is known.
-// Every fact has two or more, so that none comes twice in a row.
-static const Line kLines[] = {
-    {0, @"Let's start a new set. First up, {song} by {artist}."},
-    {0, @"Here's a new set. First, {song} by {artist}."},
-    {0, @"Time for a new set. We start with {song} by {artist}."},
-    {SGDJFactAsked, @"You asked for {request}. We start with {song} by {artist}."},
-    {SGDJFactAsked, @"Here's what I found for {request}. First, {song} by {artist}."},
-    {SGDJFactKnown, @"Here are a few songs you already know. First, {song} by {artist}."},
-    {SGDJFactKnown, @"Back to something familiar. We start with {song} by {artist}."},
-    {SGDJFactMostPlayed, @"Here are some of your most played songs. First, {song} by {artist}."},
-    {SGDJFactMostPlayed, @"Let's hear the songs you play a lot. We start with {song} by {artist}."},
-    {SGDJFactNew, @"Time for something new. We start with {song} by {artist}."},
-    {SGDJFactNew, @"Here are some songs you may not have heard yet. First, {song} by {artist}."},
-    {SGDJFactNew, @"Let's find something new. First up, {artist} with {song}."},
-    {SGDJFactPopular, @"Here's what a lot of people are playing. First, {song} by {artist}."},
-    {SGDJFactPopular, @"On to something popular. We start with {song} by {artist}."},
-    {SGDJFactListed, @"This set comes from {playlist}. First, {song} by {artist}."},
-    {SGDJFactListed, @"Let's hear some of {playlist}. We start with {song} by {artist}."},
-    {SGDJFactLike, @"Here's more like {seed}. First up, {song} by {artist}."},
-    {SGDJFactLike, @"If you like {seed}, this is for you. We start with {song} by {artist}."},
-    {SGDJFactLike, @"Here are some songs in the style of {seed}. First, {song} by {artist}."},
-    {SGDJFactAround, @"Let's build a set around one song. It's {song} by {artist}."},
-    {SGDJFactAround, @"Here's one song, and more like it. First, {song} by {artist}."},
+// Each says what the set is, and ends there: it goes with every line of kFirst. Those that need nothing are for a set of which
+// nothing is known. Written to be heard: a host who knows the listener, in few words. They say nothing of how the listener feels.
+static const Line kSet[] = {
+    {0, @"Let's get some music going."},
+    {0, @"Got a fresh set for you."},
+    {0, @"Here are a few I picked for you."},
+    {0, @"New set, coming right up."},
+    {SGDJFactAsked, @"You asked for {request}, you got it."},
+    {SGDJFactAsked, @"{request}, coming right up."},
+    {SGDJFactAsked, @"Here's what I found for {request}."},
+    {SGDJFactAsked, @"You wanted {request}, so here we go."},
+    {SGDJFactKnown, @"Here are a few you already know."},
+    {SGDJFactKnown, @"Here are some of your favorites."},
+    {SGDJFactKnown, @"Time for some songs you know."},
+    {SGDJFactKnown, @"Let's go with a few you know."},
+    {SGDJFactKnown, @"You'll know these ones."},
+    {SGDJFactMostPlayed, @"Here are some of your most played songs."},
+    {SGDJFactMostPlayed, @"These are the ones you keep coming back to."},
+    {SGDJFactMostPlayed, @"You've had these on a lot lately."},
+    {SGDJFactMostPlayed, @"Let's hear the songs you play the most."},
+    {SGDJFactNew, @"Time for something new."},
+    {SGDJFactNew, @"Here are some you may not have heard yet."},
+    {SGDJFactNew, @"Let's find you something new."},
+    {SGDJFactNew, @"I've got a few new ones for you."},
+    {SGDJFactNew, @"Let's see if there's a new favorite in here."},
+    {SGDJFactPopular, @"Here's what a lot of people are playing."},
+    {SGDJFactPopular, @"Let's check in on the hits."},
+    {SGDJFactPopular, @"Time for some of the big hits."},
+    {SGDJFactPopular, @"Here are a few crowd favorites."},
+    {SGDJFactListed, @"Let's dip into {playlist}."},
+    {SGDJFactListed, @"Here are a few from {playlist}."},
+    {SGDJFactListed, @"These come straight from {playlist}."},
+    {SGDJFactListed, @"Let's see what's in {playlist}."},
+    {SGDJFactDecade, @"Here's some music from the {decade}s."},
+    {SGDJFactDecade, @"How about something from the {decade}s?"},
+    {SGDJFactDecade, @"Let's hear a few from the {decade}s."},
+    {SGDJFactPast, @"Let's go back to the {decade}s."},
+    {SGDJFactPast, @"Taking it back to the {decade}s."},
+    {SGDJFactGenre, @"How about some {genre}?"},
+    {SGDJFactGenre, @"Time for some {genre}."},
+    {SGDJFactGenre, @"Let's put on some {genre}."},
+    {SGDJFactGenre, @"Here's some {genre} for you."},
+    {SGDJFactMood, @"Here's some {mood} music."},
+    {SGDJFactMood, @"Let's put on some {mood} music."},
+    {SGDJFactMood, @"I've got a theme for this one: {mood}."},
+    {SGDJFactMood, @"The theme this time: {mood}."},
+    {SGDJFactUsual, @"Here's something close to what you usually play."},
+    {SGDJFactUsual, @"This one should sound like you."},
+    {SGDJFactUsual, @"Let's go with your kind of music."},
+    {SGDJFactUsual, @"This one's right up your alley."},
+    {SGDJFactLike, @"Here's more like {seed}."},
+    {SGDJFactLike, @"If you like {seed}, this one's for you."},
+    {SGDJFactLike, @"Here are a few in the style of {seed}."},
+    {SGDJFactLike, @"How about some music like {seed}?"},
+    {SGDJFactLike, @"Let's hear what goes well with {seed}."},
+    {SGDJFactListening, @"I see you've been listening to {seed}. Here's more like that."},
+    {SGDJFactListening, @"You've had {seed} on lately, so here's more like it."},
+    {SGDJFactListening, @"Been listening to {seed}, I see. Here's more of that sound."},
+    {SGDJFactAround, @"Let's build a set around one song."},
+    {SGDJFactAround, @"Here's one song, and then more like it."},
+    {SGDJFactAround, @"This one starts with a song and goes from there."},
+    {SGDJFactAround, @"One song first, then a few that go with it."},
 };
-enum { kLineCount = sizeof kLines / sizeof kLines[0] };
+static NSString *const kFirst[] = {
+    @"First up, {song} by {artist}.",
+    @"Kicking off with {song} by {artist}.",
+    @"Starting with {song} by {artist}.",
+    @"Here's {artist} with {song}.",
+    @"This is {song} by {artist}.",
+    @"Let's start with {song} by {artist}.",
+};
+enum { kSetCount = sizeof kSet / sizeof kSet[0], kFirstCount = sizeof kFirst / sizeof kFirst[0] };
 
-NSArray<NSString *> *SGDJLines(void) {
+NSArray<NSString *> *SGDJSetLines(void) {
     NSMutableArray *all = [NSMutableArray array];
-    for (NSUInteger i = 0; i < kLineCount; i++) [all addObject:kLines[i].text];
+    for (NSUInteger i = 0; i < kSetCount; i++) [all addObject:kSet[i].text];
     return all;
 }
+NSArray<NSString *> *SGDJFirstSongLines(void) { return [NSArray arrayWithObjects:kFirst count:kFirstCount]; }
 
-NSString *SGDJLine(SGDJFacts facts, NSString *last, double (^random)(void)) {
+// "Here" of "Here's" and of "Here are".
+static NSString *firstWord(NSString *sentence) {
+    return [sentence componentsSeparatedByCharactersInSet:NSCharacterSet.letterCharacterSet.invertedSet].firstObject;
+}
+
+// One of `lines` that is not in `last` and starts with another word than the last sentence of `before`: "Here's some Rock for
+// you. Here's Queen with ..." sounds read out.
+static NSString *lineAfter(NSString *before, NSArray<NSString *> *lines, NSArray<NSString *> *last, double (^random)(void)) {
+    NSString *word = firstWord([before componentsSeparatedByString:@". "].lastObject);
     NSMutableArray<NSString *> *able = [NSMutableArray array];
-    for (NSUInteger i = 0; i < kLineCount; i++) {
-        SGDJFacts needs = kLines[i].needs;
-        BOOL fits = facts & SGDJFactAsked ? needs == SGDJFactAsked : needs ? (needs & facts) != 0 : !facts;
-        if (fits && ![kLines[i].text isEqualToString:last]) [able addObject:kLines[i].text];
-    }
+    for (NSString *line in lines) if (![last containsObject:line] && !(word.length && [firstWord(line) isEqualToString:word])) [able addObject:line];
     return able[MIN((NSUInteger)(random() * able.count), able.count - 1)];
 }
+
+NSArray<NSString *> *SGDJIntroduction(SGDJFacts facts, NSArray<NSString *> *last, double (^random)(void)) {
+    NSMutableArray<NSString *> *able = [NSMutableArray array];
+    for (NSUInteger i = 0; i < kSetCount; i++) {
+        SGDJFacts needs = kSet[i].needs;
+        if (facts & SGDJFactAsked ? needs == SGDJFactAsked : needs ? (needs & facts) != 0 : !facts) [able addObject:kSet[i].text];
+    }
+    NSString *set = lineAfter(nil, able, last, random);
+    return @[set, lineAfter(set, SGDJFirstSongLines(), last, random)];
+}
+
+#pragma mark - What is true of a set
+
+static BOOL matches(NSString *text, NSString *pattern) { return [text rangeOfString:pattern options:NSRegularExpressionSearch | NSCaseInsensitiveSearch].location != NSNotFound; }
+
+NSString *SGDJTopic(SGDJAbout about, NSString *name) {
+    if (about == SGDJAboutNothing || about == SGDJAboutDaily || !matches(name ?: @"", @"^\\S.* Mix$")) return nil;
+    NSString *topic = [name substringToIndex:name.length - 4];
+    if (matches(topic, @"\\bmix\\b")) return nil;
+    // Of two digits only those of the last century: the 20s can be either.
+    if (about == SGDJAboutDecade) return matches(topic, @"^([3-9]0|(19|20)[0-9]0)s$") ? [topic substringToIndex:topic.length - 1] : nil;
+    // A longer one is a title, "Songs to Sing in the Car", that no line has a place for.
+    if (about == SGDJAboutMood && [topic componentsSeparatedByString:@" "].count > 2) return nil;
+    return topic;
+}
+
+NSSet<NSString *> *SGDJListened(NSArray<SGPlay *> *plays, int64_t now) {
+    NSCountedSet<NSString *> *counted = [NSCountedSet set];
+    for (SGPlay *play in plays) if (play.end >= now - 7 * 86400) {
+        [counted addObject:play.uri];
+        [counted addObject:play.artist];
+    }
+    return [counted objectsPassingTest:^BOOL(NSString *one, BOOL *stop) { return one.length && [counted countForObject:one] >= 3; }];
+}
+
+SGDJFacts SGDJFactsOf(SGDJSource *source, BOOL asked, NSString *song, NSSet<NSString *> *listened, NSInteger year, NSMutableDictionary<NSString *, NSString *> *names) {
+    if (asked && source.name) {
+        names[@"request"] = source.name;
+        return SGDJFactAsked;
+    }
+    NSString *topic = SGDJTopic(source.about, source.name), *seed = source.seedName;
+    SGDJFacts facts = 0;
+    if (source.kind == SGDJKindMix) switch (topic ? source.about : SGDJAboutNothing) {
+        case SGDJAboutDecade:
+            names[@"decade"] = topic;
+            facts = SGDJFactDecade | (topic.length == 2 || topic.integerValue < year / 10 * 10 ? SGDJFactPast : 0);
+            break;
+        case SGDJAboutGenre: names[@"genre"] = topic; facts = SGDJFactGenre; break;
+        case SGDJAboutMood: names[@"mood"] = topic; facts = SGDJFactMood; break;
+        case SGDJAboutArtist: seed = topic; break;
+        default: facts = SGDJFactUsual;
+    }
+    if (source.kind == SGDJKindFamiliar) facts |= SGDJFactKnown;
+    if ([source.uri isEqualToString:SGDJMostPlayed]) facts |= SGDJFactMostPlayed;
+    if (source.kind == SGDJKindNew) facts |= SGDJFactNew;
+    if (source.kind == SGDJKindPopular) facts |= SGDJFactPopular;
+    if (source.kind != SGDJKindMix && [source.uri hasPrefix:@"spotify:playlist:"] && source.name && !matches(source.name, @"\\bmix\\b")) {
+        names[@"playlist"] = source.name;
+        facts |= SGDJFactListed;
+    }
+    if ([source.seed isEqualToString:song]) return facts | SGDJFactAround;
+    if (!seed) return facts;
+    names[@"seed"] = seed;
+    // A song is known by its address, and an artist by the name, as Listening stats has no more.
+    BOOL lately = [listened containsObject:[source.seed hasPrefix:@"spotify:track:"] ? source.seed : seed];
+    return facts | SGDJFactLike | (lately ? SGDJFactListening : 0);
+}
+
+#pragma mark - How it is said
 
 NSString *SGDJBaseOf(NSString *language) { return [language componentsSeparatedByString:@"-"].firstObject; }
 
