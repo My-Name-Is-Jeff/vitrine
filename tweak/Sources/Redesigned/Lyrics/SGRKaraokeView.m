@@ -1572,11 +1572,12 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
     }
     NSArray<SGKaraokeLine *> *kept = _lines && track ? [self linesFor:track] : nil;
     if (kept && kept != _lines && kept != _passedOver) {
-        if (!_hasTranslation && kept.count == _lines.count && SGKaraokeLinesTiming(kept) == SGKaraokeLinesTiming(_lines)
-            && SGKaraokeHasTranslations(kept)) {
-            // Musixmatch's translations come in a moment after the lines, as copies of them: the song is
-            // restyled with them where it stands.
-            SGLog(@"karaoke: translations of %@ came in", track);
+        BOOL translated = !_hasTranslation && kept.count == _lines.count && SGKaraokeLinesTiming(kept) == SGKaraokeLinesTiming(_lines)
+            && SGKaraokeHasTranslations(kept);
+        if (translated || SGKaraokeOnlyWordsDiffer(_lines, kept)) {
+            // Musixmatch's translations come in a moment after the lines, as copies of them, and so do the words a
+            // source starred out: the song is restyled with them where it stands.
+            SGLog(@"karaoke: %@ of %@ came in", translated ? @"translations" : @"starred words", track);
             if (_tops) {
                 _lines = kept;
                 [self timeLines];
