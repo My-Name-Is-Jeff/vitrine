@@ -1425,7 +1425,7 @@ what to store and what to change, and keeps the list in the app's preferences (`
   each is there once. Only `addToQueue:` makes a song count as queued by hand. With `setQueue:`, Spotify 9.2.10 ignores a change of `provider`,
   the field that says who queued a song.
 - **The mod waits until the queue is complete.** When something else starts, Spotify first reports three songs of the queue at most, and the rest up to about 1 s
-  later (9.2.10, 2026-12-23). So the mod reads the queue 1 s after its last change, and if there are exactly three songs then, it waits until 4 s after that start. A change made from the short list would leave the DJ's songs behind those three in the queue, and add the listener's songs behind them a second time.
+  later (9.2.10, 2026-12-23). So the mod reads the queue 1 s after its last change, and if there are exactly three songs then, the list may be cut short, and it waits until 4 s after the other thing started. A change made from the short list would leave the DJ's songs behind those three in the queue, and add the listener's songs behind them a second time.
 - **A tap on a song in the queue** plays it and drops the songs before it. The listener's songs from before the start wait behind the DJ's, so a tap on one of them drops the
   rest of the set, and the mod adds the next set at once.
 - **When Spotify is closed and opened during a session,** Spotify brings the session back,
@@ -1477,16 +1477,16 @@ listener downloads there in one of two sizes. The lookup sends nothing. With the
 - **The file** holds 64 numbers for each song. Songs that people put in the same playlists have similar numbers. They come from
   [Embeat's Track2Vec](https://huggingface.co/GD-Studio/embeat-track2vec) (MIT). `harness/vitrine-dj/song_match.py` makes two files of it: the
   500,000 songs that are in the most playlists (14.1 MB), and all 1,093,603 (30.8 MB). Songs released later are not in them.
-- **Picking:** the DJ takes the average of the songs it could play, leaves out the quarter farthest from it, and takes the average again. A request then plays
+- **Picking:** the DJ takes the average of the 64 numbers of the songs it could play, leaves out the quarter farthest from it, and takes the average again. A request then plays
   the songs nearest to that first. A radio plays five at random from its nearest third. A song that is not in the file goes in the middle
-  of the order. When the file has fewer than 8 of the songs, the DJ picks as it does without it.
+  of the order, so a radio plays it only when the nearer ones are used up. When the file has fewer than 8 of the songs, the DJ picks as it does without it.
 - **Where it is used:** requests that are answered with playlists, requests for songs like another one, and radios. It is not used for an artist's songs, an album or one named
   song, because the request already says what to play.
 - **Cost:** nothing stays in memory. A match reads the file once: 7 ms with the small file and 14 ms with the large one on a Mac, with about 3 MB of memory while it
-  runs. In the simulator it took 31 and 46 ms with the large one.
+  runs. In the simulator two matches took 31 and 46 ms with the large one. It was not measured on an iPhone.
 - **What it improves:** in a blind test on 2026-12-23, two language models counted how many of five songs fit. 145 sets were compared:
 
-  | | Without | 500,000 songs | 1 million songs |
+  | Fitting songs of five, on average | Without Song match | 500,000 songs | 1 million songs |
   |---|---|---|---|
   | 123 requests | 4.19 | 4.56 | 4.56 |
   | 22 radios of artists | 3.09 | 3.59 | 3.34 |
@@ -1494,8 +1494,8 @@ listener downloads there in one of two sizes. The lookup sends nothing. With the
   The large file is no better than the small one: for radios the difference between them is within chance. It only knows more songs. The settings recommend the small one.
 - **The download** comes from the Hugging Face repository [My-Name-Is-Jeff/vitrine-dj](https://huggingface.co/My-Name-Is-Jeff/vitrine-dj), as
   `song-match-500k/songs.vsm` or `song-match-1m/songs.vsm`. The app keeps a file only when its SHA-256 is the one in
-  `SGDJMatches.m`. A new run of the script can give other bytes, so a new file needs a new SHA-256 there. On a build with FLEX, a file put in
-  `Library/Application Support/Vitrine/DJ/dev/song-match-500k/` is used without a download.
+  `SGDJMatches.m`. A new run of the script can give other bytes, so a new file needs a new SHA-256 there. On a debug build (one with FLEX), a file put at
+  `Library/Application Support/Vitrine/DJ/dev/song-match-500k/songs.vsm` (or `song-match-1m`) is used without a download and without the SHA-256 check.
 
 ### The voice
 
@@ -1546,7 +1546,7 @@ so nobody has listened to the voice.
 On an iPhone (15 Pro, Spotify 9.2.10, 2026-12-22) the listener's queue worked, also after Spotify was closed, with the code of commit 7c89cb56. Its voice
 was not heard, and nothing added since was run on an iPhone.
 
-| | Spotify 9.1.90 | Spotify 9.2.10, the version Vitrine is made for |
+| In the simulator | Spotify 9.1.90 | Spotify 9.2.10, the version Vitrine is made for |
 |---|---|---|
 | The DJ screen, its labels, the row in Your Library, Your Top Songs | works | works |
 | The DJ adds its next five songs when few are left | works | works |
@@ -1554,7 +1554,7 @@ was not heard, and nothing added since was run on an iPhone.
 | Radios of artists and songs come after Familiar sets, with a sentence that names the artist or song | not run | works |
 | Song match: both files download from Hugging Face, are checked, and can be removed | not run | works |
 | Song match: pause and resume of a download, and a request and a radio picked with the file of 1 million songs | not run | works, with the files on a test server on the Mac |
-| The voice introduces a set, over the first bars or before the song | not run | works, not heard |
+| The voice introduces a set, over the first bars or before the song | not run | works, but the simulator was muted |
 | A pause, a skip, a new start or a jump in the song ends the voice, and the music is back | not run | works |
 | The listener's queue comes back, in order and with no song twice, when an album is played after the DJ | works | works |
 | The listener's queue comes back when Spotify was closed and opened while the DJ played | works | works |

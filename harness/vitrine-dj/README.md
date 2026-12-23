@@ -61,7 +61,7 @@ compares the songs the listener queued with those that played or are in the queu
     ok    4000 sessions at random (two devices, closing keeps what was queued by hand; in 325 a removed song came back, in 25 a song came twice, in 294 one of several copies was lost)
     ok    4000 sessions at random (two devices, closing drops all that waits; in 315 a removed song came back, in 27 a song came twice, in 365 one of several copies was lost)
 
-- **`FAIL` instead of `ok`** means that in some run a song of the listener's was lost, a song of the DJ's was left in the queue, or a song was still stored at the end. The line then has the number of runs for each of these, for example `0 lost, 0 twice, 0 with the DJ's, 3 saved`, and the first of them are listed, see [When a random run fails](#when-a-random-run-fails). With one device it also means that a song
+- **`FAIL` instead of `ok`** means that in some run a song of the listener's was lost, a song of the DJ's was left in the queue, or a song was still stored at the end. The line then has the number of runs for each of these, for example `0 lost, 0 twice, 0 with the DJ's, 3 saved` (`with the DJ's`: a song of the DJ's was left; `saved`: a song was still stored), and the first of them are listed, see [When a random run fails](#when-a-random-run-fails). With one device it also means that a song
   came twice. A case written by hand that fails prints what it got and what it should have got.
   The program makes the same runs every time, so a failure comes from a change to the code.
 - **The three numbers at the end of a line** count known limits, which do not fail. A change to `SGDJKeeper.m` should not raise them. A removed song comes back mostly when it was
@@ -108,7 +108,7 @@ In one of the two runs the stand-in sets that label on silent pieces, in the oth
 
 Makes the match files, from which the DJ tells how well songs go together. There are two, and the listener picks one to download: 500,000 songs or 1 million.
 You need this script only to make new ones. The numbers in them come from Track2Vec, a model of which songs people put in the same playlists, which the
-[Embeat](https://huggingface.co/GD-Studio/embeat-track2vec) project published under the MIT license. The comment at the top of the script says how to run it. [Song match](../../docs/tweaks.md#song-match) in docs/tweaks.md says how the DJ uses the files and where they go.
+[Embeat](https://huggingface.co/GD-Studio/embeat-track2vec) project published under the MIT license. The comment at the top of the script says how to run it. The app refuses a new file until its SHA-256 is in `SGDJMatches.m`. [Song match](../../docs/tweaks.md#song-match) in docs/tweaks.md says how the DJ uses the files and where they go.
 
 ## requests.json
 
