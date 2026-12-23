@@ -25,34 +25,49 @@ NSArray<NSString *> *SGDJSaidLines(NSArray<NSArray<NSString *> *> *said) {
 
 #pragma mark - More and less
 
+BOOL SGDJLeans(SGDJSource *source) { return source.seed || ![source.uri isEqualToString:SGDJRequested]; }
+
 NSArray<NSDictionary *> *SGDJTapped(NSArray<NSDictionary *> *taps, BOOL more, SGDJSource *source, BOOL guest, double now) {
     NSMutableDictionary *tap = [@{@"at": @(now), @"more": @(more), @"source": source.uri} mutableCopy];
-    if (![source.uri isEqualToString:SGDJRequested]) tap[@"kind"] = @(source.kind);
+    BOOL request = [source.uri isEqualToString:SGDJRequested];
+    if (!request) tap[@"kind"] = @(source.kind);
+    else if (source.seed) {
+        tap[@"source"] = SGDJStation(source.seed);
+        if (more) tap[@"kind"] = @(SGDJKindRadio);
+    }
     tap[@"seed"] = source.seed;
+    tap[@"name"] = source.seedName;
     if (guest) tap[@"guest"] = @YES;
     return last([taps ?: @[] arrayByAddingObject:tap], SGDJKeptTaps);
 }
 
-void SGDJSteer(NSArray<SGDJSource *> *sources, NSArray<NSDictionary *> *taps, NSArray<NSNumber *> *began, BOOL guest, double now) {
+void SGDJSteer(NSMutableArray<SGDJSource *> *sources, NSArray<NSDictionary *> *taps, NSArray<NSNumber *> *began, BOOL guest, double now) {
     for (SGDJSource *source in sources) {
         source.held = NO;
         source.leaning = 0;
     }
-    NSMutableSet<NSNumber *> *told = [NSMutableSet set];
+    NSMutableSet *told = [NSMutableSet set];   // the kinds, and the sources of requests, that a newer tap was about
     BOOL leans = NO;
     for (NSDictionary *tap in taps.reverseObjectEnumerator) {
         double at = [tap[@"at"] doubleValue];
         NSNumber *kind = tap[@"kind"];
-        if (now - at > SGDJTapHolds || !kind || [told containsObject:kind] || ([tap[@"guest"] boolValue] && !guest)) continue;
-        [told addObject:kind];
+        // One from after now was made before the clock was set back.
+        if (at > now || now - at > SGDJTapHolds || [told containsObject:kind ?: tap[@"source"]] || [told containsObject:tap[@"source"]] || ([tap[@"guest"] boolValue] && !guest)) continue;
+        [told addObject:kind ?: tap[@"source"]];
         BOOL more = [tap[@"more"] boolValue];
         if (more && leans) continue;
         leans |= more;
         NSUInteger since = 0;
         for (NSNumber *one in began) since += one.doubleValue > at;
+        if (more && since < SGDJLeaningSets && kind.integerValue == SGDJKindRadio && tap[@"seed"] && ![[sources valueForKey:@"uri"] containsObject:tap[@"source"]]) {
+            SGDJSource *radio = [SGDJSource source:tap[@"source"] kind:SGDJKindRadio];
+            radio.seed = tap[@"seed"];
+            radio.seedName = tap[@"name"];
+            [sources addObject:radio];
+        }
         for (SGDJSource *source in sources) {
-            BOOL itself = [source.uri isEqualToString:tap[@"source"]], from = [source.from isEqualToString:tap[@"source"]], alike = source.kind == kind.integerValue;
-            if (!more) source.held |= !source.leaning && (alike || from);
+            BOOL itself = [source.uri isEqualToString:tap[@"source"]], from = [source.from isEqualToString:tap[@"source"]], alike = kind && source.kind == kind.integerValue;
+            if (!more) source.held |= !source.leaning && (alike || from || itself);
             else if (since < SGDJLeaningSets && !source.held) source.leaning = itself ? 3 : from ? 2 : alike;
         }
     }
@@ -87,6 +102,7 @@ NSArray<SGDJSet *> *SGDJSetsIn(NSArray<NSDictionary *> *kept) {
         set.account = one[@"account"];
         set.reason = one[@"reason"];
         set.names = one[@"names"];
+        set.source.seedName = set.names[@"seed"];
         [sets addObject:set];
     }
     return sets;
@@ -126,9 +142,10 @@ NSArray<NSDictionary *> *SGDJNightBegins(NSArray<NSDictionary *> *nights, double
 
 NSArray<NSDictionary *> *SGDJNightsAt(NSArray<NSDictionary *> *nights, double now, NSTimeZone *zone, BOOL stop) {
     NSDictionary *night = nights.lastObject;
-    if (!night || night[kTo] || (!stop && now < morningOf(night, zone))) return nights;
+    double from = [night[kFrom] doubleValue];
+    if (!night || night[kTo] || (!stop && now >= from && now < morningOf(night, zone))) return nights;
     // The app can have been closed since. Of two time zones the later morning: the songs before the journey were not the listener's either.
-    double end = MIN(now, MAX(morningOf(night, zone), morningOf(night, [NSTimeZone timeZoneForSecondsFromGMT:[night[kZone] integerValue]])));
+    double end = MIN(MAX(now, from), MAX(morningOf(night, zone), morningOf(night, [NSTimeZone timeZoneForSecondsFromGMT:[night[kZone] integerValue]])));
     NSMutableDictionary *over = [night mutableCopy];
     over[kTo] = @(end);
     return [[nights subarrayWithRange:NSMakeRange(0, nights.count - 1)] arrayByAddingObject:over];

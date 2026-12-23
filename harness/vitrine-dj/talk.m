@@ -256,6 +256,7 @@ static NSMutableArray<NSNumber *> *sLed;        // the leads that were taken
 static SGDJShow *sShow;
 static SGDJTalks sTalks;
 static NSString *sAccount;
+static BOOL sPlayFails;
 static NSArray<SGDJSet *> *sKept;               // the sets as they were last given to be kept
 
 static SGDJNow *nowPlaying(void) {
@@ -339,7 +340,9 @@ static SGDJClip *clipOf(double length) {
     });
 }
 - (void)play:(SGDJSet *)set done:(void (^)(BOOL))done {
+    BOOL fails = sPlayFails;
     later(0.3, ^{
+        if (fails) { done(NO); return; }
         done(YES);
         sPlayed++;
         sContext = [NSString stringWithFormat:@"dj%d", sPlayed];
@@ -423,7 +426,7 @@ static void fresh(void) {
     sMade = sUnpicked = sPlayed = sNothing = 0;
     sSettings = @"account"; sTongue = @"en"; sWhy = nil;
     sContext = @"album"; sQueue = [NSMutableArray array];
-    sTalk = nil; sTalks = SGDJTalksAlways; sAccount = @"me"; sKept = nil;
+    sTalk = nil; sTalks = SGDJTalksAlways; sPlayFails = NO; sAccount = @"me"; sKept = nil;
     sShow = [[SGDJShow alloc] initWithStudio:[Studio new] sets:nil];
     plays(@"album", 50);
     live(1);
@@ -641,6 +644,18 @@ static void checkBack(void) {
     CHECK(!sShow.before, "not to a set of another account");
     started(); through(0, 5); live(5); sContext = @"album"; sQueue = [NSMutableArray array]; plays(@"album", 0); live(5);
     CHECK(!sShow.playing && [sShow.before.songs[0] isEqualToString:@"s2a"], "from an album, to the set that played last");
+
+    // Back in the last moment of a set: the next one begins from the queue before the player does what it was told.
+    for (int fails = 0; fails < 2; fails++) {
+        started(); through(0, 5); live(15); skips(2, 1.5); live(1.5); skips(2, 1); sPlayFails = fails;
+        [sShow back]; skip(); BOOL still = [sSong isEqualToString:@"s3a"]; live(3);
+        if (fails) CHECK(still && [sShow.playing.songs[0] isEqualToString:@"s3a"] && [setsOf(sKept) isEqualToString:@"s1a s2a s3a"], "and when the player refuses, the set that began is known (%s)", setsOf(sKept).UTF8String);
+        else CHECK(still && [sSong isEqualToString:@"s1a"] && [sShow.playing.songs[0] isEqualToString:@"s1a"] && [setsOf(sKept) isEqualToString:@"s1a"], "back as the next set begins: the set before plays, and is known (%s)", setsOf(sKept).UTF8String);
+    }
+    started(); through(0, 5); live(1); plays(@"s1e", 0); live(1);
+    CHECK([sShow.playing.songs[0] isEqualToString:@"s1a"] && !sShow.before && [setsOf(sShow.sets) isEqualToString:@"s1a s2a"], "Spotify's button back over the start of a set: the one before is known, and none is forgotten");
+    plays(@"s2a", 0); live(1);
+    CHECK([sShow.playing.songs[0] isEqualToString:@"s2a"] && [sShow.before.songs[0] isEqualToString:@"s1a"], "and the other one on the way forward");
 
     // A relaunch in the second set.
     started(); through(0, 5); live(5); skip(); live(2);

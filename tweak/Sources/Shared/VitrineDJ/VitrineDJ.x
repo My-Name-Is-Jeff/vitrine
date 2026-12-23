@@ -827,7 +827,7 @@ void SGVitrineDJStart(NSString *said) {
 // "More like this" and "less like this". They change what is picked next, and no score of a song, an artist or a playlist.
 static void tap(BOOL more) {
     SGDJSet *set = sShow.playing;
-    if (!set) return;
+    if (!set || (more && !SGDJLeans(set.source))) return;
     store(@"taps", SGDJTapped(memory()[@"taps"], more, set.source, nightEnds() > 0, unixNow()));
     SGLog(@"vitrine dj: %s like the set that plays", more ? "more" : "less");
     if (more) {
@@ -849,7 +849,11 @@ static void goBack(void) {
     [sShow back];
 }
 
-static SGDJTalks talksStored(void) { return [NSUserDefaults.standardUserDefaults integerForKey:SGKeyVitrineDJTalks]; }
+// An imported settings file can hold any number.
+static SGDJTalks talksStored(void) {
+    NSInteger talks = [NSUserDefaults.standardUserDefaults integerForKey:SGKeyVitrineDJTalks];
+    return talks >= SGDJTalksAlways && talks <= SGDJTalksAsked ? talks : SGDJTalksAlways;
+}
 
 static NSString *nightShown(void) {
     double ends = nightEnds();
@@ -883,7 +887,7 @@ NSArray<UIMenuElement *> *SGVitrineDJMenu(void) {
     night.state = nightEnds() ? UIMenuElementStateOn : UIMenuElementStateOff;
     // The reason once more, in full: the player's line has room for a short one.
     return @[[UIMenu menuWithTitle:SGVitrineDJReason() ?: @"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[
-                 item(@"More like this", @"hand.thumbsup", plays, ^{ tap(YES); }), item(@"Less like this", @"hand.thumbsdown", plays, ^{ tap(NO); }),
+                 item(@"More like this", @"hand.thumbsup", plays && SGDJLeans(sShow.playing.source), ^{ tap(YES); }), item(@"Less like this", @"hand.thumbsdown", plays, ^{ tap(NO); }),
                  item(@"Go back to the last set", @"arrow.uturn.backward", sShow.before != nil, ^{ goBack(); })]],
              [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[night]]];
 }

@@ -75,10 +75,10 @@ static void taps(void) {
     printf("More and less:\n");
     SGDJSource *radio = made(@"radio", SGDJKindRadio, SGDJAboutNothing, nil, @"Queen");
     radio.from = @"mix";
-    NSArray<SGDJSource *> *sources = @[
+    NSMutableArray<SGDJSource *> *sources = [@[
         made(@"now", SGDJKindNow, SGDJAboutNothing, nil, nil), made(@"known", SGDJKindFamiliar, SGDJAboutNothing, nil, nil), made(@"known 2", SGDJKindFamiliar, SGDJAboutNothing, nil, nil), made(@"mix", SGDJKindMix, SGDJAboutGenre, nil, nil),
         made(@"mix 2", SGDJKindMix, SGDJAboutGenre, nil, nil), made(@"new", SGDJKindNew, SGDJAboutNothing, nil, nil), made(@"popular", SGDJKindPopular, SGDJAboutNothing, nil, nil), radio,
-    ];
+    ] mutableCopy];
     NSDictionary *taste = @{@"mix": @3, @"new": @-2};
     BOOL alike = NO;
     for (SGDJSource *source in sources) for (NSUInteger set = 0; set < 12; set++) {
@@ -116,6 +116,18 @@ static void taps(void) {
     CHECK(during && !mix.held, "a tap of a night that was not the listener's ends with it");
     SGDJSteer(sources, SGDJTapped(nil, NO, made(SGDJRequested, SGDJKindNow, SGDJAboutNothing, nil, nil), NO, 1000), @[], NO, 1010);
     CHECK(!sources[0].held, "less of a request holds back no kind");
+    SGDJSource *like = made(SGDJRequested, SGDJKindNow, SGDJAboutNothing, @"songs like Abba", @"Abba");
+    like.seed = @"spotify:artist:abba";
+    NSMutableArray<SGDJSource *> *others = [sources mutableCopy];
+    NSArray *liked = relaunched(SGDJTapped(nil, YES, like, NO, 1000));
+    SGDJSteer(others, liked, @[], NO, 1010);
+    SGDJSteer(others, liked, @[], NO, 1020);
+    SGDJSource *abba = SGDJNextSource(others, 0, SGDJRequested, nil, ^{ return 0.5; });
+    CHECK([abba.uri isEqualToString:@"spotify:station:artist:abba"] && [abba.seedName isEqualToString:@"Abba"] && others.count == sources.count + 1, "more of songs like an artist leans to that artist's radio, which is added once");
+    SGDJSteer(others, SGDJTapped(liked, NO, like, NO, 1015), @[], NO, 1020);
+    CHECK(abba.held && !abba.leaning && !radio.held, "and less of them since then takes that back, and holds back no other radio");
+    SGDJSteer(sources, SGDJTapped(SGDJTapped(nil, NO, mix, NO, 5000), YES, sources[5], NO, 5001), @[], NO, 1010);
+    CHECK(!mix.held && !sources[5].leaning, "taps from before the clock was set back do nothing");
     CHECK([taste isEqual:(@{@"mix": @3, @"new": @-2})] && !SGDJTapped(nil, NO, radio, NO, 1000)[0][@"song"], "a tap has no song in it");
     NSArray *many = nil;
     for (int i = 0; i < 500; i++) many = SGDJTapped(many, i % 2, mix, NO, i);
@@ -156,6 +168,8 @@ static void nights(void) {
     CHECK([SGDJTopSongs(SGDJPlaysWithout(over, @[play(@"spotify:track:n", evening + 3600), play(@"spotify:track:n", evening + 4000), play(@"spotify:track:l", morning + 3600)]), (int64_t)morning + 7200, 50) isEqual:@[@"spotify:track:l"]], "a song played over and over in it is not one of the most played");
     NSArray *stopped = SGDJNightsAt(on, evening + 600, berlin, YES);
     CHECK(!SGDJNightEnds(stopped, berlin) && [[SGDJPlaysWithout(stopped, plays) valueForKey:@"uri"] isEqual:(@[@"before", @"in it", @"over its end", @"after"])], "ended by hand, the songs after that count");
+    NSArray *back = SGDJNightsAt(on, evening - 3600, berlin, NO);
+    CHECK(!SGDJNightEnds(back, berlin) && [[SGDJPlaysWithout(back, plays) valueForKey:@"uri"] isEqual:(@[@"before", @"in it", @"over its end", @"after"])], "a clock set back to before its start ends it, and later songs count");
     NSArray *all = nil;
     for (int day = 0; day < 100; day++) all = SGDJNightBegins(all, evening + day * 86400, berlin);
     CHECK(all.count <= 33 && all.count >= 31, "the nights of a month are kept (%lu)", (unsigned long)all.count);

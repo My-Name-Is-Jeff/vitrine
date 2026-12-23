@@ -66,7 +66,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     id<SGDJStudio> _studio;
     SGDJNow *_now;
     double _played;               // when the DJ last played, 0 when it did not since the launch
-    SGDJSet *_set;                // that plays, nil when that is not known; else the last of _sets
+    SGDJSet *_set;                // that plays, nil when that is not known; else one of _sets
     NSMutableArray<SGDJSet *> *_sets;
     NSUInteger _quiet;            // how many sets in a row began without a word
     NSMutableSet<NSString *> *_skipped;   // of its songs
@@ -98,7 +98,18 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
 - (BOOL)ready { return _next != nil; }
 - (BOOL)talks { return _talk || _lead; }
 - (NSArray<SGDJSet *> *)sets { return [_sets copy]; }
-- (SGDJSet *)playing { return _now.mine && [_set.songs containsObject:_now.song] ? _set : nil; }
+// The last one of this account's that has the song.
+- (SGDJSet *)known {
+    NSUInteger at = [_sets indexOfObjectWithOptions:NSEnumerationReverse passingTest:^BOOL(SGDJSet *set, NSUInteger i, BOOL *stop) {
+        return [set.account isEqualToString:self->_studio.account] && [set.songs containsObject:self->_now.song];
+    }];
+    return at == NSNotFound ? nil : _sets[at];
+}
+// The listener can go back into the set before with Spotify's own button, and on again.
+- (SGDJSet *)playing {
+    if (!_now.mine) return nil;
+    return [_set.songs containsObject:_now.song] ? _set : self.known;
+}
 
 #pragma mark - The next set
 
@@ -213,7 +224,8 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
 }
 
 - (SGDJSet *)before {
-    NSUInteger at = _set ? _sets.count - 1 : _sets.count;
+    SGDJSet *now = self.playing ?: _set;
+    NSUInteger at = now ? [_sets indexOfObjectIdenticalTo:now] : _sets.count;
     SGDJSet *set = at ? _sets[at - 1] : nil;
     return [set.account isEqualToString:_studio.account] ? set : nil;
 }
@@ -248,15 +260,20 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
         if (!starts) {
             self->_start = nil;
             [self endLead];
+            [self follow];
             return;
         }
         [self->_studio after:kStarts do:^{
             if (start != self->_start) return;
             self->_start = nil;
             [self endLead];
+            [self follow];
         }];
     }];
 }
+
+// The start came to nothing, and the set from the queue can have begun meanwhile.
+- (void)follow { if (_now.mine && _added && [_next.songs containsObject:_now.song]) [self begins:_next first:NO again:NO]; }
 
 // The queue is empty. Spotify goes back to the session's first song and pauses it, and the songs behind that one count as to come
 // again, so nothing else would ask for a set. The same song after `last` means that it only loaded again.
@@ -298,26 +315,17 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     if (now.mine) {
         SGDJStart *start = _start.told && now.plays && ![now.context isEqualToString:_start.context] ? _start : nil;
         if ([start.set.songs containsObject:now.song]) [self begins:start.set first:!start.itself again:start.again];
+        else if (_start.told && [_next.songs containsObject:now.song]) ;   // the set before it ended while the player was told to go back
         else if (_added && [_next.songs containsObject:now.song]) [self begins:_next first:NO again:NO];
         else if ([_next.songs containsObject:now.song]) [self forget];   // the listener played it meanwhile
         else if (!before.mine && !_start) [self settle];                 // back after a launch or an album
-        if (!_set && !_start) [self recall];
+        if (!_set && !_start) _set = self.known;
     } else if (!_start) {
         [self forget];   // something else plays
         _set = _due = nil;
     }
     [self speak];
     [self look];
-}
-
-// The set that plays, found among the last ones.
-- (void)recall {
-    NSUInteger at = [_sets indexOfObjectWithOptions:NSEnumerationReverse passingTest:^BOOL(SGDJSet *set, NSUInteger i, BOOL *stop) {
-        return [set.account isEqualToString:self->_studio.account] && [set.songs containsObject:self->_now.song];
-    }];
-    if (at == NSNotFound) return;
-    _set = _sets[at];
-    [_sets removeObjectsInRange:NSMakeRange(at + 1, _sets.count - at - 1)];
 }
 
 - (void)begins:(SGDJSet *)set first:(BOOL)first again:(BOOL)again {
