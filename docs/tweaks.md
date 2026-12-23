@@ -866,7 +866,7 @@ Redesigned:
                   stands still: scrolling moves it only on Home, and only until its water fills the page. A light look puts dark
                   text on Library and on Home's title and tiles (the UILabel hooks of LookPages.x). Pixel night has Core
                   Animation keep a small picture of each cover and show its pixels (SGRLookCoarsen), and sets the pages in
-                  the system's monospaced type. Bubbles cuts the covers round and draws its backdrop from the playing cover, once
+                  the system's monospaced type. Bubbles cuts small covers round, gives large ones soft corners, and draws its backdrop from the playing cover, once
                   for each cover, off the main thread. With Standard no hook of
                   LookPages.x is installed
     Lyrics/       the full screen lyrics page on glass with Apple Music style lyrics over it, always on (SGRKaraokeView,
