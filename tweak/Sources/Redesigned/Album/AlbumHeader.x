@@ -1338,6 +1338,15 @@ static void applyPage(UIView *page) {
         UIView *owner = SGRAlbumPageOf(view);
         if (owner) applyHeader(view, owner);
     });
+    // A turn lays the page out before the header in it, and once Spotify observes the header its own pass goes unheard: the
+    // page gets one more.
+    static char kAskedKey;
+    BOOL behind = SGRSideways(header) != SGRSideways(page);
+    if (behind == (objc_getAssociatedObject(page, &kAskedKey) != nil)) return;
+    objc_setAssociatedObject(page, &kAskedKey, behind ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (!behind) return;
+    __weak UIView *weakPage = page;
+    dispatch_async(dispatch_get_main_queue(), ^{ [weakPage setNeedsLayout]; });
 }
 
 %hook _TtC28CreativeWorkPlatform_PageKit24CreativeWorkTemplateView
