@@ -54,6 +54,7 @@
 #import "Redesigned/ContextMenu/SGRContextMenuRows.h"
 #import "Redesigned/ContextMenu/ContextMenu.h"
 #import "Redesigned/Search/Search.h"
+#import "Redesigned/Theme/AppLook.h"
 
 NSString *const SGRLibraryListIdentifier = @"YourLibraryContent.collectionView";
 
@@ -278,6 +279,7 @@ static NSArray<UIView *> *placeRoot(UIView *header) {
     CGRect row = SGFrameIn(trailing.firstObject, header);
     layoutTitle(header, spotifyTitle, SGRSideMargin + SGRSideInsets(header).left, leading, CGRectGetMidY(row));
     for (UIView *control in trailing) watchRow(control.superview, header, placeRoot);
+    SGRLookDressHeader(header);
     return trailing;
 }
 
