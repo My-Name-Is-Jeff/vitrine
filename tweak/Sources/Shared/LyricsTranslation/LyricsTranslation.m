@@ -633,22 +633,22 @@ NSArray<NSString *> *SGAITranslationsIn(NSString *provider, id root, NSInteger s
     NSString *says = string(dig(reply, @[@"error", @"message"])) ?: string(reply[@"error"]);
     if (error) {
         *problem = error.code == NSURLErrorTimedOut
-            ? [NSString stringWithFormat:@"%@ timed out. Try a longer timeout or a faster model in Mod Settings > Lyrics.", who]
+            ? [NSString stringWithFormat:@"%@ timed out. Try a longer timeout or a faster model in Vitrine settings > Lyrics.", who]
             : [NSString stringWithFormat:@"%@ could not be reached.", who];
     } else if (status == 401 || status == 403 || (status == 400 && [says localizedCaseInsensitiveContainsString:@"API key"])) {
-        *problem = [NSString stringWithFormat:@"%@ turned the key down. Check it in Mod Settings > Lyrics.", who];
+        *problem = [NSString stringWithFormat:@"%@ turned the key down. Check it in Vitrine settings > Lyrics.", who];
     } else if (status == 404) {
-        *problem = says.length ? [NSString stringWithFormat:@"%@ did not take the request: %@. This model may be retired; choose another model in Mod Settings > Lyrics.", who, says]
-                               : [NSString stringWithFormat:@"The selected model was not found on %@. Choose an active model in Mod Settings > Lyrics.", who];
+        *problem = says.length ? [NSString stringWithFormat:@"%@ did not take the request: %@. This model may be retired; choose another model in Vitrine settings > Lyrics.", who, says]
+                               : [NSString stringWithFormat:@"The selected model was not found on %@. Choose an active model in Vitrine settings > Lyrics.", who];
     } else if (status == 400) {
         *problem = says.length ? [NSString stringWithFormat:@"%@ did not take the request: %@", who, says]
                                : [NSString stringWithFormat:@"%@ did not take the request (%ld).", who, (long)status];
     } else if (status == 429) {
-        *problem = [NSString stringWithFormat:@"%@'s limit for this key is reached for now. Wait a moment, or switch to a lighter model in Mod Settings > Lyrics.", who];
+        *problem = [NSString stringWithFormat:@"%@'s limit for this key is reached for now. Wait a moment, or switch to a lighter model in Vitrine settings > Lyrics.", who];
     } else if (status == 503) {
-        *problem = [NSString stringWithFormat:@"%@ is busy experiencing high demand for this model right now. Try again in a moment, or choose another model in Mod Settings > Lyrics.", who];
+        *problem = [NSString stringWithFormat:@"%@ is busy experiencing high demand for this model right now. Try again in a moment, or choose another model in Vitrine settings > Lyrics.", who];
     } else if (status >= 500) {
-        *problem = [NSString stringWithFormat:@"%@ is busy right now. Try again in a minute, or choose another model in Mod Settings > Lyrics.", who];
+        *problem = [NSString stringWithFormat:@"%@ is busy right now. Try again in a minute, or choose another model in Vitrine settings > Lyrics.", who];
     } else if (status != 200) {
         *problem = [NSString stringWithFormat:@"%@ did not translate the song (%ld).", who, (long)status];
     } else if (stopped) {
@@ -749,7 +749,7 @@ static NSString *machineProblem(const SGAIProvider *p, NSDictionary *reply, NSIn
     NSString *says = string(dig(reply, @[@"error", @"message"])) ?: string(reply[@"message"]);
     BOOL limit = [says localizedCaseInsensitiveContainsString:@"quota"] || [says localizedCaseInsensitiveContainsString:@"limit"];
     if (error) {
-        return error.code == NSURLErrorTimedOut ? [NSString stringWithFormat:@"%@ timed out. Try a longer timeout in Mod Settings > Lyrics.", who]
+        return error.code == NSURLErrorTimedOut ? [NSString stringWithFormat:@"%@ timed out. Try a longer timeout in Vitrine settings > Lyrics.", who]
                                                 : [NSString stringWithFormat:@"%@ could not be reached.", who];
     }
     // DeepL's 456: the plan's characters for the period are spent.
@@ -761,7 +761,7 @@ static NSString *machineProblem(const SGAIProvider *p, NSDictionary *reply, NSIn
     if (status == 401 || status == 403 || (status == 400 && [says localizedCaseInsensitiveContainsString:@"API key"])) {
         // Google's names the cause, such as the Cloud Translation API not being enabled for the key's project.
         return says.length ? [NSString stringWithFormat:@"%@ turned the key down: %@", who, says]
-                           : [NSString stringWithFormat:@"%@ turned the key down. Check it in Mod Settings > Lyrics.", who];
+                           : [NSString stringWithFormat:@"%@ turned the key down. Check it in Vitrine settings > Lyrics.", who];
     }
     if (status == 400) {
         return says.length ? [NSString stringWithFormat:@"%@ did not take the request: %@", who, says]
@@ -877,7 +877,7 @@ void SGLyricsTranslateWithAI(NSString *trackID, NSArray<SGKaraokeLine *> *lines,
     const SGAIProvider *p = chosen();
     NSString *key = storedSecret(p, kKeyAccount), *modelID = model(p), *template = promptTemplate();
     if (!key || !hasModel(p, modelID)) {
-        done(nil, [NSString stringWithFormat:@"Add a %@ API key%@ in Mod Settings > Lyrics first.", p->name,
+        done(nil, [NSString stringWithFormat:@"Add a %@ API key%@ in Vitrine settings > Lyrics first.", p->name,
                    hasModel(p, modelID) ? @"" : @" and choose a model"]);
         return;
     }
@@ -925,7 +925,7 @@ void SGLyricsTranslateWithAI(NSString *trackID, NSArray<SGKaraokeLine *> *lines,
     NSString *prompt = [NSString stringWithFormat:@"%@\n\n%@", instructions, [[NSString alloc] initWithData:input encoding:NSUTF8StringEncoding]];
     NSURLRequest *request = p->request(modelID, prompt, key, NO), *plain = p->request(modelID, prompt, key, YES);
     if (!request) {
-        done(nil, @"The server URL is invalid. Check it in Mod Settings > Lyrics.");
+        done(nil, @"The server URL is invalid. Check it in Vitrine settings > Lyrics.");
         return;
     }
     SGLog(@"ai: asking %@ %@ at %@, prompt %@%@", p->tag, modelID, request.URL.host, fingerprint(template),
@@ -1319,7 +1319,7 @@ void SGLyricsTranslateBatchWithAI(NSDictionary<NSString *, NSArray<NSString *> *
     const SGAIProvider *p = chosen();
     NSString *key = storedSecret(p, kKeyAccount), *modelID = model(p), *template = SGLyricsBatchPromptTemplate();
     if (!key || !hasModel(p, modelID)) {
-        done(nil, [NSString stringWithFormat:@"Set up %@ in Mod Settings", p->name]);
+        done(nil, [NSString stringWithFormat:@"Set up %@ in Vitrine settings", p->name]);
         return;
     }
     if (!songs.count) {
