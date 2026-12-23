@@ -757,6 +757,19 @@ Redesigned:
                   apart from the native look's). The playlist, album and artist pages take their field's color from the
                   cover's main color (checked on the Mac by harness/palette/), and come in whole: a black veil over the
                   page until the cover has been read, at most SGRFieldHoldLimit (1 s), then faded away (SGRField.h)
+                  The whole app turns sideways with a phone when Landscape app on the Appearance page is on
+                  (`spotifyglass.redesign.landscape`, off by default, read at launch; with it off nothing is hooked, and an
+                  iPad, whose Spotify turns by itself, does not show the row). Pages/AppLandscape.x answers for Spotify's
+                  root controller, and SGROrientation.h for the app delegate, whose answer the landscape player shares.
+                  The app stays upright while signing in, while the player is open (it has its own screen on a side) and
+                  under anything presented over the app that is not in `turns()` there: Spotify's sheets, the system's
+                  menus and share sheet, alerts and the mod's own pages, each seen to turn right. A camera, a web page or
+                  a picker is not on that list, so it turns the app upright until it closes. To let another screen turn,
+                  open it sideways, turn with it open, and only then add it. SGRSideways.h says whether a view is on its
+                  side and where a header goes then: an album, artist and playlist put the cover beside the title and the
+                  buttons (SGRHeaderInfo's `leading`), since upright the cover alone is taller than a phone on its side.
+                  A list at its top stays there through a turn, and a scrolled playlist goes back to the song that was in the
+                  middle. The header's layout is michaelmelita1's (PR 199)
                   Below iOS 26 every UIAlertController (alert or action sheet) comes up as Telegram's alert, a glass
                   card with 35pt corners and capsule buttons (SGRAlertScreen.m, swapped in at presentViewController by
                   SGRAlertHook.x); the system's alert is never shown, its handlers and text fields are used as they are.
@@ -776,7 +789,9 @@ Redesigned:
                   between them, and a scroll back up, its top or another tab brings it back
                   (TabBarMinimize.x, MinimizeStep.h; the Player page's Apple Music style). It stays minimized while the
                   player opens and closes; with Stay minimized in player off, under Reduce Motion, or at an iPad's width, the player
-                  brings it back too (SGRTabBarKeepsMinimized). Spotify's container is no
+                  brings it back too (SGRTabBarKeepsMinimized). On a phone on its side the bar is minimized from the turn on,
+                  whatever the switches say, so the bar and the card take one row; only a tap on the circle opens it, until
+                  the next scroll down (made for iOS 26's bar; the capsule bar below iOS 26 was not checked on its side). Spotify's container is no
                   UITabBarController, so UIKit's tabBarMinimizeBehavior and bottomAccessory cannot do it. The bars,
                   their circles and the card move as one, on one spring of their own (SGRMotionBar, 0.26 s, no
                   overshoot; at once under Reduce Motion), from what is on screen, so a change turned back half way
@@ -848,7 +863,7 @@ Redesigned:
                   the view in the simulator against harness/player/ (`visualiser`).
                   The player turns sideways with the phone onto a screen of its own (PlayerLandscape.x). That screen
                   is a separate window above Spotify's, and only it allows landscape, so Spotify's own windows stay
-                  upright. The cover or its clip is on the leading side from edge to edge and melts into the field
+                  upright (unless Landscape app is on: Pages/AppLandscape.x, under Kit/ above). The cover or its clip is on the leading side from edge to edge and melts into the field
                   (PlayerLandscapeCover.m: the picture's mirror image goes on past its edge under a growing blur,
                   which is drawn once for each picture off the main thread, so no frame has blur work). Beside it are
                   the title, the progress bar (PlayerScrubber.m), the controls and the volume, or the lyrics in their
@@ -1450,7 +1465,7 @@ effect, which opens the system picker in a sheet that stores only from its check
 kept aside while a preset is in place, so Custom brings it back. The redesign has one row in place of those two
 (`Redesigned/Kit/SGRAccentSwatches.m`): circles for Spotify, Apple Music, Apple Music (Classic), Vitrine
 (#37F200, the default), Orange, Purple and a rainbow circle that opens the picker, on the custom color kept aside when there is one.
-The chosen circle wears a white ring, and its name, or a custom color's hex, reads across from the title. From iOS 26 the redesign's page then has a Liquid Glass section (`SGRGlassSection`):
+The chosen circle wears a white ring, and its name, or a custom color's hex, reads across from the title. On a phone it also has Landscape app (`Kit/SGRSideways.h`), under Cover. From iOS 26 the redesign's page then has a Liquid Glass section (`SGRGlassSection`):
 Glass, Regular or Clear (`spotifyglass.redesign.glassStyle`, 0 Regular, 1 Clear), Tint glass (`spotifyglass.redesign.glassTint`, a 20% tint of the
 accent color) and Glass reacts to touch (`spotifyglass.redesign.glassTouch`, sets `UIGlassEffect.interactive`, which reacts only where the glass view itself takes touches: the SponsorBlock toast and the capsule that confirms an album added to the queue (`SGAlbumQueueNotice`); every other pane has `userInteractionEnabled` off); all default off or Regular.
 `Redesigned/Kit/SGRGlassLook.x` reads them once at launch, so a change shows after a restart, and passes them to
