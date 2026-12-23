@@ -353,6 +353,11 @@ static Core *withDJ(NSMutableDictionary *store, id<DJ> *dj) {   // w x y z wait 
     return core;
 }
 
+static Song *coming(Core *core, NSString *uri) {
+    for (Song *song in core.next) if ([song.URI isEqual:uri] && ![song.UID hasPrefix:kMark]) return song;
+    return nil;
+}
+
 // The addresses in the saved queue.
 static NSString *saved(NSDictionary *store) {
     NSMutableArray *songs = [NSMutableArray array];
@@ -493,11 +498,6 @@ static void restarts(void) {
     is(shown(core), @"w x y z", @"an edit of the queue of what plays next is not one of the session's");
 }
 
-static Song *coming(Core *core, NSString *uri) {
-    for (Song *song in core.next) if ([song.URI isEqual:uri] && ![song.UID hasPrefix:kMark]) return song;
-    return nil;
-}
-
 // Spotify keeps the listener's songs when something else plays, as songs of that, since the DJ wrote them into the queue.
 static void keeps(void) {
     NSMutableDictionary *store = [NSMutableDictionary dictionary];
@@ -540,6 +540,27 @@ static void keeps(void) {
     DJOpen(core, store, NO);
     [core run:20];
     is([NSString stringWithFormat:@"%@ | %@", shown(core), saved(store)], @"w x y z | ", @"nor does the saved queue stay full when Spotify refused the change and was closed");
+
+    // They are there as songs of the album, since the change was refused, and Spotify drops them when another one starts.
+    [store removeAllObjects];
+    core = withDJ(store, &dj);
+    core.keepsWritten = YES;
+    [core skip];
+    [core skip];
+    [core run:5];
+    [dj set:set()];
+    [core run:12];
+    for (int i = 0; i < 6; i++) [core.writes addObject:@(Refuses)];
+    [core album];
+    [core run:20];
+    NSString *first = coming(core, @"w").provider;
+    for (Song *song in core.next) if (![song.UID hasPrefix:kMark]) song.provider = @"context";
+    [core.writes removeAllObjects];
+    [core album];
+    [core run:0.01];
+    NSString *then = coming(core, @"w") ? @"kept" : @"dropped";
+    [core run:20];
+    is([NSString stringWithFormat:@"%@, %@ | %@ | %@", first, then, shown(core), saved(store)], @"written, dropped | w x y z | ", @"songs that Spotify drops only with the album after come back, and are no longer saved");
 }
 
 // The listener taps a song of theirs behind the DJ's, by which the DJ adds a set, and then plays something else: more than

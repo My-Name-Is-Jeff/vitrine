@@ -20,7 +20,7 @@ The program in this directory checks, on the Mac and without Spotify:
 - which sentence the DJ says, and how titles and names go into it (`SGDJLines.m`)
 - whether the DJ says its sentence over the first bars of a song or before the song starts, and that the music, which is turned down or silent under the voice, always gets its sound back (`SGDJTalk.m`, checked by `talk.m`; see below)
 - which songs of a list go together best, by a match file, and that a damaged file does no harm (`SGDJMatch.m`, checked by `match.m` with a small file it makes)
-- that Vitrine recognises the two messages with which Spotify's app starts its DJ and lists Your Library, and answers
+- that Vitrine recognises the two requests to Spotify's server with which the app starts its DJ and lists Your Library, and answers
   them itself (`SGDJMessages.m`)
 
 Spotify's own playback and how the voice sounds are not checked; they need Spotify. With Xcode installed, run from this directory:
@@ -36,7 +36,7 @@ It prints each check, and at the end `all passed` or how many failed. Two more c
 
 ## queue.m
 
-When the DJ starts, the listener may have songs queued. They wait behind the DJ's songs, and Spotify drops them when the
+When the DJ starts, the listener may have songs queued. They wait behind the DJ's songs, and are lost when Spotify is closed or, in some versions, when the
 listener starts something else, such as an album. `SGDJKeeper.m` stores those songs, and the ones the listener queues while the DJ plays. It puts them back once
 something else plays, or when Spotify was closed and opened during the DJ's session. It also takes the DJ's own songs out of the queue when something else plays.
 `queue.m` runs that file against a stand-in for Spotify's player, on a made-up clock, so that waits of many seconds take no time.
@@ -45,11 +45,11 @@ The stand-in copies what was seen in Spotify 9.1.90 (2026-12-22) and 9.2.10 (202
 [docs/tweaks.md](../../docs/tweaks.md#playing-and-the-listeners-queue) describes. It can refuse a command, carry it out late, carry it out and
 never answer, or lose it. For a moment after something else starts, it reports three songs of the queue at most. When an album plays after the DJ, it drops the listener's
 songs that waited behind the DJ's, as 9.1.90 does, or keeps them as songs of the album, as 9.2.10 does; half of the random runs have each. When it is closed during a session, it keeps the songs queued
-since the DJ started, as both versions do, or drops them, as another version may. Spotify may do more than was seen, so a change to
+since the DJ started, as both versions do, or drops them too, in case another version does. Spotify may do more than was seen, so a change to
 `SGDJKeeper.m` also needs a try in Spotify.
 
-The program first runs cases written by hand, each a short story such as "the DJ starts, Spotify is closed, an album plays". Then it makes
-16,000 random runs, 4,000 in each of four groups: one or two devices, with a Spotify that keeps the songs queued by hand when it is closed or one that drops them. Two devices
+`./build/vitrine-dj` first runs cases written by hand, each a short story such as "the DJ starts, Spotify is closed, an album plays". Then it makes
+16,000 random runs, 4,000 in each of four groups: one or two devices, with a Spotify that keeps the songs queued by hand when it is closed or one that drops them (`closing drops all that waits`). Two devices
 stand for two phones with Vitrine DJ on one account. They share Spotify's queue, and each stores the listener's songs for itself.
 
 A run has 25 steps. In a step the listener starts the DJ, skips, plays an album, taps a song in the queue, or queues, moves or removes a song; or the stand-in
@@ -61,14 +61,14 @@ compares the songs the listener queued with those that played or are in the queu
     ok    4000 sessions at random (two devices, closing keeps what was queued by hand; in 325 a removed song came back, in 25 a song came twice, in 294 one of several copies was lost)
     ok    4000 sessions at random (two devices, closing drops all that waits; in 315 a removed song came back, in 27 a song came twice, in 365 one of several copies was lost)
 
-- **`FAIL` instead of `ok`** means that in some run a song of the listener's was lost, a song of the DJ's was left in the queue, or a song was still stored at the end (`saved`). With one device it also means that a song
+- **`FAIL` instead of `ok`** means that in some run a song of the listener's was lost, a song of the DJ's was left in the queue, or a song was still stored at the end. The line then has the number of such runs, for example `3 saved`, and the first of them are listed, see [When a random run fails](#when-a-random-run-fails). With one device it also means that a song
   came twice. A case written by hand that fails prints what it got and what it should have got.
   The program makes the same runs every time, so a failure comes from a change to the code.
 - **The three numbers at the end of a line** count known limits, which do not fail. A change to `SGDJKeeper.m` should not raise them. A removed song comes back mostly when it was
   removed while Spotify was suspended, so that `SGDJKeeper.m` did not hear of it. With two devices a song can come twice, because both put it back at the same time.
   A song that was queued more than once can lose some of its copies.
 - **Two losses are left out of the count,** because the code cannot prevent them. A song is lost when it was queued while Spotify was suspended, or
-  before Spotify had reported the whole queue, and Spotify then drops it on closing. The last copy of a song queued several times is gone when the listener removes it after the others were lost.
+  before Spotify had reported the whole queue, and Spotify then drops it on closing. And when a song was queued several times and all copies but one were lost, it is gone once the listener removes that one.
 
 [docs/tweaks.md](../../docs/tweaks.md#playing-and-the-listeners-queue) has all known limits.
 
@@ -107,8 +107,8 @@ In one of the two runs the stand-in sets that label on silent pieces, in the oth
 ## song_match.py
 
 Makes the match files, from which the DJ tells how well songs go together. There are two, and the listener picks one to download: 500,000 songs or 1 million.
-You need this script only to make new ones. It takes them from Track2Vec, a model of which songs people put in the same playlists, which the Embeat
-project published under the MIT license. The comment at the top of the script says how to run it. [Song match](../../docs/tweaks.md#song-match) in docs/tweaks.md says how the DJ uses the files and where they go.
+You need this script only to make new ones. The numbers in them come from Track2Vec, a model of which songs people put in the same playlists, which the
+[Embeat](https://huggingface.co/GD-Studio/embeat-track2vec) project published under the MIT license. The comment at the top of the script says how to run it. [Song match](../../docs/tweaks.md#song-match) in docs/tweaks.md says how the DJ uses the files and where they go.
 
 ## requests.json
 
