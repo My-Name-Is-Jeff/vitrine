@@ -382,10 +382,11 @@ static NSArray<NSString *> *historyIdentity(SGModSearchEntry *entry) {
 }
 
 // As wide as the player above the tab bar, also while that is in the minimized bar's row, or as the cards where there is
-// no such player: the native look, an iPad's width.
+// no such player: the native look, an iPad's width, a phone on its side.
 - (CGFloat)searchWidthIn:(UIView *)host {
     CGFloat width = host.bounds.size.width;
-    if (host.traitCollection.horizontalSizeClass == UIUserInterfaceSizeClassCompact) {
+    if (host.traitCollection.horizontalSizeClass == UIUserInterfaceSizeClassCompact
+        && host.traitCollection.verticalSizeClass != UIUserInterfaceSizeClassCompact) {
         CGRect row = SGRNowPlayingRowIn(host);
         if (!CGRectIsNull(row)) {
             _playerWidth = CGRectGetWidth(row);
