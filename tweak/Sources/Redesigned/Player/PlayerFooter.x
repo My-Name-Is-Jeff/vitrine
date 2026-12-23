@@ -39,6 +39,7 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Headers/SPTEncoreIconView.h"
 #import "Player.h"
+#import "Redesigned/Theme/PlayerSkin.h"
 #import "Shared/Navigation/TabIcons.h"
 #import "Shared/Navigation/Links.h"
 #import "Shared/Navigation/TabItems.h"
@@ -172,6 +173,7 @@ static void lyricsTapped(void) {
 void SGRPlayerLyricsChanged(void) {
     SGRPlayerMotionLyricsChanged();
     SGRPlayerVisualiserUpdate();
+    SGRPlayerSkinUpdate();
     SGRPlayerLandscapeLyricsChanged();
     SGRPlayerLyricsButtonFollow(sg_lyricsGlyph);
 }
@@ -804,7 +806,10 @@ void SGRPlayerLowerRow(UIView *row) {
         reach.row = row;
         objc_setAssociatedObject(row, &kReachKey, reach, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    if (reach.superview != player) [player addSubview:reach];
+    // Over the stack and Spotify's empty view under it. A switch to video and back to audio takes both out and puts them
+    // in again over the band, which then handed on no touch: the glyphs took only one that landed inside the stack.
+    NSArray<UIView *> *views = player.subviews;
+    if (reach.superview != player || [views indexOfObjectIdenticalTo:reach] < [views indexOfObjectIdenticalTo:stack]) [player addSubview:reach];
     CGRect stackFrame = [stack convertRect:stack.bounds toView:player];
     CGRect drawn = [row convertRect:row.bounds toView:player];
     CGFloat from = CGRectGetMaxY(stackFrame);

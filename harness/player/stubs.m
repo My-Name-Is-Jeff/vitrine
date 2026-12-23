@@ -252,6 +252,9 @@ void SGMotionClipFor(NSString *uri, NSURL *canvas, NSString *artist, NSString *a
     if (!canvas) { apple(); return; }
     SGMotionFile(canvas, ^(NSURL *file) { if (file) done(file, @"canvas"); else apple(); });
 }
+// SGMotionFollower.m asks the service again at Spotify's first request, which never comes here.
+void SGSpclientHeaders(void (^use)(NSDictionary<NSString *, NSString *> *headers)) {}
+void SGMotionServiceCanvas(NSString *uri, void (^done)(NSURL *canvas)) { done(nil); }
 // The Artwork sources row as a link to nowhere, so the Player page's rows under the card can be counted.
 #import "Settings/SGModPage.h"
 SGModRow *SGMotionSourcesRow(void) { return SGPageRow(@"Artwork sources", ^UIViewController *{ return nil; }); }
@@ -335,3 +338,11 @@ NSArray<NSDictionary *> *SGArtistsOfTrack(id track) { return @[]; }
 // ControlHaptics.x.
 void SGScrubBegan(float position) {}
 void SGScrubMoved(float position) {}
+// AppLandscape.x: the harness' own window doesn't turn with the player.
+BOOL SGRAppTurns(void) { return NO; }
+void SGRAppPlaceUnderPlayer(void) {}
+
+// Theme/PlayerSkin.x: the Standard player style.
+BOOL SGRPlayerSkinShowing(void) { return NO; }
+void SGRPlayerSkinUpdate(void) {}
+SGModRow *SGRPlayerStyleRow(void) { return [SGModRow new]; }
