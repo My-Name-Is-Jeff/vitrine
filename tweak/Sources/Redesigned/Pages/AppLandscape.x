@@ -112,6 +112,10 @@ static void (^placeOfLists(UIView *root))(void) {
             [list layoutIfNeeded];
             moveTo(list, CGRectGetMinY([list layoutAttributesForItemAtIndexPath:path].frame) + [into objectForKey:list].doubleValue);
         }
+        // An album's rows are not dressed while their text moves (applyCredit in AlbumRows.x), and get no pass after it.
+        SGForEachView(root, ^(UIView *view) {
+            if ([view isKindOfClass:UICollectionViewCell.class]) [view setNeedsLayout];
+        });
     };
 }
 
@@ -135,10 +139,6 @@ static CGFloat sidewaysHeight(id<SGPlaylistHeaderHeights> header) {
     %orig;
     [coordinator animateAlongsideTransition:nil completion:^(id<UIViewControllerTransitionCoordinatorContext> context) {
         place();
-        // An album's rows are not dressed while their text moves (applyCredit in AlbumRows.x), and get no pass after it.
-        SGForEachView(((UIViewController *)self).view, ^(UIView *view) {
-            if ([view isKindOfClass:UICollectionViewCell.class]) [view setNeedsLayout];
-        });
         SGRTabBarTurned();
     }];
 }
