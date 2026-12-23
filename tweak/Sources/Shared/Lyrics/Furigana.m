@@ -14,9 +14,11 @@
 // Kana are at least one in this many of a Japanese song's kana and kanji. A Chinese song can have a の in a title or one
 // line of Japanese, and comes nowhere near it.
 static const NSUInteger kKanaShare = 5;
-// Longer than this many characters, a word, a line or what it is said to sound like is not laid along its reading (fit), which
-// goes a call deeper for each piece: no sung line comes near it, but lyrics from outside can hold anything.
+// Longer than this many characters, a word, a line or what it is said to sound like is not laid along its reading, whose
+// table (fit) is one by the other: no sung line comes near it, but lyrics from outside can hold anything.
 static const NSUInteger kMostFitted = 300;
+// No kanji reads longer than about this many kana (うけたまわる, こころざし): a guess past it has taken in something else.
+static const NSUInteger kMostKanaPerKanji = 5;
 
 static BOOL isHiragana(unichar c) { return c >= 0x3041 && c <= 0x3096; }
 static BOOL isKana(unichar c) { return isHiragana(c) || (c >= 0x30A1 && c <= 0x30FA) || c == 0x30FC; }
@@ -24,6 +26,7 @@ static BOOL isKana(unichar c) { return isHiragana(c) || (c >= 0x30A1 && c <= 0x3
 // Kanji, with the marks that stand for one: 々, 〆 and 〇, and both halves of a character outside the BMP's.
 static BOOL isKanji(unichar c) {
     return (c >= 0x4E00 && c <= 0x9FFF) || (c >= 0x3400 && c <= 0x4DBF) || (c >= 0xF900 && c <= 0xFAFF) || (c >= 0x3005 && c <= 0x3007)
+        || (c >= 0x2E80 && c <= 0x2FDF)   // a radical in a kanji's place that has no ordinary one
         || (c >= 0xD840 && c <= 0xD8BF) || (c >= 0xDC00 && c <= 0xDFFF);
 }
 
@@ -63,30 +66,53 @@ static NSString *hiraganaOf(NSString *text) {
 @implementation SGReadingPiece
 @end
 
-// Whether the pieces from i on can sound like `said` from `at` on, with the reading of each open one in `found`. `refused`
-// holds the places already seen to fail, so a line costs no more than its pieces times its length. Two open pieces side
-// by side that both read unlikely could be cut anywhere, so that is a failure too.
-static BOOL fit(NSArray<SGReadingPiece *> *pieces, NSUInteger i, NSString *said, NSUInteger at, BOOL guessed,
-                NSMutableDictionary<NSNumber *, NSString *> *found, NSMutableSet<NSNumber *> *refused) {
-    if (i == pieces.count) return at == said.length;
-    NSNumber *place = @((i * (said.length + 1) + at) * 2 + guessed);
-    if ([refused containsObject:place]) return NO;
-    SGReadingPiece *piece = pieces[i];
-    for (NSString *likely in piece.likely) {
-        if (at + likely.length > said.length || ![[said substringWithRange:NSMakeRange(at, likely.length)] isEqualToString:likely]) continue;
-        if (!fit(pieces, i + 1, said, at + likely.length, NO, found, refused)) continue;
-        if (piece.open) found[@(i)] = piece.reading;
-        return YES;
-    }
-    if (piece.open && !guessed) {
-        for (NSUInteger end = at + 1; end <= said.length; end++) {
-            if (!fit(pieces, i + 1, said, end, YES, found, refused)) continue;
-            found[@(i)] = [said substringWithRange:NSMakeRange(at, end - at)];
-            return YES;
+// A way to go on from a place in the reading: what it costs from there to the end, and how much of the reading the piece
+// there takes. A guessed piece costs more than every kana of a line that changes its sound.
+typedef struct {
+    uint32_t cost;
+    uint16_t takes;
+    BOOL guesses;
+} SGReadingStep;
+static const uint32_t kNoFit = UINT32_MAX, kGuessCost = 1 << 12;
+
+// What each open piece reads as, by its index, where the pieces together sound like `said`; nil where they cannot. Of the
+// ways to cut it, the one that guesses the fewest pieces, then the one where the fewest kana change or drop their sound.
+// Two guesses with nothing heard between them could be cut anywhere, so that is no fit. From the end back, a table
+// of each piece at each place of the reading, just after a guess or not.
+static NSDictionary<NSNumber *, NSString *> *fit(NSArray<SGReadingPiece *> *pieces, NSString *said) {
+    NSUInteger count = pieces.count, length = said.length, wide = (length + 1) * 2;
+    SGReadingStep *steps = calloc((count + 1) * wide, sizeof(SGReadingStep));
+    for (NSUInteger k = 0; k < wide; k++) steps[count * wide + k].cost = k / 2 == length ? 0 : kNoFit;
+    for (NSUInteger i = count; i-- > 0;) {
+        SGReadingPiece *piece = pieces[i];
+        SGReadingStep *after = steps + (i + 1) * wide;
+        for (NSUInteger k = 0; k < wide; k++) {
+            NSUInteger at = k / 2;
+            BOOL guessed = k % 2;
+            __block SGReadingStep best = {kNoFit, 0, NO};
+            void (^offer)(NSUInteger, BOOL, uint32_t) = ^(NSUInteger takes, BOOL guesses, uint32_t cost) {
+                uint32_t rest = after[(at + takes) * 2 + (guesses || (guessed && !takes))].cost;
+                if (rest != kNoFit && rest + cost < best.cost) best = (SGReadingStep){rest + cost, (uint16_t)takes, guesses};
+            };
+            [piece.likely enumerateObjectsUsingBlock:^(NSString *likely, NSUInteger way, BOOL *stop) {
+                if (at + likely.length > length || [said compare:likely options:NSLiteralSearch range:NSMakeRange(at, likely.length)] != NSOrderedSame) return;
+                offer(likely.length, NO, !piece.open && way > 0);
+            }];
+            if (piece.open && !guessed) {
+                for (NSUInteger takes = 1; at + takes <= length; takes++) offer(takes, YES, kGuessCost);
+            }
+            steps[i * wide + k] = best;
         }
     }
-    [refused addObject:place];
-    return NO;
+    NSMutableDictionary<NSNumber *, NSString *> *found = steps[0].cost == kNoFit ? nil : [NSMutableDictionary dictionary];
+    for (NSUInteger i = 0, at = 0, guessed = 0; found && i < count; i++) {
+        SGReadingStep step = steps[i * wide + at * 2 + guessed];
+        if (pieces[i].open) found[@(i)] = step.guesses ? [said substringWithRange:NSMakeRange(at, step.takes)] : pieces[i].reading;
+        at += step.takes;
+        guessed = step.guesses || (guessed && !step.takes);
+    }
+    free(steps);
+    return found;
 }
 
 // What a kana can be spelt as in a source's Latin letters, as those come back in hiragana: the particles as they are
@@ -158,9 +184,10 @@ static NSArray<SGLyricsReading *> *tokenized(NSString *text, BOOL *unread, NSInd
         if (![[pieces valueForKey:@"kanji"] containsObject:@YES]) continue;
         NSString *latin = CFBridgingRelease(CFStringTokenizerCopyCurrentTokenAttribute(words, kCFStringTokenizerAttributeLatinTranscription));
         NSString *said = corrected(word, hiraganaOf(latin ?: @""), [text substringFromIndex:NSMaxRange(range)]);
-        NSMutableDictionary<NSNumber *, NSString *> *found = [NSMutableDictionary dictionary];
         // A character it does not know as Japanese comes in pinyin, whose accents are no hiragana.
-        if (word.length > kMostFitted || said.length > kMostFitted || !allHiragana(said) || !fit(pieces, 0, said, 0, NO, found, [NSMutableSet set])) {
+        BOOL fits = word.length <= kMostFitted && said.length <= kMostFitted && allHiragana(said);
+        NSDictionary<NSNumber *, NSString *> *found = fits ? fit(pieces, said) : nil;
+        if (!found) {
             *unread = YES;
             continue;
         }
@@ -216,12 +243,14 @@ static NSArray<SGLyricsReading *> *spelledOut(NSString *text, NSString *pronunci
             piece.likely = spellings(reading.text);
         }
     }
-    NSMutableDictionary<NSNumber *, NSString *> *found = [NSMutableDictionary dictionary];
-    if (!said.length || !fit(pieces, 0, said, 0, NO, found, [NSMutableSet set])) return nil;
+    NSDictionary<NSNumber *, NSString *> *found = fit(pieces, said);
+    if (!found) return nil;
     NSMutableArray<SGLyricsReading *> *readings = [NSMutableArray array];
     for (NSUInteger i = 0; i < pieces.count; i++) {
         if (!pieces[i].kanji) continue;
-        if (!allHiragana(found[@(i)])) return nil;
+        NSString *reading = found[@(i)];
+        if (!allHiragana(reading)) return nil;
+        if (![reading isEqualToString:pieces[i].reading] && reading.length > kMostKanaPerKanji * pieces[i].range.length) return nil;
         [readings addObject:readingOver(pieces[i].range, found[@(i)])];
     }
     return readings;

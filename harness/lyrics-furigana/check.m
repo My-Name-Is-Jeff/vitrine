@@ -70,6 +70,10 @@ static void checkPronunciations(void) {
     // Long vowels written short keep their kana.
     SOUNDS(@"東京の学校", @"tōkyō no gakkō", @"東京[とうきょう]の学校[がっこう]");
     SOUNDS(@"東京の学校", @"tokyo no gakko", @"東京[とうきょう]の学校[がっこう]");
+    // Two guesses never stand side by side, even with a kana between them that can sound as nothing, and one that reads
+    // longer than a kanji can has taken in something the line does not write.
+    SOUNDS(@"触れる、無い言葉うるさい", @"fureru kokoro nai kotoba urusai", @"触[ふ]れる、無[こころな]い言葉[ことば]うるさい");
+    SOUNDS(@"触れる、無い言葉うるさい", @"fureru kokoro kokoro nai kotoba urusai", @"触[ふ]れる、無[な]い言葉[ことば]うるさい");
     // One that is not this line's is not used.
     SOUNDS(@"りんごを食べる", @"something else entirely", @"りんごを食[た]べる");
 }
@@ -89,6 +93,20 @@ static void checkEndless(void) {
     });
     dispatch_group_wait(group, DISPATCH_TIME_FOREVER);
     CHECK([endless hasPrefix:@"空[そら]を空[そら]を"] && [brief isEqualToString:@"空[そら]を"]);
+}
+
+// Kanji written with the radicals that look like them read, and show, as the ordinary ones.
+static void checkRadicals(void) {
+    READS(@"\u2F06\u2F08で\u2F92つける\u2F47", @"二人[ふたり]で見[み]つける日[ひ]");
+    READS(@"\u2F3Cと\u2F3F", @"心[こころ]と手[て]");
+    SOUNDS(@"一\u2F94", @"hitokoto", @"一言[ひとこと]");
+    SOUNDS(@"触れる\u2F3C無い言葉うるさい", @"fureru kokoro nai kotoba urusai", @"触[ふ]れる心無[こころな]い言葉[ことば]うるさい");
+    READS(@"触れる\u2F3C無い言葉うるさい", @"触[ふ]れる心無[こころな]い言葉[ことば]うるさい");
+    SOUNDS(@"\u2F92つける\u2F47", @"mitsukeru hi", @"見[み]つける日[ひ]");
+    // A radical with no ordinary kanji of its own stays, and so does a twin that is one outside the BMP.
+    CHECK([SGKaraokeLineText(song(@[@"\u2E97\uFA6C\uFA19"]).firstObject) isEqualToString:@"\u2E97\uFA6C\u795E"]);
+    // Each is a syllable of its own to the sweep and the row breaks, as kanji are.
+    CHECK(song(@[@"\u2F3Cと\u2F3F"]).firstObject.words.count == 3 && song(@[@"\u2E97と"]).firstObject.words.count == 2);
 }
 
 static void checkSongs(void) {
@@ -245,6 +263,7 @@ int main(int argc, char **argv) {
         checkReadings();
         checkPronunciations();
         checkSongs();
+        checkRadicals();
         checkEndless();
         checkLayout();
         if (argc > 1) draw(@(argv[1]));
