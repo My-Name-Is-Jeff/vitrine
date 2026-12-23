@@ -1,5 +1,5 @@
 #!/bin/sh
-# build.sh <udid> [pictures|buttons|stay]: builds main.m against this checkout's LyricsPiP.m for the
+# build.sh <udid> [pictures|buttons|leaving|stay]: builds main.m against this checkout's LyricsPiP.m for the
 # simulator and runs that part (README.md) in the booted one named, which has to be an iPad: an iPhone simulator has no
 # Picture in Picture.
 set -e

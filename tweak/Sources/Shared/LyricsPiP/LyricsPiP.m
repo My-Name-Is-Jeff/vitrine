@@ -9,6 +9,7 @@
 #import <AVFoundation/AVFoundation.h>
 #import <AVKit/AVKit.h>
 #import <MediaPlayer/MediaPlayer.h>
+#import <notify.h>
 #import "Core/SGCore.h"
 #import "Settings/SGPageStyle.h"
 #import "Shared/Lyrics/Lyrics.h"
@@ -41,6 +42,15 @@ static const CGFloat kSameWidth = 8;
 @end
 
 typedef NS_ENUM(NSInteger, SGLyricsPiPKind) { SGLyricsPiPNothing, SGLyricsPiPAd, SGLyricsPiPEpisode, SGLyricsPiPSong };
+
+static int sg_lockToken = NOTIFY_TOKEN_INVALID;
+
+// By SpringBoard's word (SGHapticRelay.m): protected data stays available on a phone without a passcode, and for a
+// while on one with it, and AVKit does not call the window suspended on a locked phone.
+static BOOL locked(void) {
+    uint64_t state = 0;
+    return notify_get_state(sg_lockToken, &state) == NOTIFY_STATUS_OK && state != 0;
+}
 
 @interface SGLyricsPiP : NSObject <AVPictureInPictureControllerDelegate, AVPictureInPictureSampleBufferPlaybackDelegate, SGPlayerStateObserver>
 @end
@@ -85,9 +95,10 @@ typedef NS_ENUM(NSInteger, SGLyricsPiPKind) { SGLyricsPiPNothing, SGLyricsPiPAd,
     // All posted on the main thread.
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     for (NSNotificationName name in @[SGKaraokeLinesKeptNotification, SGLyricsDisplayDidChangeNotification, SGLyricsTranslationsDidChangeNotification,
-                                      SGPlayerTransitionEndedNotification, UIApplicationProtectedDataDidBecomeAvailable]) {
+                                      SGPlayerTransitionEndedNotification]) {
         [center addObserver:self selector:@selector(sync) name:name object:nil];
     }
+    notify_register_dispatch("com.apple.springboard.lockstate", &sg_lockToken, dispatch_get_main_queue(), ^(int token) { [self sync]; });
     [center addObserver:self selector:@selector(leaving) name:UIApplicationWillResignActiveNotification object:nil];
     [center addObserver:self selector:@selector(left) name:UIApplicationDidEnterBackgroundNotification object:nil];
     [center addObserver:self selector:@selector(back) name:UIApplicationDidBecomeActiveNotification object:nil];
@@ -130,7 +141,7 @@ static NSArray<SGKaraokeLine *> *timedLines(void) {
 
 // Seen by no one: the window is stowed away by the system, or the phone is locked.
 - (BOOL)unseen {
-    return _pip.pictureInPictureSuspended || !UIApplication.sharedApplication.protectedDataAvailable;
+    return _pip.pictureInPictureSuspended || locked();
 }
 
 #pragma mark - the window

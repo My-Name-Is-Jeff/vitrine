@@ -5,6 +5,7 @@
 // one of those without end. build.sh runs it. Exits 1 on any failure. The lines are made up.
 #import <AVFoundation/AVFoundation.h>
 #import <AVKit/AVKit.h>
+#import <notify.h>
 #import <objc/message.h>
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
@@ -257,6 +258,20 @@ static void watchReason(void) {
     }));
 }
 
+static void watchApp(void) {
+    for (NSNotificationName name in @[UIApplicationWillResignActiveNotification, UIApplicationDidEnterBackgroundNotification, UIApplicationDidBecomeActiveNotification,
+                                      UIApplicationProtectedDataWillBecomeUnavailable, UIApplicationProtectedDataDidBecomeAvailable]) {
+        [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) { event(name); }];
+    }
+    static int token;
+    notify_register_dispatch("com.apple.springboard.lockstate", &token, dispatch_get_main_queue(), ^(int t) {
+        uint64_t locked = 0;
+        notify_get_state(t, &locked);
+        event([NSString stringWithFormat:@"locked %llu, suspended %@, %ld pictures", locked,
+               [[NSClassFromString(@"SGLyricsPiP") valueForKey:@"shared"] valueForKeyPath:@"_pip.pictureInPictureSuspended"], (long)sg_pictures]);
+    });
+}
+
 #pragma mark - the steps, off the main thread
 
 static void onMain(void (^block)(void)) { dispatch_sync(dispatch_get_main_queue(), block); }
@@ -378,11 +393,30 @@ static void buttons(void) {
     toggle(NO, @"the window goes");
 }
 
+// SpringBoard's lock state, set by the harness: the simulator is not locked, so this is only what the window goes by.
+static void lock(BOOL on) {
+    static int token = NOTIFY_TOKEN_INVALID;
+    if (token == NOTIFY_TOKEN_INVALID) notify_register_check("com.apple.springboard.lockstate", &token);
+    notify_set_state(token, on);
+    notify_post("com.apple.springboard.lockstate");
+}
+
+static void leaving(void) {
+    say(@"a locked phone");
+    toggle(YES, @"the window comes up");
+    lock(YES);
+    rate(@"locked", 0, 0);
+    lock(NO);
+    rate(@"unlocked", 11, 17);
+    toggle(NO, @"the window goes");
+}
+
 static void run(void) {
     until(20, ^{ return (BOOL)(UIApplication.sharedApplication.applicationState == UIApplicationStateActive); });
     NSString *part = NSProcessInfo.processInfo.arguments.lastObject;
     if ([part isEqualToString:@"stay"]) return toggle(YES, @"the window comes up and stays");
     if ([part isEqualToString:@"buttons"]) buttons();
+    else if ([part isEqualToString:@"leaving"]) leaving();
     else pictures();
     if (sg_ways.count) say([NSString stringWithFormat:@"ways back into the drawing:\n    %@", [sg_ways.array componentsJoinedByString:@"\n    "]]);
     say(failures ? [NSString stringWithFormat:@"%d failed", failures] : @"all passed");
@@ -406,6 +440,7 @@ static void run(void) {
     watchPictures();
     watchCalls();
     watchReason();
+    watchApp();
     for (NSString *name in @[@"sync", @"draw", @"end", @"settle"]) watch(name);
     play(@"words");
     [NSThread detachNewThreadWithBlock:^{ run(); }];
