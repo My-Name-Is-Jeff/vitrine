@@ -28,12 +28,13 @@ It prints each check, and at the end `all passed` or how many failed. Two more c
 - `./build/vitrine-dj words <file>` reads a text file with one request a line and prints the words that Spotify's search is
   asked for. For `play some Drake` these are `Drake` and `drake mix`; the search ignores capitals.
 - `./build/vitrine-dj heard requests.json` prints what each request in the file is taken to mean: `play some Drake`
-  gives `artist Drake`. Another file in the same form works too.
+  gives `artist Drake`. Another file in the same form works too, see [requests.json](#requestsjson).
 
 ## queue.m
 
-When the DJ starts, the listener may have songs queued. They wait behind the DJ's songs, and Spotify drops them when
-something else is played. `SGDJKeeper.m` stores them and puts them back. `queue.m` runs that file against a stand-in for Spotify's player, on a
+When the DJ starts, the listener may have songs queued. They wait behind the DJ's songs, and Spotify drops them when the
+listener starts something else, such as an album. `SGDJKeeper.m` stores them, and puts them back after that, or when Spotify was closed and opened
+during the DJ's session. `queue.m` runs that file against a stand-in for Spotify's player, on a
 made-up clock, so that waits of many seconds take no time. The stand-in can refuse a command, carry it out late, carry it out and
 never answer, or lose it. Spotify can also be closed at any moment.
 
@@ -42,35 +43,41 @@ The stand-in copies what was seen in Spotify 9.1.90
 `SGDJKeeper.m` also needs a try in Spotify. Two things about Spotify are not known:
 
 - When Spotify is closed and opened during a session, are the songs that were queued by hand since the DJ started still in its queue?
-- Does Spotify, opened again, give new songs uids (its ids for the songs in a queue) that earlier songs had?
+- Does Spotify, opened again, give new songs uids (its ids for the songs in a queue) that earlier songs had? Then a new song could be taken for a
+  stored one.
 
 The program first runs cases written by hand, each a short story such as "the DJ starts, Spotify is closed, an album plays". Then it makes
 32,000 random runs: 4,000 for each combination of the possible answers to these two questions and one or two devices. Two devices
 stand for two phones with Vitrine DJ on one account. They share Spotify's queue, and each stores the listener's songs for itself.
 
 A run has 25 steps. In a step the listener starts the DJ, skips, plays an album, or queues, moves or removes a song; or the stand-in
-refuses or loses a command; or Spotify is closed, suspended (it hears of no change to the queue) or woken. At the end the program compares the songs the listener queued
-with those that played or are in the queue:
+refuses or loses a command; or Spotify is closed, suspended (it hears of no change to the queue) or woken. At the end the program
+compares the songs the listener queued with those that played or are in the queue. It prints a line for each combination:
 
-- **A failure,** and the program ends with "failed": a song was lost with all its copies, or came twice in a run with one device. In ten times as
-  many runs 16 of 320,000 failed (2026-12-22), each with a song that was queued more than once.
-- **A known limit that is counted.** The line for each combination says in how many runs a removed song came back, and in how many a song
-  came twice, which with two devices is no failure. Note these numbers before a change to `SGDJKeeper.m`: it should not raise them.
-- **A known limit that is not reported:** a song was queued more than once, and some of its copies were lost but not all, or a song that was queued while the app was suspended was lost
-  because Spotify was then closed.
+    ok    4000 sessions at random (one device, closing keeps what was queued by hand, uids are new; in 254 a removed song came back, in 0 a song came twice)
 
-[docs/tweaks.md](../../docs/tweaks.md#playing-and-the-listeners-queue) lists these limits for the listener, under "Known limits".
+- **All eight lines should say `ok`.** One says `FAIL` when a song was lost, or came twice with one device. The program makes the same runs every
+  time, so a failure comes from a change to the code. With 320,000 runs in place of the 32,000, 16 fail (2026-12-22), each with a song that was queued more than once.
+- **The two numbers at the end of a line** count known limits. With two devices a song can come twice, because both put it back at the same time.
+  Note the numbers before a change to `SGDJKeeper.m`: it should not raise them.
+- **Two known limits are not reported.** A song that was queued more than once can lose some of its copies. A song that was queued while Spotify was
+  suspended is lost when Spotify is then closed.
 
-Each run has a number, its `seed`, and is the same every time the program is started. For the first few that fail, the program prints the
-seed, the songs that were lost (`-x` for the song named x) or doubled (`+x`), and the steps as numbers. The function `random_` in `queue.m` says what
-each number does. To run one seed alone, such as 19, change the first loop in `random_` to `for (int seed = 19; seed < 20; seed++)`,
-build again, and change it back afterwards. It then runs once for each of the eight combinations.
+[docs/tweaks.md](../../docs/tweaks.md#playing-and-the-listeners-queue) has the full list, under "Known limits".
+
+For the first few runs that fail, the program prints a line such as this:
+
+    seed 29177: -w after 1 1 0 6 13 9 10 3 12 12 8 11 5 11 4 12 7 12 9 0 1 6 2 5 5
+
+The `seed` is the run's number. `-w` means that the song named w was lost, `+w` that it came twice. The numbers are the steps, and the function
+`random_` in `queue.m` shows what each does. To run one seed alone, such as 19, change the first loop in `random_` to
+`for (int seed = 19; seed < 20; seed++)`, build again, and change it back afterwards. It then runs once for each of the eight combinations.
 
 ## requests.json
 
 The requests for the check of what a request is taken to mean. Each has the meaning it should get and what Spotify's search answered to it on 2026-12-22. The Spotify ids
-in it are made up, but keep the beginning Spotify gives them: `37i9dQZF1` for its own playlists, and `37i9dQZF1E` for those it
-makes for one listener. The program tells the two apart by it. An entry, shortened:
+in it are made up, but keep the beginning Spotify gives them: `37i9dQZF1` for its own playlists, with an `E` after it for those it
+makes for one listener. The program looks for that `E`. An entry, shortened:
 
     {"ask": "play some Drake", "want": "artist Drake",
      "found": [{"uri": "spotify:artist:20", "name": "Drake"},
@@ -81,11 +88,12 @@ makes for one listener. The program tells the two apart by it. An entry, shorten
 - `want` is the meaning it should get, one of these:
   - `artist`, `song` or `album` and its name, `like` and the name of what the songs should resemble, or `without` and what to leave out
   - `playlists` and a regular expression, which has to match the name or a tag of each picked playlist
-  - `kind 1` for songs the listener knows, `kind 2` for new ones, `kind 4` for popular ones
+  - `kind 1` for songs the listener knows, `kind 2` for new ones, `kind 4` for popular ones. The numbers are those of `SGDJKind` in
+    `SGDJSets.h`; no request stands for the other kinds
   - `anything` for a request that leaves the choice to the DJ, and `nothing` for one that nothing fits
 - `found` is what the search answered to the words that the `words` command prints first, and `mixes` to those with "mix" after them, which finds
   playlists Spotify makes for the listener. In a result, `count` is a
-  playlist's number of songs, `made` marks a playlist of Spotify's own, `tags` says what one of Spotify's playlists
+  playlist's number of songs, `made` marks a playlist that Spotify made, for one listener or for all, `tags` says what one of Spotify's playlists
   is about, and `artist` and `artists` are those of a song or an album.
 - Some entries also hold what Apple's language model read in the request, recorded on a Mac, since this program does not run
   the model: `names` are the artists and songs it named, and `searched` are the searches it suggested, each with its
