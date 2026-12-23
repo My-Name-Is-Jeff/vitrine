@@ -11,7 +11,7 @@
 // On a slow connection a source can take many seconds to answer or to fail, so one that is not back after
 // kHeadStart no longer holds the next: that one is asked while the first is still out. The order stays the
 // priority, but an answer waits only kHigherWait for the sources above it, and the walk ends at kWalkLimit with
-// the best it has. Better lyrics from a source that was still out then replace it when they come (takeLate).
+// the best it has. Lyrics timed finer from a source that was still out replace it when they come (takeLate).
 #import "Core/SGLRU.h"
 #import "Core/SGCore.h"
 #import "LyricsSources.h"
@@ -33,8 +33,10 @@ static const NSTimeInterval kTimeout = 6;
 // time for the next source to answer.
 static const NSTimeInterval kHeadStart = 2 * SGLyricsSecond;
 // How long an answer waits for the sources above it that are still out. They have had more than kHeadStart by then.
-// It waits for a source the user picked for the track until that answers or the walk ends.
 static const NSTimeInterval kHigherWait = 0.5 * SGLyricsSecond;
+// How long after the walk began the order's answer still waits for a source the user picked for the track: inside the
+// 5 s the player gives the lyrics card. A pick that answers later is shown then (takeLate).
+static const NSTimeInterval kPickWait = 4 * SGLyricsSecond;
 // The longest a walk takes: with every source hanging, enough for ten to be asked, which is the default order without
 // the user's files and Spicy Lyrics, neither of which waits for a server when not set up.
 static const NSTimeInterval kWalkLimit = 20 * SGLyricsSecond;
@@ -530,8 +532,10 @@ void SGLyricsOpenCreditLinks(NSArray<SGLyricsLink *> *links, UIView *from) {
 @property (nonatomic) BOOL ended, open, failed;
 // kHigherWait has begun, and is over with no pick still out.
 @property (nonatomic) BOOL waiting, waited;
+// kPickWait is over.
+@property (nonatomic) BOOL pickWaited;
 // The walk's answer is out, and `kept` is what sg_kept has for the track since. Lyrics from a source above that come in
-// later still replace it (takeLate).
+// later can still replace it (takeLate).
 @property (nonatomic) BOOL over;
 @property (nonatomic, strong) id kept;
 // Sources that needed a name the query did not have when their turn came.
@@ -692,8 +696,9 @@ static void merge(SGLyricsWalk *walk) {
     }
 }
 
-// Whether the source picked for the track, and still the pick, has not answered yet.
+// Whether the source picked for the track, and still the pick, has not answered yet and is to be waited for.
 static BOOL pickIsOut(SGLyricsWalk *walk) {
+    if (walk.pickWaited) return NO;
     for (SGLyricsWalkAsk *ask in walk.asks) {
         if (!ask.answered && [ask.provider.key isEqualToString:walk.picked]) return [walk.picked isEqualToString:SGLyricsChosenSource(walk.query.trackID)];
     }
@@ -708,18 +713,29 @@ static BOOL stands(SGLyricsWalk *walk) {
     return !sg_waiting[trackID] && sg_kept[trackID] == walk.kept;
 }
 
-// A source answered after the walk's end. The answers are merged once more, and lyrics that are better by that take the
-// place of the ones kept, and of the ones in the mod's own views unless those are Spotify's and timed finer.
-static void takeLate(SGLyricsWalk *walk) {
+// A source answered after the walk's end. It changes what is kept only for something the user sees: the pick's lyrics,
+// lines timed finer than the kept ones, or lines or page text where there were none. Lines timed no finer are let go
+// whatever the order says, so the lyrics page, the lock screen and the menu do not come to name different sources in
+// mid-song.
+static void takeLate(SGLyricsWalk *walk, SGLyricsWalkAsk *ask) {
     NSString *trackID = walk.query.trackID;
-    SGLyricsResult *had = walk.merged;
+    SGLyricsResult *kept = [walk.kept isKindOfClass:SGLyricsResult.class] ? walk.kept : nil, *fresh = ask.result;
+    if (kept.picked && ![ask.provider.key isEqualToString:walk.picked]) return;
     merge(walk);
-    SGLyricsResult *merged = walk.merged;
-    BOOL lines = merged.karaokeLines.count && merged.karaokeLines != (had.givenLines ?: had.karaokeLines);
-    BOOL texts = merged.texts.count && merged.texts != (had.givenTexts ?: had.texts);
-    if (merged == had || !(lines || texts)) {
-        walk.merged = had;
-        return;
+    // A source below one that ends the walk does not count in the merge, however finely it is timed.
+    BOOL merged = walk.merged.karaokeLines == (fresh.givenLines ?: fresh.karaokeLines);
+    BOOL lines = walk.pickedAnswered || (merged && betterLines(kept, fresh));
+    if (!lines) {
+        // Without its lines, for this merge and for those of the sources still out.
+        ask.result = nil;
+        if (!fresh.texts.count || kept.texts.count) return;
+        SGLyricsResult *text = ask.result = [SGLyricsResult new];
+        text.provider = fresh.provider;
+        text.starts = fresh.starts;
+        text.texts = fresh.givenTexts ?: fresh.texts;
+        text.synced = fresh.synced;
+        text.own = fresh.own;
+        merge(walk);
     }
     id before = walk.kept;
     finish(walk);
@@ -758,7 +774,7 @@ static void askSource(SGLyricsWalk *walk, SGLyricsProvider *provider) {
         if ([key isEqualToString:walk.picked] && !fresh.karaokeLines.count && !ask.failed) {
             SGLyricsDropChoice(query.trackID, walk.picked);
         }
-        if (walk.over) takeLate(walk);
+        if (walk.over) takeLate(walk, ask);
         else proceed(walk);
     });
     if (ask.answered) return;
@@ -871,6 +887,12 @@ static void startWalk(NSString *trackID, SGLyricsQuery *query) {
             // A walk with nothing out has ended before this. The source out may be one asked since the last merge.
             walk.open = YES;
             finish(walk);
+        });
+        if (walk.picked) after(kPickWait, ^{
+            if (walk.over) return;
+            walk.pickWaited = YES;
+            if (walk.waiting) walk.waited = YES;   // an answer is in and waits for nothing but the pick
+            proceed(walk);
         });
         proceed(walk);
     };

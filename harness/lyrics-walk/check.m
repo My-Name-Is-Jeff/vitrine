@@ -717,8 +717,8 @@ int main(int argc, char **argv) {
         sg_takes = 0;
 
         // The first hangs: the next is asked after the head start, and its answer goes out. Not saved, as after a failed
-        // request. The first answers after all: it is above in the order, so its lyrics are the song's from then on, in the
-        // views too, and are saved now that every source had its say.
+        // request. The first answers after all, with lines timed no finer: everything stays as it is, though it is above in
+        // the order, so no two places name different sources.
         at = song();
         [sg_hung addObject:@"binilyrics"];
         sg_answers[@"binilyrics"] = sg_answers[@"amll"] = lines(YES);
@@ -729,9 +729,7 @@ int main(int argc, char **argv) {
         CHECK([sg_asked isEqualToArray:askedFor(at, @[@"binilyrics", @"amll"])]);
         CHECK(!isSaved(at) && !sg_shown[at]);
         sg_out[@"binilyrics"]();
-        got = fetch(at);
-        CHECK([got.provider isEqualToString:@"BiniLyrics"] && !got.picked && isSaved(at));
-        CHECK(sg_shown[at] == got.karaokeLines && [SGLyricsCreditFor(at) isEqualToString:@"BiniLyrics"]);
+        CHECK(fetch(at) == got && [got.provider isEqualToString:@"AMLL"] && !isSaved(at) && !sg_shown[at]);
 
         // Two hang.
         at = song();
@@ -810,7 +808,7 @@ int main(int argc, char **argv) {
         got = fetch(at);
         CHECK([got.provider isEqualToString:@"BiniLyrics"] && !got.synced && CACurrentMediaTime() - began < 0.6 && !isSaved(at));
 
-        // The picked source hangs: it is waited for to the walk's limit. Then the order's answer goes out, not as the
+        // The picked source hangs: it is waited for until 0.4 s after the walk began. Then the order's answer goes out, not as the
         // pick's, and the pick stands.
         NSString *(^pickedSong)(void) = ^NSString *{
             NSString *track = song();
@@ -826,25 +824,29 @@ int main(int argc, char **argv) {
         began = CACurrentMediaTime();
         got = fetch(at);
         took = CACurrentMediaTime() - began;
-        CHECK([got.provider isEqualToString:@"BiniLyrics"] && !got.picked && [SGLyricsChosenSource(at) isEqualToString:@"lrclib"] && took > 1.8);
+        CHECK([got.provider isEqualToString:@"BiniLyrics"] && !got.picked && [SGLyricsChosenSource(at) isEqualToString:@"lrclib"] && took > 0.35 && took < 0.6);
         CHECK([sg_asked isEqualToArray:askedFor(at, @[@"lrclib", @"binilyrics"])]);
-        // It answers long after the order's: it is the walk's answer. Its request fails: the order's is, at once.
+        // Shown as the pick it is when it answers after that.
+        sg_out[@"lrclib"]();
+        got = fetch(at);
+        CHECK([got.provider isEqualToString:@"LRCLIB"] && got.picked && sg_shown[at] == got.karaokeLines);
+        // It answers in time, after the order's: it is the walk's answer. Its request fails: the order's is, at once.
         for (NSNumber *fails in @[@NO, @YES]) {
             at = pickedSong();
             if (fails.boolValue) sg_answers[@"lrclib"] = failing();
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ sg_out[@"lrclib"](); });
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ sg_out[@"lrclib"](); });
             began = CACurrentMediaTime();
             got = fetch(at);
             took = CACurrentMediaTime() - began;
-            CHECK([got.provider isEqualToString:fails.boolValue ? @"BiniLyrics" : @"LRCLIB"] && got.picked == !fails.boolValue && took > 0.7 && took < 1.2);
+            CHECK([got.provider isEqualToString:fails.boolValue ? @"BiniLyrics" : @"LRCLIB"] && got.picked == !fails.boolValue && took > 0.25 && took < 0.39);
         }
         // Back to Automatic while it hangs: the order's answer waits for it no longer.
         at = pickedSong();
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ SGLyricsChooseAutomatic(at); });
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.26 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ SGLyricsChooseAutomatic(at); });
         began = CACurrentMediaTime();
         got = fetch(at);
         took = CACurrentMediaTime() - began;
-        CHECK([got.provider isEqualToString:@"BiniLyrics"] && !got.picked && took > 0.5 && took < 1.0);
+        CHECK([got.provider isEqualToString:@"BiniLyrics"] && !got.picked && took > 0.22 && took < 0.39);
 
         // What comes after the walk's end. A song whose first source hangs and whose second has these lines, with the walk
         // over and answered once however late the first is.
@@ -866,12 +868,53 @@ int main(int argc, char **argv) {
             sg_out[@"binilyrics"]();
             CHECK(fetch(at) == got && [got.provider isEqualToString:@"AMLL"] && !sg_shown[at] && answers == 1);
         }
-        // Timed lines over plain text do. Spotify's own finer lines stay in the views over later plain text.
+        // Timed lines over plain text do, and are saved now that every source had its say.
         at = over(NO);
         sg_answers[@"binilyrics"] = lines(YES);
         sg_out[@"binilyrics"]();
-        CHECK(fetch(at).synced && sg_shown[at] == fetch(at).karaokeLines && answers == 1);
-        at = over(NO);
+        CHECK(fetch(at).synced && sg_shown[at] == fetch(at).karaokeLines && answers == 1 && isSaved(at));
+        CHECK([SGLyricsCreditFor(at) isEqualToString:@"BiniLyrics"]);
+        // Plain text over plain text does not, and does not stand in the way of timed lines from the next source.
+        at = song();
+        [sg_hung addObjectsFromArray:@[@"binilyrics", @"amll"]];
+        sg_answers[@"binilyrics"] = sg_answers[@"musixmatch"] = lines(NO);
+        sg_answers[@"amll"] = lines(YES);
+        got = fetch(at);
+        sg_out[@"binilyrics"]();
+        CHECK(fetch(at) == got && [got.provider isEqualToString:@"Musixmatch"]);
+        sg_out[@"amll"]();
+        CHECK([fetch(at).provider isEqualToString:@"AMLL"] && fetch(at).synced);
+        // The first of two that hang answers and ends the walk. The second, below it, has words timed: not asked for.
+        at = song();
+        [sg_hung addObjectsFromArray:@[@"binilyrics", @"amll"]];
+        sg_answers[@"binilyrics"] = lines(YES);
+        sg_answers[@"amll"] = ^SGLyricsResult *{
+            SGLyricsResult *result = lines(YES)();
+            for (SGKaraokeLine *line in result.karaokeLines) line.timing = SGKaraokeTimingWords;
+            return result;
+        };
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.7 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ sg_out[@"binilyrics"](); });
+        got = fetch(at);
+        sg_out[@"amll"]();
+        CHECK(fetch(at) == got && [got.provider isEqualToString:@"BiniLyrics"] && !sg_shown[at]);
+        // Lines kept with no text for Spotify's page take the late source's text and stay the lines.
+        at = song();
+        [sg_hung addObject:@"binilyrics"];
+        sg_answers[@"binilyrics"] = lines(YES);
+        sg_answers[@"amll"] = ^SGLyricsResult *{
+            SGLyricsResult *result = lines(YES)();
+            result.starts = nil;
+            result.texts = nil;
+            return result;
+        };
+        got = fetch(at);
+        sg_out[@"binilyrics"]();
+        CHECK(fetch(at).karaokeLines == got.karaokeLines && [fetch(at).provider isEqualToString:@"AMLL"]);
+        CHECK(fetch(at).texts.count && [fetch(at).pageProvider isEqualToString:@"BiniLyrics"] && !sg_shown[at]);
+        // Spotify's own finer lines stay in the views over plain text that comes in after nothing.
+        at = song();
+        [sg_hung addObjectsFromArray:slow];
+        CHECK(!fetch(at));
         id spotifys = sg_shown[at] = lines(YES)().karaokeLines;
         SGLyricsSetCredit(at, @"Spotify");
         sg_answers[@"binilyrics"] = lines(NO);
@@ -908,13 +951,13 @@ int main(int argc, char **argv) {
         sg_answers[@"musixmatch"] = lines(YES);
         sg_out[@"musixmatch"]();
         CHECK([SGLyricsKeptAnswer(at) synced] && sg_shown[at] == [SGLyricsKeptAnswer(at) karaokeLines]);
-        // The pick answers after the limit: shown as the pick it is, though a source of the order came in late before it.
+        // The pick answers after another late source that changed nothing.
         at = pickedSong();
         [sg_hung addObject:@"binilyrics"];
         sg_answers[@"amll"] = lines(YES);
         CHECK([fetch(at).provider isEqualToString:@"AMLL"]);
         sg_out[@"binilyrics"]();
-        CHECK([fetch(at).provider isEqualToString:@"BiniLyrics"] && !fetch(at).picked);
+        CHECK([fetch(at).provider isEqualToString:@"AMLL"] && !fetch(at).picked);
         sg_out[@"lrclib"]();
         CHECK([fetch(at).provider isEqualToString:@"LRCLIB"] && fetch(at).picked && sg_shown[at] == fetch(at).karaokeLines);
 
