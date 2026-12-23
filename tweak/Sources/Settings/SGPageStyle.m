@@ -219,6 +219,7 @@ CGFloat SGSectionHeaderHeight(void) { return MAX(38, ceil(SGSubtitleFont().lineH
 const CGFloat SGSectionGap = 20;
 
 // The system stands the switch, the value or the chevron 20pt in on wider iPhones: on the 16pt of the rest of the page here.
+// A plain table's cells go under the notch of a phone on its side, which the safe area leaves out.
 @interface SGPageCell : UITableViewCell
 @end
 
@@ -229,7 +230,7 @@ const CGFloat SGSectionGap = 20;
     if (!end || self.editing) return;
     CGRect frame = end.frame;
     BOOL mirrored = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
-    frame.origin.x = mirrored ? 16 : self.bounds.size.width - 16 - frame.size.width;
+    frame.origin.x = mirrored ? self.safeAreaInsets.left + 16 : self.bounds.size.width - self.safeAreaInsets.right - 16 - frame.size.width;
     end.frame = frame;
 }
 @end
