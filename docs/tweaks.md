@@ -2124,8 +2124,8 @@ and English when there is no translation for that language. A regional form uses
 traditional script. The language is read once, at the first text
 drawn, so a change needs a restart of Spotify, which the page offers.
 
-The text in the code is English. There are eleven translations: `zh-Hans`, `nl`, `fr`, `de`, `it`, `ja`, `ko`,
-`pt-BR`, `es`, `ru` and `vi`. Each is a table compiled into the tweak, `Core/Languages/<code>.m` (with `_` for `-`
+The text in the code is English. There are twelve translations: `zh-Hans`, `nl`, `fr`, `de`, `it`, `ja`, `ko`,
+`pl`, `pt-BR`, `es`, `ru` and `vi`. Each is a table compiled into the tweak, `Core/Languages/<code>.m` (with `_` for `-`
 in the file name), because the tweak ships no resource bundle. A language model wrote them and no speaker has checked
 them. The page says so.
 
@@ -2163,7 +2163,7 @@ To find text that is not translated, use a build with the phone driver (the envi
 scripts/sim-build.sh; scripts/pipeline.sh sets it for a build with FLEX) and store the test language: `scripts/phone.py pref --key spotifyglass.language
 --text x-test`, then restart Spotify. Every text that reaches `SGL` is then shown in brackets (`[Lyrics]`), so text without
 brackets never reached it. Each text with no line in the tables is written once per launch to `tmp/sg-language-missed.txt` in Spotify's data
-container (the German table is the one read; all nine hold the same lines). `x-test` works only in a driver
+container (the German table is the one read; they all hold the same lines). `x-test` works only in a driver
 build. On the simulator that is under
 `xcrun simctl get_app_container <device> com.spotify.client data`.
 
