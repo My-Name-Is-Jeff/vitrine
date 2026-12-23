@@ -23,6 +23,8 @@ redesigned player's ⋯ (`LyricsPick.m`, issue #67). Every source is answered by
     and a later answer from above does not replace it;
   - a source above that answers just after one below still wins, unless its lines are timed less finely;
   - with all hanging the walk ends at its limit, and nothing is not kept as "no lyrics";
+  - nor is it when the limit comes with a source out that was only just asked, or when a source below one still
+    out says the song is instrumental;
   - a picked source that hangs keeps its pick, and the order's answer goes out as the order's;
   - a failed request of one source does not make another's "nothing" uncertain.
 

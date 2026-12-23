@@ -588,7 +588,8 @@ static void finish(SGLyricsWalk *walk) {
         // first and may have answered, so the walk never learned what the order would choose.
         if (!walk.picked) SGLyricsNoteOrderChoice(trackID, lyrics);
         lyrics = picked;
-    } else if (lyrics || (everyoneAsked && !failed) || merged.instrumental) {
+    } else if (lyrics || (everyoneAsked && !failed) || (merged.instrumental && !walk.open)) {
+        // Instrumental is the answer once every source above the one that said it has answered.
         // With a pick whose request failed, the walk's answer is kept, but not as the pick's: it weighs
         // against Spotify's own lines as any walk's does, and the next walk asks the pick first again.
         if (sg_kept.count >= kKeptTracks) emptyKeepingPlaying(sg_kept);
@@ -820,6 +821,8 @@ static void startWalk(NSString *trackID, SGLyricsQuery *query) {
         after(kWalkLimit, ^{
             if (walk.over) return;
             SGLog(@"lyrics: %@ took %.0fs, ends with what there is", trackID, kWalkLimit);
+            // A walk with nothing out has ended before this. The source out may be one asked since the last merge.
+            walk.open = YES;
             finish(walk);
         });
         proceed(walk);

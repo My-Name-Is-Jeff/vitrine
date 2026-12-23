@@ -775,6 +775,29 @@ int main(int argc, char **argv) {
         at = song();
         [sg_hung addObject:@"amll"];
         CHECK(!fetch(at) && !SGLyricsKeptAnswer(at) && SGLyricsMayHave(at));
+        // Each has nothing just inside its head start, until the limit comes with one out that was only just asked.
+        at = song();
+        NSArray *everyone = @[@"binilyrics", @"amll", @"musixmatch", @"unison", @"netease", @"lrclib", @"spicylyrics", @"qqmusic", @"kugou", @"petitlyrics", @"importedLRC", @"genius"];
+        order(everyone, NO);
+        sg_takes = 0.19;
+        CHECK(!fetch(at) && !SGLyricsKeptAnswer(at) && SGLyricsMayHave(at));
+        [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.3]];   // the one still out
+        sg_takes = 0;
+        order(slow, NO);
+        // One below says the song is instrumental, which is not kept while one above it could have lyrics.
+        SGAnswer instrumental = ^SGLyricsResult *{
+            SGLyricsResult *result = [SGLyricsResult new];
+            result.instrumental = YES;
+            return result;
+        };
+        at = song();
+        [sg_hung addObject:@"binilyrics"];
+        sg_answers[@"amll"] = instrumental;
+        CHECK(!fetch(at) && !SGLyricsKeptAnswer(at) && SGLyricsMayHave(at));
+        // With none above it out, it is.
+        at = song();
+        sg_answers[@"amll"] = instrumental;
+        CHECK(!fetch(at) && SGLyricsKeptAnswer(at) == NSNull.null && !SGLyricsMayHave(at));
         // Plain text is in: it does not wait for the limit, and is not saved.
         at = song();
         [sg_hung addObject:@"amll"];
