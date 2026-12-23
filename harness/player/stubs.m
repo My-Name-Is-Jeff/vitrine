@@ -252,6 +252,9 @@ void SGMotionClipFor(NSString *uri, NSURL *canvas, NSString *artist, NSString *a
     if (!canvas) { apple(); return; }
     SGMotionFile(canvas, ^(NSURL *file) { if (file) done(file, @"canvas"); else apple(); });
 }
+// SGMotionFollower.m asks the service again at Spotify's first request, which never comes here.
+void SGSpclientHeaders(void (^use)(NSDictionary<NSString *, NSString *> *headers)) {}
+void SGMotionServiceCanvas(NSString *uri, void (^done)(NSURL *canvas)) { done(nil); }
 // The Artwork sources row as a link to nowhere, so the Player page's rows under the card can be counted.
 #import "Settings/SGModPage.h"
 SGModRow *SGMotionSourcesRow(void) { return SGPageRow(@"Artwork sources", ^UIViewController *{ return nil; }); }
@@ -264,9 +267,12 @@ void SGRRefreshTabBar(void) {}
 // The ⋯'s system menu (PlayerMenu.m, ContextMenu.x), which this harness does not build; PlayerHeader.x hands it
 // the ⋯, and with no button of the mod's over it the ⋯'s own touches press its circle.
 void SGRPlayerMenuWatch(UIView *button) {}
+void SGRPlayerLandscapeMenuWatch(UIView *button, void (^turnBack)(void)) {}
 // The hold on the lyrics button (PlayerMenu.m), which PlayerFooter.x hands the button: no menu here either.
 void SGRPlayerLyricsMenuWatch(UIView *button) {}
 UIControl *SGRSystemMenuFront(UIView *button) { return nil; }
+BOOL SGRSystemMenuHolds(UIViewController *sheet) { return NO; }
+BOOL SGRSystemMenuShowsSheet(void) { return NO; }
 
 // Cydia Substrate's hook (substrate.h here), as the runtime does it: the class gets its own copy of an inherited
 // method, so its superclass is left alone.
@@ -324,3 +330,11 @@ UIImage *SGRPlayerPhoto(void) { return nil; }
 void SGRPlayerPickPhoto(void (^done)(void)) {}
 // PlayerMenu.m: no system menu over the header in the harness.
 void SGRDJPlayerMenuWatch(UIView *button) {}
+// SGRPlainCheck.x.
+BOOL SGRPlainCheckOn(void) { return NO; }
+// ArtistBlock.m: the mock tracks have one artist each, which the landscape player reads from the track itself.
+NSString *const SGArtistName = @"name";
+NSArray<NSDictionary *> *SGArtistsOfTrack(id track) { return @[]; }
+// ControlHaptics.x.
+void SGScrubBegan(float position) {}
+void SGScrubMoved(float position) {}
