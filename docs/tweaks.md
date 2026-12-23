@@ -1469,28 +1469,28 @@ under it. Nobody has listened to it over music yet (2026-12-22).
 
 ### What was tested, and what was not
 
-Vitrine DJ was run in the iOS Simulator on 2026-12-22, on a Free account with the mod's Spoof Premium switch on. This version was never run on an
-iPhone. Nobody has listened to the voice: the tests show when it speaks, and that its sound is mixed into the music.
+Vitrine DJ was run in the iOS Simulator on 2026-12-22, on a Free account with the mod's Spoof Premium switch on. The current code was never run on an
+iPhone. "Works" means that it was seen in the app, its log or Spotify's queue. Nobody has listened to the voice.
 
 | | Spotify 9.1.90 | Spotify 9.2.10, the version Vitrine is made for |
 |---|---|---|
 | The DJ screen, its labels, the row in Your Library, Your Top Songs | works | works |
-| Another set is added when the songs run low | works | an early version only |
+| The DJ adds its next five songs when few are left | works | not run with the current code |
 | Requests, with Song requests on Automatic | works | not run |
-| The voice | works | works |
-| The listener's queue comes back, in order and without doubles, after an album is played | works | works |
-| The same after Spotify was closed and opened with the DJ playing | works | works |
+| The voice speaks before the singing starts, or not at all | works, not heard | works, not heard |
+| The listener's queue comes back, in order and with no song twice, when an album is played after the DJ | works | works |
+| The listener's queue comes back when Spotify was closed and opened while the DJ played | works | works |
 | A song removed from the queue stays out | works | works |
 | A song moved up or dragged in the queue stays where it was put | works | not run |
-| The DJ is started on one device and plays on another | works | not run |
+| The DJ is started on one device while another device is the player | works | not run |
 
 Not run, or only in part:
 
 - **Keeping the listener's queue** (`SGDJKeeper.m`) with two phones, and when Spotify refuses a change of the queue: only in
   [`harness/vitrine-dj`](../harness/vitrine-dj/README.md#queuem), against a stand-in for Spotify's player.
 - **Clearing the whole queue** in Spotify's queue page during a session: not tried.
-- **Moving the DJ to another device while it plays:** it works towards the device that started the DJ. Away from that device it failed the one time it
-  was tried, between two simulators: Spotify's device list showed the other one as "Unavailable". The cause is not known.
+- **Moving the DJ to another device while it plays** (Spotify 9.1.90, two simulators, once each way): a move to the device on which the DJ was started
+  worked. A move away from it failed: Spotify's device list showed the other device as "Unavailable". The cause is not known.
 - **Accounts:** a Premium one, and a Free one without Spoof Premium, were not tried. Neither was signing in to another account.
 - **Your All-Time Top Songs,** a playlist beside the yearly ones: the account did not have it.
 - **An AI service:** tried with a stand-in server, never with a real key.
