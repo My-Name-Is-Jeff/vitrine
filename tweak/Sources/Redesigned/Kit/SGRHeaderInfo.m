@@ -3,7 +3,6 @@
 #import "Core/SGCore.h"
 #import "SGRHeaderInfo.h"
 #import "SGRActionRow.h"
-#import "SGRGlass.h"
 #import "SGRRestyle.h"
 #import "SGRTokens.h"
 
@@ -28,6 +27,11 @@ BOOL SGRFullBleedCovers(void) {
 
 // The text kSide in from the edges; Play at least kPlayWidth wide, the Music app's; the gaps between.
 static const CGFloat kSide = 20, kPlayWidth = 148, kRowSpacing = 16, kRowAbove = 16, kAboutAbove = 14;
+// The songs under the header are in a column this wide in the middle of an iPad's page (upright and sideways, 9.2.10).
+const CGFloat SGRHeaderColumn = 672;
+static CGFloat sideOf(CGFloat width) {
+    return kSide + MAX(0, round((width - SGRHeaderColumn) / 2));
+}
 // The artist row's round play, and the size of the symbols in it and in the "i".
 static const CGFloat kRoundPlay = 56, kRoundPlayGlyph = 24, kInfoGlyph = 20;
 
@@ -134,8 +138,7 @@ UIImageView *SGRCreatorPicture(UIView *root) {
     SGRActivate(self.source);
 }
 @end
-static char kInfoGlassKey, kInfoDimKey;
-// A glass circle with a symbol that runs a block: the "i" (About) and the artist's Download.
+// A flat circle with a symbol that runs a block: the "i" (About) and the artist's Download.
 @interface SGRInfoButton : UIControl
 @property (nonatomic, copy) void (^action)(void);
 - (instancetype)initWithSymbol:(NSString *)symbol label:(NSString *)label;
@@ -161,12 +164,10 @@ static char kInfoGlassKey, kInfoDimKey;
 }
 - (void)layoutSubviews {
     [super layoutSubviews];
-    // As the row's other glass circles: dimmed as the tab bar's glass is, below iOS 26.
-    SGRDarkenGlass(SGRGlassInside(self, &kInfoGlassKey, SGRGlassCircleSize), &kInfoDimKey, SGRGlassCircleSize / 2, SGRBarDim);
+    SGRKeepFlatCircle(self, NO);
     _glyph.frame = self.bounds;
 }
 - (void)sgr_down {
-    if (SGUseLegacyGlass() && objc_getAssociatedObject(self, &kInfoGlassKey)) return;    // the glass answers the press itself
     SGRAnimate(SGRMotionPress, ^{ self.transform = CGAffineTransformMakeScale(0.92, 0.92); }, nil);
 }
 - (void)sgr_up {
@@ -217,13 +218,14 @@ static char kInfoGlassKey, kInfoDimKey;
 
     _shuffle = [[SGRMirrorButton alloc] initWithFrame:CGRectZero];
     _shuffle.fallbackGlyph = _shuffleGlyph = [UIImage systemImageNamed:@"shuffle"];
-    // White like the buttons beside it while off -- Spotify's off gray read as a disabled button next to the
-    // white download (issue #65) -- and the accent while on, so its state still shows.
+    // White like the buttons beside it, on and off -- Spotify's off gray read as a disabled button next to the
+    // white download (issue #65). On is the lighter circle.
     _shuffle.glyphColor = SGRPrimary();
-    _shuffle.onGlyphColor = SGRAccent();
+    _shuffle.onGlyphColor = SGRPrimary();
     _play = [[SGRPlayCapsule alloc] initWithFrame:CGRectZero];
     _play.fillColor = UIColor.whiteColor;
     _trailing = [[SGRMirrorButton alloc] initWithFrame:CGRectZero];
+    _shuffle.flat = _trailing.flat = YES;
     for (UIView *button in @[_shuffle, _play, _trailing]) {
         button.hidden = YES;
         [self addSubview:button];
@@ -442,6 +444,7 @@ static char kInfoGlassKey, kInfoDimKey;
         _leadingControls.hidden = YES;
         [self insertSubview:_leadingControls belowSubview:_play];
         _download = [[SGRMirrorButton alloc] initWithFrame:CGRectZero];
+        _download.flat = YES;
         _download.fallbackGlyph = [UIImage systemImageNamed:@"arrow.down"];
         _download.accessibilityIdentifier = @"Vitrine.Header.Download";
     }
@@ -537,11 +540,11 @@ static char kInfoGlassKey, kInfoDimKey;
     if (changed) [self setNeedsLayout];
 }
 - (void)sgr_layoutSeparateControlsAtY:(CGFloat)y width:(CGFloat)width {
-    CGFloat side = SGRActionHeight;
-    CGFloat rowWidth = MAX(0, width - 2 * kSide);
+    CGFloat side = SGRActionHeight, inset = sideOf(width);
+    CGFloat rowWidth = MAX(0, width - 2 * inset);
     CGFloat playWidth = MIN(MAX(kPlayWidth, [_play sgr_width]), MAX(0, rowWidth - side - kRowSpacing));
     BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
-    _play.frame = CGRectMake(rtl ? kSide : width - kSide - playWidth, y, playWidth, side);
+    _play.frame = CGRectMake(rtl ? inset : width - inset - playWidth, y, playWidth, side);
     CGFloat leadingWidth = MAX(0, rowWidth - playWidth - kRowSpacing);
     NSMutableArray<UIView *> *shown = [NSMutableArray array];
     for (UIView *button in @[_shuffle, _download, _trailing]) if (!button.hidden) [shown addObject:button];
@@ -552,7 +555,7 @@ static char kInfoGlassKey, kInfoDimKey;
         shown[i].frame = CGRectMake(rtl ? controlsWidth - side - x : x, 0, side, side);
     }
     CGFloat groupWidth = MIN(controlsWidth, leadingWidth);
-    _leadingControls.frame = CGRectMake(rtl ? width - kSide - groupWidth : kSide, y, groupWidth, side);
+    _leadingControls.frame = CGRectMake(rtl ? width - inset - groupWidth : inset, y, groupWidth, side);
     _leadingControls.contentSize = CGSizeMake(controlsWidth, side);
     _leadingControls.scrollEnabled = controlsWidth > leadingWidth;
     CGFloat offset = MIN(MAX(0, _leadingControls.contentOffset.x), MAX(0, controlsWidth - leadingWidth));
@@ -567,7 +570,7 @@ static char kInfoGlassKey, kInfoDimKey;
 
 - (CGFloat)contentHeightForWidth:(CGFloat)width {
     if (width == _measuredWidth) return _measuredHeight;
-    CGFloat text = MAX(0, width - 2 * kSide), height = 0;
+    CGFloat text = MAX(0, width - 2 * sideOf(width)), height = 0;
     UILabel *previous = nil;
     for (UILabel *label in @[_title, _creator, _length]) {
         if (label.hidden) continue;
@@ -585,7 +588,7 @@ static char kInfoGlassKey, kInfoDimKey;
 
 - (void)layoutSubviews {
     [super layoutSubviews];
-    CGFloat width = self.bounds.size.width, text = MAX(0, width - 2 * kSide);
+    CGFloat width = self.bounds.size.width, lead = sideOf(width), text = MAX(0, width - 2 * lead);
     CGFloat content = [self contentHeightForWidth:width];
     CGFloat y = round(self.bounds.size.height - SGRHeaderInfoBottom - content);
     CGFloat top = self.pinnedTop;
@@ -604,7 +607,7 @@ static char kInfoGlassKey, kInfoDimKey;
         if (previous) y += [self sgr_gapAfter:previous];
         CGSize size = [self sgr_sizeOf:label width:text];
         CGFloat height = ceil(size.height);
-        label.frame = CGRectMake(kSide, y, text, height);
+        label.frame = CGRectMake(lead, y, text, height);
         // The name at its own width, so a tap beside it is the page's (-sgr_creatorHit:), and before it the
         // picture, a line high so the line keeps its height, the two centered together. The picture leads, so it
         // is on the right in a right-to-left language.
@@ -654,7 +657,7 @@ static char kInfoGlassKey, kInfoDimKey;
 
     if (!_about.hidden) {
         y += kAboutAbove;
-        _about.frame = CGRectMake(kSide, y, text, ceil([_about sizeThatFits:CGSizeMake(text, CGFLOAT_MAX)].height));
+        _about.frame = CGRectMake(lead, y, text, ceil([_about sizeThatFits:CGSizeMake(text, CGFLOAT_MAX)].height));
     }
 }
 

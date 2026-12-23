@@ -158,13 +158,13 @@ static UIViewController *lyricsPage(void) {
             SGSection(@"Display", @[SGRLyricsTextSizesRow(), SGLyricsWordTimingRow(), SGLyricsRomanisedRow(), SGLyricsRomanisedReplaceRow(), SGLyricsRhymesRow(),
                 SGRLyricsHideRow(),
                 SGOptionRow(@"Show backing vocals on cue", @"Backing vocals come in as they are sung, then go", SGRKeyLyricsBackingOnCue),
-                SGSwitchRow(@"Landscape lyrics", @"Turn the phone with the lyrics open", SGRKeyLyricsLandscape),
+                SGSwitchRow(@"Landscape player", @"Turn the phone with the player open", SGRKeyLyricsLandscape),
                 SGOptionRow(@"Keep lyrics open", @"Leave the lyrics open when the player minimizes", SGRKeyLyricsKeepOnMinimize),
                 SGSwitchRow(@"Keep screen on", @"While the lyrics are open and a song plays", SGRKeyLyricsKeepAwake)]),
             timing,
             SGNotedSection(@"Translation", [[[@[SGLyricsTranslationLanguageRow(), SGTranslateEverySongRow()] arrayByAddingObjectsFromArray:SGOnDeviceTranslatorRows()]
                                           arrayByAddingObjectsFromArray:SGAITranslatorRows()] arrayByAddingObject:SGSavedTranslationsRow()],
-                @"A translator needs your own key, set in Mod Settings under API keys."),
+                @"A translator needs your own key, set in Vitrine settings under API keys."),
             SGSection(nil, @[SGLyricsMeaningsRow()]),
         ]];
     } else {
@@ -192,10 +192,13 @@ UIViewController *SGAPIKeysPage(void) {
 }
 
 UIViewController *SGPlayerSettingsPage(void) {
-    SGModRow *blocked = SGPageRow(@"Blocked artists", ^UIViewController *{ return SGArtistBlockSettingsPage(); });
-    blocked.searchAliases = @[@"Block artist", @"Unblock artist"];
+    SGModRow *blocked = SGPageRow(@"Blocked artists & songs", ^UIViewController *{ return SGArtistBlockSettingsPage(); });
+    blocked.searchAliases = @[@"Block artist", @"Unblock artist", @"Block song", @"Unblock song"];
     blocked.value = ^NSString *{
-        return SGFlag(SGKeyArtistBlock, NO) ? @(SGBlockedArtists().count).stringValue : @"Off";
+        // The switch is the artists' alone: songs are skipped without it.
+        NSUInteger songs = SGBlockedSongs().count;
+        if (!SGFlag(SGKeyArtistBlock, NO)) return songs ? @(songs).stringValue : @"Off";
+        return @(SGBlockedArtists().count + songs).stringValue;
     };
     BOOL native = !SGRedesignedUIStored();
 

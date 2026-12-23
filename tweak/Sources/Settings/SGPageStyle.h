@@ -24,7 +24,7 @@ BOOL SGAccessibilityTextSize(void);   // an accessibility size, where a row's va
 CGFloat SGTextHeight(NSString *text, UIFont *font, CGFloat width);   // wrapped at `width`, 0 for no text
 CGFloat SGSliderTextHeight(NSString *title, NSString *subtitle, CGFloat width);
 CGFloat SGLayOutSliderText(UILabel *title, UILabel *value, UILabel *subtitle, CGFloat x, CGFloat y, CGFloat width);
-// Takes the rows' title font off Spotify's own settings list or side drawer, once for each, for the Mod Settings row
+// Takes the rows' title font off Spotify's own settings list or side drawer, once for each text size, for the Mod Settings row
 // the mod adds to it (App/ModSettings.x), which reads as one of Spotify's rows; SGSpotifyListFont hands it out. YES
 // on the call that found it.
 BOOL SGAdoptFonts(UIView *list, UIView *exclude, BOOL drawer);
@@ -81,6 +81,9 @@ void SGShowNotice(UIViewController *owner, NSString *title, NSString *message);
 // Whether `controller` is a system alert or action sheet, or the mod's stand-in for one.
 BOOL SGIsAlertController(UIViewController *controller);
 
-// `panel` as a dark popover from `from`, at its preferredContentSize, a popover on iPhone too. Picked from a
-// system menu, which is still going away, it waits for the menu.
+// Presents `controller` from the top controller. Picked from a system menu, which is a presentation still going away,
+// it waits for the menu.
+void SGPresentAfterMenu(UIViewController *controller);
+// `panel` as a dark popover from `from` (beside it on a phone on its side), at its preferredContentSize, a popover on iPhone too, after the menu it was
+// picked from.
 void SGPresentPopover(UIViewController *panel, UIView *from);

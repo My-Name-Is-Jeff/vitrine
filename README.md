@@ -45,7 +45,7 @@ The mod hooks Spotify's own classes, which change between releases, so any other
 
 The redesign is `UIGlassEffect`, which only exists from iOS 26. Below that the Redesigned UI switch
 turns it on only after a warning that it is untested there, and a launch with it that hangs goes back
-to Spotify's own screens with everything else the mod adds on top. Both live in Settings → Mod Settings.
+to Spotify's own screens with everything else the mod adds on top. Both live in Settings → Vitrine settings.
 
 ## Build it
 
@@ -123,5 +123,7 @@ The app keeps Spotify's bundle id, so it installs over the real Spotify.
 the view trees are read through. The ad blocking, the Premium state, and SponsorBlock are ported from
 [EeveeSpotify Reincarnated](https://github.com/SideloadLabs/EeveeSpotifyReincarnated). Pixie, the download manager, is
 [Glongq](https://github.com/Glongq)'s [Vitrine-Pixie](https://github.com/Glongq/Vitrine-Pixie).
+The AMLL lyrics source reads [AMLL TTML DB](https://github.com/amll-dev/amll-ttml-db) (CC0), lyrics its
+contributors timed word by word.
 
 GPL-3.0. Not affiliated with Spotify.
