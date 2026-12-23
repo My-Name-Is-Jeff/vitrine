@@ -64,6 +64,7 @@ static const NSTimeInterval kEndAfter = 8 * 60 * 60 - 5 * 60;
 // With nothing playing for this long the card ends. Shorter, it may be the gap between two songs, and in the background
 // an ended card cannot be started again.
 static const NSTimeInterval kEmptyFor = 10;
+static const NSTimeInterval kEmptyLate = 2;   // over the timer's leeway, a tenth of the wait
 // Tracks up next: the queue view shows three on the lock screen and in the Dynamic Island, the
 // control menu's queue tab three.
 static const NSUInteger kUpNextQueue = 3;
@@ -358,8 +359,13 @@ static void arm(NSInteger changeMs) API_AVAILABLE(ios(17.0)) {
 // player's track is not in yet, and a card left from the launch before waits for it.
 static void endWhenEmpty(void) API_AVAILABLE(ios(17.0)) {
     if (!sg_shown) return;
-    if (!sg_emptySince) sg_emptySince = [NSDate date];
-    if (-sg_emptySince.timeIntervalSinceNow < kEmptyFor) return;
+    NSTimeInterval empty = -sg_emptySince.timeIntervalSinceNow;
+    // Well past the tick arm() set for it, Spotify was suspended meanwhile and may be waking to play: counted again.
+    if (!sg_emptySince || empty > kEmptyFor + kEmptyLate) {
+        sg_emptySince = [NSDate date];
+        return;
+    }
+    if (empty < kEmptyFor) return;
     [SGLiveActivityBridge end];
     SGLog(@"live activity: ended, nothing playing for %.0f s", kEmptyFor);
     sg_shown = nil;
@@ -374,11 +380,13 @@ static NSInteger update(void) API_AVAILABLE(ios(17.0)) {
     id<SPTPlayer> player = SGKaraokePlayer();
     SPTPlayerState *state = player.state;
     SPTPlayerTrack *track = state.track;
-    if (!track.trackTitle.length) {
+    // Not without a state, or with a track whose title is still to come: neither says that nothing plays.
+    if (state && !track) {
         endWhenEmpty();
         return changeMs;
     }
     sg_emptySince = nil;
+    if (!track.trackTitle.length) return changeMs;
     NSString *trackID = SGKaraokePlayingTrack();
 
     NSInteger view = SGInt(SGKeyLiveActivityView, SGLiveActivityLyrics);
