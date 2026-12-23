@@ -43,7 +43,8 @@ something else plays, or when Spotify was closed and opened during the DJ's sess
 
 The stand-in copies what was seen in Spotify 9.1.90 (2026-12-22) and 9.2.10 (2026-12-23), which
 [docs/tweaks.md](../../docs/tweaks.md#playing-and-the-listeners-queue) describes. It can refuse a command, carry it out late, carry it out and
-never answer, or lose it. For a moment after something else starts, it reports three songs of the queue at most. When it is closed during a session, it keeps the songs queued
+never answer, or lose it. For a moment after something else starts, it reports three songs of the queue at most. When an album plays after the DJ, it drops the listener's
+songs that waited behind the DJ's, as 9.1.90 does, or keeps them as songs of the album, as 9.2.10 does; half of the random runs have each. When it is closed during a session, it keeps the songs queued
 since the DJ started, as both versions do, or drops them, as another version may. Spotify may do more than was seen, so a change to
 `SGDJKeeper.m` also needs a try in Spotify.
 
@@ -55,12 +56,12 @@ A run has 25 steps. In a step the listener starts the DJ, skips, plays an album,
 refuses or loses a command; or Spotify is closed, suspended (it hears of no change to the queue) or woken. At the end an album plays, and the program
 compares the songs the listener queued with those that played or are in the queue. It should print these lines (2026-12-23):
 
-    ok    4000 sessions at random (one device, closing keeps what was queued by hand; in 228 a removed song came back, in 0 a song came twice, in 354 one of several copies was lost)
-    ok    4000 sessions at random (one device, closing drops all that waits; in 250 a removed song came back, in 0 a song came twice, in 465 one of several copies was lost)
-    ok    4000 sessions at random (two devices, closing keeps what was queued by hand; in 303 a removed song came back, in 25 a song came twice, in 396 one of several copies was lost)
-    ok    4000 sessions at random (two devices, closing drops all that waits; in 286 a removed song came back, in 27 a song came twice, in 471 one of several copies was lost)
+    ok    4000 sessions at random (one device, closing keeps what was queued by hand; in 265 a removed song came back, in 0 a song came twice, in 243 one of several copies was lost)
+    ok    4000 sessions at random (one device, closing drops all that waits; in 298 a removed song came back, in 0 a song came twice, in 335 one of several copies was lost)
+    ok    4000 sessions at random (two devices, closing keeps what was queued by hand; in 325 a removed song came back, in 25 a song came twice, in 294 one of several copies was lost)
+    ok    4000 sessions at random (two devices, closing drops all that waits; in 315 a removed song came back, in 27 a song came twice, in 365 one of several copies was lost)
 
-- **`FAIL` instead of `ok`** means that in some run a song of the listener's was lost, or a song of the DJ's was left in the queue. With one device it also means that a song
+- **`FAIL` instead of `ok`** means that in some run a song of the listener's was lost, a song of the DJ's was left in the queue, or a song was still stored at the end (`saved`). With one device it also means that a song
   came twice. A case written by hand that fails prints what it got and what it should have got.
   The program makes the same runs every time, so a failure comes from a change to the code.
 - **The three numbers at the end of a line** count known limits, which do not fail. A change to `SGDJKeeper.m` should not raise them. A removed song comes back mostly when it was

@@ -169,12 +169,20 @@ static BOOL arrived(NSArray *song, NSCountedSet<NSString *> *queued) {
     return gone;
 }
 
-// Those, and the ones that are there as songs of a session that is over: Spotify is about to drop them.
-- (NSArray<NSArray *> *)missingIn:(SGDJQueueNow *)now {
-    NSArray<NSArray *> *gone = [self goneIn:now];
+// The stored songs that are there, but not as ones queued by hand. The DJ wrote them into the queue of its session, and when
+// that is over Spotify drops them or makes them songs of what plays next.
+- (NSSet<NSString *> *)leftIn:(SGDJQueueNow *)now {
     NSMutableSet *left = [NSMutableSet set], *safe = [keys(now.before) mutableCopy];
     for (id<SGDJQueued> song in now.next) if ([self isListeners:song]) [[song.provider isEqualToString:@"queue"] ? safe : left addObject:key(address(song), song.UID)];
     [left minusSet:safe];
+    [left intersectSet:[self storedKeys]];
+    return left;
+}
+
+// Those, and the ones that are gone.
+- (NSArray<NSArray *> *)missingIn:(SGDJQueueNow *)now {
+    NSArray<NSArray *> *gone = [self goneIn:now];
+    NSSet<NSString *> *left = [self leftIn:now];
     NSMutableArray<NSArray *> *songs = [NSMutableArray array];
     for (NSArray *song in _songs) if ([gone containsObject:song] || [left containsObject:key(song[0], song[1])]) [songs addObject:song];
     return songs;
@@ -487,8 +495,21 @@ static BOOL arrived(NSArray *song, NSCountedSet<NSString *> *queued) {
 - (void)other:(SGDJQueueNow *)now {
     BOOL session = [now.context hasPrefix:_mark];
     if (session) { [self putBackIn:now]; return; }
-    NSArray *without = SGDJQueue(now.next, nil, _mark, nil, nil, now.played);
+    // The listener's songs go out with the DJ's, to be put back as ones queued by hand: Spotify keeps those whatever plays,
+    // and only of those is it known that they need no storing.
+    NSSet<NSString *> *left = [self leftIn:now];
+    NSMutableArray<id<SGDJQueued>> *without = [NSMutableArray array];
+    for (id<SGDJQueued> song in SGDJQueue(now.next, nil, _mark, nil, nil, now.played))
+        if (!song.UID || ![left containsObject:key(address(song), song.UID)]) [without addObject:song];
     if ([without isEqualToArray:now.next]) { [self putBackIn:now]; return; }
+    // How many others of each song are there is known now, and not after the write.
+    NSCountedSet<NSString *> *copies = [self queuedIn:[now.next arrayByAddingObjectsFromArray:now.before]];
+    NSMutableArray<NSArray *> *songs = [NSMutableArray array];
+    for (NSArray *song in [self missingIn:now]) {
+        [songs addObject:@[song[0], song[1], @([copies countForObject:song[0]])]];
+        [copies addObject:song[0]];
+    }
+    [self keep:songs];
     [self write:without in:now then:^(BOOL written) {
         if (![now.context isEqualToString:self->_context]) return;
         if (!written && self->_tries) { [self retry]; return; }

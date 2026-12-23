@@ -1409,9 +1409,9 @@ example, A and B are queued, the DJ starts with songs 1 to 5, and then the liste
 The mod writes the queue in this order when the session starts, for each new set, and after Spotify was closed. Songs that Spotify
 adds by itself when a queue runs out (autoplay) come last. When the listener drags one of their songs above the DJ's, it counts as queued during the session.
 
-Writing the queue has a side effect: Spotify then treats A and B as part of the session, and drops them when the session ends or
-Spotify is closed. So the mod stores the listener's songs, those queued before the start and those queued since, and puts back what
-Spotify dropped. This stored list is called the **saved queue** below. `SGDJKeeper.m` keeps it, in the setting
+Writing the queue has a side effect: Spotify then treats A and B as part of the session, not as songs queued by hand. It drops them when it
+is closed, and it may drop them when the session ends (9.1.90 did; 9.2.10 kept them as songs of the album that was started). So the mod stores the
+listener's songs, those queued before the start and those queued since, and puts them back as songs queued by hand. This stored list is called the **saved queue** below. `SGDJKeeper.m` keeps it, in the setting
 `spotifyglass.vitrineDJ.queues`, and `PlayerQueue.x` sends its changes to Spotify's player (`SPTEsperantoPlayer`).
 
 - **A session starts** with `playContext:options:` on Spotify's player. This takes the address (URI) of what to play, such as an
@@ -1420,8 +1420,9 @@ Spotify dropped. This stored list is called the **saved queue** below. `SGDJKeep
 - **More sets:** when under three of the DJ's songs are left, the mod adds the next set to the queue with the player's `setQueue:`.
 - **Whose song it is:** each song in Spotify's queue has an id, the uid, by which the mod tells the DJ's songs from the listener's. The mod makes the uids of the DJ's songs, and each begins with the
   session's address. Songs that it puts back during a session get a uid that begins with `vitrine-`. All other uids come from Spotify.
-- **After the session** the mod adds the songs of the saved queue that were not played, in their order, with the player's `addToQueue:`. It also takes
-  the DJ's songs out, because Spotify keeps the songs of a later set in the queue when something else starts.
+- **After the session** the mod adds the songs of the saved queue that were not played, in their order, with the player's `addToQueue:`. Before that it takes
+  the DJ's songs out, because Spotify can keep those when something else starts. The listener's songs that Spotify kept are taken out in the same write, so that
+  each is there once. Marking them as queued by hand in that write does not work: Spotify 9.2.10 ignores the changed `provider`.
 - **The mod waits until the queue is complete.** After something else starts, Spotify first reports three songs of the queue at most, and the rest up to about
   1 s later (9.2.10, 2026-12-23). A change made from the short list removes only those three: DJ songs behind them stayed, and the listener's songs behind
   them were added a second time. So the mod reads the queue 1 s after its last change. When it still has exactly three songs, it waits until 4 s after the start.
@@ -1555,7 +1556,7 @@ was closed. The voice was not heard, because that version left the sentence out 
 | The listener's queue comes back, in order and with no song twice, when an album is played after the DJ | works | works |
 | The listener's queue comes back when Spotify was closed and opened while the DJ played | works | works |
 | After a tap on a queued song and then another song from Search, none of the DJ's songs is left in the queue, also when Spotify is closed right after | not run | works |
-| A song removed from the queue stays out | works | works |
+| A song removed from the queue stays out | works | works, during the DJ and after it |
 | A song moved up or dragged in the queue stays where it was put | works | not run |
 | The DJ is started on one device while another device is the player | works | not run |
 
