@@ -949,7 +949,7 @@ Redesigned:
                   tap, its cell grown, a fill in the cover's color behind it, the cover larger and the title and the line
                   under it drawn larger. A taller row (an episode) and the pages of one filter keep Spotify's rows. While
                   typing, Spotify's first suggestion that goes on from the text completes it in gray after the caret, with an
-                  arrow that takes it, and the other suggestions are one row of pills in place of a row each
+                  arrow that takes it, and the other suggestions are one row of glass pills in place of a row each
                   (SearchCompletion.x); a pill's tap is its row's. Left-to-right fields only for the gray text. The switches
                   "Top result's color", "Top result card" and "Search completion" (on until switched off, read at launch) sit
                   on the Search page of Mod Settings
