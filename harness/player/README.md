@@ -84,11 +84,11 @@ come late, out of order, or not at all.
   with nothing asked. The log ends with `catalog checks: n of 5 right -- PASS` or `FAIL`.
 
 - `settings` opens the redesign's Player page (`PlayerSettings.m`, with the real `Settings/` framework) over the
-  player at 3 s, with the clip of `motion` in. It checks the card leads the page with the five backgrounds'
-  segmented control under it, every name whole, the Mini player section's three rows are on the page, and then,
-  as the control picks each in turn, that the card shows Animated (the clip, the sources and Low Data Mode's rows
+  player at 3 s, with the clip of `motion` in. It checks the card leads the page with a
+  swatch for each background in the row under it, every name whole, the Mini player section's rows are on the
+  page, and then, as a tap on a card picks each in turn, that the card shows Animated (the clip, the sources and Low Data Mode's rows
   in), Fluid, Colors, Still, Visualizer (the hills over Fluid held still) and Animated again, with a note for
-  each and the header the same height throughout. The log ends with `settings checks: n of 8 right -- PASS` or
+  each, the Standard player style's card drawn again and the header the same height throughout. The log ends with `settings checks: n of 8 right -- PASS` or
   `FAIL`.
 - `preview` opens the Player page with the background Still at launch, so the player looks up no clip, and picks
   Animated on it. The card looks the track's clip up itself: nothing is asked for before the page or while Still

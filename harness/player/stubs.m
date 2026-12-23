@@ -347,4 +347,3 @@ void SGRAppPlaceUnderPlayer(void) {}
 // Theme/PlayerSkin.x: the Standard player style.
 BOOL SGRPlayerSkinShowing(void) { return NO; }
 void SGRPlayerSkinUpdate(void) {}
-SGModRow *SGRPlayerStyleRow(void) { return [SGModRow new]; }
