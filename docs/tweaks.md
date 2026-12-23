@@ -331,7 +331,8 @@ Shared:
                   (PlayerMenu.m, and a row in SpeedPitchMenu.x's block where the sheet itself shows), offered only for a
                   song with timed lyrics and no video. Start by itself (spotifyglass.lyricsPiP.auto, off) starts it when
                   Spotify is left with the lyrics open. However it was started, it closes when Spotify comes back to
-                  the front, but not when Spotify was in front all along and only the phone was locked.
+                  the front. One started from the menu stays when Spotify was in front all along and only the phone was
+                  locked: Spotify is then active within 2 s of the unlock. Any later, the phone was unlocked to another app.
                   LyricsPiP.m is an AVPictureInPictureController over a sample buffer display layer, which needs only
                   the audio background mode Spotify has; the video call kind of window takes no touches. The layer sits
                   in Spotify's window behind everything. SGLyricsPiPFrame.m draws on the CPU, as no GPU work is allowed
@@ -346,7 +347,7 @@ Shared:
                   not being looked for is asked for every 5 s while the window is seen and the song plays. What a line shows with it is the
                   lyrics' own setting; the Lyrics page's Lyrics in Picture in Picture page has the shape, background and
                   text size, and is not there in the native look with nothing on that gets the lyrics. Drawn and checked on the Mac against harness/lyrics-pip/, and in the real window on an
-                  iPad simulator against harness/lyrics-pip/window/; when it asks for lyrics on the Mac against
+                  iPad simulator against harness/lyrics-pip/window/; when it asks for lyrics and closes on the Mac against
                   harness/lyrics-pip/logic/. AVKit reports the window's size from inside
                   enqueueSampleBuffer: and from the last picture's own, so a picture is never drawn from that report.
                   It is in points there, so the picture is that times the screen's scale, 720 to 1080 pixels wide

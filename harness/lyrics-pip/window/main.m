@@ -505,8 +505,11 @@ static void leaving(void) {
     check(!until(2, ^{ return (BOOL)!up(); }), @"the window stays after Notification Center");
     lock(YES);
     leave();
-    lock(NO);
+    // Unlocked to it, the app comes to the front as the phone unlocks.
+    id unlocks = [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationWillEnterForegroundNotification object:nil queue:nil
+                                                             usingBlock:^(NSNotification *note) { lock(NO); }];
     comeBack();
+    [NSNotificationCenter.defaultCenter removeObserver:unlocks];
     check(!until(2, ^{ return (BOOL)!up(); }), @"and after a lock with the app in front");
     toggle(NO, @"the window goes");
 

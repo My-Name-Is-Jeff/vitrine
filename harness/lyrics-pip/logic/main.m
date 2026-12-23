@@ -81,6 +81,10 @@ uint32_t notify_register_dispatch(const char *name, int *token, dispatch_queue_t
     sg_lockChanged = [handler copy];
     return NOTIFY_STATUS_OK;
 }
+static void lock(BOOL on) {
+    sg_locked = on;
+    sg_lockChanged(1);
+}
 
 @interface HarnessWindow : UIView
 @property (nonatomic) UIWindowLevel windowLevel;
@@ -109,6 +113,26 @@ uint32_t notify_register_dispatch(const char *name, int *token, dispatch_queue_t
 @end
 static HarnessApp *sg_app;
 static HarnessWindow *sg_window;
+
+static void leave(void) {
+    sg_app.applicationState = UIApplicationStateInactive;
+    post(UIApplicationWillResignActiveNotification);
+    sg_app.applicationState = UIApplicationStateBackground;
+    post(UIApplicationDidEnterBackgroundNotification);
+}
+static void comeBack(void) {
+    sg_app.applicationState = UIApplicationStateActive;
+    post(UIApplicationDidBecomeActiveNotification);
+}
+// With Spotify in front: SpringBoard's word first, then the app goes.
+static void lockOver(void) {
+    lock(YES);
+    leave();
+}
+// Left while a window is held ready, iOS starts it.
+static void systemStarts(void) {
+    if (controller().canStartPictureInPictureAutomaticallyFromInline) [controller() startPictureInPicture];
+}
 
 #pragma mark - the player
 
@@ -222,6 +246,13 @@ void SGShowNotice(UIViewController *owner, NSString *title, NSString *message) {
 
 #pragma mark - the parts
 
+static void set(NSString *key, id value) {
+    NSMutableDictionary *all = [[NSUserDefaults.standardUserDefaults volatileDomainForName:NSArgumentDomain] mutableCopy];
+    all[key] = value;
+    [NSUserDefaults.standardUserDefaults setVolatileDomain:all forName:NSArgumentDomain];
+    SGPrefsChanged();
+}
+
 static void toggle(BOOL wanted) {
     if (up() == wanted) return;
     [SGLyricsPiPAction() performWithSender:nil target:nil];
@@ -253,6 +284,62 @@ static void lyrics(void) {
     toggle(NO);
 }
 
+static void hold(BOOL on) {
+    set(SGKeyLyricsPiPAuto, @(on));
+    SGLyricsPiPSettingsChanged();
+}
+
+static void locks(void) {
+    printf("locks\n");
+    play(@"song");
+    toggle(YES);
+    lockOver();
+    pass(3);
+    lock(NO);
+    pass(0.5);
+    comeBack();
+    check(up(), @"locked over Spotify and unlocked to it, the window stays");
+    pass(2);
+    post(UIApplicationWillResignActiveNotification);
+    post(UIApplicationDidBecomeActiveNotification);
+    check(up(), @"and after Notification Center later on");
+    lockOver();
+    lock(NO);
+    pass(3);
+    comeBack();
+    check(!up(), @"unlocked to another app, it goes once Spotify is back");
+    toggle(YES);
+    lockOver();
+    lock(NO);
+    pass(3);
+    lock(YES);
+    lock(NO);
+    comeBack();
+    check(!up(), @"and with that app locked over before");
+    toggle(YES);
+    leave();
+    lock(YES);
+    lock(NO);
+    comeBack();
+    check(!up(), @"left for another app and locked there, it goes");
+
+    hold(YES);
+    leave();
+    systemStarts();
+    check(up(), @"started by itself");
+    comeBack();
+    check(!up(), @"it goes once Spotify is back");
+    lockOver();
+    systemStarts();
+    check(up(), @"started by itself at a lock");
+    lock(NO);
+    pass(0.5);
+    comeBack();
+    check(!up(), @"it goes though Spotify was in front all along");
+    hold(NO);
+    toggle(NO);
+}
+
 int main(int argc, const char **argv) {
     @autoreleasepool {
         sg_app = [HarnessApp new];
@@ -271,6 +358,7 @@ int main(int argc, const char **argv) {
         SGLyricsPiPWatch(shown);
         NSString *part = argc > 1 ? @(argv[1]) : nil;
         if (!part || [part isEqualToString:@"lyrics"]) lyrics();
+        if (!part || [part isEqualToString:@"locks"]) locks();
     }
     printf(failures ? "FAILED: %d\n" : "all passed\n", failures);
     return failures ? 1 : 0;

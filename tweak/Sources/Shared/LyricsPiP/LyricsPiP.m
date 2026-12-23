@@ -32,6 +32,8 @@ static const NSTimeInterval kGiveUp = 6, kAskAgain = 0.1;
 static const CFTimeInterval kCoverSoon = 5, kCoverAgain = 5;
 // The player takes a moment to do as it is told: for this long the window goes by what it was told.
 static const NSTimeInterval kTold = 1.5;
+// The app that was in front at a lock is active again within this long of the unlock.
+static const CFTimeInterval kUnlocking = 2;
 // The least and most drawn, in pixels. The least is sharp in the window's usual size, and what it starts with.
 static const CGFloat kLeastWidth = 720, kMostWidth = 1080;
 // The width the window reports is the last picture's as it fits there, a few pixels off for the picture's even sides.
@@ -70,6 +72,8 @@ static BOOL locked(void) {
     BOOL _closing;           // the window is going
     BOOL _behind;            // Spotify is in the background
     BOOL _left;              // and not by locking the phone over it
+    CFTimeInterval _unlockedAt;   // the phone, while it is there; 0 for not
+    BOOL _itself;            // the system started the window as Spotify went
     CGFloat _width;
     int32_t _reported;       // the window's, as AVKit last said
 
@@ -104,7 +108,11 @@ static BOOL locked(void) {
     }
     // Not sync: a request that can be answered at once posts this, and asking from here again would go on without end.
     [center addObserver:self selector:@selector(follow) name:SGKaraokeLinesKeptNotification object:nil];
-    notify_register_dispatch("com.apple.springboard.lockstate", &sg_lockToken, dispatch_get_main_queue(), ^(int token) { [self sync]; });
+    notify_register_dispatch("com.apple.springboard.lockstate", &sg_lockToken, dispatch_get_main_queue(), ^(int token) {
+        self->_left = self.wasLeft;
+        self->_unlockedAt = self->_behind && !locked() ? CACurrentMediaTime() : 0;
+        [self sync];
+    });
     [center addObserver:self selector:@selector(leaving) name:UIApplicationWillResignActiveNotification object:nil];
     [center addObserver:self selector:@selector(left) name:UIApplicationDidEnterBackgroundNotification object:nil];
     [center addObserver:self selector:@selector(back) name:UIApplicationDidBecomeActiveNotification object:nil];
@@ -207,7 +215,7 @@ static UIWindow *spotifysWindow(void) {
     pip.contentSource = nil;
     [_host removeFromSuperview];
     _host = nil;
-    _asked = _up = _closing = NO;
+    _asked = _up = _closing = _itself = NO;
     _frame = nil;
     _frameKey = _backdropKey = nil;
     CGImageRelease(_backdrop);
@@ -290,13 +298,21 @@ static UIWindow *spotifysWindow(void) {
 - (void)left {
     _behind = YES;
     _left = !locked();   // a lock says so before Spotify goes
+    _unlockedAt = 0;
+}
+
+// Locked over and unlocked to another app, by a notification say, Spotify was left at the unlock.
+- (BOOL)wasLeft {
+    return _left || (_unlockedAt && CACurrentMediaTime() - _unlockedAt > kUnlocking);
 }
 
 - (void)back {
     _behind = NO;
-    // It stood in for Spotify. Notification Center and the window's own start end here too, with Spotify never left.
-    if (_up && _left) [_pip stopPictureInPicture];
+    // It stood in for Spotify. Notification Center and the window's own start end here too, with Spotify never left. One
+    // the system started, at a lock too, was only ever for while Spotify is away.
+    if (_up && (self.wasLeft || _itself)) [_pip stopPictureInPicture];
     _left = NO;
+    _unlockedAt = 0;
     [self sync];
 }
 
@@ -500,7 +516,8 @@ static SGLyricsPiPScene *message(NSString *title, NSString *artist, NSString *no
 
 - (void)pictureInPictureControllerWillStartPictureInPicture:(AVPictureInPictureController *)pip {
     if (pip != _pip) return;
-    SGLog(@"lyrics pip: up%@", _asked ? @"" : @" by itself");
+    _itself = !_asked;
+    SGLog(@"lyrics pip: up%@", _itself ? @" by itself" : @"");
     _asked = NO;
     _up = YES;
     [self sync];
