@@ -1481,9 +1481,9 @@ dragged in Spotify's queue page stayed removed or where they were put.
 Not run, or only in part:
 
 - **An iPhone:** the queue, the voice, Apple's model and other devices were never run on one.
-- **Spotify 9.2.10,** the version Vitrine is made for: only the DJ screen, the labels and Your Top Songs were run, in the simulator. The
-  listener's queue, the voice and other devices were not. The methods the DJ calls for the queue and the account have the same names and signatures
-  in 9.1.90 and 9.2.10.
+- **Spotify 9.2.10,** the version Vitrine is made for: in the simulator, the DJ screen, the labels, Your Top Songs and the voice were run (nobody
+  listened to it). The listener's queue came back once and in order after an album, and after Spotify was closed and opened during the session. A song
+  removed from the queue stayed out. Requests, another set added to a session, and other devices were not run.
 - **Keeping the listener's queue** (`SGDJKeeper.m`) with two phones, and when Spotify refuses a change of the queue: only in
   [`harness/vitrine-dj`](../harness/vitrine-dj/README.md#queuem), against a stand-in for Spotify's player.
 - **Clearing the whole queue** in Spotify's queue page during a session: not tried.
