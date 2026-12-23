@@ -417,6 +417,16 @@ static void restarts(void) {
     [core run:20];
     is(shown(core), @"w x y z", @"and the first gets them when it is back");
 
+    // It signs in without Spotify being closed, and what is reported first is still the session of the account before.
+    core = withDJ(store = [NSMutableDictionary dictionary], &dj);
+    core.account = ((Device *)dj).account = @"two";
+    BOOL threw = NO;
+    @try { [dj stateChanged]; } @catch (NSException *problem) { threw = YES; }
+    is(threw ? @"an exception" : @"", @"", @"another account signs in during a session");
+    NSMutableArray *kept = [NSMutableArray array];
+    for (NSArray *song in store[@"queues"][@"one"][@"queue"]) [kept addObject:song[0]];
+    is([kept componentsJoinedByString:@" "], @"w x y z", @"and the songs of the first stay stored");
+
     // Something else plays right after an edit.
     core = withDJ([NSMutableDictionary dictionary], &dj);
     [core arrange:without(core, @"x")];

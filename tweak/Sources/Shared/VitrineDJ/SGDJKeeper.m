@@ -83,6 +83,7 @@ static NSSet<NSString *> *keys(NSArray<id<SGDJQueued>> *songs) {
     _sessions = _accounts[account][kSessions] ?: @[];
     _later = [_accounts[account][kLater] boolValue];
     _theirs = @[];
+    [_started removeAllObjects];   // the player's last state can still be the session of the account before
     _context = _starting = nil;
     if (_later) [self holdFor:kOthers];
     if (_lastAccount && ![_lastAccount isEqualToString:account]) _last = nil;
