@@ -250,6 +250,7 @@ static BOOL hasWords(SGKaraokeLine *line) {
     BOOL _foreign;        // whether the song is in a language other than the one translations are asked in, as last read
     NSArray<SGKaraokeLine *> *_foreignLines;   // the lines and the language _foreign was last asked for (readLanguage)
     NSString *_foreignLanguage;
+    BOOL _awaitsLanguage; // no answer in that language yet, so the button waits rather than turn from one thing into another
     NSArray<SGKaraokeLine *> *_passedOver;   // lines kept for the song that changed nothing here, not looked at again
     UIView *_extrasBox;   // the Kit's glass and _extras over it, which holds none, so its alpha can fade
     UIButton *_extras;
@@ -956,7 +957,10 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
     NSString *language = _savedLanguage;
     BOOL sameLanguage = [language isEqualToString:_foreignLanguage];
     if (lines == _foreignLines && sameLanguage) return;
-    if (!sameLanguage) _foreign = NO;
+    if (!sameLanguage) {
+        _foreign = NO;
+        _awaitsLanguage = YES;
+    }
     _foreignLines = lines;
     _foreignLanguage = language;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
@@ -964,6 +968,7 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
         dispatch_async(dispatch_get_main_queue(), ^{
             if (lines != self->_foreignLines || language != self->_foreignLanguage) return;
             self->_foreign = foreign;
+            self->_awaitsLanguage = NO;
             [self offerExtras];
         });
     });
@@ -1173,7 +1178,7 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
         [items addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[share]]];
     }
     _extras.menu = sharesOnly ? nil : [UIMenu menuWithChildren:items];
-    _extrasBox.hidden = NO;
+    _extrasBox.hidden = _awaitsLanguage;
     [self setNeedsLayout];
 }
 
@@ -1244,6 +1249,7 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
     _foreign = NO;
     _foreignLines = nil;
     _foreignLanguage = nil;
+    _awaitsLanguage = NO;
     _passedOver = nil;
     _builtWidth = 0;
     _seekAt = 0;   // a tap's hold is on the old song's time

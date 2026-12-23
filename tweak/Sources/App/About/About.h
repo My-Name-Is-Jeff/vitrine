@@ -78,5 +78,7 @@ void SGImportSettings(void);
 // `changed` runs on the main thread as SGPreparingDiagnostics turns, for the row that says so.
 void SGShareDiagnostics(void (^changed)(void));
 BOOL SGPreparingDiagnostics(void);
+// The file itself. Pixie finds it by this name (SupportLogExporter.m) for its support log.
+NSURL *SGWriteDiagnosticsFile(void);
 
 UIViewController *SGAboutPage(void);   // the About page

@@ -42,7 +42,7 @@ void SGExportSettings(void) {
     SGShareFile(url, nil);
 }
 
-static NSURL *writeDiagnosticsFile(void) {
+NSURL *SGWriteDiagnosticsFile(void) {
     NSMutableString *text = [NSMutableString string];
     struct utsname machine;
     uname(&machine);
@@ -94,7 +94,7 @@ void SGShareDiagnostics(void (^changed)(void)) {
     sg_preparingDiagnostics = YES;
     changed();
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        NSURL *url = writeDiagnosticsFile();
+        NSURL *url = SGWriteDiagnosticsFile();
         dispatch_async(dispatch_get_main_queue(), ^{
             sg_preparingDiagnostics = NO;
             changed();
