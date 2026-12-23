@@ -1413,7 +1413,7 @@ The code is in `Shared/VitrineDJ/`:
 
 ### Requests
 
-A request is typed on the sheet of the DJ button. A banner says "Finding songs" with the words of the request at once, and stays until the songs start. Then it says what was understood ("Playing songs like Radiohead"). It goes away when something else is played meanwhile. For a set without a request the banner shows, without words, when no set was made ahead and it takes longer than half a second. When nothing is found, a banner says so and the current song goes
+A request is typed on the sheet of the DJ button. A banner says "Finding songs" at once, with the first 28 characters of the request and moving bars, and stays until the songs start. Then it says what was understood ("Playing songs like Radiohead") with a check mark. It goes away when something else is played meanwhile. For a set without a request the banner shows, without words, when no set was made ahead and it takes longer than half a second. When nothing is found, a banner says so and the current song goes
 on. Later sets use the songs left over from the request, and after them the kinds take turns again. An album plays in its order, 12 songs at a time, and the DJ says nothing between them. It is split because a queue with
 more of the DJ's songs in front of the listener's was not tried in Spotify. When the listener skips two songs
 of a request in a row, something else that fits the same words plays, such as another playlist; after two more skips a banner asks for other words. The songs of a
@@ -1614,11 +1614,10 @@ First up, {song} by {artist}." The other songs are not introduced. DJ voice is a
 
 ### What was tested, and what was not
 
-Vitrine DJ was run in the iOS Simulator on 2026-12-22 and 2026-12-23, on a Free account with the mod's Spoof Premium switch on. "Works" means that it was seen in the app, its log or Spotify's queue. The simulator was muted,
-so nobody has listened to the voice.
+Vitrine DJ was run in the iOS Simulator on 2026-12-22 and 2026-12-23, on a Free account with the mod's Spoof Premium switch on. "Works" means that it was seen in the app, its log or Spotify's queue. The simulator was muted.
 
-On an iPhone (15 Pro, Spotify 9.2.10, 2026-12-22) the listener's queue worked, also after Spotify was closed, with the code of commit 7c89cb56. Its voice
-was not heard, and nothing added since was run on an iPhone.
+On an iPhone (15 Pro, Spotify 9.2.10, 2026-12-22) the listener's queue worked, also after Spotify was closed, with the code of commit 7c89cb56. A build
+of 2026-12-23 introduced its sets there, but too late. The voice's timing was changed after that, and the new timing was not run on an iPhone.
 
 | In the simulator | Spotify 9.1.90 | Spotify 9.2.10, the version Vitrine is made for |
 |---|---|---|
@@ -1628,7 +1627,10 @@ was not heard, and nothing added since was run on an iPhone.
 | Radios of artists and songs come after Familiar sets, with a sentence that names the artist or song | not run | works |
 | Song match: both files download from Hugging Face, are checked, and can be removed | not run | works |
 | Song match: pause and resume of a download, and a request and a radio picked with the file of 1 million songs | not run | works, with the files on a test server on the Mac |
-| The voice introduces a set, over the first bars or before the song | not run | works, but the simulator was muted |
+| The voice introduces a set, over the first bars or before the song | works before the song | works |
+| 14 quick skips, to the end of the session: the next set starts by itself | works | works |
+| Songs of a blocked artist stay out of the sets, also when a request names the artist | not run | works |
+| A tap on the row in Your Library while the DJ plays opens the player | not run | works |
 | A pause, a skip, a new start or a jump in the song ends the voice, and the music is back | not run | works |
 | The listener's queue comes back, in order and with no song twice, when an album is played after the DJ | works | works |
 | The listener's queue comes back when Spotify was closed and opened while the DJ played | works | works |
