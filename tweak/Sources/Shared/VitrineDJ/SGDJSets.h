@@ -16,6 +16,7 @@ enum { SGDJSetSize = 5, SGDJSetMinimum = 3 };
 + (instancetype)source:(NSString *)uri kind:(SGDJKind)kind;
 @property (nonatomic, copy) NSString *uri;   // what Spotify lists the songs of: a playlist, a station or a search
 @property (nonatomic) SGDJKind kind;
+@property (nonatomic, copy) NSString *name;   // the playlist's, or what the listener asked for; nil when it is not known
 @property (nonatomic, copy) NSArray<NSString *> *tracks;   // nil until loaded
 @property (nonatomic, copy) NSString *first;   // starts the source's first set, played lately or not
 @property (nonatomic) double share;   // its chance beside the others of its kind, 1 unless set
@@ -32,12 +33,33 @@ SGDJSource *SGDJNextSource(NSArray<SGDJSource *> *sources, NSUInteger set, NSStr
 // Up to SGDJSetSize of the source's songs, none of them in `recent`; empty when fewer than SGDJSetMinimum are left. Takes what
 // `first` and `ordered` ask for off the source.
 NSArray<NSString *> *SGDJPickSongs(SGDJSource *source, NSSet<NSString *> *recent, double (^random)(void));
+// The songs of the lists taking turns, each list from its top, where Spotify puts what fits it best. Each song once.
+NSArray<NSString *> *SGDJTurns(NSArray<NSArray<NSString *> *> *lists);
 // The radio that a set from `known`, a source of familiar songs, brings: of `heard`, a song played to its end in this
 // session, or of a song of `known` that was not played lately, which then opens the radio's first set. Nil when there is
 // neither.
 SGDJSource *SGDJRadio(SGDJSource *known, NSSet<NSString *> *recent, NSString *heard, double (^random)(void));
 // The source's taste after one of its songs was left: a skip costs more than a finish earns, within -3 to 3.
 double SGDJTasteAfter(double taste, BOOL skipped);
+// What plays next, with the DJ's songs before the listener's own queue. `next` is the queue and `added` the DJ's new set, as
+// objects with a UID. The DJ's songs have a uid that starts with `mark`; those of the session `context` stay and those of
+// an earlier one go. A song that is not in `waiting` (SGDJWaiting) was queued since and stays where Spotify put it. A nil
+// `context` (something else plays) takes all of the DJ's songs out. Another device that plays the session fills it up with
+// its own songs again, under the same uids: only the first of each stays, and none in `played`.
+@protocol SGDJQueued <NSObject>
+@property (nonatomic, readonly, copy) NSString *UID;
+@end
+// The uids of the listener's songs behind the first of the DJ's, or of all when none is the DJ's: what was queued when the DJ
+// started, since a song queued later goes to the front. Read then, and again after a relaunch in the middle of a session.
+NSSet<NSString *> *SGDJWaiting(NSArray<id<SGDJQueued>> *next, NSString *mark);
+NSArray *SGDJQueue(NSArray<id<SGDJQueued>> *next, NSArray *added, NSString *mark, NSString *context, NSSet<NSString *> *waiting, NSSet<NSString *> *played);
+// How many songs of the session `context` are to come, repeats and `played` left out as above.
+NSUInteger SGDJLeft(NSArray<id<SGDJQueued>> *next, NSString *context, NSSet<NSString *> *played);
+// Spotify counts what is behind the DJ's songs as part of the session, and drops it when something else starts. The
+// songs of `kept`, the listener's that waited in the session, that are neither in `next` nor `played`.
+NSArray *SGDJDropped(NSArray<id<SGDJQueued>> *kept, NSArray<id<SGDJQueued>> *next, NSSet<NSString *> *played);
+// The name of a context-resolve answer's playlist, nil when it has none.
+NSString *SGDJNameIn(id json);
 // The songs of a context-resolve answer, in its order, each once.
 NSArray<NSString *> *SGDJTracksIn(id json);
 // The playlists of a Made For You section.

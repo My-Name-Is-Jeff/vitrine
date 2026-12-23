@@ -60,6 +60,13 @@ NSArray<NSString *> *SGDJPickSongs(SGDJSource *source, NSSet<NSString *> *recent
     return songs;
 }
 
+NSArray<NSString *> *SGDJTurns(NSArray<NSArray<NSString *> *> *lists) {
+    NSMutableOrderedSet<NSString *> *songs = [NSMutableOrderedSet orderedSet];
+    NSUInteger longest = [[lists valueForKeyPath:@"@max.@count"] unsignedIntegerValue];
+    for (NSUInteger i = 0; i < longest; i++) for (NSArray *list in lists) if (i < list.count) [songs addObject:list[i]];
+    return songs.array;
+}
+
 SGDJSource *SGDJRadio(SGDJSource *known, NSSet<NSString *> *recent, NSString *heard, double (^random)(void)) {
     NSMutableOrderedSet<NSString *> *left = [NSMutableOrderedSet orderedSetWithArray:known.tracks ?: @[]];
     [left minusSet:recent];
@@ -85,6 +92,47 @@ static void addURIs(NSArray *items, NSString *prefix, NSMutableArray *to) {
         id uri = [item isKindOfClass:NSDictionary.class] ? item[@"uri"] : nil;
         if ([uri isKindOfClass:NSString.class] && [uri hasPrefix:prefix]) [to addObject:uri];
     }
+}
+
+NSSet<NSString *> *SGDJWaiting(NSArray<id<SGDJQueued>> *next, NSString *mark) {
+    NSMutableSet *all = [NSMutableSet set], *behind = nil;
+    for (id<SGDJQueued> song in next) {
+        if ([song.UID hasPrefix:mark]) behind = behind ?: [NSMutableSet set];
+        else if (song.UID) [behind ?: all addObject:song.UID];
+    }
+    return behind ?: all;
+}
+
+NSArray *SGDJQueue(NSArray<id<SGDJQueued>> *next, NSArray *added, NSString *mark, NSString *context, NSSet<NSString *> *waiting, NSSet<NSString *> *played) {
+    NSMutableArray *front = [NSMutableArray array], *back = [NSMutableArray array];
+    NSMutableSet *seen = [NSMutableSet setWithSet:played];
+    for (id<SGDJQueued> song in next) {
+        BOOL ours = [song.UID hasPrefix:mark];
+        if (ours && (!context || ![song.UID hasPrefix:context] || [seen containsObject:song.UID])) continue;
+        if (ours) [seen addObject:song.UID];
+        [ours || ![waiting containsObject:song.UID] ? front : back addObject:song];
+    }
+    [front addObjectsFromArray:added ?: @[]];
+    [front addObjectsFromArray:back];
+    return front;
+}
+
+NSArray *SGDJDropped(NSArray<id<SGDJQueued>> *kept, NSArray<id<SGDJQueued>> *next, NSSet<NSString *> *played) {
+    NSSet *there = [played setByAddingObjectsFromArray:[next valueForKey:@"UID"]];
+    return [kept filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"NOT UID IN %@", there]];
+}
+
+NSUInteger SGDJLeft(NSArray<id<SGDJQueued>> *next, NSString *context, NSSet<NSString *> *played) {
+    NSMutableSet *left = [NSMutableSet set];
+    for (id<SGDJQueued> song in next) if ([song.UID hasPrefix:context]) [left addObject:song.UID];
+    [left minusSet:played];
+    return left.count;
+}
+
+NSString *SGDJNameIn(id json) {
+    NSDictionary *metadata = [json isKindOfClass:NSDictionary.class] ? json[@"metadata"] : nil;
+    NSString *name = [metadata isKindOfClass:NSDictionary.class] ? metadata[@"context_description"] : nil;
+    return [name isKindOfClass:NSString.class] && name.length ? name : nil;
 }
 
 NSArray<NSString *> *SGDJTracksIn(id json) {
