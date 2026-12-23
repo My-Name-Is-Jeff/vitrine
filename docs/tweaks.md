@@ -1352,15 +1352,15 @@ In a test of 101 requests (2026-12-22), a language model judged that on average 
 
 A session runs from the start of the DJ until something else plays. Its songs come in sets of five.
 
-The listener may have songs queued when the DJ starts. The mod puts the DJ's songs before them, so they do not play during the session. To do so it rewrites Spotify's queue, and from
+The listener may have songs queued when the DJ starts. The mod puts the DJ's songs before them, so those songs do not play during the session. To do so it rewrites Spotify's queue, and from
 then on Spotify treats the listener's songs as part of the session: it drops them when the listener plays something else, such as an album. So the
-mod stores the listener's songs, and puts them back when the session is over, or when Spotify was closed and opened during it. This stored list is called the **saved queue** below. It holds the songs
+mod stores the listener's songs, and puts them back when the session is over. It also does so when Spotify was closed and opened during it, which loses them too. This stored list is called the **saved queue** below. It holds the songs
 queued before the DJ started and those queued since. `SGDJKeeper.m` keeps it, in the setting
 `spotifyglass.vitrineDJ.queues`.
 
 During a session the mod writes Spotify's queue in this order: songs the listener queued since the DJ started, the DJ's songs, songs the
-listener queued before that, and last the songs Spotify adds by itself when a queue runs out (autoplay). It does so when the session starts, for each new
-set, and after Spotify was closed. A song of the listener's that they move above the DJ's counts as queued since the DJ started, so it stays there.
+listener queued before the DJ started, and last the songs Spotify adds by itself when a queue runs out (autoplay). It does so when the session starts, for each new
+set, and after Spotify was closed. When the listener drags one of their songs above the DJ's, it stays there and plays next.
 The next set is added before the DJ's songs run out, so the songs behind them wait until the session is over.
 
 - **A session starts** with `playContext:options:` on Spotify's player. This takes the address (URI) of what to play, such as an
@@ -1368,12 +1368,12 @@ The next set is added before the DJ's songs run out, so the songs behind them wa
   cannot load more for that address.
 - **More sets:** when under three of the DJ's songs are left, the mod adds the next set to the queue with the player's `setQueue:`.
 - **The session is over** when Spotify plays from another address.
-- **Whose song it is:** each song in Spotify's queue has an id, the uid. The mod makes the uids of the DJ's songs, and each begins with the
-  session's address. Songs that it puts back during a session get a uid that begins with `vitrine-`. Spotify makes the others.
-- **After the session** the mod adds the songs that were not played, in their order, with the player's `addToQueue:`.
-- **When Spotify is closed and opened during a session,** the session is there again,
+- **Whose song it is:** each song in Spotify's queue has an id, the uid, by which the mod tells the DJ's songs from the listener's. The mod makes the uids of the DJ's songs, and each begins with the
+  session's address. Songs that it puts back during a session get a uid that begins with `vitrine-`. All other uids come from Spotify.
+- **After the session** the mod adds the listener's songs that were not played, in their order, with the player's `addToQueue:`.
+- **When Spotify is closed and opened during a session,** Spotify brings the session back,
   paused, but the songs queued before it are gone. The mod then puts them back behind the DJ's songs, and they stay in the
-  saved queue. Spotify 9.1.90 keeps those queued by hand since the DJ started. The mod puts them back if they are gone.
+  saved queue. The songs queued since the DJ started were still there in Spotify 9.1.90. Where they are gone, the mod puts them back too.
 
 Special cases:
 
@@ -1381,10 +1381,10 @@ Special cases:
   Spotify's queue after the session. A song can also be missing from Spotify's queue because the mod has not put it back yet. So when the
   listener edits the queue during a session, a missing song counts as taken out only if it was there just before the edit. It then leaves
   the saved queue at once, since Spotify can be closed the next moment.
-- **Accounts:** each account has its own saved queue, so songs of one are never put in the queue of another. The setting holds part of a hash of
-  the user name with each, not the name. After a log-out the mod leaves the queue alone until Spotify says who is signed in.
-  When another account signs in without Spotify being closed, its sets come from its own mixes. The scores and the last 300
-  songs are shared by all accounts on the phone. This was not tried in Spotify.
+- **Accounts:** each account has its own saved queue, so songs of one are never put in the queue of another. In the setting, each
+  saved queue is stored under a part of a hash of the user name, not under the name. After a log-out the mod leaves the queue alone until Spotify says who is signed in.
+  The scores of the sources and the list of the last 300 songs (see "Which songs play") are shared by all accounts on the phone.
+  A change of account was not tried in Spotify.
 - **When the DJ does not start:** the saved queue has to be stored before the DJ plays, so the mod first needs the account and Spotify's queue. If it
   does not get both within 15 s, the DJ does not start, and a banner says "Spotify did not answer". The log says which of the two was missing.
 - **Retries:** Spotify puts a new session's songs in its queue in parts, within about a second. The mod puts the queue in order when all of
@@ -1398,18 +1398,18 @@ Special cases:
   plays: the songs play there, and new sets are written into that device's queue. The listener can then move playback to the phone.
   Moving a session from the phone to another device may not work, see "What was tested, and what was not".
 - **Two phones with Vitrine DJ on one account:** each phone has a saved queue. Both see what the account plays, and recognise a DJ session by
-  its address. The other phone fills its saved queue with the listener's songs that it sees in Spotify's queue during that session. The phone that started the session puts the songs back when it is over. Spotify may be
-  closed on that phone by then, so the other phone puts back what is missing 20 s later. If songs are still missing after that, it tries again 5 s after each
-  change of what plays. The waits keep the two phones from adding the same song at once. A phone does not add a song that is in Spotify's queue again, or was played since.
+  its address. The second phone fills its saved queue with the listener's songs that it sees in Spotify's queue during that session. The phone that started the session puts the songs back when it is over. Spotify may be
+  closed on that phone by then, so 20 s after the end of the session the second phone puts back what is missing. If songs are still missing after that, it tries again 5 s after each
+  change of what plays. The waits make it unlikely that both phones add the same song at once. A phone does not add a song that is in Spotify's queue again, or was played since.
 - **Repeat:** with repeat on, Spotify puts songs that the session has already played in the queue again, with the same uids. The mod removes them.
-- **Known limits** (Spotify is suspended when iOS stops it in the background):
+- **Known limits.** "Suspended" means that Spotify is in the background and iOS does not let it run:
   - A song that was played or taken out on another device, while Spotify was closed or suspended on this phone, comes back.
-  - A song that was taken out in the same moment as the queue changed, before the mod knew the new queue, comes back too. So does one that
+  - A song that was taken out just after Spotify's queue had changed for another reason, before the mod had read it, comes back too. So does one that
     was taken out while the mod was still putting songs back.
   - A song that was queued while Spotify was suspended on this phone is lost if Spotify drops it when it is closed.
   - When the same song was queued more than once, some of its copies can be lost, and rarely all of them.
   - When Spotify is closed on both phones and the session ends on a third device, the songs come back when Spotify is opened on one of the phones.
-  - When Spotify adds a song more than 15 s after it was asked to, the song can come twice.
+  - When Spotify takes more than 15 s to add a song that the mod puts back, the mod tries again and the song can come twice.
   - Two phones that put the same songs back at the same time put them in twice.
 
 ### The voice
