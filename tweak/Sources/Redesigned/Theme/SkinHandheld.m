@@ -54,7 +54,6 @@ static UIView *panel(void) {
     _screen = [UIImageView new];
     _led = [UIView new];
     _led.backgroundColor = kRed;
-    _led.layer.cornerRadius = 1.5;
     _screws = @[[UIImageView new], [UIImageView new]];
     NSInteger at = 0;
     for (UIView *view in @[_upper, _lower, _bezel, _screen, _led, _screws[0], _screws[1]]) [self insertSubview:view atIndex:at++];
@@ -112,7 +111,8 @@ static UIView *panel(void) {
     }
     [self put:self.close x:46 y:100 + top w:48 h:48];
     [self put:self.more x:394 y:100 + top w:48 h:48];
-    [self put:_led x:349 y:96 + top w:14 h:14];
+    [self put:_led x:349 y:100 + top w:8 h:8];
+    _led.layer.cornerRadius = _led.bounds.size.width / 2;
     [self put:_bezel x:220 y:middle w:(kScreen + 18) * share h:(kScreen + 18) * share];
     _bezel.layer.cornerRadius = _bezel.bounds.size.width / 2;
     _bezel.layer.shadowPath = [UIBezierPath bezierPathWithOvalInRect:_bezel.bounds].CGPath;
@@ -142,7 +142,13 @@ static UIView *panel(void) {
 
     if (!CGSizeEqualToSize(_drawn, _screen.bounds.size)) {
         _drawn = _screen.bounds.size;
-        _screws[0].image = _screws[1].image = SGRTextureScrew(15 * unit, self.traitCollection.displayScale);
+        static char kScrew;
+        CGFloat side = 15 * unit, scale = self.traitCollection.displayScale;
+        __weak SGRSkinHandheld *weakSelf = self;
+        SGRSkinDraw(self, &kScrew, [NSString stringWithFormat:@"screw %.1f", side], ^UIImage *{ return SGRTextureScrew(side, scale); }, ^(UIImage *image) {
+            SGRSkinHandheld *skin = weakSelf;
+            if (skin) skin->_screws[0].image = skin->_screws[1].image = image;
+        });
         [self showCover:NO];
     }
 }

@@ -31,7 +31,9 @@ static UIView *spotifyControl(UIView *list, NSString *identifier) {
 static BOOL wanted(UIView *list) {
     NSString *playing = SGURIString(SGPlayerState().track.URI);
     CGSize size = list.bounds.size;
-    return ([playing hasPrefix:@"spotify:track:"] || [playing hasPrefix:@"spotify:local:"])
+    // A narrow window on an iPad is upright too, and has none of an iPhone's proportions.
+    return UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone
+        && ([playing hasPrefix:@"spotify:track:"] || [playing hasPrefix:@"spotify:local:"])
         && size.width > 0 && size.width < kWidest && size.width < size.height
         && !SGRPlayerLyricsOpen() && !SGRPlayerVideoShowing()
         && spotifyControl(list, @"QueueButtonNowPlaying");   // the AI DJ's player has none
@@ -45,6 +47,14 @@ static UIViewController *presentedOver(UIView *view) {
     return nil;
 }
 
+// Spotify's own page of controls is still under a style. VoiceOver passes it by while the style shows; the cards below it
+// stay in the list for it.
+static void silence(SGRSkinView *skin) {
+    for (UIView *view in skin.superview.subviews) {
+        if (SGClassEndsWith(view.class, @"SupplementaryItemView") && view.accessibilityElementsHidden != skin.showing) view.accessibilityElementsHidden = skin.showing;
+    }
+}
+
 static void show(SGRSkinView *skin, BOOL shown) {
     if (skin.showing == shown) return;
     BOOL animated = skin.window && !SGRPlayerIsTransitioning();
@@ -53,6 +63,7 @@ static void show(SGRSkinView *skin, BOOL shown) {
         skin.hidden = NO;
     }
     skin.showing = shown;
+    silence(skin);
     void (^change)(void) = ^{ skin.alpha = shown ? 1 : 0; };
     void (^done)(BOOL) = ^(BOOL finished) { if (!skin.showing) skin.hidden = YES; };
     if (animated) SGRAnimate(SGRMotionFade, change, done);
@@ -62,7 +73,7 @@ static void show(SGRSkinView *skin, BOOL shown) {
     SGRPlayerHoldField();
     [NSNotificationCenter.defaultCenter postNotificationName:SGRCoveringWindowDidChangeNotification object:nil];
     [presentedOver(skin) setNeedsStatusBarAppearanceUpdate];
-    UIAccessibilityPostNotification(UIAccessibilityScreenChangedNotification, nil);
+    if (animated) UIAccessibilityPostNotification(UIAccessibilityScreenChangedNotification, nil);
 }
 
 void SGRPlayerSkinUpdate(void) {
@@ -112,6 +123,7 @@ static void place(UIView *root) {
     if (skin.superview != list) [list addSubview:skin];
     else if (list.subviews.lastObject != skin) [list bringSubviewToFront:skin];
     show(skin, wanted(list));
+    silence(skin);
 }
 
 @interface SGRSkinWatcher : NSObject <SGPlayerStateObserver>

@@ -118,16 +118,28 @@ static UIFont *rounded(CGFloat size, CGFloat most, UIFontWeight weight) {
     _drawn = self.bounds.size;
     // Tiles past the edge they drift from, by the one tile they drift.
     CGFloat scale = self.traitCollection.displayScale;
+    static char kWeb, kBeams, kSpecks;
+    __weak SGRSkinWater *weakSelf = self;
+    SGRSkinDraw(self, &kWeb, @"water web", ^UIImage *{ return SGRTextureCaustics(kTile); }, ^(UIImage *image) {
+        SGRSkinWater *skin = weakSelf;
+        if (skin) skin->_light.backgroundColor = [UIColor colorWithPatternImage:image].CGColor;
+    });
+    CGSize beams = CGSizeMake(round(width / 2), round(height / 2));
+    SGRSkinDraw(self, &kBeams, [@"water rays " stringByAppendingString:NSStringFromCGSize(beams)], ^UIImage *{ return SGRTextureRays(beams); }, ^(UIImage *image) {
+        SGRSkinWater *skin = weakSelf;
+        if (skin) skin->_rays.contents = (id)image.CGImage;
+    });
+    CGFloat run = round(height * 0.6);
+    CGSize sheet = CGSizeMake(width, run);
+    SGRSkinDraw(self, &kSpecks, [@"water specks " stringByAppendingString:NSStringFromCGSize(sheet)], ^UIImage *{ return SGRTextureSpecks(sheet, scale); }, ^(UIImage *image) {
+        SGRSkinWater *skin = weakSelf;
+        if (skin) skin->_specks.backgroundColor = [UIColor colorWithPatternImage:image].CGColor;
+    });
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
-    UIImage *web = SGRTextureCaustics(kTile);
-    _light.backgroundColor = [UIColor colorWithPatternImage:web].CGColor;
     _light.opacity = 0.42;
     _light.frame = CGRectMake(-kTile, -kTile, width + kTile, cover * unit + kTile);
-    _rays.contents = (id)SGRTextureRays(CGSizeMake(round(width / 2), round(height / 2))).CGImage;
     _rays.frame = CGRectMake(-24, 0, width + 48, height);
-    CGFloat run = round(height * 0.6);
-    _specks.backgroundColor = [UIColor colorWithPatternImage:SGRTextureSpecks(CGSizeMake(width, run), scale)].CGColor;
     _specks.frame = CGRectMake(0, height * 0.3, width, height * 0.7 + run);
     [CATransaction commit];
     SGRSkinLoop(_light, @"position", [NSValue valueWithCGPoint:CGPointMake(kTile, kTile)], 38, NO);

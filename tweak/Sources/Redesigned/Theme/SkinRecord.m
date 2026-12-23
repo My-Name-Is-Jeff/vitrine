@@ -82,11 +82,13 @@ static UIFont *plain(CGFloat size) { return [UIFont systemFontOfSize:SGRSkinText
     [self put:self.queue x:395 y:870 - less w:48 h:48];
 
     if (!CGSizeEqualToSize(_drawn, _record.bounds.size)) {
-        static char kRecord;
+        static char kRecord, kArm;
         _drawn = _record.bounds.size;
         CGFloat side = _drawn.width, scale = self.traitCollection.displayScale;
-        _arm.image = SGRTextureArm(_arm.bounds.size, scale);
-        __weak UIImageView *record = _record;
+        CGSize reach = _arm.bounds.size;
+        __weak UIImageView *record = _record, *arm = _arm;
+        SGRSkinDraw(self, &kArm, [@"record arm " stringByAppendingString:NSStringFromCGSize(reach)], ^UIImage *{ return SGRTextureArm(reach, scale); },
+                    ^(UIImage *image) { arm.image = image; });
         SGRSkinDraw(self, &kRecord, [NSString stringWithFormat:@"record %.0f", side], ^UIImage *{ return SGRTextureRecord(side, scale); },
                     ^(UIImage *image) { record.image = image; });
         [self showCover:NO];

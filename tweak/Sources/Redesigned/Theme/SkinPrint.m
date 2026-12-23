@@ -97,7 +97,13 @@ static UIFont *boldFont(CGFloat size) { return [UIFont systemFontOfSize:SGRSkinT
 
     if (!CGSizeEqualToSize(_drawn, _print.bounds.size)) {
         _drawn = _print.bounds.size;
-        _dots.image = SGRTextureDots(_dots.bounds.size, self.traitCollection.displayScale, kCoral);
+        static char kBand;
+        CGSize band = _dots.bounds.size;
+        CGFloat scale = self.traitCollection.displayScale;
+        UIColor *coral = kCoral;
+        __weak UIImageView *dots = _dots;
+        SGRSkinDraw(self, &kBand, [@"print dots " stringByAppendingString:NSStringFromCGSize(band)], ^UIImage *{ return SGRTextureDots(band, scale, coral); },
+                    ^(UIImage *image) { dots.image = image; });
         [self printCover:NO];
     }
 }

@@ -38,7 +38,6 @@ static UILabel *label(UIView *host) {
     if (!(self = [super initWithFrame:frame])) return nil;
     self.clipsToBounds = YES;
     self.opaque = YES;
-    self.accessibilityViewIsModal = YES;   // Spotify's controls are still under it
     _line = NSNotFound;
     _title = label(self);
     _artist = label(self);
@@ -307,7 +306,8 @@ static UILabel *label(UIView *host) {
 }
 
 - (void)coverCame {
-    if (!self.window) return;
+    // Drawn as the app comes back (updateMotionSoon), not in the background.
+    if (!self.window || UIApplication.sharedApplication.applicationState == UIApplicationStateBackground) return;
     NSString *identity = nil;
     UIImage *cover = SGRNowPlayingArtwork(NULL, &identity);
     if (!cover || cover == _cover || (identity && [identity isEqualToString:_coverIdentity] && _cover.size.width >= cover.size.width)) return;
@@ -455,6 +455,7 @@ static NSString *clockText(double seconds) {
 // The power and thermal states are reported off the main thread.
 - (void)updateMotionSoon {
     dispatch_async(dispatch_get_main_queue(), ^{
+        [self coverCame];
         [self updateMotion];
         [self tick];
         [self followLines];
@@ -504,7 +505,8 @@ void SGRSkinDraw(UIView *owner, const void *slot, NSString *key, UIImage *(^draw
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         drawn = [NSCache new];
-        drawn.countLimit = 6;
+        drawn.countLimit = 12;
+        drawn.totalCostLimit = 48 << 20;   // three pictures as large as the screen
         queue = dispatch_queue_create("com.vitrine.player.style", dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INITIATED, 0));
     });
     objc_setAssociatedObject(owner, slot, key, OBJC_ASSOCIATION_COPY_NONATOMIC);
@@ -514,7 +516,7 @@ void SGRSkinDraw(UIView *owner, const void *slot, NSString *key, UIImage *(^draw
     dispatch_async(queue, ^{
         UIImage *image = draw();
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (image) [drawn setObject:image forKey:key];
+            if (image) [drawn setObject:image forKey:key cost:CGImageGetBytesPerRow(image.CGImage) * CGImageGetHeight(image.CGImage)];
             UIView *view = weakOwner;
             if (image && [objc_getAssociatedObject(view, slot) isEqual:key]) done(image);
         });
