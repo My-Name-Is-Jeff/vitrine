@@ -9,5 +9,5 @@ sed -n '/^#pragma mark - the render thread: a voice over the music/,/^\/\/ On ev
 SDK=$(xcrun --sdk macosx --show-sdk-path)
 xcrun -sdk macosx clang -target arm64-apple-ios17.0-macabi -isysroot "$SDK" -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" \
     -fobjc-arc -O2 -Wall -Werror -Wno-format-extra-args -I $S -framework UIKit -framework Foundation -framework NaturalLanguage -lz main.m queue.m talk.m match.m $S/Shared/VitrineDJ/SGDJKeeper.m \
-    $S/Shared/VitrineDJ/SGDJSets.m $S/Shared/VitrineDJ/SGDJMatch.m $S/Shared/VitrineDJ/SGDJLines.m $S/Shared/VitrineDJ/SGDJTalk.m $S/Shared/VitrineDJ/SGDJRequest.m $S/Shared/VitrineDJ/SGDJMessages.m \
+    $S/Shared/VitrineDJ/SGDJSets.m $S/Shared/VitrineDJ/SGDJMatch.m $S/Shared/VitrineDJ/SGDJLines.m $S/Shared/VitrineDJ/SGDJTalk.m $S/Shared/VitrineDJ/SGDJShow.m $S/Shared/VitrineDJ/SGDJRequest.m $S/Shared/VitrineDJ/SGDJMessages.m \
     $S/Shared/ListeningStats/SGPlayLog.m $S/Shared/LyricsSources/SongMatch.m $S/Shared/AdBlock/Protobuf.m -o build/vitrine-dj

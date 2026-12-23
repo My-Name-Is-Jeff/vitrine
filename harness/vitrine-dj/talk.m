@@ -4,6 +4,7 @@
 #import <Foundation/Foundation.h>
 #import <mach/mach_time.h>
 #import <stdatomic.h>
+#import "Shared/VitrineDJ/SGDJShow.h"
 #import "Shared/VitrineDJ/SGDJTalk.h"
 #import "talk.h"
 
@@ -43,6 +44,7 @@ static int sSeeks;
 // the song it was first heard whole again.
 static double sUnder, sSpoken, sBackAt;
 static double sBegan;                           // the voice's first word
+static float sOut;                              // what is heard now: below 0 the voice, else the song
 
 static void seek(double to) { sSeeks++; if (!sLosesSeek) { sSeekAt = sNow + 0.2; sSeekTo = to; } }
 
@@ -66,6 +68,7 @@ static void step(void) {
     if (sSeekAt && sNow >= sSeekAt) { sPosition = sSeekTo; sReported = sNow; sSeekAt = 0; look(); sOld = sNow + 0.02; sLoads = sOld + 0.04; }
     BOOL old = sNow < sOld;   // the output is a buffer behind
     BOOL sounds = !sPaused && (sNow >= sLoads || old);
+    sOut = 0;
     if (sounds && !old) sPosition += 0.02;
     if (sHere && !sPaused) {
         static float samples[kFrames];
@@ -75,7 +78,7 @@ static void step(void) {
         mixVoice(&sHardware, &flags, kFrames, &data, sounds);
         if (old) sLeft = MAX(sLeft, out0(samples, flags));
         // The voice is negative, so that the two can be told apart.
-        float out = out0(samples, flags);
+        float out = sOut = out0(samples, flags);
         if (out < -0.01f) sSpoken += 0.02;
         if (sTalk && SGPlayerSaid() > 0 && sBegan < 0) sBegan = sNow;
         // The song goes down in the first 0.05 s of a voice said alone, when it had sound before.
@@ -234,10 +237,258 @@ static void checkTalks(void) {
     CHECK(near(sg_duckNow, kUnderVoice), "a sentence over an intro after one that was cut off has music under it again");
 }
 
+#pragma mark - A session (SGDJShow.m)
+
+static double sPicks, sRecords, sSpeech;        // seconds until a set is picked and its introduction recorded, below 0 for never; and how long that is
+static BOOL sNoSongs, sPlays, sOneByOne;        // whether a session plays or has run out, and whether a report has two songs to come at most
+static int sMade, sUnpicked, sPlayed, sNothing; // sets picked, and let go; sessions started, and starts that found nothing
+static NSString *sContext, *sSettings, *sTongue, *sWhy;
+static NSArray<NSString *> *sSession;           // its songs
+static NSMutableArray<NSString *> *sQueue;
+static NSMutableArray<NSArray *> *sLater;       // @[time, block]
+static NSMutableArray<NSString *> *sLines;      // of the log
+static double sChanged;                         // when the queue last did
+static SGDJShow *sShow;
+
+static SGDJNow *nowPlaying(void) {
+    SGDJNow *now = [SGDJNow new];
+    now.song = sSong; now.context = sContext; now.mine = [sContext hasPrefix:@"dj"];
+    now.plays = sPlays; now.paused = sPlays && sPaused; now.position = sPosition; now.reported = sReported;
+    NSUInteger left = 0;
+    for (NSString *song in sQueue) left += [song hasPrefix:@"s"];
+    now.left = sOneByOne ? MIN(left, 2u) : left;
+    return now;
+}
+static void plays(NSString *song, double position) {
+    double left = sPosition;
+    sSong = song; sPosition = position; sReported = sNow; sSeekAt = 0; sChanged = sNow;
+    [sShow now:nowPlaying() left:left];
+}
+static void later(double seconds, dispatch_block_t block) { if (seconds >= 0) [sLater addObject:@[@(sNow + seconds), [block copy]]]; }
+
+@interface Studio : NSObject <SGDJStudio>
+@end
+@implementation Studio {
+    int _ask;
+}
+- (double)clock { return sNow; }
+- (NSString *)conditions { return sSettings; }
+- (NSString *)silence { return sWhy; }
+- (NSString *)speech { return sTongue; }
+- (double)speed { return 1; }
+- (double)said { return SGPlayerSaid(); }
+- (void)after:(double)seconds do:(dispatch_block_t)block { later(seconds, block); }
+- (void)pick:(void (^)(SGDJSet *))done {
+    int ask = ++_ask;
+    later(sPicks, ^{
+        if (ask != self->_ask) return;
+        if (sNoSongs) { done(nil); return; }
+        SGDJSet *set = [SGDJSet new];
+        int number = ++sMade;
+        NSMutableArray *songs = [NSMutableArray array];
+        for (char c = 'a'; c < 'f'; c++) [songs addObject:[NSString stringWithFormat:@"s%d%c", number, c]];
+        set.songs = songs; set.made = sSettings;
+        done(set);
+    });
+}
+- (void)record:(SGDJSet *)set done:(dispatch_block_t)done {
+    double length = sSpeech;
+    later(sRecords, ^{
+        NSMutableData *samples = [NSMutableData dataWithLength:(NSUInteger)(length * 24000) * sizeof(float)];
+        for (NSUInteger i = 0; i < samples.length / sizeof(float); i++) ((float *)samples.mutableBytes)[i] = -kVoice;
+        set.clip = [SGDJClip clip:samples rate:24000];
+        set.singing = -1;
+        done();
+    });
+}
+- (void)unpick:(SGDJSet *)set { sUnpicked++; }
+// As the keeper: not while the queue changed in the last second.
+- (void)left:(void (^)(NSUInteger))done {
+    if (sNow - sChanged < 1) { later(0.5, ^{ [self left:done]; }); return; }
+    NSUInteger left = 0;
+    for (NSString *song in sQueue) left += [song hasPrefix:@"s"];
+    done(left);
+}
+- (void)add:(SGDJSet *)set to:(NSString *)context done:(void (^)(BOOL))done {
+    later(0.2, ^{
+        BOOL added = [context isEqualToString:sContext];
+        if (added) { [sQueue addObjectsFromArray:set.songs]; sChanged = sNow; }
+        done(added);
+    });
+}
+- (void)play:(SGDJSet *)set done:(void (^)(BOOL))done {
+    later(0.3, ^{
+        done(YES);
+        sPlayed++;
+        sContext = [NSString stringWithFormat:@"dj%d", sPlayed];
+        sSession = set.songs;
+        sQueue = [[set.songs subarrayWithRange:NSMakeRange(1, set.songs.count - 1)] mutableCopy];
+        sPlays = YES; sPaused = NO;
+        sLoads = sNow + 0.4;
+        plays(set.songs[0], 0);
+    });
+}
+- (void)foundNothing { sNothing++; }
+- (void)say:(SGDJClip *)clip alone:(BOOL)alone { SGPlayerSpeak(clip.samples, clip.rate, alone); }
+- (void)seek:(double)to { seek(to); }
+- (void)log:(NSString *)line { [sLines addObject:line]; }
+@end
+
+// The seconds go by, and what is heard is written down.
+static NSMutableArray<NSArray *> *sParts;       // @[what, from, its place in the song]
+static void live(double seconds) {
+    for (double end = sNow + seconds; sNow < end - 0.001;) {
+        step();
+        NSString *what = sOut < -0.01f ? @"voice" : sOut > kSong * 0.99f ? sSong : sOut == 0 ? @"silence" : sParts.lastObject[0] ?: @"silence";
+        if (![what isEqualToString:sParts.lastObject[0]]) [sParts addObject:@[what, @(sNow), @(sPosition)]];
+        for (NSArray *due in [sLater copy]) if ([due[0] doubleValue] <= sNow) { [sLater removeObjectIdenticalTo:due]; ((dispatch_block_t)due[1])(); }
+        // At each tenth of a second, and when the song is back at its start.
+        if (sShow.talks && (sReported == sNow || fmod(sNow + 0.001, 0.1) < 0.02)) [sShow position:nowPlaying()];
+    }
+}
+// Since `from`, without what was shorter than 0.5 s.
+static NSString *heard(double from) {
+    NSMutableArray<NSString *> *parts = [NSMutableArray array];
+    [sParts enumerateObjectsUsingBlock:^(NSArray *part, NSUInteger i, BOOL *stop) {
+        double end = i + 1 < sParts.count ? [sParts[i + 1][1] doubleValue] : sNow;
+        if (end <= from || end - MAX(from, [part[1] doubleValue]) < 0.5 || [part[0] isEqualToString:parts.lastObject]) return;
+        [parts addObject:part[0]];
+    }];
+    return [parts componentsJoinedByString:@" "];
+}
+// How long after `from` `what` was first heard, and where in the song that was.
+static double heardAt(NSString *what, double from, double *place) {
+    for (NSArray *part in sParts) if ([part[1] doubleValue] >= from && [part[0] isEqualToString:what]) { if (place) *place = [part[2] doubleValue]; return [part[1] doubleValue] - from; }
+    return -1;
+}
+static BOOL logged(NSString *words) { return [[sLines componentsJoinedByString:@"\n"] containsString:words]; }
+
+static void skip(void) {
+    if (sQueue.count) {
+        NSString *next = sQueue[0];
+        [sQueue removeObjectAtIndex:0];
+        sLoads = 0;
+        plays(next, 0);
+        return;
+    }
+    // It ran out: back to its first song, stopped, with the others to come again.
+    sPlays = NO; sPaused = YES;
+    sQueue = [[sSession subarrayWithRange:NSMakeRange(1, sSession.count - 1)] mutableCopy];
+    plays(sSession[0], 0);
+}
+static void skips(int songs, double each) { while (songs--) { skip(); live(each); } }
+// Nothing of the DJ's yet: an album plays.
+static void fresh(void) {
+    SGPlayerSpeak(nil, 0, NO);
+    sLater = [NSMutableArray array]; sLines = [NSMutableArray array]; sParts = [NSMutableArray array];
+    sHere = sPlays = YES; sPaused = sLosesSeek = sFades = sNoSongs = sOneByOne = NO;
+    sLoads = sSeekAt = sOld = 0;
+    sPicks = 0.5; sRecords = 1; sSpeech = 3;
+    sMade = sUnpicked = sPlayed = sNothing = 0;
+    sSettings = @"account"; sTongue = @"en"; sWhy = nil;
+    sContext = @"album"; sQueue = [NSMutableArray array];
+    sTalk = nil;
+    sShow = [[SGDJShow alloc] initWithStudio:[Studio new]];
+    plays(@"album", 50);
+    live(1);
+}
+// The first set plays, and the second is ready.
+static void started(void) { fresh(); [sShow start:NO]; live(15); }
+
+static void checkShow(void) {
+    printf("A session:\n");
+    double place = 0, from;
+
+    fresh(); from = sNow;
+    [sShow start:NO]; live(10);
+    CHECK([heard(from) isEqualToString:@"album voice s1a"] && heardAt(@"s1a", from, &place) > 0 && place < 0.1, "a set that was asked for: the voice, then the song from its start (%s)", heard(from).UTF8String);
+    CHECK(sMade == 1, "no set is made in the seconds of the start");
+    live(5);
+    CHECK(sMade == 2 && sPlayed == 1 && sQueue.count == 4, "10 s later the next one is ready, and is not in the queue yet");
+
+    from = sNow;
+    [sShow start:NO]; live(1.2);
+    CHECK([sSong isEqualToString:@"s2a"] && heardAt(@"voice", from, NULL) >= 0 && heardAt(@"voice", from, NULL) < 1 && sMade == 2, "asked for another one, it plays at once, with its introduction after %.1f s", heardAt(@"voice", from, NULL));
+    live(20);
+    CHECK([heard(from) hasSuffix:@"voice s2a"] && sMade == 3, "and the one after that is made (%s)", heard(from).UTF8String);
+    skips(2, 1.5); live(1.5);
+    CHECK(sQueue.count == 7 && sMade == 3, "a set goes in the queue when under three songs are left");
+    skips(2, 1); from = sNow; skip(); live(8);
+    CHECK([heard(from) isEqualToString:@"voice s3a"] && logged(@"over the song"), "a set that follows by itself is announced over its first bars (%s)", heard(from).UTF8String);
+
+    fresh(); [sShow start:NO]; sSpeech = 6; live(16); skips(2, 1.5); live(1.5); skips(2, 1); from = sNow; skip(); live(12);
+    CHECK([heard(from) isEqualToString:@"voice s2a"] && !logged(@"over the song") && heardAt(@"s2a", from + 1, &place) > 0 && place < 0.2, "and before the song when it is too long for them (%s)", heard(from).UTF8String);
+
+    // Slow and never.
+    for (int never = 0; never < 2; never++) {
+        fresh(); sRecords = never ? -1 : 10; from = sNow;
+        [sShow start:NO]; live(20);
+        CHECK([heard(from) hasPrefix:@"album"] && [heard(from) hasSuffix:@"s1a"] && ![heard(from) containsString:@"voice"] && near(heardAt(@"s1a", from, &place), 0.5 + 2 + 0.3 + 0.4) && place < 0.1, "asked for, and the introduction %s: the song starts without it after %.1f s, and nothing is said later", never ? "never comes" : "takes 10 s", heardAt(@"s1a", from, NULL));
+        CHECK(logged(@"too late"), "the log says so");
+        fresh(); [sShow start:NO]; live(8); sRecords = never ? -1 : 10; live(5); skips(2, 1); live(1);
+        CHECK(sQueue.count == 7, "a set waits for no introduction to go in the queue");
+        skips(2, 0.4); from = sNow; skip(); live(20);
+        CHECK([heard(from) isEqualToString:@"s2a"] && logged(@"too late"), "one that follows by itself is not announced in the middle of its song (%s)", heard(from).UTF8String);
+    }
+
+    // The queue runs out.
+    started(); skips(4, 0.3);
+    from = sNow; skip(); live(8);
+    CHECK([sSong isEqualToString:@"s2a"] && sPlays && heardAt(@"voice", from, NULL) >= 0 && heardAt(@"voice", from, NULL) < 2.5, "skipped to the end before a set was in the queue: the next one starts by itself, heard after %.1f s", heardAt(@"voice", from, NULL));
+    CHECK([heard(from) hasSuffix:@"voice s2a"], "with its introduction (%s)", heard(from).UTF8String);
+    fresh(); [sShow start:NO]; live(3); sPicks = 2;
+    skips(5, 0.2); live(12);
+    CHECK(sPlays && sPlayed == 2, "also before the next one was made");
+    started(); skips(4, 0.3);
+    sPaused = YES; plays(sSong, sPosition); sPlays = NO; plays(sSession[0], 0); live(5);
+    CHECK(sPlayed == 1, "not when the listener had paused");
+    started(); sContext = @"album"; sQueue = [NSMutableArray array]; plays(@"album", 0); live(1);
+    CHECK(sUnpicked == 1, "what was ready is let go when something else plays");
+    sPlays = NO; sPaused = YES; plays(@"album", 0); live(20);
+    CHECK(sPlayed == 1 && sMade == 2, "and nothing starts or is made after that");
+    started(); skips(4, 0.3); skip(); sContext = @"album"; sPlays = YES; sPaused = NO; plays(@"album", 0); live(5);
+    CHECK(sPlayed == 1, "nor when something else is started just then");
+    fresh(); sContext = @"dj0"; sSession = @[@"s0a", @"s0b"]; sPlays = NO; sPaused = YES;
+    sShow = [[SGDJShow alloc] initWithStudio:[Studio new]];
+    plays(@"s0a", 0); live(20);
+    CHECK(!sPlayed && !sMade, "a session that comes back after a launch and has run out stays as it is");
+    sPlays = YES; sPaused = NO; sQueue = [@[@"s0b"] mutableCopy]; plays(@"s0a", 0); live(12);
+    CHECK(sMade == 1 && sQueue.count == 6, "one that plays after a launch gets its next set");
+
+    started(); sNoSongs = YES; skips(5, 0.3); live(30);
+    CHECK(sPlayed == 2 && !sNothing && [sSong isEqualToString:@"s2a"], "offline: what was ready plays");
+    skips(5, 0.3); live(60);
+    CHECK(sPlayed == 2 && sNothing == 1 && !sPlays, "and with nothing more the listener is told once");
+    started();
+    for (int i = 0; i < 100 && !sNothing; i++) { if (sPlays) skip(); live(0.4); }
+    live(60);
+    CHECK(sPlayed == 4 && sNothing == 1, "songs that never play are not started over and over (%d sessions)", sPlayed);
+
+    // What no longer fits.
+    started(); [sShow start:YES]; live(5);
+    CHECK(sUnpicked == 1 && sMade == 3 && [sSong isEqualToString:@"s3a"], "a request does not get the set that was ready");
+    started(); sSettings = @"another account"; [sShow start:NO]; live(5);
+    CHECK(sUnpicked == 1 && [sSong isEqualToString:@"s3a"], "nor does a start with other settings");
+    started(); sTongue = @"de"; sSpeech = 4; plays(sSong, 20); live(2); from = sNow;
+    [sShow start:NO]; live(8);
+    CHECK(sMade == 2 && [heard(from) hasSuffix:@"voice s2a"] && near(heardAt(@"s2a", from + 1, NULL) + 1 - heardAt(@"voice", from, NULL), 4.2), "another language is spoken with the same set");
+    started(); [sQueue insertObject:@"s2c" atIndex:0]; skip(); live(1);
+    CHECK(sUnpicked == 1 && sMade == 3, "a set of which a song was played meanwhile is made anew");
+    fresh(); [sShow start:NO]; live(8); sPaused = YES; plays(sSong, sPosition); live(100);
+    CHECK(sMade == 1, "nothing is made while the listener has paused");
+    started(); sOneByOne = YES; skip(); live(10);
+    CHECK(sMade == 2 && sQueue.count == 3, "a report with two songs to come does not fill the queue");
+    fresh(); [sShow start:NO]; live(0.2); [sShow start:YES]; live(8);
+    CHECK(sPlayed == 1 && sMade == 1, "two starts in a row play once");
+    started(); sWhy = @"VoiceOver is on"; from = sNow; [sShow start:NO]; live(5);
+    CHECK([heard(from) hasSuffix:@"s2a"] && ![heard(from) containsString:@"voice"] && logged(@"VoiceOver is on"), "nothing is said while the voice is to be silent (%s)", heard(from).UTF8String);
+}
+
 int DJTalkChecks(void) {
     checkTalks();
     printf("The same with an output that flags its silence:\n");
     sFlagged = YES;
     checkTalks();
+    checkShow();
     return sFailed;
 }

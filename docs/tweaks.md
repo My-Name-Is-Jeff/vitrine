@@ -1324,7 +1324,8 @@ The code is in `Shared/VitrineDJ/`:
 | `SGDJRequest.m` | works out what a request means and what fits it |
 | `SGDJReading.swift` | has Apple's on-device model read a request |
 | `SGDJLines.m`, `SGDJVoice.m` | pick the spoken lines, and make their sound |
-| `SGDJTalk.m` | decides whether the sentence is said over the song or before it, and when it ends |
+| `SGDJShow.m` | decides when a set is made, when it plays, and when its introduction is said |
+| `SGDJTalk.m` | tells whether an introduction fits over the start of a song, and when it ends |
 | `SGDJMessages.m` | reads and writes Spotify's messages for starting its DJ and listing Your Library |
 | `SGDJMatch.m` | reads a match file and puts songs in order, the ones that go together best first. Foundation and zlib only, so the harness can run it on a Mac |
 | `SGDJMatches.m` | the two match files, their download and the settings |
@@ -1406,7 +1407,16 @@ In a test of 101 requests (2026-12-22), a language model judged that on average 
 ### Playing, and the listener's queue
 
 A session runs from the start of the DJ until something else is started, such as an album. A pause does not end it, and
-neither does a song from the listener's queue. The DJ's songs come in sets of five, and the next set is added when under three are left.
+neither does a song from the listener's queue. The DJ's songs come in sets of five.
+
+- **The next set is made ahead** (`SGDJShow.m`): 10 s after a set begins, the DJ picks the songs of the next one and records its introduction, or at once when under three songs are left. Never more than one set is
+  ahead, and none is made while the music is paused or something else plays. So a set can have been made in vain; its songs can then play later.
+- **It is used** by what comes first. When under three songs are left it goes in the queue. When the listener asks for another set with the DJ button it plays at once. When
+  the session has run out it starts by itself.
+- **It is thrown away** after a request, with another account or other Song match settings, when one of its songs was played meanwhile, and when something else plays. With another language only the introduction is recorded again.
+- **When a session runs out,** as after many quick skips, Spotify goes back to the first song of the session and stops. The other songs then count as still to come, so the queue does not look empty.
+  The mod sees that the player went from playing to stopped without a pause, waits 1 s, and starts the next set. After three such starts with no song heard for 5 s, as with songs that do not load, or when no set is
+  found, a banner says so and the DJ stops. A finished session that Spotify brings back after a launch stays stopped.
 
 Songs the listener queued before the DJ started wait until the session is over. Songs queued during the session play next. For
 example, A and B are queued, the DJ starts with songs 1 to 5, and then the listener queues C:
@@ -1512,13 +1522,16 @@ listener downloads there in one of two sizes. The lookup sends nothing. With the
 With DJ voice on, the DJ introduces each set: it says what the set is, then which song starts it, such as "Here are a few you already know.
 First up, {song} by {artist}." The other songs are not introduced. DJ voice is a switch on the DJ's settings page, off by default.
 
+- **When it is said:** at the change of songs, never in the middle of one. A set that the listener asked for starts with the voice, and the song comes after it. A set that follows by itself has its
+  introduction over the first bars of its song or before the song, as the next point says. It is not said over the end of the song before.
 - **Over the song or before it:** when the sentence ends before the singing starts, by the times in Spotify's lyrics, it is said over the first bars, with
   the music 13 dB lower. Else it is said before the song: Spotify plays the song without sound, and when the sentence is over the mod moves the song back to
   its start and gives it its sound. Many songs need this: of 39 with timed lyrics, 17 sang within 5 s. Without timed lyrics, only a sentence under 5 s is
   said over the song. While the song has no sound, its position on the lock screen and in the lyrics runs on, then goes back to 0.
-- **Waiting for the sentence:** a set that the listener starts begins when its sentence is made, and what plays goes on until then. After 3 s of waiting the
-  set starts without it. If the sentence is then ready within the first 3 s of the song, it is said, before the song if need be. If it is ready later, it is said only when it ends before the singing starts.
-  The sentence of a later set is made when the set is added.
+- **Waiting for the sentence:** mostly it was recorded with the set, ahead of time. Only the first set of a session, a request, and a second press of the DJ button within 10 s have to wait for it: what plays goes on for 2 s
+  at most after the songs were picked. Then the set starts without a sentence, and none is said later. A set that follows by itself can still get its sentence in the first 3 s of its song.
+- **What the log says:** for each sentence, how long it took to get the song's name and its lyrics, and for each part of it the language, the quality of the voice (1 basic, 2 enhanced, 3 premium), and the seconds until the voice was
+  found, until its first sound and until its end. A title in another script is a part of its own.
 - **Starting the speech engine:** a sentence takes 0.2 s when Apple's speech engine runs, and 0.6 to 1.9 s when it has to start first, once over 3 s (2026-12-23). So the mod starts the engine once a launch, when Your Library is opened (the DJ's row is there) or when the DJ is started, whichever comes first.
 - **What ends it:** a pause stops the voice, and the song starts from 0 when it is played again. A skip, another start or a jump in the song stops the voice and gives the
   music its sound. In the first 0.5 s of a sentence a change of song does not stop it, because Spotify sometimes reports another song for a moment at a start (about once in 40). If none of these ends the sentence, the code that mixes the voice into the music (`SpeedPitch.x`) brings the music back 2 s after the last word.
@@ -1592,6 +1605,7 @@ Not run, or only in part:
 - **Playing a playlist from its top for a mood or genre request:** in `harness/vitrine-dj` only.
 - **The voice** is meant to stay silent with VoiceOver and in the sleep timer's fade, and to stop at a phone call. None of these was tried. Nor was a set that
   plays on another device, where the voice stays silent; only the harness has that case.
+- **Sets made ahead, and a session that starts again when it has run out** (2026-12-23): in `harness/vitrine-dj` only.
 - **AutoMix,** Spotify's blending of one song into the next: whether it works between the DJ's songs is not known, because it blends nothing in the simulator.
 
 ## DJ queue
