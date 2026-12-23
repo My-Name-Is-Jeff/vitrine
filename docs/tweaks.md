@@ -330,7 +330,8 @@ Shared:
                   (LyricsPiP.h). Started and closed from the player's ⋯
                   (PlayerMenu.m, and a row in SpeedPitchMenu.x's block where the sheet itself shows), offered only for a
                   song with timed lyrics and no video. Start by itself (spotifyglass.lyricsPiP.auto, off) starts it when
-                  Spotify is left with the lyrics open. However it was started, it closes when Spotify comes back to
+                  Spotify is left with the lyrics open: a window is held ready for that from the first play, through any
+                  pause, with nothing running. However it was started, it closes when Spotify comes back to
                   the front. One started from the menu stays when Spotify was in front all along and only the phone was
                   locked: Spotify is then active within 2 s of the unlock. Any later, the phone was unlocked to another app.
                   LyricsPiP.m is an AVPictureInPictureController over a sample buffer display layer, which needs only

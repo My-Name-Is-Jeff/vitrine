@@ -340,6 +340,41 @@ static void locks(void) {
     toggle(NO);
 }
 
+static void held(void) {
+    printf("held ready\n");
+    play(@"song");
+    hold(YES);
+    AVPictureInPictureController *first = controller();
+    check(first.canStartPictureInPictureAutomaticallyFromInline, @"a playing song's lyrics have a window ready");
+    NSInteger made = sg_windows;
+    for (int i = 0; i < 5; i++) {
+        setPaused(YES);
+        if (controller().canStartPictureInPictureAutomaticallyFromInline) check(NO, @"paused, it may not start");
+        setPaused(NO);
+    }
+    check(sg_windows == made && controller() == first, [NSString stringWithFormat:@"five pauses make no other: %ld made", (long)(sg_windows - made)]);
+    check(controller().canStartPictureInPictureAutomaticallyFromInline, @"playing again, it may start");
+    setPaused(YES);
+    NSInteger from = sg_pictures;
+    double (^cpu)(void) = ^{ return clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) / 1e6; };
+    double before = cpu();
+    pass(3);
+    CMTimebaseRef clock = controller() ? ((AVSampleBufferDisplayLayer *)((UIView *)[pip() valueForKey:@"_host"]).layer).controlTimebase : NULL;
+    check(sg_pictures == from && ![pip() valueForKey:@"_timer"] && (!clock || CMTimebaseGetRate(clock) == 0),
+          [NSString stringWithFormat:@"paused, no picture, no timer and a clock that stands: %.1f ms of CPU in 3 s", cpu() - before]);
+    leave();
+    check(!controller().canStartPictureInPictureAutomaticallyFromInline && sg_pictures == from, @"left while paused, it does not start");
+    comeBack();
+    setPaused(NO);
+    pass(0.1);
+    from = sg_pictures;
+    leave();
+    check(controller().canStartPictureInPictureAutomaticallyFromInline && sg_pictures == from + 1, @"left while playing, it may, with a new picture");
+    comeBack();
+    hold(NO);
+    check(!controller(), @"switched off, it goes");
+}
+
 int main(int argc, const char **argv) {
     @autoreleasepool {
         sg_app = [HarnessApp new];
@@ -359,6 +394,7 @@ int main(int argc, const char **argv) {
         NSString *part = argc > 1 ? @(argv[1]) : nil;
         if (!part || [part isEqualToString:@"lyrics"]) lyrics();
         if (!part || [part isEqualToString:@"locks"]) locks();
+        if (!part || [part isEqualToString:@"held"]) held();
     }
     printf(failures ? "FAILED: %d\n" : "all passed\n", failures);
     return failures ? 1 : 0;

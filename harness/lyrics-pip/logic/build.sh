@@ -1,5 +1,5 @@
 #!/bin/sh
-# build.sh [lyrics|locks]: builds main.m against LyricsPiP.m as a Mac Catalyst binary and runs that part, or
+# build.sh [lyrics|locks|held]: builds main.m against LyricsPiP.m as a Mac Catalyst binary and runs that part, or
 # all. No simulator, window or sound. SRC=<path> takes another checkout's tweak/Sources, to see a check fail before its fix.
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)

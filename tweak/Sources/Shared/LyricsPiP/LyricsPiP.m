@@ -269,27 +269,29 @@ static UIWindow *spotifysWindow(void) {
 #pragma mark - starting by itself
 
 - (BOOL)waits {
-    return SGFlag(SGKeyLyricsPiPAuto, NO) && _lyrics && SGPlayerIsOpen() && !self.paused && timedLines() && !SGPlayerVideoShowing();
+    return SGFlag(SGKeyLyricsPiPAuto, NO) && _lyrics && SGPlayerIsOpen() && timedLines() && !SGPlayerVideoShowing();
 }
 
 // With the switch on, a window is held ready while the player is open, as the system starts only one that is
-// there before Spotify leaves; it has one picture and no timer until then. A video gets the window: it closes this one
-// while Spotify is in front. In the background it stays, since the video's own cannot come up there any more.
+// there before Spotify leaves; it has one picture and no timer until then. It is made as the song plays and kept through
+// a pause, which only keeps the system from starting it: making one lays a picture out and blurs a cover. A video gets
+// the window: it closes this one while Spotify is in front. In the background it stays, since the video's own cannot
+// come up there any more.
 - (void)settle {
     if (_asked || _up) {
         if (!_behind && SGPlayerVideoShowing()) _up ? [_pip stopPictureInPicture] : [self end];
         return;
     }
     if (_behind) return;
-    BOOL waits = self.waits;
-    if (waits && !_pip) [self prepare];
+    BOOL waits = self.waits, paused = self.paused;
+    if (waits && !_pip && !paused) [self prepare];
     if (!waits && _pip) [self end];
-    _pip.canStartPictureInPictureAutomaticallyFromInline = waits;
+    _pip.canStartPictureInPictureAutomaticallyFromInline = waits && !paused;
 }
 
 - (void)leaving {
     [self settle];
-    if (!_pip || _up || _asked) return;
+    if (!_pip || _up || _asked || self.paused) return;
     _pip.canStartPictureInPictureAutomaticallyFromInline = _lyrics.window != nil;
     [self setClock];
     [self draw];

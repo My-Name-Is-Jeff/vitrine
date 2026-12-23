@@ -20,12 +20,12 @@ which says nothing about a phone.
 `logic/` runs the tweak's own `LyricsPiP.m` on the Mac, with a system window, a lock state, a player and lyrics of its
 own. Nothing comes on screen and nothing plays, so it needs no simulator:
 
-    logic/build.sh [lyrics | locks]
+    logic/build.sh [lyrics | locks | held]
 
 `lyrics` counts how often a song without lyrics is asked for, and has a lost request made again. `locks` locks the
 phone over Spotify and unlocks it to Spotify or to another app, with a window started from the menu and one the system
-started. `SRC=<path to another
-tweak/Sources>` runs the checks against that checkout, to see one fail before its fix.
+started. `held` counts the windows made while one is held ready over pauses, and has nothing run in a pause.
+`SRC=<path to another tweak/Sources>` runs the checks against that checkout, to see one fail before its fix.
 
 ## The window
 
