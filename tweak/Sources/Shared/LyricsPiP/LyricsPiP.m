@@ -25,7 +25,7 @@ static const NSInteger kStepMs = 66;
 // While the player says no position, look again this soon.
 static const NSTimeInterval kNoPosition = 0.25;
 // How long the system gets to say that a window is possible before the start is given up.
-static const NSTimeInterval kGiveUp = 6;
+static const NSTimeInterval kGiveUp = 6, kAskAgain = 0.1;
 // The player takes a moment to do as it is told: for this long the window goes by what it was told.
 static const NSTimeInterval kTold = 1.5;
 // The first picture's width, before the window says how large it is drawn, and the most and least drawn.
@@ -153,7 +153,7 @@ static NSArray<SGKaraokeLine *> *timedLines(void) {
     _pip = [[AVPictureInPictureController alloc] initWithContentSource:
         [[AVPictureInPictureControllerContentSource alloc] initWithSampleBufferDisplayLayer:layer playbackDelegate:self]];
     _pip.delegate = self;
-    for (NSString *path in @[@"pictureInPicturePossible", @"pictureInPictureSuspended"]) [_pip addObserver:self forKeyPath:path options:0 context:NULL];
+    [_pip addObserver:self forKeyPath:@"pictureInPictureSuspended" options:0 context:NULL];
 }
 
 // The window flies out of the layer's place, and back to it.
@@ -168,7 +168,7 @@ static NSArray<SGKaraokeLine *> *timedLines(void) {
     _timer = nil;
     AVPictureInPictureController *pip = _pip;
     _pip = nil;   // first: what it still calls is then known as late
-    for (NSString *path in @[@"pictureInPicturePossible", @"pictureInPictureSuspended"]) [pip removeObserver:self forKeyPath:path];
+    [pip removeObserver:self forKeyPath:@"pictureInPictureSuspended"];
     pip.delegate = nil;
     pip.contentSource = nil;
     [_host removeFromSuperview];
@@ -197,11 +197,17 @@ static NSArray<SGKaraokeLine *> *timedLines(void) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kGiveUp * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         if (pip == self->_pip && self->_asked) [self failed:nil];
     });
-    [self startIfPossible];
+    [self start];
 }
 
-- (void)startIfPossible {
-    if (_asked && !_up && _pip.pictureInPicturePossible) [_pip startPictureInPicture];
+// One just made can say that it is possible and still refuse without a word, so it is asked until it comes up.
+- (void)start {
+    if (!_asked) return;
+    AVPictureInPictureController *pip = _pip;
+    if (pip.pictureInPicturePossible) [pip startPictureInPicture];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kAskAgain * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (pip == self->_pip) [self start];
+    });
 }
 
 - (void)failed:(NSError *)error {
@@ -214,7 +220,6 @@ static NSArray<SGKaraokeLine *> *timedLines(void) {
 - (void)observeValueForKeyPath:(NSString *)path ofObject:(id)object change:(NSDictionary *)change context:(void *)context {
     dispatch_async(dispatch_get_main_queue(), ^{
         if (object != self->_pip) return;
-        [self startIfPossible];
         [self sync];
     });
 }
