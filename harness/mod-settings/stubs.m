@@ -94,6 +94,7 @@ PAGE(SGLanguagePage) PAGE(SGRLibrarySettingsPage)
 NSString *SGLanguageSummary(void) { return @"English"; }
 SGModSection *SGDJLabsSection(void) { return SGSection(nil, @[]); }
 SGModSection *SGDJSettingsSection(void) { return SGSection(nil, @[]); }
+SGModSection *SGVitrineDJSettingsSection(void) { return SGSection(nil, @[]); }
 NSArray<NSString *> *SGDSPSettingsSearchTerms(void) { return @[]; }
 NSArray<NSString *> *SGRNavbarSearchTerms(void) { return @[]; }
 void SGPlayerRememberSpeedPitchChanged(BOOL on) {}
@@ -103,6 +104,10 @@ void SGHapticAddonShareSoon(void) {}
 BOOL SGHapticEverywhereOffered(void) { return NO; }
 BOOL SGHapticRelayAvailable(void) { return NO; }
 void SGHapticRelaySendLockArt(void) {}
+// Shared/LyricsPiP: the row without its page.
+BOOL SGKaraokeRuns(void) { return YES; }
+SGModRow *SGLyricsPiPSettingsRow(void) { return SGPageRow(@"Lyrics in Picture in Picture", ^UIViewController *{ return blank(@"SGLyricsPiPPage"); }); }
+
 // What the Kit's glass asks the rest of the redesign for.
 UIColor *SGRAccentColor(void) { return SGGreen(); }
 void SGRHoldClear(UIView *view) {}

@@ -29,7 +29,8 @@ SGModRow *SGLyricsDelayRow(void);
 #define SGKeyLyricsRomanised @"spotifyglass.lyricsRomanised"
 // Shows the line in Latin letters in place of the original script, instead of under it.
 #define SGKeyLyricsRomanisedReplace @"spotifyglass.lyricsRomanisedReplace"
-// Posted on main when a switch of what the redesign's lyrics view draws flips: it redraws its lines.
+// Posted on main when what the redesign's lyrics view draws of a line changes, a switch or the order of its texts: it
+// redraws its lines, and so does the Picture in Picture window.
 extern NSNotificationName const SGLyricsDisplayDidChangeNotification;
 @class SGKaraokeLine;
 // Romanise.m: the text in Latin letters, offline; nil where it has no letter of another script, or
@@ -202,7 +203,8 @@ BOOL SGKaraokeLooking(NSString *trackID);
 // `use` runs at once when one has been seen, else with the first. Never logged or stored. Main queue.
 void SGSpclientHeaders(void (^use)(NSDictionary<NSString *, NSString *> *headers));
 // Asks spclient for a track's lyrics once, with the headers of Spotify's own requests, for when no
-// page of Spotify's has asked for them, e.g. with the app in the background.
+// page of Spotify's has asked for them, e.g. with the app in the background. May be called from inside
+// SGKaraokeLinesKeptNotification: a track nothing was found for is not looked up again for a few seconds.
 void SGKaraokeRequestLyrics(NSString *trackID);
 // Whether lyrics are caught and kept in this launch: something read them when Spotify started.
 BOOL SGKaraokeRuns(void);

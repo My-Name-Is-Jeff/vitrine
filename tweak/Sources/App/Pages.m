@@ -12,6 +12,7 @@
 #import "Shared/ArtistBlock/ArtistBlock.h"
 #import "Shared/Gestures/Gestures.h"
 #import "Shared/Lyrics/Lyrics.h"
+#import "Shared/LyricsPiP/LyricsPiP.h"
 #import "Shared/LyricsMeanings/Meanings.h"
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "Shared/Player/PlayerSettings.h"
@@ -23,6 +24,8 @@
 #import "Native/Player/NowPlaying.h"
 #import "Shared/LiveActivity/LiveActivity.h"
 #import "Shared/Lossless/SGLossless.h"
+#import "Shared/VitrineDJ/SGDJMatches.h"
+#import "Shared/VitrineDJ/VitrineDJ.h"
 #import "Redesigned/Lyrics/LyricsText.h"
 #import "Redesigned/Lyrics/LyricsLook.h"
 #import "Redesigned/Navbar/Navbar.h"
@@ -148,7 +151,11 @@ static UIViewController *lyricsPage(void) {
     if (!redesigned) [more insertObject:SGGlassLyricsRow() atIndex:0];
     SGModRow *sing = SGIndexedPageRow(@"Karaoke", ^UIViewController *{ return SGSingSettingsPage(); });
     sing.value = ^NSString *{ return SGSingSummary(); };
-    NSMutableArray<SGModSection *> *sections = [NSMutableArray arrayWithObjects:SGSection(nil, @[SGWithTile(sing, @"music.mic", UIColor.systemRedColor)]),
+    NSMutableArray<SGModRow *> *first = [NSMutableArray arrayWithObject:SGWithTile(sing, @"music.mic", UIColor.systemRedColor)];
+    // In Spotify's own look with nothing on that gets the lyrics, the window has none and is offered nowhere.
+    if (SGKaraokeRuns()) [first addObject:SGWithTile(SGLyricsPiPSettingsRow(), @"pip", UIColor.systemTealColor)];
+    NSMutableArray<SGModSection *> *sections = [NSMutableArray arrayWithObjects:
+                                                SGSection(nil, first),
                                                 SGLyricsSourcesSection(redesigned), nil];
     SGModSection *timing = SGNotedSection(@"Timing", @[SGLyricsDelayRow()],
         @"Every line shows this much later than the song, for Bluetooth headphones that play a little behind the lyrics. Applies at once.");
@@ -179,13 +186,14 @@ UIViewController *SGLyricsSettingsPage(void) {
     return lyricsPage();
 }
 
-// The keys the user brings, in one place: the translators' (the redesign's lyrics), an AI's for them, and Spicy Lyrics'.
+// The keys the user brings, in one place: the translators' (the redesign's lyrics), an AI's for them and Vitrine DJ, and
+// Spicy Lyrics'.
 UIViewController *SGAPIKeysPage(void) {
     NSMutableArray<SGModSection *> *sections = [SGAIKeySections(SGRedesignedUIStored()) mutableCopy];
     [sections addObject:SGSection(@"Lyrics", @[SGSpicyLyricsKeyRow()])];
     [sections addObject:SGNotedSection(nil, @[SGAITimeoutRow()], @"How long an AI or a translator may take to answer.")];
     return [[SGModPage alloc] initWithTitle:@"API keys"
-        intro:@"Your own keys, for lyrics. They stay in this iPhone's Keychain, and a settings backup leaves them out."
+        intro:@"Your own keys, for lyrics and Vitrine DJ. They stay in this iPhone's Keychain, and a settings backup leaves them out."
         sections:sections footer:nil];
 }
 
@@ -251,7 +259,9 @@ UIViewController *SGDJSettingsPage(void) {
         SGKillRow(@"DJ beta badge", @"ios-home-evopage-impl.dj_mdc_beta_badge_enabled"),
     ]];
     NSString *heading = SGRedesignedUIStored() ? @"On Home" : @"Hide on Home";   // the native switches are on to hide
-    NSMutableArray *sections = [NSMutableArray arrayWithArray:@[SGDJSettingsSection(), SGSection(heading, home)]];
+    NSMutableArray *sections = [NSMutableArray arrayWithObject:SGVitrineDJSettingsSection()];
+    [sections addObjectsFromArray:SGDJMatchSettingsSections()];
+    [sections addObjectsFromArray:@[SGDJSettingsSection(), SGSection(heading, home)]];
     SGModSection *labs = SGDJLabsSection();
     if (labs) [sections addObject:labs];
     return [[SGModPage alloc] initWithTitle:@"DJ" intro:SGRestartNote sections:sections footer:nil];
