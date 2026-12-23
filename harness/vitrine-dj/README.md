@@ -30,14 +30,15 @@ It prints each check, and at the end `all passed` or how many failed. Two more c
 
 ## queue.m
 
-When the DJ starts, the listener may have songs queued. They wait behind the DJ's, and Spotify drops them when something else is
-played. `SGDJKeeper.m` stores them and puts them back. `queue.m` runs that file against a stand-in for Spotify's player, on a
+When the DJ starts, the listener may have songs queued. They wait behind the DJ's songs, and Spotify drops them when
+something else is played. `SGDJKeeper.m` stores them and puts them back. `queue.m` runs that file against a stand-in for Spotify's player, on a
 made-up clock, so that waits of many seconds take no time. The stand-in can refuse a command, carry it out late, carry it out and
 never answer, or lose it. It can also be closed at any moment.
 
 The stand-in copies what was seen in Spotify 9.1.90
 ([docs/tweaks.md](../../docs/tweaks.md#playing-and-the-listeners-queue)). Spotify may do more than was seen, so a change to
-`SGDJKeeper.m` also needs a try in Spotify. Two things were never looked at, so half of the random runs below assume one answer and half the other:
+`SGDJKeeper.m` also needs a try in Spotify. Two things were never looked at. The random runs described
+below try each answer to one with each answer to the other:
 
 - whether songs queued by hand since the DJ started are still there after Spotify was closed (those queued before are not)
 - whether Spotify, opened again, gives new songs uids (its ids for the songs in a queue) that earlier ones had
@@ -46,16 +47,17 @@ After some cases written by hand the program makes 32,000 random runs, half of t
 listener starts the DJ, skips, plays an album, queues a song or moves or removes one, or Spotify has a fault, is closed, suspended or woken.
 Then the program compares the songs the listener queued with those that played or are in the queue:
 
-- **The run fails** when a song was lost, or when one came twice in a run with one device.
+- **The run fails** when a song was lost, or when one came twice in a run with one device, apart from the cases below.
 - **It is only counted** when a removed song came back, or when two devices put a song back twice.
-- **It is ignored** when one of two copies of a song was lost, or when a song was queued while the app was suspended and a close dropped
-  it.
+- **It is ignored** when one of two copies of a song was lost, or when a song queued while the app was suspended was lost because
+  Spotify was then closed.
 
-What is counted or ignored is under "Known limits" in docs/tweaks.md: the code cannot know better in these cases. A command that is carried
-out after 15 s can also double a song; only the cases written by hand do that.
+What is counted or ignored is under "Known limits" in docs/tweaks.md: in these cases the code never saw what
+happened to the song. A command that is carried out after more than 15 s can also double a song. The random runs have no such command, only
+the cases written by hand do.
 
 Each run has a number, its `seed`, and is the same every time the program is started. For the first few that fail, the program prints the
-seed, the songs that were lost (`-x` for the song x) or doubled (`+x`), and the steps as numbers. The function `random_` in `queue.m` says what
+seed, the songs that were lost (`-x` for the song named x) or doubled (`+x`), and the steps as numbers. The function `random_` in `queue.m` says what
 each number does. To run one seed alone, change the first loop in `random_`: `for (int seed = 19; seed < 20; seed++)`.
 
 ## requests.json

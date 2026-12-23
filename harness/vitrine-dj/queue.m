@@ -736,7 +736,7 @@ static void random_(int rounds, How how) {
         BOOL gone = NO, more = NO, again = NO;
         for (NSString *song in [NSSet setWithArray:[owed arrayByAddingObjectsFromArray:out.allObjects]]) {
             NSUInteger has = [there countForObject:song], should = [wanted countForObject:song];
-            if (!has && should && ![doubled containsObject:song] && !(core.dropsHand && [unseen containsObject:song])) { gone = YES; [bad addObject:[@"-" stringByAppendingString:song]]; }
+            if (!has && should && (should > 1 || ![doubled containsObject:song]) && !(core.dropsHand && [unseen containsObject:song])) { gone = YES; [bad addObject:[@"-" stringByAppendingString:song]]; }
             else if (has > should && [out containsObject:song]) { again = YES; }
             else if (has > should) { more = YES; [bad addObject:[@"+" stringByAppendingString:song]]; }
         }
