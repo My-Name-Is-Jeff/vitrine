@@ -1395,7 +1395,7 @@ In a test of 101 requests (2026-12-22), a language model judged that on average 
 
 ### Playing, and the listener's queue
 
-A session runs from the start of the DJ until Spotify plays from another address, such as an album. A pause does not end it, and
+A session runs from the start of the DJ until something else is started, such as an album. A pause does not end it, and
 neither does a song from the listener's queue. The DJ's songs come in sets of five, and the next set is added when under three are left.
 
 Songs the listener queued before the DJ started wait until the session is over. Songs queued during the session play next. For
@@ -1409,9 +1409,9 @@ example, A and B are queued, the DJ starts with songs 1 to 5, and then the liste
 The mod writes the queue in this order when the session starts, for each new set, and after Spotify was closed. Songs that Spotify
 adds by itself when a queue runs out (autoplay) come last. When the listener drags one of their songs above the DJ's, it counts as queued during the session.
 
-Without more work, A and B would be lost. Once the mod has written the queue, Spotify treats them as part of the session and not as songs queued by hand.
-It drops them when it is closed. When the session ends, 9.1.90 drops them too, and 9.2.10 keeps them as songs of the album that was started. So the mod stores the
-listener's songs, those queued before the start and those queued since, and puts them back as songs queued by hand. This stored list is called the **saved queue** below. `SGDJKeeper.m` decides
+The mod also stores the listener's songs, because Spotify can drop them. Once the mod has written the queue, Spotify treats A and B as part of the session and not as songs queued by hand.
+When Spotify is closed, it drops them. When the session ends, 9.1.90 drops them too, and 9.2.10 keeps them as songs of the album that was started. So the mod stores
+the songs queued before the start and those queued since, and puts them back as songs queued by hand. This stored list is called the **saved queue** below. `SGDJKeeper.m` decides
 what to store and what to change, and keeps the list in the app's preferences (`spotifyglass.vitrineDJ.queues`, which no settings page shows). `PlayerQueue.x` sends the changes to Spotify's player, the class `SPTEsperantoPlayer`.
 
 - **A session starts** with `playContext:options:` on Spotify's player. This takes the address (URI) of what to play, such as an
@@ -1422,11 +1422,10 @@ what to store and what to change, and keeps the list in the app's preferences (`
   session's address. Songs that it puts back during a session get a uid that begins with `vitrine-`, by which it knows them later. All other uids come from Spotify.
 - **After the session** the mod adds the songs of the saved queue that were not played, in their order, with the player's `addToQueue:`. Before that it takes
   the DJ's songs out, because Spotify can keep those when something else starts. The listener's songs that Spotify kept are taken out in the same write, so that
-  each is there once. Only `addToQueue:` makes a song count as queued by hand: `setQueue:` cannot, because Spotify 9.2.10 ignores a change of the song's `provider`,
-  the field that says so.
-- **The mod waits until the queue is complete.** When something else starts, it reads the queue 1 s after the queue's last change. When there are exactly three
-  songs, it waits until 4 s after that start. The reason is that Spotify first reports three songs of the queue at most, and the rest up to about 1 s
-  later (9.2.10, 2026-12-23). A change made from the short list would leave the DJ's songs behind those three in the queue, and add the listener's songs behind them a second time.
+  each is there once. Only `addToQueue:` makes a song count as queued by hand. With `setQueue:`, Spotify 9.2.10 ignores a change of `provider`,
+  the field that says who queued a song.
+- **The mod waits until the queue is complete.** When something else starts, Spotify first reports three songs of the queue at most, and the rest up to about 1 s
+  later (9.2.10, 2026-12-23). So the mod reads the queue 1 s after its last change, and if there are exactly three songs then, it waits until 4 s after that start. A change made from the short list would leave the DJ's songs behind those three in the queue, and add the listener's songs behind them a second time.
 - **A tap on a song in the queue** plays it and drops the songs before it. The listener's songs from before the start wait behind the DJ's, so a tap on one of them drops the
   rest of the set, and the mod adds the next set at once.
 - **When Spotify is closed and opened during a session,** Spotify brings the session back,
@@ -1439,7 +1438,7 @@ Special cases:
   Spotify's queue after the session. A song can also be missing from Spotify's queue because the mod has not put it back yet. So when the
   listener edits the queue during a session, a missing song counts as taken out only if it was there just before the edit. It then leaves
   the saved queue at once, since Spotify can be closed the next moment.
-- **Accounts:** each account has its own saved queue, so songs of one are never put in the queue of another. In the setting, each
+- **Accounts:** each account has its own saved queue, so songs of one are never put in the queue of another. In the preferences, each
   saved queue is stored under a part of a hash of the user name, not under the name. After a log-out the mod leaves the queue alone until Spotify says who is signed in.
   What the DJ learned about the playlists it picks from, and the list of the last 300 songs (see "Which songs play"), are shared by all accounts on the phone.
 - **When the DJ does not start:** the saved queue has to be stored before the DJ plays, so the mod first needs the account and Spotify's complete queue. While the
@@ -1472,8 +1471,8 @@ Special cases:
 
 ### Song match
 
-Without Song match, the DJ plays the first songs of the playlists found for a request, and any five songs of a radio. With it, the DJ first looks
-up how well those songs go together, in a file on the phone. Nothing about the songs is sent anywhere.
+Song match is a switch on the DJ's settings page, off by default. With it, the DJ picks songs that go together. It looks them up in a file on the phone, which the
+listener downloads there in one of two sizes. The lookup sends nothing. With the switch off, the DJ plays the first songs of the playlists found for a request, and any five songs of a radio.
 
 - **The file** holds 64 numbers for each song. Songs that people put in the same playlists have similar numbers. They come from
   [Embeat's Track2Vec](https://huggingface.co/GD-Studio/embeat-track2vec) (MIT). `harness/vitrine-dj/song_match.py` makes two files of it: the
@@ -1481,18 +1480,18 @@ up how well those songs go together, in a file on the phone. Nothing about the s
 - **Picking:** the DJ takes the average of the songs it could play, leaves out the quarter farthest from it, and takes the average again. A request then plays
   the songs nearest to that first. A radio plays five at random from its nearest third. A song that is not in the file goes in the middle
   of the order. When the file has fewer than 8 of the songs, the DJ picks as it does without it.
-- **Where it is used:** requests that are answered with playlists, requests for songs like another one, and radios. An artist's songs, an album and one named
-  song are what was asked for already.
+- **Where it is used:** requests that are answered with playlists, requests for songs like another one, and radios. It is not used for an artist's songs, an album or one named
+  song, because the request already says what to play.
 - **Cost:** nothing stays in memory. A match reads the file once: 7 ms with the small file and 14 ms with the large one on a Mac, with about 3 MB of memory while it
   runs. In the simulator it took 31 and 46 ms with the large one.
-- **Does it help?** In a blind test on 2026-12-23, two judges counted how many of five songs fit. 145 sets were compared:
+- **What it improves:** in a blind test on 2026-12-23, two language models counted how many of five songs fit. 145 sets were compared:
 
   | | Without | 500,000 songs | 1 million songs |
   |---|---|---|---|
   | 123 requests | 4.19 | 4.56 | 4.56 |
   | 22 radios of artists | 3.09 | 3.59 | 3.34 |
 
-  The large file is no better than the small one: for radios the difference between them is within chance. So the settings show no quality meter.
+  The large file is no better than the small one: for radios the difference between them is within chance. It only knows more songs. The settings recommend the small one.
 - **The download** comes from the Hugging Face repository [My-Name-Is-Jeff/vitrine-dj](https://huggingface.co/My-Name-Is-Jeff/vitrine-dj), as
   `song-match-500k/songs.vsm` or `song-match-1m/songs.vsm`. The app keeps a file only when its SHA-256 is the one in
   `SGDJMatches.m`. A new run of the script can give other bytes, so a new file needs a new SHA-256 there. On a build with FLEX, a file put in
@@ -1512,7 +1511,7 @@ First, {song} by {artist}." The other songs are not introduced. DJ voice is a sw
   The sentence of a later set is made when the set is added.
 - **Starting the speech engine:** a sentence takes 0.2 s when Apple's speech engine runs, and 0.6 to 1.9 s when it has to start first, once over 3 s (2026-12-23). So the mod starts the engine once a launch, when Your Library is opened (the DJ's row is there) or when the DJ is started, whichever comes first.
 - **What ends it:** a pause stops the voice, and the song starts from 0 when it is played again. A skip, another start or a jump in the song stops the voice and gives the
-  music its sound. In the first 0.5 s of a sentence a change of song does not stop it, because Spotify sometimes reports another song for a moment at a start (about once in 40). If nothing else does, the code that mixes the voice into the music (`SpeedPitch.x`) brings the music back 2 s after the last word.
+  music its sound. In the first 0.5 s of a sentence a change of song does not stop it, because Spotify sometimes reports another song for a moment at a start (about once in 40). If none of these ends the sentence, the code that mixes the voice into the music (`SpeedPitch.x`) brings the music back 2 s after the last word.
 - **When it is silent:** with VoiceOver, in the sleep timer's fade, and while the mod's Karaoke or Stage is on or its Lossless is switched on, since the voice was
   not tested with those three. Also when the sentence could not be made, or the song plays on another device. The log then has the line
   "a set is not announced" with the reason, or "the sentence ends" when the voice was stopped.
@@ -1555,7 +1554,7 @@ was not heard, and nothing added since was run on an iPhone.
 | Radios of artists and songs come after Familiar sets, with a sentence that names the artist or song | not run | works |
 | Song match: both files download from Hugging Face, are checked, and can be removed | not run | works |
 | Song match: pause and resume of a download, and a request and a radio picked with the file of 1 million songs | not run | works, with the files on a test server on the Mac |
-| The voice introduces a set, over the first bars or before the song | not run with the current code | works, not heard |
+| The voice introduces a set, over the first bars or before the song | not run | works, not heard |
 | A pause, a skip, a new start or a jump in the song ends the voice, and the music is back | not run | works |
 | The listener's queue comes back, in order and with no song twice, when an album is played after the DJ | works | works |
 | The listener's queue comes back when Spotify was closed and opened while the DJ played | works | works |
