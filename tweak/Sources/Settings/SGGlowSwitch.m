@@ -151,6 +151,11 @@ static CAFilter *newBlur(CGFloat radius) {
     [self setNeedsLayout];
 }
 
+- (void)setStill:(BOOL)still {
+    _still = still;
+    [self updateMotion];
+}
+
 - (void)paint {
     BOOL bright = self.bright;
     _wash.opacity = bright ? 0.3 : 0.16;
@@ -160,7 +165,7 @@ static CAFilter *newBlur(CGFloat radius) {
 }
 
 - (void)updateMotion {
-    BOOL moving = self.window && !UIAccessibilityIsReduceMotionEnabled();
+    BOOL moving = self.window && !self.still && !UIAccessibilityIsReduceMotionEnabled();
     for (CAGradientLayer *colors in @[_rimColors, _glowColors, _washColors]) {
         if (!moving) {
             [colors removeAnimationForKey:kTurnKey];

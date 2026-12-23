@@ -1740,5 +1740,6 @@ const char *const SGLanguage_zh_Hans[] = {
     "Trim silence", "修剪静音",
     "Shorten long pauses in podcasts and audiobooks", "缩短播客和有声书中的长停顿",
     "A short pause always stays. Does nothing for music, while Karaoke is on or on another device.", "总会保留短暂的停顿。对音乐、开启 Karaoke 时或在其他设备上播放时不起作用。",
+    "New version", "新版本",
     0,
 };

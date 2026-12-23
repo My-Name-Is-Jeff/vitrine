@@ -1740,5 +1740,6 @@ const char *const SGLanguage_ja[] = {
     "Trim silence", "無音を短縮",
     "Shorten long pauses in podcasts and audiobooks", "ポッドキャストとオーディオブックの長い間を短くします",
     "A short pause always stays. Does nothing for music, while Karaoke is on or on another device.", "短い間は必ず残ります。音楽、カラオケがオンのとき、ほかのデバイスでの再生には効果がありません。",
+    "New version", "新しいバージョン",
     0,
 };

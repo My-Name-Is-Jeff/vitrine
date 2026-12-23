@@ -1740,5 +1740,6 @@ const char *const SGLanguage_nl[] = {
     "Trim silence", "Stiltes inkorten",
     "Shorten long pauses in podcasts and audiobooks", "Maak lange pauzes in podcasts en audioboeken korter",
     "A short pause always stays. Does nothing for music, while Karaoke is on or on another device.", "Een korte pauze blijft altijd. Doet niets bij muziek, als Karaoke aanstaat of op een ander apparaat.",
+    "New version", "Nieuwe versie",
     0,
 };

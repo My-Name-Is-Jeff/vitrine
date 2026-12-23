@@ -1741,5 +1741,6 @@ const char *const SGLanguage_ru[] = {
     "Trim silence", "Сокращать тишину",
     "Shorten long pauses in podcasts and audiobooks", "Укорачивать долгие паузы в подкастах и аудиокнигах",
     "A short pause always stays. Does nothing for music, while Karaoke is on or on another device.", "Короткая пауза всегда остаётся. Не действует для музыки, при включённом Караоке и на другом устройстве.",
+    "New version", "Новая версия",
     0,
 };

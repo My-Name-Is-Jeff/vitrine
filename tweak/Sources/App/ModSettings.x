@@ -168,7 +168,7 @@ static UIViewController *modSettingsPage(void) {
     [sections addObject:SGSection(@"Outside Spotify", outside)];
 
     SGModRow *about = pageRow(@"About", @"info.circle", SGColorRGB(0x7D7D81), ^UIViewController *{ return SGAboutPage(); });
-    about.value = ^NSString *{ return @(SG_VERSION); };
+    about.value = ^NSString *{ return SGUpdateVersion() ? SGUpdateStatus() : @(SG_VERSION); };
     [sections addObjectsFromArray:@[
         SGSection(@"Advanced", @[
             pageRow(@"Premium, ads & privacy", @"hand.raised.fill", UIColor.systemBlueColor, ^UIViewController *{ return SGAdsSettingsPage(); }),
@@ -263,7 +263,7 @@ static UIView *rowChevron(void) {
 }
 
 // The row above Account in Spotify's settings list, description, chevron and all, or the first of the side drawer's: there a pill around its
-// text with the rainbow of Redesigned UI's switch, and "Update" at its end while GitHub has a newer release. The pill
+// text with the rainbow of Redesigned UI's switch, and "New version" at its end while GitHub has a newer release. The pill
 // starts at the edge of the drawer's profile card (8pt in), and the mark and title stand in the columns of Spotify's
 // rows (x 16 and 52; measured on 9.2.10).
 @interface SGModSettingsRow : UIControl
@@ -312,12 +312,12 @@ static UIView *rowChevron(void) {
     _track.fillColor = SGColorRGB(0x141414).CGColor;
     [_pill.layer addSublayer:_track];
     _ring = [SGGlowRing new];
-    _ring.bright = YES;
+    _ring.still = YES;
     _ring.washBlur = 12;
     [_pill addSubview:_ring];
     [self insertSubview:_pill atIndex:0];
     _badge = [UILabel new];
-    _badge.text = SGL(@"Update");
+    _badge.text = SGL(@"New version");
     _badge.font = [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
     _badge.textColor = UIColor.blackColor;
     _badge.textAlignment = NSTextAlignmentCenter;

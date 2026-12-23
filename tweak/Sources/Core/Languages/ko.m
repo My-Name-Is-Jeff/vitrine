@@ -1740,5 +1740,6 @@ const char *const SGLanguage_ko[] = {
     "Trim silence", "무음 줄이기",
     "Shorten long pauses in podcasts and audiobooks", "팟캐스트와 오디오북의 긴 공백 줄이기",
     "A short pause always stays. Does nothing for music, while Karaoke is on or on another device.", "짧은 공백은 항상 남아요. 음악, Karaoke가 켜져 있을 때, 다른 기기에서는 작동하지 않아요.",
+    "New version", "새 버전",
     0,
 };

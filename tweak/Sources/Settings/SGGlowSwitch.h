@@ -5,7 +5,7 @@
 //
 // It answers isOn and sends UIControlEventValueChanged the way a UISwitch does, so a page treats both
 // alike. The rainbow is a view of its own, SGGlowRing, which the pill of the side drawer's Vitrine settings row wears
-// too (App/ModSettings.x). It stops circling under Reduce Motion, and the glow is left out under Reduce Transparency.
+// too (App/ModSettings.x), standing still. It stops circling under Reduce Motion, and the glow is left out under Reduce Transparency.
 // Threading: main thread only.
 #import <UIKit/UIKit.h>
 
@@ -16,6 +16,8 @@
 @property (nonatomic, getter=isBright) BOOL bright;   // full, as on the switch when on; NO, the default, is softer
 // Melts the wash's colors together, 0 by default: with no knob over it the wash shows the point its colors turn about.
 @property (nonatomic) CGFloat washBlur;
+// The colors stand still, NO by default: for a ring people pass often, where each turning frame draws the blur again.
+@property (nonatomic, getter=isStill) BOOL still;
 @end
 
 @interface SGGlowSwitch : UIControl

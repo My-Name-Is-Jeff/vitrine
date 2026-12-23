@@ -1740,5 +1740,6 @@ const char *const SGLanguage_fr[] = {
     "Trim silence", "Réduire les silences",
     "Shorten long pauses in podcasts and audiobooks", "Raccourcir les longues pauses des podcasts et livres audio",
     "A short pause always stays. Does nothing for music, while Karaoke is on or on another device.", "Une courte pause reste toujours. Sans effet sur la musique, quand Karaoke est activé ou sur un autre appareil.",
+    "New version", "Nouvelle version",
     0,
 };

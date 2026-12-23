@@ -1740,5 +1740,6 @@ const char *const SGLanguage_vi[] = {
     "Trim silence", "Cắt khoảng lặng",
     "Shorten long pauses in podcasts and audiobooks", "Rút ngắn các khoảng nghỉ dài trong podcast và sách nói",
     "A short pause always stays. Does nothing for music, while Karaoke is on or on another device.", "Luôn giữ lại một khoảng nghỉ ngắn. Không có tác dụng với nhạc, khi Karaoke đang bật hoặc trên thiết bị khác.",
+    "New version", "Phiên bản mới",
     0,
 };
