@@ -533,7 +533,7 @@ static void runAction(NSString *action) {
         else if ([value isEqualToString:@"chapter"]) {
             NSString *trackURI = SGURIString(state.track.URI);
             BOOL isEpisode = [trackURI hasPrefix:@"spotify:episode:"];
-            if (SGPodcastChapterAt(state, SGKaraokePositionMs()) || (isEpisode && !SGPodcastChaptersForURI(trackURI))) {
+            if (SGPodcastChapterAt(state, SGKaraokePositionMs()) || (isEpisode && !SGPodcastChaptersForURI(trackURI) && !SGPodcastChaptersFailedForURI(trackURI))) {
                 SGSetSleepTimer(SGSleepTimerEndOfChapter, 0);
             } else {
                 SGSetSleepTimer(SGSleepTimerEndOfTrack, 0);

@@ -8,28 +8,22 @@
 #import "Headers/SPTPlayer.h"
 #import "Shared/AdBlock/Protobuf.h"
 #import "Shared/Lyrics/Lyrics.h"
-#import "Shared/LyricsSources/LyricsSources.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/PodcastChapters.h"
+#import "Shared/SpotifyMetadata/SpotifyMetadata.h"
 
 NSNotificationName const SGPodcastChaptersDidLoadNotification = @"SGPodcastChaptersDidLoadNotification";
 
-static NSString *const kExtendedMetadataURL = @"https://spclient.wg.spotify.com/extended-metadata/v0/extended-metadata";
 static const NSUInteger kCachedEpisodes = 100;
 static const NSUInteger kRequestTries = 2;
 static const NSTimeInterval kRetryAfter = 3;
 static const NSTimeInterval kFailedCooldown = 10.0;
-static const NSTimeInterval kTimeoutCooldown = 2.0;
 
 // extended_metadata.proto & extension_kind.proto
 static const uint64_t kExtensionPodcastSegments = 4;
 static const uint64_t kExtensionEpisodeV4 = 12;
 static const uint64_t kExtensionPodcastHtmlDescription = 13;
 static const uint64_t kExtensionDisplaySegments = 38;
-static const uint32_t kRequestEntity = 2;
-static const uint32_t kEntityURI = 1;
-static const uint32_t kEntityQuery = 2;
-static const uint32_t kQueryKind = 1;
 
 static const uint32_t kReplyArrays = 2;
 static const uint32_t kArrayHeader = 1;
@@ -414,18 +408,12 @@ static NSArray<SGPodcastChapter *> *tryDescriptionChapters(NSString *text, NSStr
 }
 
 NSData *SGPodcastChaptersRequest(NSString *episodeURI) {
-    NSData *displayQuery = SGPBSerialize(@[SGPBVarint(kQueryKind, kExtensionDisplaySegments)]);
-    NSData *podcastQuery = SGPBSerialize(@[SGPBVarint(kQueryKind, kExtensionPodcastSegments)]);
-    NSData *episodeV4Query = SGPBSerialize(@[SGPBVarint(kQueryKind, kExtensionEpisodeV4)]);
-    NSData *htmlDescQuery = SGPBSerialize(@[SGPBVarint(kQueryKind, kExtensionPodcastHtmlDescription)]);
-    NSData *entity = SGPBSerialize(@[
-        SGPBString(kEntityURI, episodeURI ?: @""),
-        SGPBBytes(kEntityQuery, displayQuery),
-        SGPBBytes(kEntityQuery, podcastQuery),
-        SGPBBytes(kEntityQuery, episodeV4Query),
-        SGPBBytes(kEntityQuery, htmlDescQuery),
+    return SGMetadataRequest(@[episodeURI ?: @""], @[
+        @(kExtensionDisplaySegments),
+        @(kExtensionPodcastSegments),
+        @(kExtensionEpisodeV4),
+        @(kExtensionPodcastHtmlDescription),
     ]);
-    return SGPBSerialize(@[SGPBBytes(kRequestEntity, entity)]);
 }
 
 static NSString *describeFieldsCompact(NSArray<SGPBField *> *fields, NSUInteger limit) {
@@ -613,25 +601,16 @@ static SGLRU<NSString *, NSArray<SGPodcastChapter *> *> *chaptersCache(void) {
     return cache;
 }
 
-static NSMutableDictionary<NSString *, NSMutableArray<void (^)(NSArray<SGPodcastChapter *> *)> *> *waitingMap(void) {
-    static NSMutableDictionary<NSString *, NSMutableArray<void (^)(NSArray<SGPodcastChapter *> *)> *> *map;
+static NSMutableSet<NSString *> *inFlightURIs(void) {
+    static NSMutableSet<NSString *> *set;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        map = [NSMutableDictionary dictionary];
+        set = [NSMutableSet set];
     });
-    return map;
+    return set;
 }
 
 static NSMutableDictionary<NSString *, NSDate *> *failedUntilMap(void) {
-    static NSMutableDictionary<NSString *, NSDate *> *map;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        map = [NSMutableDictionary dictionary];
-    });
-    return map;
-}
-
-static NSMutableDictionary<NSString *, NSDate *> *deferCooldownMap(void) {
     static NSMutableDictionary<NSString *, NSDate *> *map;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
@@ -649,21 +628,16 @@ static BOOL isCoolingDown(NSMutableDictionary<NSString *, NSDate *> *map, NSStri
 }
 
 static void finishFetchOnMain(NSString *episodeURI, NSArray<SGPodcastChapter *> *chapters, BOOL cacheResult) {
+    [inFlightURIs() removeObject:episodeURI];
     if (cacheResult && chapters) {
         chaptersCache()[episodeURI] = chapters;
         [failedUntilMap() removeObjectForKey:episodeURI];
-        [deferCooldownMap() removeObjectForKey:episodeURI];
     } else if (!cacheResult) {
         failedUntilMap()[episodeURI] = [NSDate dateWithTimeIntervalSinceNow:kFailedCooldown];
     }
-    NSArray<void (^)(NSArray<SGPodcastChapter *> *)> *callbacks = [waitingMap()[episodeURI] copy];
-    [waitingMap() removeObjectForKey:episodeURI];
-    for (void (^cb)(NSArray<SGPodcastChapter *> *) in callbacks) {
-        cb(chapters);
-    }
-    if (cacheResult) {
-        [NSNotificationCenter.defaultCenter postNotificationName:SGPodcastChaptersDidLoadNotification object:episodeURI];
-    }
+    [NSNotificationCenter.defaultCenter postNotificationName:SGPodcastChaptersDidLoadNotification
+                                                      object:episodeURI
+                                                    userInfo:cacheResult ? nil : @{@"failed": @YES}];
 }
 
 static BOOL isOfflineError(NSError *error) {
@@ -674,45 +648,27 @@ static BOOL isOfflineError(NSError *error) {
 }
 
 static void askSpotify(NSString *episodeURI, NSUInteger triesLeft) {
-    SGPodcastChapterTrace(@"chapters: waiting headers for %@ (tries=%lu)", episodeURI, (unsigned long)triesLeft);
-    SGSpclientHeaders(^(NSDictionary<NSString *, NSString *> *headers) {
-        NSArray<NSString *> *headerNames = [headers.allKeys sortedArrayUsingSelector:@selector(compare:)];
-        SGPodcastChapterTrace(@"chapters: headers ready (%@)", headerNames.count ? [headerNames componentsJoinedByString:@","] : @"none");
-        NSURL *url = [NSURL URLWithString:kExtendedMetadataURL];
-        NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url];
-        request.HTTPMethod = @"POST";
-        request.timeoutInterval = 10.0;
-        [headers enumerateKeysAndObjectsUsingBlock:^(NSString *name, NSString *value, BOOL *stop) {
-            [request setValue:value forHTTPHeaderField:name];
-        }];
-        [request setValue:@"application/x-protobuf" forHTTPHeaderField:@"Content-Type"];
-        [request setValue:@"application/x-protobuf" forHTTPHeaderField:@"Accept"];
-        [NSURLProtocol setProperty:@YES forKey:SGLyricsOwnRequestKey inRequest:request];
-        request.HTTPBody = SGPodcastChaptersRequest(episodeURI);
-        SGPodcastChapterTrace(@"chapters: requesting %@ (tries=%lu)", episodeURI, (unsigned long)triesLeft);
-
-        [[NSURLSession.sharedSession dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
-            NSInteger status = [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)response).statusCode : 0;
-            BOOL answered = NO;
-            NSArray<SGPodcastChapter *> *chapters = (status == 200 && !error && data.length)
-                ? SGPodcastChaptersInReply(data, episodeURI, &answered)
-                : nil;
-            dispatch_async(dispatch_get_main_queue(), ^{
-                if (answered) {
-                    SGPodcastChapterTrace(@"chapters: %@ reply %ld (%luB) -> %lu chapters", episodeURI, (long)status, (unsigned long)data.length, (unsigned long)chapters.count);
-                    finishFetchOnMain(episodeURI, chapters ?: @[], YES);
-                    return;
-                }
-                if (triesLeft > 1 && !isOfflineError(error) && (status == 0 || status >= 500 || status == 401 || status == 429)) {
-                    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kRetryAfter * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                        askSpotify(episodeURI, triesLeft - 1);
-                    });
-                    return;
-                }
-                SGPodcastChapterTrace(@"chapters: %@ unavailable (status %ld, %luB, %@)", episodeURI, (long)status, (unsigned long)data.length, error.localizedDescription ?: @"");
-                finishFetchOnMain(episodeURI, nil, NO);
-            });
-        }] resume];
+    SGPodcastChapterTrace(@"chapters: requesting %@ (tries=%lu)", episodeURI, (unsigned long)triesLeft);
+    SGSpotifyMetadata(SGPodcastChaptersRequest(episodeURI), ^(NSData *data, NSInteger status, NSError *error) {
+        BOOL answered = NO;
+        NSArray<SGPodcastChapter *> *chapters = (status == 200 && !error && data.length)
+            ? SGPodcastChaptersInReply(data, episodeURI, &answered)
+            : nil;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (answered) {
+                SGPodcastChapterTrace(@"chapters: %@ reply %ld (%luB) -> %lu chapters", episodeURI, (long)status, (unsigned long)data.length, (unsigned long)chapters.count);
+                finishFetchOnMain(episodeURI, chapters ?: @[], YES);
+                return;
+            }
+            if (triesLeft > 1 && !isOfflineError(error) && (status == 0 || status >= 500 || status == 401 || status == 429)) {
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kRetryAfter * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                    askSpotify(episodeURI, triesLeft - 1);
+                });
+                return;
+            }
+            SGPodcastChapterTrace(@"chapters: %@ unavailable (status %ld, %luB, %@)", episodeURI, (long)status, (unsigned long)data.length, error.localizedDescription ?: @"");
+            finishFetchOnMain(episodeURI, nil, NO);
+        });
     });
 }
 
@@ -721,68 +677,21 @@ NSArray<SGPodcastChapter *> *SGPodcastChaptersForURI(NSString *episodeURI) {
     return chaptersCache()[episodeURI];
 }
 
-BOOL SGPodcastChaptersCanDefer(NSString *episodeURI) {
+BOOL SGPodcastChaptersFailedForURI(NSString *episodeURI) {
     if (![episodeURI isKindOfClass:NSString.class] || ![episodeURI hasPrefix:@"spotify:episode:"]) return NO;
-    if (chaptersCache()[episodeURI]) return NO;
-    if (isCoolingDown(failedUntilMap(), episodeURI)) return NO;
-    if (isCoolingDown(deferCooldownMap(), episodeURI)) return NO;
-    return YES;
+    return isCoolingDown(failedUntilMap(), episodeURI);
 }
 
 void SGPodcastChaptersPrefetch(NSString *episodeURI) {
-    SGPodcastChaptersFetch(episodeURI, 0, nil);
-}
-
-void SGPodcastChaptersFetch(NSString *episodeURI, NSTimeInterval timeout,
-                            void (^done)(NSArray<SGPodcastChapter *> *chapters)) {
-    if (![episodeURI isKindOfClass:NSString.class] || ![episodeURI hasPrefix:@"spotify:episode:"]) {
-        if (done) {
-            if ([NSThread isMainThread]) done(nil);
-            else dispatch_async(dispatch_get_main_queue(), ^{ done(nil); });
-        }
-        return;
-    }
-
+    if (![episodeURI isKindOfClass:NSString.class] || ![episodeURI hasPrefix:@"spotify:episode:"]) return;
     void (^runOnMain)(void) = ^{
-        NSArray<SGPodcastChapter *> *cached = chaptersCache()[episodeURI];
-        if (cached) {
-            if (done) done(cached);
-            return;
-        }
-        if (isCoolingDown(failedUntilMap(), episodeURI) && !waitingMap()[episodeURI]) {
-            if (done) done(nil);
-            return;
-        }
-        __block BOOL called = NO;
-        void (^finish)(NSArray<SGPodcastChapter *> *) = ^(NSArray<SGPodcastChapter *> *chapters) {
-            if (called) return;
-            called = YES;
-            if (done) done(chapters);
-        };
-        void (^waiterBlock)(NSArray<SGPodcastChapter *> *) = done ? [finish copy] : nil;
-        if (timeout > 0) {
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(timeout * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                if (waiterBlock) {
-                    [waitingMap()[episodeURI] removeObjectIdenticalTo:waiterBlock];
-                }
-                if (!called && !chaptersCache()[episodeURI]) {
-                    deferCooldownMap()[episodeURI] = [NSDate dateWithTimeIntervalSinceNow:kTimeoutCooldown];
-                }
-                finish(chaptersCache()[episodeURI]);
-            });
-        }
-        NSMutableArray *waiters = waitingMap()[episodeURI];
-        if (waiters) {
-            if (waiterBlock) [waiters addObject:waiterBlock];
-            return;
-        }
-        waiters = [NSMutableArray array];
-        if (waiterBlock) [waiters addObject:waiterBlock];
-        waitingMap()[episodeURI] = waiters;
+        if (chaptersCache()[episodeURI]) return;
+        if (isCoolingDown(failedUntilMap(), episodeURI)) return;
+        if ([inFlightURIs() containsObject:episodeURI]) return;
+        [inFlightURIs() addObject:episodeURI];
         askSpotify(episodeURI, kRequestTries);
     };
-
-    if ([NSThread isMainThread]) runOnMain();
+    if (NSThread.isMainThread) runOnMain();
     else dispatch_async(dispatch_get_main_queue(), runOnMain);
 }
 
@@ -855,30 +764,6 @@ SGPodcastChapter *SGPodcastChapterAt(SPTPlayerState *state, NSInteger positionMs
         }
     }
     return nil;
-}
-
-@interface SGPodcastChapterWatcher : NSObject <SGPlayerStateObserver>
-@end
-
-@implementation SGPodcastChapterWatcher
-- (void)playerStateDidChange:(SPTPlayerState *)state {
-    NSString *uri = SGURIString(state.track.URI);
-    if ([uri hasPrefix:@"spotify:episode:"]) {
-        double dur = [state respondsToSelector:@selector(duration)] ? state.duration : 0;
-        SGPodcastChapterTrace(@"chapters: state track=%@ dur=%.1fs paused=%d", uri, dur, state.isPaused);
-        SGPodcastChaptersPrefetch(uri);
-    }
-}
-@end
-
-__attribute__((constructor)) static void sg_watchPodcastChapters(void) {
-    static SGPodcastChapterWatcher *watcher;
-    watcher = [SGPodcastChapterWatcher new];
-    SGAddPlayerStateObserver(watcher);
-    dispatch_async(dispatch_get_main_queue(), ^{
-        NSString *uri = SGURIString(SGPlayerState().track.URI);
-        if ([uri hasPrefix:@"spotify:episode:"]) SGPodcastChaptersPrefetch(uri);
-    });
 }
 
 NSString *SGPodcastChaptersDiagnosticsText(void) {

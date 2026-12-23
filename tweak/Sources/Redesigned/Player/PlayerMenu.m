@@ -575,7 +575,7 @@ static UIMenu *sleepTimerMenu(void) {
     NSMutableArray<UIMenuElement *> *endChildren = [NSMutableArray array];
     if (isEpisode) {
         if (!SGPodcastChaptersForURI(trackURI)) SGPodcastChaptersPrefetch(trackURI);
-        if (SGPodcastChapterAt(state, positionMsForState(state)) || modMode == SGSleepTimerEndOfChapter) {
+        if (SGPodcastChapterAt(state, positionMsForState(state)) || (modMode == SGSleepTimerEndOfChapter && !SGPodcastChaptersFailedForURI(trackURI))) {
             UIAction *endChapter = [UIAction actionWithTitle:SGL(@"End of Chapter")
                                                        image:symbol(@"bookmark")
                                                   identifier:nil

@@ -11,6 +11,7 @@ extern NSNotificationName const SGPodcastChaptersDidLoadNotification;
 @end
 
 NSArray<SGPodcastChapter *> *SGPodcastChaptersForURI(NSString *episodeURI);
+BOOL SGPodcastChaptersFailedForURI(NSString *episodeURI);
 void SGPodcastChaptersPrefetch(NSString *episodeURI);
 SGPodcastChapter *SGPodcastChapterAt(SPTPlayerState *state, NSInteger positionMs);
 void SGPodcastChapterTrace(NSString *format, ...) NS_FORMAT_FUNCTION(1, 2);

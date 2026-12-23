@@ -29,6 +29,10 @@ static NSDate *sg_end;
 // The track and the context playing when it was set, by URI.
 static NSString *sg_track, *sg_context, *sg_chapterTitle;
 static NSInteger sg_chapterStartMs = -1, sg_chapterEndMs = -1;
+static NSInteger sg_lastChapterPosMs = -1;
+static CFAbsoluteTime sg_lastChapterCheckTime = 0;
+static BOOL sg_lastChapterPaused = NO;
+static double sg_lastChapterSpeed = 1.0;
 static dispatch_source_t sg_timer;
 // Whether this timer's fade has started, so the log says so once.
 static BOOL sg_fading;
@@ -162,28 +166,69 @@ static void stopChecking(void) {
     sg_chapterStartMs = -1;
     sg_chapterEndMs = -1;
     sg_chapterTitle = nil;
+    sg_lastChapterPosMs = -1;
+    sg_lastChapterCheckTime = 0;
+    sg_lastChapterPaused = NO;
+    sg_lastChapterSpeed = 1.0;
     sg_fading = NO;
     sg_gainSet = -1;
 }
 
 static void resolveChapter(SPTPlayerState *state) {
-    if (sg_mode != SGSleepTimerEndOfChapter || sg_chapterEndMs > 0) return;
+    if (sg_mode != SGSleepTimerEndOfChapter) return;
+    NSString *track = SGURIString(state.track.URI);
+    if (sg_track.length && track.length && ![track isEqualToString:sg_track]) return;
     NSInteger position = currentPositionMs(state);
-    SGPodcastChapter *chapter = SGPodcastChapterAt(state, position);
-    if (!chapter) return;
-    double duration = [state respondsToSelector:@selector(duration)] ? state.duration : 0;
-    NSInteger durationMs = duration > 0 ? llround(duration * 1000.0) : 0;
-    NSInteger resolvedEnd = chapter.endMs;
-    if (resolvedEnd <= 0 || (durationMs > chapter.startMs && resolvedEnd > durationMs)) {
-        resolvedEnd = durationMs;
+    CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
+    double speed = ([state respondsToSelector:@selector(playbackSpeed)] && state.playbackSpeed > 0)
+        ? state.playbackSpeed : 1.0;
+
+    if (sg_chapterEndMs > 0 && position >= 0) {
+        BOOL seekedBack = (sg_chapterStartMs > 0 && position + 1500 < sg_chapterStartMs);
+        BOOL seekedForward = NO;
+        if (!seekedBack && position >= sg_chapterEndMs && sg_lastChapterPosMs >= 0) {
+            double dt = sg_lastChapterCheckTime > 0 ? MAX(0.0, now - sg_lastChapterCheckTime) : 0.0;
+            double playDt = sg_lastChapterPaused ? 0.0 : dt;
+            double rate = MAX(speed, sg_lastChapterSpeed > 0 ? sg_lastChapterSpeed : 1.0);
+            double maxAdvance = playDt * rate * 1000.0 + 1200.0;
+            seekedForward = (position - sg_lastChapterPosMs) > maxAdvance;
+        }
+        if (seekedBack || seekedForward) {
+            SGPodcastChapterTrace(@"sleep timer: seeked %@ chapter '%@' (%ldms -> %ldms)",
+                                  seekedBack ? @"back before" : @"past",
+                                  sg_chapterTitle ?: @"", (long)sg_lastChapterPosMs, (long)position);
+            sg_chapterStartMs = -1;
+            sg_chapterEndMs = -1;
+            sg_chapterTitle = nil;
+            sg_fading = NO;
+        }
     }
-    if (resolvedEnd > 0) {
-        sg_chapterStartMs = chapter.startMs;
-        sg_chapterEndMs = resolvedEnd;
-        sg_chapterTitle = chapter.title;
-        SGPodcastChapterTrace(@"sleep timer: locked chapter '%@' [%ld..%ld]ms at %ldms (dur=%.1fs)",
-                              sg_chapterTitle ?: @"", (long)sg_chapterStartMs, (long)sg_chapterEndMs,
-                              (long)position, duration);
+
+    if (sg_chapterEndMs <= 0) {
+        SGPodcastChapter *chapter = SGPodcastChapterAt(state, position);
+        if (chapter) {
+            double duration = [state respondsToSelector:@selector(duration)] ? state.duration : 0;
+            NSInteger durationMs = duration > 0 ? llround(duration * 1000.0) : 0;
+            NSInteger resolvedEnd = chapter.endMs;
+            if (resolvedEnd <= 0 || (durationMs > chapter.startMs && resolvedEnd > durationMs)) {
+                resolvedEnd = durationMs;
+            }
+            if (resolvedEnd > 0) {
+                sg_chapterStartMs = chapter.startMs;
+                sg_chapterEndMs = resolvedEnd;
+                sg_chapterTitle = chapter.title;
+                SGPodcastChapterTrace(@"sleep timer: locked chapter '%@' [%ld..%ld]ms at %ldms (dur=%.1fs)",
+                                      sg_chapterTitle ?: @"", (long)sg_chapterStartMs, (long)sg_chapterEndMs,
+                                      (long)position, duration);
+            }
+        }
+    }
+
+    if (position >= 0) {
+        sg_lastChapterPosMs = position;
+        sg_lastChapterCheckTime = now;
+        sg_lastChapterPaused = state.isPaused;
+        sg_lastChapterSpeed = speed;
     }
 }
 
@@ -432,14 +477,17 @@ void SGSetSleepTimer(SGSleepTimerMode mode, NSTimeInterval seconds) {
         SGAddPlayerStateObserver(wake = [SGSleepTimerWake new]);
         [NSNotificationCenter.defaultCenter addObserverForName:SGPodcastChaptersDidLoadNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
             id loadedURI = note.object;
+            BOOL failed = [note.userInfo[@"failed"] boolValue];
             dispatch_block_t handle = ^{
                 if (sg_mode == SGSleepTimerEndOfChapter && [loadedURI isEqual:sg_track]) {
                     SPTPlayerState *cur = activePlayerAndState(NULL);
                     if ([SGURIString(cur.track.URI) isEqualToString:sg_track]) resolveChapter(cur);
                     if (sg_chapterEndMs <= 0) {
                         NSArray<SGPodcastChapter *> *loaded = SGPodcastChaptersForURI(sg_track);
-                        if (loaded && !loaded.count) {
+                        if (failed || (loaded && !loaded.count)) {
                             sg_mode = SGSleepTimerEndOfTrack;
+                            SGPodcastChapterTrace(@"sleep timer: %@ chapters %@, falling back to end of episode",
+                                                  sg_track, failed ? @"unavailable" : @"empty");
                             SGLog(@"sleep timer: %@ has no chapters, falling back to end of episode", sg_track);
                         }
                     }
@@ -469,10 +517,11 @@ void SGSetSleepTimer(SGSleepTimerMode mode, NSTimeInterval seconds) {
         resolveChapter(state);
         if (sg_chapterEndMs <= 0 && [sg_track hasPrefix:@"spotify:episode:"]) {
             NSArray<SGPodcastChapter *> *known = SGPodcastChaptersForURI(sg_track);
-            if (!known) SGPodcastChaptersPrefetch(sg_track);
-            else if (!known.count) {
+            if (SGPodcastChaptersFailedForURI(sg_track) || (known && !known.count)) {
                 sg_mode = SGSleepTimerEndOfTrack;
                 SGLog(@"sleep timer: %@ has no chapters, falling back to end of episode", sg_track);
+            } else if (!known) {
+                SGPodcastChaptersPrefetch(sg_track);
             }
         }
     }

@@ -374,9 +374,10 @@ static UIFont *defaultOptionFont(void) {
 }
 
 - (void)tapped {
+    BOOL turningOff = (SGSleepTimerCurrentMode() == SGSleepTimerEndOfChapter);
     clearNativeTimer();
-    SGSetSleepTimer(SGSleepTimerEndOfChapter, 0);
-    SGPodcastChapterTrace(@"sheet: End of chapter tapped");
+    SGSetSleepTimer(turningOff ? SGSleepTimerOff : SGSleepTimerEndOfChapter, 0);
+    SGPodcastChapterTrace(@"sheet: End of chapter %@", turningOff ? @"off" : @"on");
     [self.hostVC dismissViewControllerAnimated:YES completion:nil];
 }
 @end
@@ -484,7 +485,7 @@ static void updateChapterRow(UIViewController *vc, BOOL allowLayout) {
     }
 
     SGChapterTimerRow *row = objc_getAssociatedObject(vc, &kRowKey);
-    BOOL shouldShow = isEpisode && (chapter != nil || active);
+    BOOL shouldShow = isEpisode && (chapter != nil || (active && !SGPodcastChaptersFailedForURI(uri)));
     UIScrollView *scroll = (root && (shouldShow || row)) ? scrollViewForVC(vc, root) : nil;
     NSLayoutConstraint *hConst = collectionHeightConstraint(scroll);
 
