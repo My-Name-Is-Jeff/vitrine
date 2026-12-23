@@ -1075,6 +1075,8 @@ const char *const SGLanguage_vi[] = {
     "Split Search when minimized", "Tách Tìm kiếm khi thu gọn",
     "Split tabs", "Tab tách riêng",
     "Split Tabs", "Tab tách riêng",
+    "Start page", "Trang bắt đầu",
+    "The tab Spotify opens on the next time it starts. A link, a notification, a widget or a shortcut still opens its own page. If you hide or remove the tab, Spotify starts on Home.", "Tab mà Spotify mở trong lần khởi động tiếp theo. Liên kết, thông báo, tiện ích hoặc phím tắt vẫn mở trang riêng. Nếu bạn ẩn hoặc gỡ tab đó, Spotify bắt đầu ở Trang chủ.",
     "Sponsor", "Nhà tài trợ",
     "SponsorBlock", "SponsorBlock",
     "Spoof Premium", "Giả Premium",

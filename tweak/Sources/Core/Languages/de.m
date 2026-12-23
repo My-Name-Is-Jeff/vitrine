@@ -1075,6 +1075,8 @@ const char *const SGLanguage_de[] = {
     "Split Search when minimized", "Suche beim Minimieren absetzen",
     "Split tabs", "Geteilte Tabs",
     "Split Tabs", "Geteilte Tabs",
+    "Start page", "Startseite",
+    "The tab Spotify opens on the next time it starts. A link, a notification, a widget or a shortcut still opens its own page. If you hide or remove the tab, Spotify starts on Home.", "Der Tab, mit dem Spotify beim nächsten Start öffnet. Ein Link, eine Mitteilung, ein Widget oder ein Kurzbefehl öffnet weiterhin seine eigene Seite. Wenn du den Tab ausblendest oder entfernst, startet Spotify mit der normalen Startseite.",
     "Sponsor", "Sponsor",
     "SponsorBlock", "SponsorBlock",
     "Spoof Premium", "Spoof Premium",

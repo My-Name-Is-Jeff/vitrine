@@ -1076,6 +1076,8 @@ const char *const SGLanguage_ru[] = {
     "Split Search when minimized", "Отделять Поиск в свёрнутом виде",
     "Split tabs", "Отдельные вкладки",
     "Split Tabs", "Отдельные вкладки",
+    "Start page", "Стартовая страница",
+    "The tab Spotify opens on the next time it starts. A link, a notification, a widget or a shortcut still opens its own page. If you hide or remove the tab, Spotify starts on Home.", "Вкладка, на которой Spotify откроется при следующем запуске. Ссылка, уведомление, виджет или быстрая команда по-прежнему открывают свою страницу. Если скрыть или удалить вкладку, Spotify начнёт с главной.",
     "Sponsor", "Спонсорская вставка",
     "SponsorBlock", "SponsorBlock",
     "Spoof Premium", "Spoof Premium",

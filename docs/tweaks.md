@@ -450,7 +450,13 @@ Shared:
                   Add a Tab sheet (AddTabSheet.m) with the icons a tab can wear, Encore's glyphs or SF Symbols
                   (TabIcons.m). The sheet runs in the simulator in harness/addtab/
                   Which of Spotify's own tabs a tab is comes from its label, looked up in Spotify's string tables, so
-                  a composed bar keeps its order in every language (StockTabs.m, harness/stock-tabs)
+                  a composed bar keeps its order in every language (StockTabs.m, harness/stock-tabs),
+                  the items on the bar found by that identity (BarTabs.m), and the Start page (StartPage.x): the tab
+                  Spotify starts on, tapped the way a finger does as soon as the bar has it, for a tab the user added
+                  once the link dispatcher says the main screen is loaded too. Only the first page of a launch: a scene
+                  that connects with a link, a notification, a user activity or a shortcut drops it for that launch, and
+                  coming back from the background brings no scene. With Home picked its %ctor reads the setting and
+                  installs nothing. A tab not on the bar within 5 s of its first pass leaves Spotify on Home
     Player/       the player's open and close announced (PlayerEvents.x), what the player is doing read through
                   one hook for every feature that wants it (PlayerState.x), the last track played for the settings
                   pages' previews to show when nothing plays (SGLastTrack.m), the lock screen widget's flags, and in the

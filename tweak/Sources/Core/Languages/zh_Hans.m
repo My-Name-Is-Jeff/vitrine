@@ -1075,6 +1075,8 @@ const char *const SGLanguage_zh_Hans[] = {
     "Split Search when minimized", "最小化时拆分搜索",
     "Split tabs", "分开的标签页",
     "Split Tabs", "分开的标签页",
+    "Start page", "起始页",
+    "The tab Spotify opens on the next time it starts. A link, a notification, a widget or a shortcut still opens its own page. If you hide or remove the tab, Spotify starts on Home.", "Spotify 下次启动时打开的标签页。链接、通知、小组件或快捷指令仍会打开各自的页面。如果隐藏或移除该标签页,Spotify 会从首页开始。",
     "Sponsor", "赞助",
     "SponsorBlock", "SponsorBlock",
     "Spoof Premium", "伪装 Premium",

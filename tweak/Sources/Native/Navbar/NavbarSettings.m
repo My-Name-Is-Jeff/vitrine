@@ -3,6 +3,8 @@
 #import "Settings/SGPageStyle.h"
 #import "Navbar.h"
 #import "Shared/Navigation/AddTabSheet.h"
+#import "Shared/Navigation/BarTabs.h"
+#import "Shared/Navigation/StartPage.h"
 #import "Shared/Navigation/StockTabs.h"
 
 // What "Add a tab" offers: URIs Spotify's own router resolves to a page of its own, each with the
@@ -49,6 +51,16 @@ static NSMutableArray<NSMutableDictionary *> *navbarEntries(void) {
         [entries addObject:[@{SGNavbarID: ident, SGNavbarTitle: SGStockTabTitle(ident)} mutableCopy]];
     }
     return entries;
+}
+
+// The tabs the bar shows, as the shared pages list them (BarTabs.h). With Custom navbar off those are Spotify's.
+static NSArray<NSDictionary *> *shownTabs(void) {
+    NSMutableArray<NSDictionary *> *tabs = [NSMutableArray array];
+    BOOL custom = SGEnabled(SGKeyNavbar);
+    for (NSDictionary *entry in navbarEntries()) {
+        if (custom ? ![entry[SGNavbarHidden] boolValue] : !entry[SGNavbarURI]) [tabs addObject:entry];
+    }
+    return tabs;
 }
 
 // A tab of the mod's own carries an identity of its own, so the same page can sit on the bar twice
@@ -141,7 +153,7 @@ typedef NS_ENUM(NSInteger, SGNavbarSection) {
     SGNavbarSectionSwitch,
     SGNavbarSectionTabs,
     SGNavbarSectionAdd,
-    SGNavbarSectionSplit,
+    SGNavbarSectionSplit,   // Split tabs, Start page
     SGNavbarSectionReset,
     SGNavbarSectionCount,
 };
@@ -177,6 +189,12 @@ typedef NS_ENUM(NSInteger, SGNavbarSection) {
     [self.tableView reloadData];
 }
 
+// Start page, pushed from here, changes what its row says.
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    [self reload];
+}
+
 - (void)viewWillLayoutSubviews {
     [super viewWillLayoutSubviews];
     SGFitNote(self.tableView, _intro, 24, 0);
@@ -200,6 +218,7 @@ typedef NS_ENUM(NSInteger, SGNavbarSection) {
 }
 
 - (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section {
+    if (section == SGNavbarSectionSplit) return 2;
     return section == SGNavbarSectionTabs ? (NSInteger)_entries.count : 1;
 }
 
@@ -246,7 +265,8 @@ typedef NS_ENUM(NSInteger, SGNavbarSection) {
             cell.selectionStyle = UITableViewCellSelectionStyleDefault;
             break;
         case SGNavbarSectionSplit:
-            SGFillCell(cell, SGL(@"Split tabs"), SGL(@"Place chosen tabs apart on the right"), nil, @"rectangle.split.2x1");
+            if (path.row == 1) SGFillCell(cell, SGL(@"Start page"), SGStartPageName(shownTabs()), nil, @"house");
+            else SGFillCell(cell, SGL(@"Split tabs"), SGL(@"Place chosen tabs apart on the right"), nil, @"rectangle.split.2x1");
             cell.accessoryView = SGSymbolView(@"chevron.right", 13, UIImageSymbolWeightSemibold, 16);
             cell.selectionStyle = UITableViewCellSelectionStyleDefault;
             break;
@@ -304,7 +324,7 @@ typedef NS_ENUM(NSInteger, SGNavbarSection) {
             [weakSelf reload];
         });
     } else if (path.section == SGNavbarSectionSplit) {
-        [self.navigationController pushViewController:[SGSplitTabsPage new] animated:YES];
+        [self.navigationController pushViewController:path.row == 1 ? SGStartPageSettingsPage(shownTabs()) : [SGSplitTabsPage new] animated:YES];
     } else if (path.section == SGNavbarSectionReset) {
         [self reset];
     }

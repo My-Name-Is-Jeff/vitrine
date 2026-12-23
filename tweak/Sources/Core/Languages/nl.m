@@ -1075,6 +1075,8 @@ const char *const SGLanguage_nl[] = {
     "Split Search when minimized", "Zoeken splitsen bij minimaliseren",
     "Split tabs", "Gesplitste tabs",
     "Split Tabs", "Gesplitste tabs",
+    "Start page", "Startpagina",
+    "The tab Spotify opens on the next time it starts. A link, a notification, a widget or a shortcut still opens its own page. If you hide or remove the tab, Spotify starts on Home.", "Het tabblad waarop Spotify de volgende keer opent. Een link, melding, widget of opdracht opent nog steeds de eigen pagina. Als je het tabblad verbergt of verwijdert, start Spotify op Home.",
     "Sponsor", "Sponsor",
     "SponsorBlock", "SponsorBlock",
     "Spoof Premium", "Spoof Premium",

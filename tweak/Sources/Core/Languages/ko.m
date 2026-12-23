@@ -1075,6 +1075,8 @@ const char *const SGLanguage_ko[] = {
     "Split Search when minimized", "최소화 시 검색 분리",
     "Split tabs", "탭 분할",
     "Split Tabs", "탭 분할",
+    "Start page", "시작 페이지",
+    "The tab Spotify opens on the next time it starts. A link, a notification, a widget or a shortcut still opens its own page. If you hide or remove the tab, Spotify starts on Home.", "다음에 Spotify를 시작할 때 열리는 탭입니다. 링크, 알림, 위젯, 단축어는 그대로 각자의 페이지를 엽니다. 탭을 숨기거나 제거하면 Spotify는 홈에서 시작합니다.",
     "Sponsor", "스폰서",
     "SponsorBlock", "SponsorBlock",
     "Spoof Premium", "Premium 위장",

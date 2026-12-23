@@ -1,0 +1,68 @@
+// Opening the start page: a tap on its tab as soon as the bar has it, the same tap a finger makes. That comes in the
+// layout pass before the bar is first drawn, or right after it. A tab the user added opens a link, so it waits for
+// Spotify's link dispatcher as well.
+#import "Core/SGCore.h"
+#import "BarTabs.h"
+#import "StartPage.h"
+#import "TabItems.h"
+
+// The bar fills up over a few passes. A tab that is not on it this long after the first of them was hidden or removed,
+// and Spotify stays on Home.
+static const CFTimeInterval kWait = 5;
+
+BOOL SGStartPagePending;
+static CFTimeInterval sg_firstPlaced;
+static BOOL sg_linksReady;
+
+static void openTab(void) {
+    if (!SGStartPagePending) return;
+    UIView *item = SGBarTab(SGString(SGKeyStartPage));
+    if (!item || item.hidden) return;
+    if ([item isKindOfClass:UIControl.class] && !sg_linksReady) return;
+    SGStartPagePending = NO;
+    if (isActive(item)) return;
+    SGLog(@"start page: opening %@", labelIn(item).text);
+    [UIView performWithoutAnimation:^{ forwardTap(item); }];
+}
+
+void SGStartPageTabsPlaced(void) {
+    if (!SGStartPagePending) return;
+    if (!sg_firstPlaced) sg_firstPlaced = CACurrentMediaTime();
+    if (CACurrentMediaTime() - sg_firstPlaced > kWait) {
+        SGStartPagePending = NO;
+        SGLog(@"start page: the tab is not on the bar, staying on Home");
+        return;
+    }
+    // Out of the layout pass this is called from: the tap changes the page under it.
+    dispatch_async(dispatch_get_main_queue(), ^{ openTab(); });
+}
+
+%hook _TtC24MusicApp_ContainerWiring20SpotifySceneDelegate
+- (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)options {
+    if (options.URLContexts.count || options.userActivities.count || options.notificationResponse
+        || options.shortcutItem || options.handoffUserActivityType) {
+        SGStartPagePending = NO;
+        SGLog(@"start page: this launch has a page of its own");
+    }
+    %orig;
+}
+%end
+
+%hook SPTLinkDispatcherImplementation
+- (void)setMainUILoaded:(BOOL)loaded {
+    %orig;
+    sg_linksReady = loaded;
+    if (loaded && SGStartPagePending) dispatch_async(dispatch_get_main_queue(), ^{ openTab(); });
+}
+%end
+
+%ctor {
+    NSString *tab = SGString(SGKeyStartPage);
+    if (!tab || [tab isEqualToString:@"tab:home"]) return;
+    SGStartPagePending = YES;
+    %init;
+    SGRequireClasses(@[
+        @"_TtC24MusicApp_ContainerWiring20SpotifySceneDelegate",
+        @"SPTLinkDispatcherImplementation",
+    ]);
+}

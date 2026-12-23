@@ -1075,6 +1075,8 @@ const char *const SGLanguage_fr[] = {
     "Split Search when minimized", "Séparer Rechercher une fois minimisée",
     "Split tabs", "Onglets séparés",
     "Split Tabs", "Onglets séparés",
+    "Start page", "Page de démarrage",
+    "The tab Spotify opens on the next time it starts. A link, a notification, a widget or a shortcut still opens its own page. If you hide or remove the tab, Spotify starts on Home.", "L'onglet sur lequel Spotify s'ouvre au prochain démarrage. Un lien, une notification, un widget ou un raccourci ouvre toujours sa propre page. Si vous masquez ou retirez l'onglet, Spotify démarre sur l'accueil.",
     "Sponsor", "Sponsor",
     "SponsorBlock", "SponsorBlock",
     "Spoof Premium", "Simuler Premium",
