@@ -486,6 +486,7 @@ static Class checkedDelegate(NSString *name) {
 }
 
 %ctor {
+    SGRHomeCheckSavedFeeds();
     ads = SGHidden(SGKeyHideAds);
     premium = SGHidden(SGKeyFakePremium);
     upsells = SGHidden(SGKeyHideUpsells);

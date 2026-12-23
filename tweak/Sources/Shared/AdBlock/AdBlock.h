@@ -54,6 +54,9 @@ NSData *SGStripFeed(NSURL *url, NSData *body, BOOL ads);
 // whether it hides this one, a serialized spotify.casita.v1.resolved.Section of the feed at `url`.
 BOOL SGRHomeHidesFeedSections(NSURL *url);
 BOOL SGRHomeHidesFeedSection(NSData *section);
+// Drops the feeds Spotify saved when they hold previews to hide, or lack ones to show: at launch, before Spotify reads
+// them, in either look.
+void SGRHomeCheckSavedFeeds(void);
 
 // The Premium, ads & privacy page: these switches, the ad flags they lock, telemetry, the counters.
 UIViewController *SGAdsSettingsPage(void);

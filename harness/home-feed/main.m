@@ -6,7 +6,10 @@
 static BOOL redesigned = YES, previews = NO;
 static NSUInteger counted;
 BOOL SGRedesignedUI(void) { return redesigned; }
-BOOL SGHidden(NSString *key) { return [key isEqualToString:@"spotifyglass.redesign.home.previews"] && previews; }
+BOOL SGHidden(NSString *key) {
+    return [key isEqualToString:@"spotifyglass.redesign.home.previews"] ? previews : [NSUserDefaults.standardUserDefaults boolForKey:key];
+}
+void SGSetEnabled(NSString *key, BOOL on) { [NSUserDefaults.standardUserDefaults setBool:on forKey:key]; }
 void SGAdBlockAddCounts(NSString *label, NSUInteger seen, NSUInteger stopped) { counted += stopped; }
 
 static NSURL *at(NSString *path) { return [NSURL URLWithString:[@"https://spclient.example:443" stringByAppendingString:path]]; }
