@@ -1231,6 +1231,33 @@ static void checkBroken(void) {
     while (asked < 20 && SGDSPEngineDropBroken(engine) != -1) asked++;
     CHECK(SGDSPEngineReadStats(engine, false).faults > before && asked == 0, "an effect turned off near the largest float: %d named (20 is for ever)", asked);
     freeAudio(huge);
+
+    // A script growing slowly reaches sizes no sound has long before infinity: it goes off, not the room after it.
+    SGDSPEngineRestart(engine);
+    SGDSPEngineSetConvolver(engine, true, irPath(@"random-4.wav").UTF8String, 0, error, sizeof error);
+    SGDSPEngineSetLiveprog(engine, true, "@init\ng = 1;\n@sample\ng *= 1.0001;\nspl0 *= g;\nspl1 *= g;\n", error, sizeof error);
+    Audio grows = tone(1000, 0.3, 25, kRate, false);
+    int dropped[4] = {-1, -1, -1, -1}, count = 0;
+    for (size_t from = 0; from + kSGDSPEngineBlock <= grows.frames; from += kSGDSPEngineBlock) {
+        Audio part = {.left = grows.left + from, .right = grows.right + from, .frames = kSGDSPEngineBlock};
+        run(engine, part, kPattern1024);
+        int slot = SGDSPEngineDropBroken(engine);
+        if (slot != -1 && count < 4) dropped[count++] = slot;
+    }
+    CHECK(count == 1 && dropped[0] == SlotLiveprog && finiteAndBounded(grows, 0.98856f, &peak), "a script growing slowly before the convolver: %d turned off (%d, %d)", count,
+          dropped[0], dropped[1]);
+    // Replaced while it gives such a block, it is not faded from.
+    SGDSPEngineSetConvolver(engine, false, NULL, 0, error, sizeof error);
+    SGDSPEngineSetLiveprog(engine, true, "@sample\nn += 1;\nn > 2048 ? spl0 = 10^35;\n", error, sizeof error);
+    Audio ending = tone(1000, 0.3, 2048 / kRate, kRate, false), fresh = tone(1000, 0.3, 2048 / kRate, kRate, false);
+    run(engine, ending, kPattern1024);
+    SGDSPEngineSetLiveprog(engine, true, "@sample\nspl0 *= 0.5;\n", error, sizeof error);
+    run(engine, fresh, kPattern1024);
+    CHECK(SGDSPEngineDropBroken(engine) == -1 && finiteAndBounded(fresh, 0.31f, &peak) && peak > 0.05f, "a script replaced as it gives such a block: the new one stays on, peak %.3f",
+          peak);
+    freeAudio(grows);
+    freeAudio(ending);
+    freeAudio(fresh);
     freeAudio(out);
     freeAudio(same);
     freeAudio(bad);

@@ -47,7 +47,7 @@ typedef struct {
     void *state;      // running; NULL while off
     void *leaving;    // what `state` replaced: faded out over the next block, then the config side's to free
     bool fade;        // the next block crossfades from `leaving` to `state`, NULL being the dry sound
-    bool broken;      // gave something not finite, and is not run again: `state`, or with `fade` what it left as `leaving`
+    bool broken;      // gave what is no sound (isSound), and is not run again: `state`, or with `fade` what it left as `leaving`
 } Effect;
 
 struct SGDSPEngine {
@@ -194,18 +194,27 @@ void SGDSPEngineCollect(SGDSPEngine *engine) {
 
 #pragma mark - the render thread
 
-static bool allFinite(const float *left, const float *right) {
-    // Run after every effect, so by the bits, which the compiler does four at a time: only NaN and infinity have
-    // every exponent bit set.
-    const uint32_t exponent = 0x7f800000;
+// Whether every sample's magnitude is at most the float whose bits `most` is. Run after every effect, so by the bits,
+// which the compiler does four at a time: without the sign they order as the floats do, infinity and NaN above all.
+static bool within(const float *left, const float *right, uint32_t most) {
     uint32_t bad = 0;
     for (uint32_t i = 0; i < kSGDSPEngineBlock; i++) {
         uint32_t l, r;
         memcpy(&l, &left[i], sizeof l);
         memcpy(&r, &right[i], sizeof r);
-        bad |= (uint32_t)((l & exponent) == exponent) | (uint32_t)((r & exponent) == exponent);
+        bad |= (uint32_t)((l & 0x7fffffff) > most) | (uint32_t)((r & 0x7fffffff) > most);
     }
     return !bad;
+}
+
+static bool allFinite(const float *left, const float *right) {
+    return within(left, right, 0x7f7fffff);   // FLT_MAX
+}
+
+// Finite, and of a size an effect can have meant. One growing without end is caught here, before its sound overflows in
+// an effect after it, which would be blamed.
+static bool isSound(const float *left, const float *right) {
+    return within(left, right, 0x501502f9);   // 1e10
 }
 
 static void crossfade(SGDSPEngine *engine, Slot slot, float *left, float *right) {
@@ -215,7 +224,7 @@ static void crossfade(SGDSPEngine *engine, Slot slot, float *left, float *right)
     if (effect->leaving && !effect->broken) {
         kKinds[slot].run(effect->leaving, engine->fromLeft, engine->fromRight, kSGDSPEngineBlock);
         // Broken in its last block: faded from silence, so that what replaces it is not blamed.
-        if (!allFinite(engine->fromLeft, engine->fromRight)) {
+        if (!isSound(engine->fromLeft, engine->fromRight)) {
             memset(engine->fromLeft, 0, sizeof engine->fromLeft);
             memset(engine->fromRight, 0, sizeof engine->fromRight);
         }
@@ -262,8 +271,8 @@ static void output(SGDSPEngine *engine, float *left, float *right) {
     engine->limiter = limiter;
 }
 
-// The block through what is on; answers whether anything touched it. It stops where the block is not finite any more,
-// so the NaN reaches the state of no effect after the one that gave it.
+// The block through what is on; answers whether anything touched it. It stops where the block is no sound any more,
+// so that reaches the state of no effect after the one that gave it.
 static bool process(SGDSPEngine *engine, float *left, float *right) {
     bool active = false;
     uint64_t at = engine->written & (kRing - 1);
@@ -279,7 +288,7 @@ static bool process(SGDSPEngine *engine, float *left, float *right) {
         if (effect->fade) crossfade(engine, (Slot)s, left, right);
         else kKinds[s].run(effect->state, left, right, kSGDSPEngineBlock);
         active = true;
-        if (!allFinite(left, right)) {
+        if (!isSound(left, right)) {
             // Being turned off, it has no state left: the crossfade out overflowed, and there is nothing to drop.
             effect->broken = effect->state != NULL;
             return true;
@@ -314,7 +323,7 @@ static void runBlock(SGDSPEngine *engine) {
         }
         atomic_fetch_add_explicit(&engine->blocks, 1, memory_order_relaxed);
         // Silence rather than noise. The effect that gave it, if one did, is left out from the next block on.
-        if (active && !allFinite(left, right)) {
+        if (active && !isSound(left, right)) {
             memset(left, 0, sizeof engine->blockLeft);
             memset(right, 0, sizeof engine->blockRight);
             atomic_fetch_add_explicit(&engine->faults, 1, memory_order_relaxed);

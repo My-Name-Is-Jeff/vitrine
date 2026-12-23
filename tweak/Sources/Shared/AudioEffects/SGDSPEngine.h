@@ -62,8 +62,8 @@ bool SGDSPEngineSetDDC(SGDSPEngine *engine, bool on, const char *text, char *err
 bool SGDSPEngineSetLiveprog(SGDSPEngine *engine, bool on, const char *script, char *error, size_t errorSize);
 // Whether the script took too long for the sound it was given and was stopped; the effect is off once this said so.
 bool SGDSPEngineDropStoppedLiveprog(SGDSPEngine *engine);
-// The Slot of an effect that gave something not finite, once for each, or -1. Its block was silenced and it has not run
-// since; it is off once this said so, until it is set again. The others play on.
+// The Slot of an effect that gave something not finite or absurdly large, once for each, or -1. Its block was silenced
+// and it has not run since; it is off once this said so, until it is set again. The others play on.
 int SGDSPEngineDropBroken(SGDSPEngine *engine);
 
 #pragma mark - the render thread
@@ -84,7 +84,7 @@ void SGDSPEngineRestart(SGDSPEngine *engine);
 typedef struct {
     uint64_t blocks;        // processed
     uint64_t dry;           // passed through because a setting was being changed
-    uint64_t faults;        // came in or out not finite and were silenced
+    uint64_t faults;        // came in not finite, or out so or absurdly large, and were silenced
     double averageMS;       // processing time of a block, a running average
     double peakMS;          // the longest since the peak was last taken
     double load;            // averageMS over the block's duration
