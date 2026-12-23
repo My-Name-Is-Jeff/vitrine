@@ -1216,6 +1216,21 @@ static void checkBroken(void) {
     run(engine, bad, kPattern1024);
     CHECK(finiteAndBounded(bad, 0.98856f, &peak) && SGDSPEngineReadStats(engine, false).faults == before + 1 && SGDSPEngineDropBroken(engine) == -1,
           "a NaN in the sound that comes in: one block silenced, no effect turned off");
+
+    // Turned off while it gives the other end of a float's range: the crossfade out overflows with nothing left to turn off.
+    SGDSPEngineSetEqualizer(engine, false, kEqFrequencies, gains);
+    SGDSPEngineSetCrossfeed(engine, false, 1);
+    SGDSPEngineSetLiveprog(engine, true, "@sample\nspl0 = -spl0;\nspl1 = -spl1;\n", error, sizeof error);
+    Audio huge = makeAudio(kSGDSPEngineBlock * 4);
+    run(engine, huge, kPattern1024);
+    for (size_t i = 0; i < huge.frames; i++) huge.left[i] = huge.right[i] = 3e38f;
+    SGDSPEngineSetLiveprog(engine, false, NULL, error, sizeof error);
+    before = SGDSPEngineReadStats(engine, false).faults;
+    run(engine, huge, kPattern1024);
+    int asked = 0;
+    while (asked < 20 && SGDSPEngineDropBroken(engine) != -1) asked++;
+    CHECK(SGDSPEngineReadStats(engine, false).faults > before && asked == 0, "an effect turned off near the largest float: %d named (20 is for ever)", asked);
+    freeAudio(huge);
     freeAudio(out);
     freeAudio(same);
     freeAudio(bad);

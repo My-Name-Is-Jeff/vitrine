@@ -280,7 +280,8 @@ static bool process(SGDSPEngine *engine, float *left, float *right) {
         else kKinds[s].run(effect->state, left, right, kSGDSPEngineBlock);
         active = true;
         if (!allFinite(left, right)) {
-            effect->broken = true;
+            // Being turned off, it has no state left: the crossfade out overflowed, and there is nothing to drop.
+            effect->broken = effect->state != NULL;
             return true;
         }
     }
