@@ -394,8 +394,14 @@ static void skip(void) {
         plays(next, 0);
         return;
     }
-    // It ran out: back to its first song, stopped, with the others to come again.
-    sPlays = NO; sPaused = YES;
+    // It ran out, as Spotify 9.1.90 and 9.2.10 report it, within 10 ms: no song, no session, and then its first song, paused, with the
+    // others to come again.
+    NSString *context = sContext;
+    sPlays = NO;
+    plays(nil, 0);
+    sContext = nil;
+    plays(nil, 0);
+    sContext = context; sPlays = sPaused = YES;
     sQueue = [[sSession subarrayWithRange:NSMakeRange(1, sSession.count - 1)] mutableCopy];
     plays(sSession[0], 0);
 }
@@ -464,17 +470,21 @@ static void checkShow(void) {
     skips(5, 0.2); live(12);
     CHECK(sPlays && sPlayed == 2, "also before the next one was made");
     started(); skips(4, 0.3);
-    sPaused = YES; plays(sSong, sPosition); sPlays = NO; plays(sSession[0], 0); live(5);
-    CHECK(sPlayed == 1, "not when the listener had paused");
+    skip(); live(0.1); sPaused = NO; skip(); live(8);
+    CHECK(sPlayed == 2 && [sSong isEqualToString:@"s2a"], "also when the listener skips on in the songs that come again");
+    started(); NSString *song = sSong; plays(nil, 0); plays(song, 0); live(5);
+    CHECK(sPlayed == 1, "not when a report without a song is followed by the same one, as on another device");
+    started(); sPaused = YES; plays(sSong, sPosition); live(5);
+    CHECK(sPlayed == 1, "not when the listener pauses");
     started(); sContext = @"album"; sQueue = [NSMutableArray array]; plays(@"album", 0); live(1);
     CHECK(sUnpicked == 1, "what was ready is let go when something else plays");
     sPlays = NO; sPaused = YES; plays(@"album", 0); live(20);
     CHECK(sPlayed == 1 && sMade == 2, "and nothing starts or is made after that");
     started(); skips(4, 0.3); skip(); sContext = @"album"; sPlays = YES; sPaused = NO; plays(@"album", 0); live(5);
     CHECK(sPlayed == 1, "nor when something else is started just then");
-    fresh(); sContext = @"dj0"; sSession = @[@"s0a", @"s0b"]; sPlays = NO; sPaused = YES;
+    fresh(); sContext = @"dj0"; sSession = @[@"s0a", @"s0b"]; sPaused = YES;
     sShow = [[SGDJShow alloc] initWithStudio:[Studio new]];
-    plays(@"s0a", 0); live(20);
+    sContext = nil; plays(nil, 0); sContext = @"dj0"; plays(@"s0a", 0); live(20);
     CHECK(!sPlayed && !sMade, "a session that comes back after a launch and has run out stays as it is");
     sPlays = YES; sPaused = NO; sQueue = [@[@"s0b"] mutableCopy]; plays(@"s0a", 0); live(12);
     CHECK(sMade == 1 && sQueue.count == 6, "one that plays after a launch gets its next set");
@@ -482,7 +492,7 @@ static void checkShow(void) {
     started(); sNoSongs = YES; skips(5, 0.3); live(30);
     CHECK(sPlayed == 2 && !sNothing && [sSong isEqualToString:@"s2a"], "offline: what was ready plays");
     skips(5, 0.3); live(60);
-    CHECK(sPlayed == 2 && sNothing == 1 && !sPlays, "and with nothing more the listener is told once");
+    CHECK(sPlayed == 2 && sNothing == 1 && sPaused, "and with nothing more the listener is told once");
     started();
     for (int i = 0; i < 100 && !sNothing; i++) { if (sPlays) skip(); live(0.4); }
     live(60);

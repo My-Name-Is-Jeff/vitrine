@@ -5,7 +5,7 @@
 static const double kSettled = 10;     // seconds a set has played before the next one is made: not in the seconds of its own start
 static const double kLongestWait = 2;  // a start waits so long for its introduction once its songs are picked
 static const double kLatestStart = 3;  // seconds since the set's first song began, after which its introduction is left out
-static const double kStopped = 1;      // a session that has run out reports it for so long
+static const double kStopped = 0.3;    // from a session's end, which is reported when something else is played as well, until its next set starts
 static const double kStarts = 15;      // the longest from the command to play until the song
 static const double kWhile = 15 * 60;  // seconds without the DJ, after which it greets the listener again
 static const double kHolds = 2;        // the output keeps the music silent for so long after a lead
@@ -216,10 +216,10 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     }];
 }
 
-// The queue is empty. Spotify goes back to the session's first song and stops, and the songs behind that one count as to come
-// again, so nothing else would ask for a set.
-- (void)ranOut {
-    if (_start || !_now.mine || _now.plays || _now.paused) return;
+// The queue is empty. Spotify goes back to the session's first song and pauses it, and the songs behind that one count as to come
+// again, so nothing else would ask for a set. The same song after `last` means that it only loaded again.
+- (void)ranOut:(SGDJNow *)last {
+    if (_start || ![_now.context isEqualToString:last.context] || [_now.song isEqualToString:last.song]) return;
     if (++_restarts > kRestarts) {
         [_studio log:@"the session has run out, and none of its songs was heard"];
         [_studio foundNothing];
@@ -232,6 +232,13 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
 #pragma mark - What plays
 
 - (void)now:(SGDJNow *)now left:(double)position {
+    // A session that has run out is reported without a song, then without the session, and then with its first song, within 10 ms (Spotify
+    // 9.1.90 and 9.2.10). The second report is not something else that plays.
+    if (!now.song) {
+        SGDJNow *last = _now;
+        if (now.mine && [now.context isEqualToString:last.context]) [_studio after:kStopped do:^{ [self ranOut:last]; }];
+        return;
+    }
     SGDJNow *before = _now;
     _now = now;
     BOOL changed = !before || ![now.song isEqualToString:before.song] || ![now.context isEqualToString:before.context];
@@ -254,8 +261,6 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
         _set = _due = nil;
     }
     [self speak];
-    if (now.mine && !now.plays && !now.paused && before.mine && before.plays && !before.paused && [before.context isEqualToString:now.context])
-        [_studio after:kStopped do:^{ [self ranOut]; }];
     [self look];
 }
 

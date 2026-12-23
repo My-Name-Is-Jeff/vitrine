@@ -860,6 +860,7 @@ static SGDJNow *nowOf(SPTPlayerState *state) {
     if (sShow.talks) [sShow position:nowOf(state)];   // at once when the song is back at its start
 }
 - (void)playerStateDidChange:(SPTPlayerState *)state {
+    if (!state.track) { [sShow now:nowOf(state) left:0]; return; }   // between two songs, or nothing plays
     SPTPlayerState *before = sPlaying;
     sPlaying = isOurs(state) ? state : nil;
     NSString *song = SGURIString(state.track.URI);

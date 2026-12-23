@@ -38,9 +38,10 @@ NSData *SGDJResampled(NSData *samples, double from, double to);
 
 // What the player reports.
 @interface SGDJNow : NSObject
-@property (nonatomic, copy) NSString *song, *context;
+@property (nonatomic, copy) NSString *song;       // nil when a session has run out, or nothing plays
+@property (nonatomic, copy) NSString *context;
 @property (nonatomic) BOOL mine;                  // a session that this phone started
-@property (nonatomic) BOOL plays, paused;         // neither, when a session has run out
+@property (nonatomic) BOOL plays, paused;         // a paused song plays too
 @property (nonatomic) double position, duration;  // seconds
 @property (nonatomic) double reported;            // when the player reported the position
 @property (nonatomic) NSUInteger left;            // the session's songs to come that the report has, which can be fewer than there are

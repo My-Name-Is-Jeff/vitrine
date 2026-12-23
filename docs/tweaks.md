@@ -1450,8 +1450,8 @@ neither does a song from the listener's queue. The DJ's songs come in sets, most
 - **It is used** by what comes first. When under three songs are left it goes in the queue. When the listener asks for another set with the DJ button it plays at once. When
   the session has run out it starts by itself.
 - **It is thrown away** after a request, with another account or other Song match settings, when one of its songs was played meanwhile, and when something else plays. With another language only the introduction is recorded again.
-- **When a session runs out,** as after many quick skips, Spotify goes back to the first song of the session and stops. The other songs then count as still to come, so the queue does not look empty.
-  The mod sees that the player went from playing to stopped without a pause, waits 1 s, and starts the next set. After three such starts with no song heard for 5 s, as with songs that do not load, or when no set is
+- **When a session runs out,** as after many quick skips, Spotify goes back to the first song of the session and pauses it. The other songs then count as still to come, so the queue does not look empty.
+  Just before that Spotify reports the session without a song. The mod sees this, waits 0.3 s, and starts the next set. After three such starts with no song heard for 5 s, as with songs that do not load, or when no set is
   found, a banner says so and the DJ stops. A finished session that Spotify brings back after a launch stays stopped.
 
 Songs the listener queued before the DJ started wait until the session is over. Songs queued during the session play next. For
