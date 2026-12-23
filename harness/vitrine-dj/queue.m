@@ -535,6 +535,23 @@ static void devices(void) {
     [core tell];
     [core run:40];
     is(shown(core), @"w x y z", @"when both were refused, they do not put the songs back together");
+
+    core = withDJ(store = [NSMutableDictionary dictionary], &dj);
+    second = DJOpen(core, other = [NSMutableDictionary dictionary], NO);
+    [core run:12];
+    [core album];
+    [core run:4];
+    [dj start:set()];   // while the second one waits, to put back what the first may have left
+    [core run:4];
+    [core sleep:second];
+    [core run:1];
+    [core leave:dj];
+    [core.asleep removeObject:second];
+    [second woke];
+    [core run:3];
+    [core album];
+    [core run:60];
+    is(shown(core), @"w x y z", @"a device that waits after one session still reads the queue of the next");
 }
 
 static void cases(void) {

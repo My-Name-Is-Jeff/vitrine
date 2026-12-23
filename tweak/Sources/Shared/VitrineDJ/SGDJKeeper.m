@@ -231,7 +231,7 @@ static BOOL arrived(NSArray *song, NSCountedSet<NSString *> *queued) {
 }
 
 - (void)look {
-    if (_asking || _edited || _starting || (_held && ![self owns:_context])) { _again = YES; return; }
+    if (_asking || _edited || _starting || (_held && ![self owns:_context] && ![self isOthers:_context])) { _again = YES; return; }
     _again = NO;
     [self ask:^(void (^answer)(id)) { [self->_player readQueue:answer]; } then:^(SGDJQueueNow *now) {
         // An edit made during the read is looked at when it has settled, and a start when it plays.
