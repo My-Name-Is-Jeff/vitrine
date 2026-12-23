@@ -117,9 +117,10 @@ static void perform(SGGestureAction action) {
 @implementation SGGestureTarget
 
 // The recognizer outlives the switch: it stays on the player once attached. Given no touch while the switch is
-// off, it takes no double tap and holds no single tap back.
+// off, it takes no double tap and holds no single tap back. Two quick taps on a button are the button's: a player
+// style (Redesigned/Theme/) has its controls in the host.
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)tap shouldReceiveTouch:(UITouch *)touch {
-    return SGFlag(SGKeyGestures, NO);
+    return SGFlag(SGKeyGestures, NO) && ![touch.view isKindOfClass:UIControl.class];
 }
 
 - (void)doubleTapped:(UITapGestureRecognizer *)tap {

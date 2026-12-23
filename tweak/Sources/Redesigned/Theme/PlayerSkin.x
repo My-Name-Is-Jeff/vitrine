@@ -2,6 +2,7 @@
 #import "Core/SGUIMode.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Player/Player.h"
+#import "Shared/Gestures/Gestures.h"
 #import "Shared/Player/PlayerState.h"
 #import "PlayerSkin.h"
 #import "SkinStyles.h"
@@ -122,6 +123,7 @@ static void place(UIView *root) {
     if (!CGRectEqualToRect(skin.frame, frame)) skin.frame = frame;
     if (skin.superview != list) [list addSubview:skin];
     else if (list.subviews.lastObject != skin) [list bringSubviewToFront:skin];
+    SGGestureAttach(skin);   // the double tap is on the cover, which is under a style
     show(skin, wanted(list));
     silence(skin);
 }
