@@ -76,6 +76,17 @@ void SGSetStageSpot(SGStagePlace place, SGStageSpot spot) {
     sg_spots[place] = spot;
     NSLog(@"[harness] part %d at %.0f degrees, %.1f m", place, spot.degrees, spot.meters);
 }
+// A made-up song: a kit on the beat, a bass under it, a voice in phrases. quiet on the launch line: silence.
+BOOL sg_quiet;
+BOOL SGStageReadLoudness(float loudness[SGStageParts]) {
+    if (sg_quiet || !SGStageOn()) return NO;
+    double t = CACurrentMediaTime(), beat = fmod(t * 2, 1);
+    loudness[SGStageVoice] = (float)(0.22 * fmax(0.02, sin(t * 0.9)) * (0.75 + 0.25 * sin(t * 7.3)));
+    loudness[SGStageDrums] = (float)(0.02 + 0.3 * exp(-6 * beat));
+    loudness[SGStageBass] = (float)(0.1 * (0.6 + 0.4 * sin(t * 6.3)));
+    loudness[SGStageOther] = (float)(0.06 * (1 + 0.5 * sin(t * 2.1)));
+    return YES;
+}
 void SGStageResetSpots(void) { memset(sg_moved, 0, sizeof sg_moved); }
 // From main.m's launch line (chunk=<ms>): what plays moves on in renders this long, as the engine's clock does, a
 // part of a tenth out of step with the wall clock; 0 for a clock that moves smoothly.

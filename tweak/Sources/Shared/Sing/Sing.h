@@ -137,6 +137,9 @@ double SGSingHeldLead(void);
 // this; 0 while Sing never ran.
 double SGSingLeadOf(SPTPlayerState *state);
 BOOL SGStageOn(void);
+// The loudness (RMS) of each part at its level, in the tenth of a second that plays now, for the Stage page's lights; NO,
+// and nothing written, unless the parts are being told apart. Of a voice-only model, the band is SGStageOther's.
+BOOL SGStageReadLoudness(float loudness[SGStageParts]);
 void SGSetStageOn(BOOL on);
 // What the stage is doing, as SGSingCurrentState and the rest say it of Karaoke.
 SGSingState SGStageCurrentState(void);

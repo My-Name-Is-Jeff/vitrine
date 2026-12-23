@@ -780,6 +780,15 @@ BOOL SGSingReadLevels(float *vocals, float *rest, int count) {
     return YES;
 }
 
+BOOL SGStageReadLoudness(float loudness[SGStageParts]) {
+    _Static_assert(SGStageVoice == 0 && SGStageDrums == 1 && SGStageBass == 2 && SGStageOther == 3 && SGStageParts == 4, "the engine's order");
+    SGSingEngine *engine = atomic_load(&sg_engine);
+    if (!engine || SGStageCurrentState() != SGSingStateSinging || !SGSingEngineReadParts(engine, loudness)) return NO;
+    float level = levelNow(), restGain = level <= 1 ? 1 : 2 - level;
+    for (int part = 0; part < SGStageParts; part++) loudness[part] *= part == SGStageVoice ? fminf(level, 1) : restGain;
+    return YES;
+}
+
 float SGSingLevel(void) {
     NSNumber *stored = [NSUserDefaults.standardUserDefaults objectForKey:SGKeySingLevel];
     return stored ? fmaxf(0, fminf(stored.floatValue, 2)) : kDefaultLevel;

@@ -9,7 +9,7 @@
 // denied (what Motion & Fitness answers; unasked otherwise, so the drawing never listens), head=sweep (the head
 // turning 45 degrees each way every 6 s), head=<degrees> (still, then turned that far left at 2 s and held), width=<points>
 // (the window that narrow, centered), slow (animations at a tenth of their speed).
-// Actions: stage (the Stage row tapped), move=<SGStagePlace>.<degrees>.<tenths of a meter> (a part placed), toggle=<section>.<row> (that row's switch flipped the way a tap
+// Actions: stage (the Stage page opened, as Mod Settings does), move=<SGStagePlace>.<degrees>.<tenths of a meter> (a part placed), toggle=<section>.<row> (that row's switch flipped the way a tap
 // does), pop, dump (the rows, the header's height and what VoiceOver reads on the drawing, to the log), lines (how the Sing card's lines move over the
 // next 5 s: the frames where they jump back or ahead, to the log), scroll[=<points further>] (the Voice model section scrolled to), choose=<SGSingModelKind> and press=<a card button's title, _ for a space>
 // (a tap on that card, after scroll).
@@ -49,6 +49,11 @@ static void findViews(UIView *root, Class kind, NSMutableArray *found) {
 // moved from the frame before: back to the right, or on by more than twice the pace, is a jump.
 @interface LinesProbe : NSObject
 @property (nonatomic, weak) UIView *card;
+@end
+
+extern BOOL sg_quiet;
+@interface SGStageView (Harness)
+- (void)holdPart:(SGStagePlace)place at:(SGStageSpot)spot;
 @end
 
 @implementation LinesProbe {
@@ -126,6 +131,7 @@ static void findViews(UIView *root, Class kind, NSMutableArray *found) {
         } else if ([arg hasPrefix:@"model="]) [store setInteger:[arg substringFromIndex:6].integerValue forKey:SGKeySingModel];
         else if ([arg isEqualToString:@"waiting"]) sg_waiting = YES;
         else if ([arg isEqualToString:@"checking"]) sg_checking = YES;
+        else if ([arg isEqualToString:@"quiet"]) sg_quiet = YES;
         else if ([arg isEqualToString:@"failed"]) {
             sg_singState = SGSingStateNoModel;
             sg_failed = YES;
@@ -172,7 +178,7 @@ static void findViews(UIView *root, Class kind, NSMutableArray *found) {
     NSString *verb = parts.firstObject, *value = parts.count > 1 ? parts[1] : @"";
     UITableView *table = self.table;
     if ([verb isEqualToString:@"stage"]) {
-        [table.delegate tableView:table didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:3]];
+        [self.nav pushViewController:SGStageSettingsPage(YES) animated:NO];
     } else if ([verb isEqualToString:@"toggle"]) {
         NSArray<NSString *> *at = [value componentsSeparatedByString:@"."];
         UITableViewCell *cell = [table cellForRowAtIndexPath:[NSIndexPath indexPathForRow:at[1].integerValue inSection:at[0].integerValue]];
@@ -213,6 +219,17 @@ static void findViews(UIView *root, Class kind, NSMutableArray *found) {
         findViews(self.window, SGStageView.class, stages);
         SGSetStageSpot(to[0].intValue, (SGStageSpot){to[1].floatValue, to[2].floatValue / 10});
         [stages.firstObject placeMarksAnimated:YES];
+    } else if ([verb isEqualToString:@"hold"]) {
+        // hold=<SGStagePlace>.<degrees>.<tenths of a meter>: a part in the hand there, not let go.
+        NSArray<NSString *> *to = [value componentsSeparatedByString:@"."];
+        NSMutableArray<SGStageView *> *stages = [NSMutableArray array];
+        findViews(self.window, SGStageView.class, stages);
+        [stages.firstObject holdPart:to[0].intValue at:(SGStageSpot){to[1].floatValue, to[2].floatValue / 10}];
+    } else if ([verb isEqualToString:@"venue"]) {
+        SGSetInt(SGKeyStageVenue, value.integerValue);
+        NSMutableArray<SGStageView *> *stages = [NSMutableArray array];
+        findViews(self.window, SGStageView.class, stages);
+        [stages.firstObject refresh];
     } else if ([verb isEqualToString:@"lines"]) {
         NSMutableArray<UIView *> *cards = [NSMutableArray array];
         findViews(self.window, NSClassFromString(@"SGSingCard"), cards);

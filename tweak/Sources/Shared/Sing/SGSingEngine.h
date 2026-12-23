@@ -132,5 +132,8 @@ SGSingEngineStats SGSingEngineReadStats(SGSingEngine *engine);
 // tenths up to what plays now, oldest first; 0 where none was separated. For the Sing page to draw: a few atomic
 // reads, the measuring done on the worker.
 void SGSingEngineReadLevels(SGSingEngine *engine, float *vocals, float *rest, int count);
+// The same for the tenth of a second that plays now, of the vocals, the drums, the bass and the rest apart; NO where none was separated.
+// For the Stage page's lights.
+BOOL SGSingEngineReadParts(SGSingEngine *engine, float parts[4]);
 // The model's last error, nil when its last window went through.
 NSString *SGSingEngineError(SGSingEngine *engine);

@@ -6,6 +6,7 @@
 #import "Settings/SGPageStyle.h"
 #import "Sing.h"
 #import "SGSingModelPicker.h"
+#import "SGStageArt.h"
 
 @interface SGStagePage : SGModPage
 @property (nonatomic, readonly) SGStageView *stage;
@@ -41,19 +42,21 @@ UIViewController *SGStageSettingsPage(BOOL linksToKaraoke) {
         SGSetStageOn(value);
         [page.stage refresh];
     };
+    // What is wrong, where something is: a stage that plays needs no words.
     SGModRow *status = SGStatActionRow(@"Status", nil, ^NSString *{ return SGStageStatusText(); }, ^{
         SGShowNotice(page, SGL(@"Stage"), SGStageStatusDetail() ?: SGStageStatusText());
     });
-    SGModRow *back = SGActionRow(@"Put every part back", nil, ^{
-        SGStageResetSpots();
-        [page.stage placeMarksAnimated:YES];
-    });
+    status.visible = ^BOOL {
+        SGSingState state = SGStageCurrentState();
+        return state != SGSingStateOff && state != SGSingStateWaiting && state != SGSingStateBuffering && state != SGSingStateSinging;
+    };
     // By SGStageVenue's numbers.
-    SGModRow *venue = SGChoiceRow(@"Venue", nil, SGKeyStageVenue, @[@"Off", @"Voice only", @"Studio", @"Club", @"Concert hall", @"Open air"], SGStageVenueOff);
-    venue.choiceNotes = @[@"The song as recorded, with no room around it", @"A small room around the singer, and none around the band",
-                          @"A small, bright room", @"A low, dark room, close around you", @"A large hall that rings for two seconds",
-                          @"No walls, with a faint echo from far off"];
-    venue.chosen = ^(NSInteger index) { SGStageChanged(); };
+    SGModRow *venue = SGPictureRow(@"Venue", @[@"Off", @"Voice only", @"Studio", @"Club", @"Concert hall", @"Open air"],
+                                   ^NSInteger { return SGStageVenueNow(); }, ^(NSInteger index) {
+        SGSetInt(SGKeyStageVenue, index);
+        SGStageChanged();
+        [page.stage refresh];
+    }, ^UIImage *(NSInteger index, CGSize size) { return SGStageVenuePicture((SGStageVenue)index, size); });
     venue.waitsOn = SGKeyStage;
     SGModRow *head = SGOptionRow(@"Head tracking", @"With AirPods, the stage stays in place as you turn your head", SGKeyStageHead);
     head.changed = ^(BOOL value) {
@@ -77,22 +80,13 @@ UIViewController *SGStageSettingsPage(BOOL linksToKaraoke) {
         return picker;
     };
     NSMutableArray<SGModSection *> *sections = [NSMutableArray arrayWithObjects:
-        SGNotedSection(nil, @[on, status, back],
-                       @"Stage plays each part of a song from where you place it. A part left in its own place plays exactly as recorded. "
-                       @"Stage works with or without Karaoke, and best with headphones. "
-                       @"Stage uses more battery and can warm the iPhone."),
-        SGNotedSection(@"Venue", @[venue,
+        SGNotedSection(nil, @[on, status, venue,
             numberRow(@"Room", SGKeyStageRoom, 0, 100, 5, ^NSString *(double value) { return percent(value); }),
             numberRow(@"Instruments width", SGKeyStageWidth, 0, 200, 5, ^NSString *(double value) { return percent(value); }),
-        ], @"Venue is the place the song seems to play in, and Room is how much of it you hear. Instruments width spreads everything but the voice "
-           @"wider than the recording, or narrows it below 100%."),
+        ], @"Best with headphones. Uses more battery and can warm the iPhone."),
         SGNotedSection(@"Head tracking", @[head, front],
-                       @"This needs headphones that track your head: AirPods Pro, AirPods 3 or later, or AirPods Max. It asks for Motion & Fitness "
-                       @"the first time. Back in front is how long you stay turned before the stage is ahead of you again. While iOS's Spatialize "
-                       @"Stereo is on, iOS already holds the song in place, and the stage does not turn."),
-        SGNotedSection(@"Voice model", @[model],
-                       @"Stage and Karaoke share this model. Instruments tells the voice, the drums, the bass and the rest apart. The other two tell "
-                       @"only the voice from the band. No model is downloaded until you tap its button."),
+                       @"Needs AirPods Pro, AirPods Max, or AirPods 3 or later. Turned away for this long, the stage comes back in front of you."),
+        SGNotedSection(@"Voice model", @[model], @"Karaoke uses this model too."),
         nil];
     if (linksToKaraoke) {
         SGModRow *karaoke = SGPageRow(@"Karaoke", ^UIViewController *{ return SGSingSettingsPage(); });

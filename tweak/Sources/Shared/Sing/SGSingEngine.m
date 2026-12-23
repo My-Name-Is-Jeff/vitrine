@@ -796,3 +796,12 @@ void SGSingEngineReadLevels(SGSingEngine *engine, float *vocals, float *rest, in
         rest[k] = sqrtf(power);
     }
 }
+
+BOOL SGSingEngineReadParts(SGSingEngine *engine, float parts[4]) {
+    uint64_t block = atomic_load_explicit(&engine->played, memory_order_relaxed) / kLevelBlock;
+    __typeof__(engine->levels[0]) *slot = &engine->levels[block % kLevelSlots];
+    if (atomic_load_explicit(&slot->block, memory_order_acquire) != block + 1) return NO;
+    parts[0] = loadFloat(&slot->vocals);
+    for (int s = 0; s < kInstruments; s++) parts[1 + s] = loadFloat(&slot->instruments[s]) * loadFloat(&engine->instrumentBits[s]);
+    return YES;
+}
