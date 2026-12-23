@@ -112,7 +112,7 @@ static void (^placeOfLists(UIView *root))(void) {
             [list layoutIfNeeded];
             moveTo(list, CGRectGetMinY([list layoutAttributesForItemAtIndexPath:path].frame) + [into objectForKey:list].doubleValue);
         }
-        // An album's rows are not dressed while their text moves (applyCredit in AlbumRows.x), and get no pass after it.
+        // An album's lines between songs are drawn in the row's own pass, and the last one can be from the width before.
         SGForEachView(root, ^(UIView *view) {
             if ([view isKindOfClass:UICollectionViewCell.class]) [view setNeedsLayout];
         });

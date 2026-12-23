@@ -208,6 +208,21 @@ static void liftTitle(SGRCreditChange *change, UIView *row, UILabel *title, BOOL
     }
 }
 
+// One more pass for a row whose title was moving, once that is over: none of Spotify's follows a phone's turn.
+static void layAgain(UIView *cell, CFTimeInterval after) {
+    static char kAgainKey;
+    if (objc_getAssociatedObject(cell, &kAgainKey)) return;
+    objc_setAssociatedObject(cell, &kAgainKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    __weak UIView *weak = cell;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(after * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        UIView *row = weak;
+        if (!row) return;
+        [row setNeedsLayout];
+        [row layoutIfNeeded];
+        objc_setAssociatedObject(row, &kAgainKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    });
+}
+
 // What the row's second line shows: Spotify's artists, the play count over them, or nothing where they only repeat the
 // album's. `inset` is the room the track number took (applyNumber), which the row's text loses at its far end to a mask.
 static void applyCredit(UIView *cell, UIView *row, UIView *page, CGFloat inset) {
@@ -224,8 +239,13 @@ static void applyCredit(UIView *cell, UIView *row, UIView *page, CGFloat inset) 
     if (!title || !artist) return;
     BOOL repeats = SGRCreditRepeatsAlbum(album, artist.text, title.text);
     if (!repeats && !count) return;
+    if (!CGAffineTransformIsIdentity(title.transform)) return;
     // Mid animation the title's frame is not where it is going.
-    if (!CGAffineTransformIsIdentity(title.transform) || title.layer.animationKeys.count) return;
+    NSString *moving = title.layer.animationKeys.firstObject;
+    if (moving) {
+        layAgain(cell, [title.layer animationForKey:moving].duration);
+        return;
+    }
 
     SGRCreditChange *change = [SGRCreditChange new];
     change.subtitle = subtitle;
