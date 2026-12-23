@@ -112,10 +112,12 @@ static NSUInteger sWaits;                             // the start that songs ar
 static NSString *sWaiting, *sWaitingIn;               // the title of the notice that says so, and what played then
 
 // While songs are looked for. The notice stays until one of the two below.
+static const NSUInteger kQuoted = 28;   // characters of a request that a banner quotes while the DJ looks
 static void waiting(NSString *title, NSString *detail) {
+    title = [title stringByAppendingString:@"…"];
     sWaiting = title;
     sWaitingIn = SGURIString(SGPlayerState().contextURI) ?: @"";
-    [SGAlbumQueueNotice showIn:nil title:title detail:detail symbol:@"sparkles" persistent:YES];
+    [SGAlbumQueueNotice showIn:nil title:title detail:detail symbol:SGNoticeWorking persistent:YES];
 }
 static void waitsNoMore(void) {
     sWaits = 0;
@@ -503,7 +505,7 @@ static void begin(NSArray<NSString *> *songs, void (^done)(BOOL starts)) {
         sPlaying = nil;   // the song a new set cuts off was not skipped
         sSkips = 0;
         // Not when nothing of the kind asked for was left, and the set is another kind's.
-        if (sTitle && (sRequest || sKind || sWithout)) tell(sTitle, sDetail, @"sparkles");
+        if (sTitle && (sRequest || sKind || sWithout)) tell(sTitle, sDetail, @"checkmark.circle");
         else waitsNoMore();
         sTitle = sDetail = nil;
         [player playContext:context options:options];
@@ -757,8 +759,9 @@ void SGVitrineDJStart(NSString *said) {
     }
     [sShow hear];
     NSString *provider = request.words ? requestAI() : nil;
-    // An answer takes seconds, and what plays goes on until then.
-    waiting(provider ? [NSString stringWithFormat:SGL(@"%@ is picking songs"), SGAIProviderName(provider)] : SGL(@"Finding songs"), filled(@"“%@”", said));
+    // An answer takes seconds, and what plays goes on until then. A long request would cover the player's two header buttons as long.
+    NSString *quoted = said.length > kQuoted ? [[said substringToIndex:[said rangeOfComposedCharacterSequenceAtIndex:kQuoted].location] stringByAppendingString:@"…"] : said;
+    waiting(provider ? [NSString stringWithFormat:SGL(@"%@ is picking songs"), SGAIProviderName(provider)] : SGL(@"Finding songs"), filled(@"“%@”", quoted));
     if (provider) {
         if (request.change && sAsked) said = [NSString stringWithFormat:@"%@, %@", sAsked, said];
         sAsked = said;

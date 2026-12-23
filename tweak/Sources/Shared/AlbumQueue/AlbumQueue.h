@@ -8,6 +8,8 @@ BOOL SGIsValidEntityURI(NSString *uri);
 NSString *SGSanitizeEntityURI(NSString *raw);
 
 #if TARGET_OS_IPHONE
+// The symbol of a persistent notice that shows work under way, its bars lit one after another. Any other symbol pulses slowly.
+extern NSString *const SGNoticeWorking;
 // The confirmation notice shown under the Dynamic Island.
 @interface SGAlbumQueueNotice : UIView
 + (void)showIn:(UIWindow *)window title:(NSString *)title detail:(NSString *)detail symbol:(NSString *)symbol;
