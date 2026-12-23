@@ -450,6 +450,15 @@ void SGKaraokeRequestLyrics(NSString *trackID) {
     [sg_asking addObject:trackID];
     [sg_looking addObject:trackID];
     void (^answered)(SGLyricsResult *) = ^(SGLyricsResult *lyrics) {
+        // Spotify's own timed lines may have been kept meanwhile (LyricsHook.x does not have them wait for a slow
+        // source). They stand over plain text or nothing, and there is nothing more to ask Spotify for.
+        if (!lyrics.picked && SGKaraokeLinesTiming(sg_lyrics[trackID]) < SGKaraokeLinesTiming(lyrics.karaokeLines)) {
+            [sg_looking removeObject:trackID];
+            [sg_asking removeObject:trackID];
+            [sg_losses removeObjectForKey:trackID];
+            announce(trackID);
+            return;
+        }
         // The look is over here, except while Pixie's saved lines are read below: the track stays in sg_looking
         // until their callback runs, so SGKaraokeAskAgain waits for them.
         if (lyrics.karaokeLines || local) [sg_looking removeObject:trackID];

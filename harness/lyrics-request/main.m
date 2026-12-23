@@ -254,7 +254,7 @@ static void checkOutputs(void) {
 }
 
 // Neither the sources nor Spotify had lines. A source that could not say has the song asked for again after a pause; a
-// sure "none" has not.
+// sure "none" has not. And timed lines of Spotify's that were kept while the sources were out stand over plain text.
 static void checkUnsure(void) {
     sg_spotifyHasNone = YES;
     play(@"unsure");
@@ -270,6 +270,12 @@ static void checkUnsure(void) {
     SGKaraokeRequestLyrics(@"unsure");
     pass(0.5);
     check(sg_asked == 1 && shown(), @"one that a source could not say for is, after 10 s");
+    SGKaraokeKeepLines(@"timed", song());   // in once the look below is out, before its answer
+    play(@"timed");
+    sg_answer = SGKaraokeStaticLines(@[@"la", @"la"]);
+    pass(0.5);
+    check(SGKaraokeLinesTiming(SGKaraokeLinesForTrack(@"timed")) == SGKaraokeTimingLine && !SGKaraokeLooking(@"timed"),
+          @"plain text of the sources does not replace timed lines kept meanwhile");
     sg_spotifyHasNone = NO;
 }
 

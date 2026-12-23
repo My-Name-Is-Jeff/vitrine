@@ -270,7 +270,11 @@ Shared:
                   priority: the answers are merged in the order asked, and one from below waits 0.5 s for a source above it
                   that is still out. After 20 s the walk ends with the best it has. A source still out counts as a failed
                   request, so its walk is not saved and its "nothing" is not kept as no lyrics; what it says later is not used
-                  in that walk. With
+                  in that walk. Spotify's own timed lines wait for the walk at most 3 s after the server's reply
+                  (kSourcesWait in LyricsHook.x) and then go to its page and the lyrics view as they are; as fine or finer
+                  lines found later are kept for the mod's own surfaces. The lock screen, the Live Activity and Picture in
+                  Picture take them at once, the redesign's lyrics page keeps the timed lines it shows until the song is opened again,
+                  and Spotify's page has them the next time it asks. With
                   Prefer word-by-word timing (off by default, read by every walk) it asks on to the first source with
                   words timed and else keeps the finest it saw, the highest among equals (merge()); a timed imported
                   file above every source as finely timed ends it too (#111), and the user's own file for the track
