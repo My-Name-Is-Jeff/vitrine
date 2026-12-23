@@ -115,6 +115,7 @@ static UILabel *titleIn(UIView *header) {
         title.adjustsFontSizeToFitWidth = YES;
         title.minimumScaleFactor = 0.6;
         title.userInteractionEnabled = NO;
+        title.autoresizingMask = UIViewAutoresizingFlexibleWidth;   // its pass tells of the header's new width (layoutHeader)
         objc_setAssociatedObject(header, &kTitleKey, title, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if (title.superview != header) [header addSubview:title];
@@ -124,6 +125,8 @@ static UILabel *titleIn(UIView *header) {
 // The header's views, found once: the page lays out again as it appears, and the walk names classes.
 static __weak UIView *sg_header;
 static __weak UIStackView *sg_stack;
+// The stack's place the header was last laid out for.
+static CGRect sg_stackPlace;
 // Spotify's feed chip can finish its state transition after the menu is
 // dismissed. Remember the selection made *through this menu* so reopening it
 // immediately shows one checked action even while the hidden chip is stale.
@@ -530,7 +533,7 @@ static CGFloat layoutPill(UIView *header, UIStackView *stack, UIView *face) {
     UIView *glass = glassIn(header);
     CGRect faceFrame = face ? facePlace(stack, face) : CGRectZero;
     CGFloat width = kPillPad + kPillButton + (face ? faceFrame.size.width + kPillPad * 2 : kPillPad);
-    CGFloat maxX = face ? CGRectGetMaxX(faceFrame) + kPillPad : header.bounds.size.width - SGRSideMargin;
+    CGFloat maxX = face ? CGRectGetMaxX(faceFrame) + kPillPad : header.bounds.size.width - SGRSideMargin - SGRSideInsets(header).right;
     CGFloat midY = face ? CGRectGetMidY(faceFrame) : CGRectGetMidY(untransformed(stack));
     CGRect pill = CGRectMake(round(maxX - width), round(midY - kPillHeight / 2), width, kPillHeight);
     place(glass, pill);
@@ -1400,7 +1403,7 @@ static void layoutHeader(UIViewController *page) {
     [stack layoutIfNeeded];
     // With the Home look off, the avatar stands alone in the stack and the title ends before it; it rises and fades
     // with the title either way.
-    CGFloat pillLeading = face ? CGRectGetMinX(facePlace(stack, face)) : header.bounds.size.width - SGRSideMargin + SGRGrid;
+    CGFloat pillLeading = face ? CGRectGetMinX(facePlace(stack, face)) : header.bounds.size.width - SGRSideMargin - SGRSideInsets(header).right + SGRGrid;
     if (SGRHomeLook()) {
         pillLeading = layoutPill(header, stack, face);
         layoutTint(view);
@@ -1417,8 +1420,17 @@ static void layoutHeader(UIViewController *page) {
 
     CGFloat trailing = pillLeading - SGRGrid;
     CGFloat height = ceil(font.lineHeight);
-    CGRect frame = CGRectMake(SGRSideMargin, round(CGRectGetMidY(untransformed(stack)) - height / 2), MAX(0, trailing - SGRSideMargin), height);
+    CGFloat leading = SGRSideMargin + SGRSideInsets(header).left;
+    sg_stackPlace = untransformed(stack);
+    CGRect frame = CGRectMake(leading, round(CGRectGetMidY(sg_stackPlace) - height / 2), MAX(0, trailing - leading), height);
     place(title, frame);
+    // Turning an iPad, and opening its player beside the page, size the header after the page's own pass. The title
+    // stretches with it, so its pass tells; Spotify watches the header itself, whose class the kit leaves alone.
+    __weak UIViewController *weakPage = page;
+    SGRWatchLayout(title, ^(UIView *laidOut) {
+        UIViewController *shown = weakPage;
+        if (shown && sg_stack && laidOut.superview == sg_header && !CGRectEqualToRect(untransformed(sg_stack), sg_stackPlace)) layoutHeader(shown);
+    });
     follow(view);
 
     static dispatch_once_t once;

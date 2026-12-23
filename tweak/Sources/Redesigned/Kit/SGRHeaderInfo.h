@@ -19,6 +19,7 @@
 
 extern const CGFloat SGRHeaderInfoBottom;     // 14, under the content
 extern const CGFloat SGRHeaderInfoTitleRise;  // 56, of the content over the picture
+extern const CGFloat SGRHeaderColumn;         // 672, the songs' width in the middle of an iPad's page
 
 // Full bleed covers (issue #98): the album's and the playlist's cover across the top of the page. Off, the cover
 // is the square Spotify lays out above the title, and only an album's animated cover still runs full bleed. On
@@ -30,6 +31,12 @@ BOOL SGRFullBleedCovers(void);
 UIControl *SGRHeaderDownloadControl(UIView *header);
 
 @interface SGRHeaderInfo : UIView
+// Beside the cover on a phone on its side (SGRSideways.h) rather than under it: every line and the row of buttons start at
+// the leading edge, with no inset of their own.
+@property (nonatomic) BOOL leading;
+// There the page's bar shows the name while the lines are still under it, so each line goes as it reaches the middle of the
+// bar. Called as the page scrolls; nil brings every line back.
+- (void)fadeUnderBarOf:(UIView *)page;
 // YES when anything shown changed. nil or empty hides that line.
 - (BOOL)showTitle:(NSString *)title creator:(NSString *)creator length:(NSString *)length about:(NSString *)about;
 // Spotify's own control behind the creator line -- the album's artist row, the playlist's collaborators

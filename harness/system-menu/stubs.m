@@ -26,3 +26,5 @@ void SGPixieReadTrackState(NSString *uri, NSTimeInterval timeout, void (^done)(S
 UIViewController *SGPlayerSpeedPitchPanelController(void) { return nil; }
 // Shared/LyricsPiP: the lyrics offer no Picture in Picture here.
 UIAction *SGLyricsPiPAction(void) { return nil; }
+// Theme/PlayerSkin.x: the Standard player style adds no row.
+UIAction *SGRPlayerSkinDeviceItem(void) { return nil; }
