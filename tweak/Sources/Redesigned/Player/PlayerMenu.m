@@ -19,6 +19,7 @@
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "Shared/Pixie/PixieDownloads.h"
+#import "Shared/SponsorBlock/SGSponsorBlockEditor.h"
 #import "Settings/SGPageStyle.h"
 #import "Player.h"
 #import "Redesigned/Theme/PlayerSkin.h"
@@ -443,6 +444,10 @@ static NSArray<UIMenuElement *> *playerItems(UIView *more) {
     if (download) [items addObject:download];
     UIAction *device = SGRPlayerSkinDeviceItem();
     if (device) [items addObject:device];
+    if (SGSponsorBlockContributeAvailable()) {
+        [items addObject:[UIAction actionWithTitle:@"SponsorBlock" image:symbol(@"shield.lefthalf.filled") identifier:nil
+                                           handler:^(__unused UIAction *action) { SGSponsorBlockShowContribute(); }]];
+    }
     return items;
 }
 
