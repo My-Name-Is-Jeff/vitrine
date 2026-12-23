@@ -6,6 +6,8 @@
 #import "SGRGlassLook.h"
 #import "SGRHeaderInfo.h"
 #import "SGRMiniatures.h"
+#import "SGRSideways.h"
+#import "Redesigned/Theme/AppLook.h"
 
 // A switch where the device has the private APIs legacy glass leans on (SGLegacyGlassAvailable()); where
 // it has not, a row that says so, and panes stay a plain blur.
@@ -52,7 +54,12 @@ NSArray<SGModRow *> *SGRAppearanceRows(void) {
         SGRWithLooks(SGWithSymbol(SGOptionRow(@"Plain checkmark", @"A saved song's tick without its circle, in the accent", SGRKeyPlainCheck), @"checkmark"),
                      SGRMiniatureCircledTick, SGRMiniaturePlainTick),
         coverRow(),
+        SGRLookRow(),
     ] mutableCopy];
+    // An iPad's Spotify turns by itself.
+    if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone) {
+        [rows addObject:SGWithSymbol(SGNeedsRestart(SGOptionRow(@"Landscape app", @"Every page turns with the phone, not only the player", SGRKeyAppLandscape)), @"rotate.right")];
+    }
     // From iOS 26 the system draws the glass itself, so the switch gets no row.
     if (SGBelowiOS26()) [rows addObject:legacyGlassRow()];
     return rows;
