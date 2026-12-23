@@ -787,7 +787,7 @@ static UIImage *cutDisc(NSString *symbol) {
 // Shuffle and repeat hidden under Hide on the player leave nothing to say they are on: the queue button says it
 // for the hidden one, with a disc over its glyph's top right and a VoiceOver value.
 static void keepQueueBadge(SPTPlayerState *state) {
-    static char kBadgeViewKey, kShownKey;
+    static char kBadgeViewKey, kShownKey, kContrastKey;
     UIView *queue = sg_badgedQueue;
     if (!queue) return;
     SPTPlayerOptions *options = [state respondsToSelector:@selector(options)] ? state.options : nil;
@@ -814,8 +814,11 @@ static void keepQueueBadge(SPTPlayerState *state) {
     if (badge.superview != queue) [queue addSubview:badge];
     badge.center = CGPointMake(CGRectGetMidX(queue.bounds) + 20.5, CGRectGetMidY(queue.bounds) - 17.5);
     if (![queue.accessibilityValue isEqualToString:value] && (value || queue.accessibilityValue)) queue.accessibilityValue = value;
-    if (value == shown || [value isEqualToString:shown]) return;
+    // The disc is a picture, so it is drawn again when Increase Contrast changes too.
+    NSNumber *contrast = @(SGRIncreaseContrast());
+    if ((value == shown || [value isEqualToString:shown]) && [contrast isEqual:objc_getAssociatedObject(queue, &kContrastKey)]) return;
     objc_setAssociatedObject(queue, &kShownKey, value, OBJC_ASSOCIATION_COPY_NONATOMIC);
+    objc_setAssociatedObject(queue, &kContrastKey, contrast, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     // The last disc stays in the view as it fades out.
     if (symbol) badge.image = cutDisc(symbol);
     void (^change)(void) = ^{ badge.alpha = symbol ? 1 : 0; };
