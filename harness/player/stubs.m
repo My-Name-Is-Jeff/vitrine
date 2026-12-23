@@ -330,8 +330,7 @@ UIImage *SGRPlayerPhoto(void) { return nil; }
 void SGRPlayerPickPhoto(void (^done)(void)) {}
 // PlayerMenu.m: no system menu over the header in the harness.
 void SGRDJPlayerMenuWatch(UIView *button) {}
-// Shared/LyricsPiP: the lyrics offer no Picture in Picture here.
-UIMenuElement *SGLyricsPiPMenuElement(void) { return nil; }
+// Shared/LyricsPiP.
 void SGLyricsPiPWatch(UIView *lyrics) { NSLog(@"harness: the Picture in Picture window is told of the lyrics in %@", lyrics.window.class); }
 // SGRPlainCheck.x.
 BOOL SGRPlainCheckOn(void) { return NO; }

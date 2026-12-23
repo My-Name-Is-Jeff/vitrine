@@ -1741,7 +1741,7 @@ const char *const SGLanguage_ko[] = {
     "Slim", "얇게",
     "Start by itself", "자동으로 시작",
     "When you leave Spotify with the lyrics open", "가사를 연 채로 Spotify를 나갈 때",
-    "The song's lyrics in a small window over other apps. Start it from the player's ⋯ menu or, in the redesign, from the button in the lyrics' corner.", "다른 앱 위의 작은 창에 곡의 가사를 보여줘요. 플레이어의 ⋯ 메뉴에서, 새 디자인에서는 가사 모서리의 버튼에서도 시작할 수 있어요.",
+    "The song's lyrics in a small window over other apps. Start it from the player's ⋯ menu.", "다른 앱 위의 작은 창에 곡의 가사를 보여줘요. 플레이어의 ⋯ 메뉴에서 시작할 수 있어요.",
     "A music video has the window first. Skipping in the window goes to the start of the line there. Pronunciation and translation show as on the lyrics page.", "뮤직비디오가 있으면 창은 비디오가 먼저 써요. 창에서 건너뛰면 그 지점의 줄 처음으로 가요. 발음과 번역은 가사 페이지와 똑같이 표시돼요.",
     "Player style", "플레이어 스타일",
     "Standard", "표준",

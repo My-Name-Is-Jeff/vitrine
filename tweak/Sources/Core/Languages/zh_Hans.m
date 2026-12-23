@@ -1741,7 +1741,7 @@ const char *const SGLanguage_zh_Hans[] = {
     "Slim", "窄",
     "Start by itself", "自动启动",
     "When you leave Spotify with the lyrics open", "打开歌词时离开 Spotify",
-    "The song's lyrics in a small window over other apps. Start it from the player's ⋯ menu or, in the redesign, from the button in the lyrics' corner.", "在其他 App 上方的小窗口中显示歌曲的歌词。可从播放器的 ⋯ 菜单启动；使用新设计时，也可从歌词角落的按钮启动。",
+    "The song's lyrics in a small window over other apps. Start it from the player's ⋯ menu.", "在其他 App 上方的小窗口中显示歌曲的歌词。可从播放器的 ⋯ 菜单启动。",
     "A music video has the window first. Skipping in the window goes to the start of the line there. Pronunciation and translation show as on the lyrics page.", "音乐视频优先使用该窗口。在窗口中快进或快退会跳到该处歌词行的开头。发音和翻译的显示与歌词页面一致。",
     "Player style", "播放器样式",
     "Standard", "标准",

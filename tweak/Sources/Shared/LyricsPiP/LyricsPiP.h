@@ -1,5 +1,5 @@
 // The song's lyrics in the system's Picture in Picture window, over other apps, under either look. Started from the
-// lyrics' corner menu, the player's ⋯ or, when the page's switch is on, by leaving Spotify with the lyrics open.
+// player's ⋯ or, when the page's switch is on, by leaving Spotify with the lyrics open.
 #import <UIKit/UIKit.h>
 
 @class SGModRow;
@@ -15,8 +15,6 @@
 // without Picture in Picture, lyrics not read in this launch, a song without timed lyrics, an ad, an episode, or a
 // video, which has the window for itself (Shared/Player/VideoPiP.x).
 UIAction *SGLyricsPiPAction(void);
-// The same for a menu built long before it opens: asked as the menu opens.
-UIMenuElement *SGLyricsPiPMenuElement(void);
 // The lyrics on screen, kept weakly, the last one told being the one meant: with the switch on, leaving Spotify while
 // `lyrics` is in a window starts the window. Main thread.
 void SGLyricsPiPWatch(UIView *lyrics);

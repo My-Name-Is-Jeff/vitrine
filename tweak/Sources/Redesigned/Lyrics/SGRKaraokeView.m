@@ -1036,7 +1036,7 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
 }
 
 // The button's menu has only what the song has: a switch for the pronunciation and for the translation, reading what
-// tapping it will do, the translators, Picture in Picture, and Share Lyrics. With sharing alone the button is a share button.
+// tapping it will do, the translators, and Share Lyrics. With sharing alone the button is a share button.
 - (void)offerExtras {
     NSString *language = SGLyricsTranslationTarget();
     // A translator is offered only for a song in another language than the one it would translate into,
@@ -1069,19 +1069,16 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
     }
     // While a translation is worked out the glyph turns into a spinner, and the menu has nothing to ask a second time.
     BOOL translating = _translating && _translating == _lines;
-    BOOL texts = _hasSpoken || _hasTranslation || translatable;
-    UIMenuElement *pip = SGLyricsPiPMenuElement();
-    BOOL sharesOnly = !texts && !pip;
-    UIImage *glyph = [UIImage systemImageNamed:sharesOnly ? @"square.and.arrow.up" : texts ? @"translate" : @"ellipsis"];
+    BOOL sharesOnly = !_hasSpoken && !_hasTranslation && !translatable;
     UIButtonConfiguration *config = _extras.configuration;
-    if (config.showsActivityIndicator != translating || ![config.image isEqual:glyph]) {
+    if (!config.image || config.showsActivityIndicator != translating || _extras.showsMenuAsPrimaryAction == sharesOnly) {
         config.showsActivityIndicator = translating;
-        config.image = glyph;
+        config.image = [UIImage systemImageNamed:sharesOnly ? @"square.and.arrow.up" : @"translate"];
         config.preferredSymbolConfigurationForImage = [UIImageSymbolConfiguration configurationWithPointSize:sharesOnly ? kShareGlyph : kExtrasGlyph
                                                                                                        weight:UIImageSymbolWeightSemibold];
         _extras.configuration = config;
         _extras.showsMenuAsPrimaryAction = !sharesOnly;
-        _extras.accessibilityLabel = sharesOnly ? SGL(@"Share Lyrics") : texts ? SGL(@"Pronunciation, translation and sharing") : SGL(@"More");
+        _extras.accessibilityLabel = sharesOnly ? SGL(@"Share Lyrics") : SGL(@"Pronunciation, translation and sharing");
         _extras.accessibilityValue = translating ? @"Translating" : nil;
     }
     NSMutableArray<UIMenuElement *> *items = [NSMutableArray array];
@@ -1146,7 +1143,6 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
             SGLyricsTranslateWithAI(track, lines, to, done);
         });
     }
-    if (pip) [items addObject:pip];
     if (!sharesOnly) {
         __weak SGRKaraokeView *weakSelf = self;
         UIAction *share = [UIAction actionWithTitle:SGL(@"Share Lyrics") image:[UIImage systemImageNamed:@"square.and.arrow.up"] identifier:nil

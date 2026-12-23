@@ -1742,7 +1742,7 @@ const char *const SGLanguage_ru[] = {
     "Slim", "Узкая",
     "Start by itself", "Запускать автоматически",
     "When you leave Spotify with the lyrics open", "Когда вы выходите из Spotify с открытым текстом",
-    "The song's lyrics in a small window over other apps. Start it from the player's ⋯ menu or, in the redesign, from the button in the lyrics' corner.", "Текст песни в маленьком окне поверх других приложений. Запустите его из меню ⋯ плеера или, в новом дизайне, кнопкой в углу текста песни.",
+    "The song's lyrics in a small window over other apps. Start it from the player's ⋯ menu.", "Текст песни в маленьком окне поверх других приложений. Запустите его из меню ⋯ плеера.",
     "A music video has the window first. Skipping in the window goes to the start of the line there. Pronunciation and translation show as on the lyrics page.", "Музыкальное видео получает окно первым. Перемотка в окне ведёт к началу строки в этом месте. Транскрипция и перевод показываются как на странице текста песни.",
     "Player style", "Стиль плеера",
     "Standard", "Стандартный",

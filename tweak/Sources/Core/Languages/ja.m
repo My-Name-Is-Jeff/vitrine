@@ -1741,7 +1741,7 @@ const char *const SGLanguage_ja[] = {
     "Slim", "スリム",
     "Start by itself", "自動で開始",
     "When you leave Spotify with the lyrics open", "歌詞を開いたままSpotifyを離れたとき",
-    "The song's lyrics in a small window over other apps. Start it from the player's ⋯ menu or, in the redesign, from the button in the lyrics' corner.", "曲の歌詞をほかのアプリの上の小さなウインドウに表示します。プレーヤーの⋯メニューから、新しいデザインでは歌詞の角のボタンからも開始できます。",
+    "The song's lyrics in a small window over other apps. Start it from the player's ⋯ menu.", "曲の歌詞をほかのアプリの上の小さなウインドウに表示します。プレーヤーの⋯メニューから開始できます。",
     "A music video has the window first. Skipping in the window goes to the start of the line there. Pronunciation and translation show as on the lyrics page.", "ミュージックビデオがあるときは、そちらが優先されます。ウインドウでスキップすると、その位置の行の先頭に移動します。発音と翻訳は歌詞ページと同じように表示されます。",
     "Player style", "プレーヤーのスタイル",
     "Standard", "標準",

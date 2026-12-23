@@ -1741,7 +1741,7 @@ const char *const SGLanguage_es[] = {
     "Slim", "Estrecha",
     "Start by itself", "Iniciar automáticamente",
     "When you leave Spotify with the lyrics open", "Cuando sales de Spotify con la letra abierta",
-    "The song's lyrics in a small window over other apps. Start it from the player's ⋯ menu or, in the redesign, from the button in the lyrics' corner.", "La letra de la canción en una ventana pequeña sobre otras apps. Iníciala desde el menú ⋯ del reproductor o, en el rediseño, desde el botón de la esquina de la letra.",
+    "The song's lyrics in a small window over other apps. Start it from the player's ⋯ menu.", "La letra de la canción en una ventana pequeña sobre otras apps. Iníciala desde el menú ⋯ del reproductor.",
     "A music video has the window first. Skipping in the window goes to the start of the line there. Pronunciation and translation show as on the lyrics page.", "Un vídeo musical tiene prioridad en la ventana. Al saltar en la ventana se va al inicio del verso de ese punto. La pronunciación y la traducción se muestran como en la página de la letra.",
     "Player style", "Estilo del reproductor",
     "Standard", "Estándar",

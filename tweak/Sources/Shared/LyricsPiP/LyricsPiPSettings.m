@@ -62,7 +62,7 @@ static UIViewController *page(void) {
     byItself.changed = ^(BOOL on) { SGLyricsPiPSettingsChanged(); };
     for (SGModRow *row in @[shape, background, textSize, byItself]) SGAppliesAtOnce(row);
     return [[SGModPage alloc] initWithTitle:@"Lyrics in Picture in Picture"
-                                      intro:@"The song's lyrics in a small window over other apps. Start it from the player's ⋯ menu or, in the redesign, from the button in the lyrics' corner."
+                                      intro:@"The song's lyrics in a small window over other apps. Start it from the player's ⋯ menu."
                                    sections:@[
         SGSection(nil, @[shape]),
         SGSection(nil, @[background, textSize]),

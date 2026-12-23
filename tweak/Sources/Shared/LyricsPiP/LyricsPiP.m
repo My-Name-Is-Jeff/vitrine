@@ -598,14 +598,6 @@ UIAction *SGLyricsPiPAction(void) {
                              handler:^(UIAction *action) { [pip toggle]; }];
 }
 
-UIMenuElement *SGLyricsPiPMenuElement(void) {
-    if (!SGLyricsPiPAction()) return nil;
-    return [UIDeferredMenuElement elementWithUncachedProvider:^(void (^done)(NSArray<UIMenuElement *> *)) {
-        UIAction *action = SGLyricsPiPAction();
-        done(action ? @[action] : @[]);
-    }];
-}
-
 void SGLyricsPiPWatch(UIView *lyrics) {
     if (!AVPictureInPictureController.isPictureInPictureSupported || !SGKaraokeRuns()) return;
     SGLyricsPiP *pip = SGLyricsPiP.shared;

@@ -1741,7 +1741,7 @@ const char *const SGLanguage_nl[] = {
     "Slim", "Smal",
     "Start by itself", "Vanzelf starten",
     "When you leave Spotify with the lyrics open", "Als je Spotify verlaat met de songtekst open",
-    "The song's lyrics in a small window over other apps. Start it from the player's ⋯ menu or, in the redesign, from the button in the lyrics' corner.", "De songtekst in een klein venster boven andere apps. Start het via het ⋯-menu van de speler of, in het nieuwe ontwerp, met de knop in de hoek van de songtekst.",
+    "The song's lyrics in a small window over other apps. Start it from the player's ⋯ menu.", "De songtekst in een klein venster boven andere apps. Start het via het ⋯-menu van de speler.",
     "A music video has the window first. Skipping in the window goes to the start of the line there. Pronunciation and translation show as on the lyrics page.", "Een muziekvideo krijgt het venster eerst. Overslaan in het venster gaat naar het begin van de regel op dat punt. Uitspraak en vertaling verschijnen zoals op de songtekstpagina.",
     "Player style", "Spelerstijl",
     "Standard", "Standaard",

@@ -327,7 +327,7 @@ Shared:
                   bright busy, a dark and any given videos). What reaches the
                   system's now playing through this hook and Player/NowPlayingExtras.x is checked by harness/now-playing/
     LyricsPiP/    the song's lyrics in the system's Picture in Picture window, over other apps, under either look
-                  (LyricsPiP.h). Started and closed from the redesign's lyrics' corner menu and from the player's ⋯
+                  (LyricsPiP.h). Started and closed from the player's ⋯
                   (PlayerMenu.m, and a row in SpeedPitchMenu.x's block where the sheet itself shows), offered only for a
                   song with timed lyrics and no video. Start by itself (spotifyglass.lyricsPiP.auto, off) starts it when
                   Spotify is left with the lyrics open. However it was started, it closes when Spotify comes back to

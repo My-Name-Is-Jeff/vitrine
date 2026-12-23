@@ -1741,7 +1741,7 @@ const char *const SGLanguage_vi[] = {
     "Slim", "Mảnh",
     "Start by itself", "Tự khởi động",
     "When you leave Spotify with the lyrics open", "Khi bạn rời Spotify lúc lời bài hát đang mở",
-    "The song's lyrics in a small window over other apps. Start it from the player's ⋯ menu or, in the redesign, from the button in the lyrics' corner.", "Lời bài hát trong một cửa sổ nhỏ nổi trên các ứng dụng khác. Mở từ menu ⋯ của trình phát hoặc, trong giao diện mới, từ nút ở góc lời bài hát.",
+    "The song's lyrics in a small window over other apps. Start it from the player's ⋯ menu.", "Lời bài hát trong một cửa sổ nhỏ nổi trên các ứng dụng khác. Mở từ menu ⋯ của trình phát.",
     "A music video has the window first. Skipping in the window goes to the start of the line there. Pronunciation and translation show as on the lyrics page.", "Video âm nhạc được ưu tiên dùng cửa sổ. Tua trong cửa sổ sẽ đến đầu dòng lời tại điểm đó. Phiên âm và bản dịch hiển thị như trên trang lời bài hát.",
     "Player style", "Kiểu trình phát",
     "Standard", "Tiêu chuẩn",
