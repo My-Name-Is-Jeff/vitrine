@@ -72,15 +72,16 @@ BOOL SGDJSpotifyFits(void) {
     return fits;
 }
 
-// Nil when `queue` is still the one of an earlier song. Main queue.
+// Nil when `queue` is still the one of an earlier song, or Spotify has not said what plays. Main queue.
 static SGDJQueueNow *nowOf(SPTPlayerQueueImplementation *queue) {
     SPTPlayerState *state = ((id<SGDJQueuePlayer>)SGPlayer()).state;
-    if (!state.track.UID || ![queue.track.UID isEqualToString:state.track.UID]) return nil;
+    if (!state || (state.track && ![queue.track.UID isEqualToString:state.track.UID])) return nil;
     SGDJQueueNow *now = [SGDJQueueNow new];
     now.queue = queue;
     now.revision = queue.revision;
-    now.context = SGURIString(state.contextURI);
     now.next = queue.nextTracks ?: @[];
+    if (!state.track) return now;
+    now.context = SGURIString(state.contextURI);
     NSMutableDictionary<NSString *, SPTPlayerTrack *> *before = [NSMutableDictionary dictionaryWithObject:state.track forKey:state.track.UID];
     for (NSArray<SPTPlayerTrack *> *tracks in @[queue.prevTracks ?: @[], state.reverse ?: @[]])
         for (SPTPlayerTrack *track in tracks) if (track.UID) before[track.UID] = track;

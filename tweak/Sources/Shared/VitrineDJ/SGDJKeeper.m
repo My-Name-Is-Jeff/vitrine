@@ -6,7 +6,7 @@
 
 static NSString *const kSongs = @"queue";         // [address, uid], and once it was sent to Spotify the copies that were queued before
 static NSString *const kSessions = @"sessions";   // the one that plays and the newest, which may not play yet
-enum { kTries = 5, kLimit = 15, kStale = 5, kTakeOver = 2 };
+enum { kTries = 5, kLimit = 15, kStale = 5, kNothing = 2 };
 
 static NSString *address(id<SGDJQueued> song) {
     return [song.URI isKindOfClass:NSURL.class] ? [(NSURL *)song.URI absoluteString] : song.URI;
@@ -187,26 +187,37 @@ static BOOL arrived(NSArray *song, NSCountedSet<NSString *> *others) {
 // A session's own id, and those it took over.
 - (NSArray<NSString *> *)ids:(NSString *)context { return [[context substringFromIndex:_mark.length] componentsSeparatedByString:@":"]; }
 
-- (void)start:(void (^)(NSString *))play {
-    __block BOOL gone = NO;
-    void (^go)(SGDJQueueNow *) = ^(SGDJQueueNow *now) {
-        if (gone) return;
-        gone = YES;
-        if (![self isNow:now]) now = [self isNow:self->_last] ? self->_last : nil;
-        // The address names the sessions of other devices whose songs are stored here now, so those devices forget them.
-        NSString *address = [self->_mark stringByAppendingString:NSUUID.UUID.UUIDString];
-        NSArray *ids = [self->_context hasPrefix:self->_mark] ? [self ids:self->_context] : @[];
-        if (ids.count && [self owns:self->_context]) ids = [ids subarrayWithRange:NSMakeRange(1, ids.count - 1)];
-        else if (!now) ids = @[];
-        for (NSString *taken in ids) address = [address stringByAppendingFormat:@":%@", taken];
-        [self->_started addObject:address];
-        self->_sessions = [self owns:self->_context] ? @[self->_context, address] : @[address];
-        if (now) self->_songs = [self songsWith:now filled:[now.context hasPrefix:self->_mark]];
-        self->_save(@{kSongs: self->_songs, kSessions: self->_sessions});
-        play(address);
+- (void)start:(void (^)(NSString *))play { [self start:play waited:0]; }
+
+- (void)start:(void (^)(NSString *))play waited:(double)waited {
+    __block BOOL over = NO;
+    void (^then)(SGDJQueueNow *) = ^(SGDJQueueNow *now) {
+        if (over) return;
+        over = YES;
+        BOOL nothing = now && !now.context && waited >= kNothing;   // right after a launch Spotify may still bring something back
+        if (![self isNow:now] && !nothing) now = [self isNow:self->_last] ? self->_last : nil;
+        if (now) play([self addressAfter:now]);
+        else if (waited >= kLimit) play(nil);
+        else [self->_player after:0.5 do:^{ [self start:play waited:waited + 0.5]; }];
     };
-    [_player readQueue:go];
-    [_player after:kTakeOver do:^{ go(nil); }];
+    [_player readQueue:then];
+    [_player after:kLimit do:^{ if (!over) { over = YES; play(nil); } }];
+}
+
+// A new session's address, with what waits in `now` stored. It names the sessions of other devices whose songs are stored
+// here from now on, so those devices forget them.
+- (NSString *)addressAfter:(SGDJQueueNow *)now {
+    NSString *address = [_mark stringByAppendingString:NSUUID.UUID.UUIDString];
+    if ([now.context hasPrefix:_mark]) {
+        NSArray *ids = [self ids:now.context];
+        if ([self owns:now.context]) ids = [ids subarrayWithRange:NSMakeRange(1, ids.count - 1)];
+        for (NSString *taken in ids) address = [address stringByAppendingFormat:@":%@", taken];
+    }
+    [_started addObject:address];
+    _sessions = [self owns:now.context] ? @[now.context, address] : @[address];
+    _songs = [self songsWith:now filled:[now.context hasPrefix:_mark]];
+    _save(@{kSongs: _songs, kSessions: _sessions});
+    return address;
 }
 
 - (void)session:(SGDJQueueNow *)now {

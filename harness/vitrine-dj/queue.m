@@ -178,7 +178,7 @@ static Fault pop(NSMutableArray<NSNumber *> *faults) {
     [self after:fault == Slow ? 20 : 0.1 for:owner do:^{ answer(fault != Refuses && fault != Lost && work()); }];
 }
 - (void)read:(void (^)(Read *))done for:(id)owner {
-    [self after:0.05 for:owner do:^{ done(self.now < self.noneUntil || !self.current ? nil : self.now < self.staleUntil ? self.old : [self reading]); }];
+    [self after:0.05 for:owner do:^{ done(self.now < self.noneUntil ? nil : self.now < self.staleUntil ? self.old : [self reading]); }];
 }
 - (void)write:(NSArray<Song *> *)next revision:(NSString *)revision for:(id)owner done:(void (^)(NSError *))done {
     [self command:pop(self.writes) for:owner work:^{
@@ -238,7 +238,7 @@ static SGDJQueueNow *nowOf(Read *read) {
     return songs;
 }
 - (void)start:(NSArray<NSString *> *)uris {
-    [self.keeper start:^(NSString *address) { [self.core play:address songs:[self songs:uris of:address]]; }];
+    [self.keeper start:^(NSString *address) { if (address) [self.core play:address songs:[self songs:uris of:address]]; }];
 }
 - (void)set:(NSArray<NSString *> *)uris {
     [self.keeper left:^(NSUInteger left) {
@@ -352,6 +352,31 @@ static void cases(void) {
     [dj start:set()];
     [core run:12];
     is(shown(core), @"- - - - w x y z", @"3: a start before the queue can be read still plays before it");
+    core = withSongs(@[@"w", @"x", @"y", @"z"]);
+    core.dropsHand = YES;
+    dj = DJOpen(core, store = [NSMutableDictionary dictionary], NO);
+    core.noneUntil = core.now + 6;
+    NSString *album = core.context;
+    [dj start:set()];
+    [core run:5];
+    is(core.context, album, @"a session does not start before the queue was read");
+    while ([core.context isEqualToString:album] && [core step]) {}
+    [core close];
+    dj = DJOpen(core, store, NO);
+    [core run:12];
+    is(shown(core), @"w x y z", @"and Spotify closed the moment it starts loses no song");
+    core = withSongs(@[@"w", @"x", @"y", @"z"]);
+    core.noneUntil = core.now + 100;
+    dj = DJOpen(core, [NSMutableDictionary dictionary], NO);
+    [dj start:set()];
+    [core run:60];
+    is([core.context hasPrefix:kMark] ? @"it plays" : @"it says so", @"it says so", @"a session does not start when the queue cannot be read at all");
+    core = [Core new];
+    dj = DJOpen(core, [NSMutableDictionary dictionary], NO);
+    [core run:3];
+    [dj start:set()];
+    [core run:12];
+    is(shown(core), @"- - - -", @"a session starts when nothing plays yet");
 
     // 4
     core = withDJ(store = [NSMutableDictionary dictionary], &dj);

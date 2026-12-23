@@ -13,7 +13,7 @@
 @interface SGDJQueueNow : NSObject
 @property (nonatomic, strong) id queue;               // Spotify's own
 @property (nonatomic, copy) NSString *revision;       // new with each change of the queue
-@property (nonatomic, copy) NSString *context;        // the address of what plays
+@property (nonatomic, copy) NSString *context;        // the address of what plays, nil when nothing does
 @property (nonatomic, copy) NSArray<id<SGDJQueued>> *next;
 @property (nonatomic, copy) NSArray<id<SGDJQueued>> *before;    // the song that plays, and those played before it
 @property (nonatomic, readonly) NSSet<NSString *> *played;      // their uids
@@ -35,7 +35,8 @@
 // Vitrine DJ was switched off: what is stored is put back, whatever plays.
 @property (nonatomic) BOOL off;
 @property (nonatomic, readonly) NSUInteger count;   // of the stored songs
-// Gives the address for a new session, once the listener's songs that are in the queue are stored.
+// Gives the address for a new session, once the queue was read and the listener's songs in it are stored; nil when it could not
+// be read for 15 s.
 - (void)start:(void (^)(NSString *address))play;
 // Whether this device started the session at `context`: only that one adds sets to it and keeps its queue.
 - (BOOL)owns:(NSString *)context;

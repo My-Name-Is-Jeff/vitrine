@@ -306,24 +306,25 @@ static void play(NSUInteger start, NSString *title, NSString *detail) {
         if (start != sStart) return;
         id<SGVitrineDJPlayer> player = SGPlayer();
         if (!songs || !player) { notice(@"Vitrine DJ found no songs. Try again."); return; }
-        sPlaying = nil;   // the song a new set cuts off was not skipped
-        // Repeat would play these five songs over and over, and no set would follow.
-        SPTPlayerOptionOverrides *plain = [NSClassFromString(@"SPTPlayerOptionOverrides") new];
-        plain.repeatingContext = plain.repeatingTrack = plain.shufflingContext = @NO;
-        SPTPlayOptions *options = [NSClassFromString(@"SPTPlayOptions") new];
-        options.playerOptionsOverride = plain;
-        sSkips = 0;
-        announce(songs, source);
-        // Not when nothing of the kind asked for was left, and the set is another kind's.
-        if (title && (sRequest || sKind || sWithout)) [SGAlbumQueueNotice showIn:nil title:title detail:detail symbol:@"sparkles"];
         [SGDJQueueKeeper() start:^(NSString *address) {
             if (start != sStart) return;
+            if (!address) { notice(@"Spotify did not answer"); return; }
             SPTPlayerContextPage *page = [NSClassFromString(@"SPTPlayerContextPage") new];
             page.tracks = tracksFor(songs, address);
             SPTPlayerContext *context = [NSClassFromString(@"SPTPlayerContext") new];
             context.URI = [NSURL URLWithString:address];
             context.pages = @[page];
             context.metadata = @{@"context_description": SGDJName};
+            // Repeat would play these five songs over and over, and no set would follow.
+            SPTPlayerOptionOverrides *plain = [NSClassFromString(@"SPTPlayerOptionOverrides") new];
+            plain.repeatingContext = plain.repeatingTrack = plain.shufflingContext = @NO;
+            SPTPlayOptions *options = [NSClassFromString(@"SPTPlayOptions") new];
+            options.playerOptionsOverride = plain;
+            sPlaying = nil;   // the song a new set cuts off was not skipped
+            sSkips = 0;
+            announce(songs, source);
+            // Not when nothing of the kind asked for was left, and the set is another kind's.
+            if (title && (sRequest || sKind || sWithout)) [SGAlbumQueueNotice showIn:nil title:title detail:detail symbol:@"sparkles"];
             [player playContext:context options:options];
         }];
     });
