@@ -187,7 +187,11 @@ Shared:
                   shows every line that much later than the song, for Bluetooth headphones: whatever times lines
                   against the position takes it off first (the redesign's lyrics view and its word sweep, the lock
                   screen's line and artwork, the Live Activity, the native look's lyrics page for local files), and a
-                  tap on a line seeks to its start plus the delay. The redesigned player's ⋯, and a hold on its lyrics button, also have Lyrics timing for the song
+                  tap on a line seeks to its start plus the delay. Delay on this output gives the output that plays now one
+                  of its own (LyricsDelay.m, spotifyglass.lyricsOutputDelays: the last 20, by the audio session port's
+                  UID), which stands in for the Delay whenever that output plays; the others keep the Delay. Which output
+                  plays is what the audio effects follow (AutoEq.m). SGLyricsDelayDidChangeNotification wakes what sleeps
+                  until the next line, so a change of output moves every surface at once. The redesigned player's ⋯, and a hold on its lyrics button, also have Lyrics timing for the song
                   playing (±2 s in steps of 0.1 and 0.5 s, shown for timed lyrics only): that song's offset, added to the Delay
                   inside SGKaraokeDelayMs, so every reader above follows it; kept as track id -> ms for the last 300 songs
                   (KaraokeSource.x) and cached for the track playing. Karaoke's audio, the scrubber and the lyrics preview

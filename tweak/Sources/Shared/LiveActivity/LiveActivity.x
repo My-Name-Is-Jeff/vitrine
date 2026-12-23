@@ -628,10 +628,10 @@ void SGSetLiveActivityEnabled(BOOL on) {
             [center addObserverForName:SGLyricsTranslationsDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
                 dispatch_async(dispatch_get_main_queue(), ^{ tickSoon(); });
             }];
-            // A song with a speed of its own: its bar runs at that one.
-            [center addObserverForName:SGPlayerSongSpeedDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
-                tickSoon();
-            }];
+            // A song with a speed of its own, whose bar runs at that one, and an output with a delay of its own.
+            for (NSNotificationName name in @[SGPlayerSongSpeedDidChangeNotification, SGLyricsDelayDidChangeNotification]) {
+                [center addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) { tickSoon(); }];
+            }
             // The card's intents post from a background thread. With a queue, the post would wait for main, which
             // waits on Spotify's core at a launch in the background: no queue, and on to main without waiting.
             [center addObserverForName:@"SGLiveActivityPlay" object:nil queue:nil usingBlock:^(NSNotification *note) {
