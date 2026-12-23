@@ -514,6 +514,9 @@ int main(int argc, const char **argv) {
         CHECK([told(SGDJLibraryAnswer(library(@[album], 300), SGDJLibraryLater, &held)) isEqualToString:@"301: Album"], "a later stretch only counts it");
         CHECK([told(SGDJLibraryAnswer(library(@[album, entity(@"DJ", SGDJPlaylistURI, NO)], 2), SGDJLibraryFirst, &held)) isEqualToString:@"2: Album, Vitrine DJ"], "Spotify's own DJ is renamed in its place");
         CHECK(held, "and told of");
+        SGPBField *bare = SGPBBytes(2, SGPBSerialize(@[SGPBBytes(1, SGPBSerialize(@[SGPBString(3, SGDJPlaylistURI)]))]));
+        NSData *named = SGDJLibraryAnswer(library(@[album, bare], 2), SGDJLibraryFirst, &held);
+        CHECK([told(named) isEqualToString:@"2: Album, Vitrine DJ"] && SGPBFirst(SGPBParse(SGPBFirst(SGPBParse(SGPBParse(named)[2].payload), 1).payload), 6).payload.length, "it gets a name and a cover when it comes without, as in the first answer after a launch");
         CHECK([told(SGDJLibraryAnswer(library(@[album, entity(@"DJ", SGDJPlaylistURI, NO)], 300), SGDJLibraryLater, &held)) isEqualToString:@"300: Album"] && held, "in a later stretch it is taken out, as the row at the start stands for it");
         CHECK([SGDJLibraryList(libraryRequest(@[SGPBVarint(11, 200)])) isEqual:SGDJLibraryList(libraryRequest(@[]))] &&
               ![SGDJLibraryList(libraryRequest(@[filters("\x02")])) isEqual:SGDJLibraryList(libraryRequest(@[]))], "stretches of one list are known as one, another filter as another");

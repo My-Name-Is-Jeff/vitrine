@@ -1609,7 +1609,8 @@ First up, {song} by {artist}." The other songs are not introduced. DJ voice is a
   (`PlaylistPlayService` `Play`, through `SPTEsperantoCosmosTransport`). The mod answers that message itself and starts a set. Spotify
   then shows "DJ is not available in your country", because its server has no such playlist for the account, and the mod closes that.
 - **The library row** is added to the items Spotify loads for the library (`YourLibraryService` `StreamAll`). Nothing is written to the
-  account. When the library already holds Spotify's DJ, that row gets the name Vitrine DJ.
+  account. When the library already holds Spotify's DJ, that row gets the name Vitrine DJ. A tap on it while the DJ plays opens the
+  player and leaves the session as it is; otherwise it starts one. Its second line is Spotify's and always reads "Tap to start".
 
 ### What was tested, and what was not
 

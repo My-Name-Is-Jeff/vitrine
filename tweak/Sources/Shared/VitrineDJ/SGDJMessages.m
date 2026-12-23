@@ -81,7 +81,11 @@ NSData *SGDJLibraryAnswer(NSData *answer, SGDJLibraryPart part, BOOL *held) {
                 [fields removeObjectAtIndex:i];
                 return SGPBSerialize(fields);
             }
-            field.payload = SGPBEdit(field.payload, @[@1, @2], ^NSData *(NSData *name) { return [SGDJName dataUsingEncoding:NSUTF8StringEncoding]; }) ?: field.payload;
+            // The first answer after a launch can have it without a name and a cover.
+            if (SGPBFirst(info, 2)) [info removeObject:SGPBFirst(info, 2)];
+            [info insertObject:SGPBString(2, SGDJName) atIndex:0];
+            if (!SGPBFirst(info, 6).payload.length) [info addObject:SGPBString(6, kCover)];
+            field.payload = SGPBEdit(field.payload, @[@1], ^NSData *(NSData *old) { return SGPBSerialize(info); }) ?: field.payload;
             return SGPBSerialize(fields);
         }
         if (under == NSNotFound && !SGPBFirst(info, 7).varint) under = i;

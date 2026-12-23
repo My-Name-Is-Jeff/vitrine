@@ -17,6 +17,8 @@
 #import "Shared/ListeningStats/SGPlayLog.h"
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
+#import "Shared/Navigation/Links.h"
+#import "Shared/Player/PlayerEvents.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/SpotifyMetadata/SpotifyMetadata.h"
@@ -979,7 +981,10 @@ static SGDJNow *nowOf(SPTPlayerState *state) {
     if (![method isEqualToString:@"Play"] || ![service isEqualToString:@"spotify.playlist_esperanto.proto.PlaylistPlayService"] ||
         !SGDJPlayRequest(payload, &prompt)) return %orig;
     dispatch_async(dispatch_get_main_queue(), ^{
-        SGVitrineDJStart(prompt);
+        // The row in Your Library sends the same as "Let DJ pick" on the sheet over the player. While the DJ plays, the row opens it.
+        SPTPlayerState *state = SGPlayerState();
+        if (!prompt && !SGPlayerIsOpen() && isOurs(state) && state.isPlaying && !state.isPaused) SGOpenSpotifyURI([NSURL URLWithString:@"spotify:now-playing"]);
+        else SGVitrineDJStart(prompt);
         if (done) done(SGDJPlayAnswer());
     });
     return [[NSClassFromString(@"SPTEsperantoLifetimeImpl") alloc] initWithCancelBlock:^{}];
