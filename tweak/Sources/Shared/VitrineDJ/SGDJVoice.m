@@ -30,21 +30,6 @@ static AVSpeechSynthesisVoice *voiceFor(NSString *language) {
     return best ?: [AVSpeechSynthesisVoice voiceWithLanguage:[SGDJBaseOf(own) isEqualToString:language] ? own : language];
 }
 
-// `samples` at another rate, by straight lines between them, which speech over music does not show.
-static NSData *resampled(NSData *samples, double from, double to) {
-    NSUInteger count = samples.length / sizeof(float), wanted = (NSUInteger)(count * to / from);
-    if (from == to || !count) return samples;
-    NSMutableData *out = [NSMutableData dataWithLength:wanted * sizeof(float)];
-    const float *in = samples.bytes;
-    float *written = out.mutableBytes;
-    for (NSUInteger i = 0; i < wanted; i++) {
-        double at = i * from / to;
-        NSUInteger whole = MIN((NSUInteger)at, count - 1);
-        written[i] = in[whole] + (in[MIN(whole + 1, count - 1)] - in[whole]) * (float)(at - whole);
-    }
-    return out;
-}
-
 // The pieces of SGDJPieces one after the other: together they take as long, within a fifth (four pieces on a Mac, 2026-12-23).
 // `done` runs on the main queue, with nil when nothing could be said. `times` gets what each piece took.
 static void render(NSArray<NSArray<NSString *> *> *pieces, NSUInteger index, NSString *language, NSMutableData *said, double saidRate, NSMutableArray<NSString *> *times, void (^done)(SGDJClip *clip)) {
@@ -76,7 +61,7 @@ static void render(NSArray<NSArray<NSString *> *> *pieces, NSUInteger index, NSS
             if (!speaking) return;
             speaking = nil;
             [times addObject:[NSString stringWithFormat:@"%@ quality %ld: voice found after %.1f, first sound %.1f, all %.1f s", voice.language, (long)voice.quality, looked, first, CFAbsoluteTimeGetCurrent() - asked]];
-            if (rate) [said appendData:resampled(samples, rate, saidRate ?: rate)];
+            if (rate) [said appendData:SGDJResampled(samples, rate, saidRate ?: rate)];
             render(pieces, index + 1, language, said, saidRate ?: rate, times, done);
         });
     }];
@@ -93,14 +78,43 @@ NSString *SGDJVoiceSilence(void) {
     return SGPlayerFades() ? @"the sleep timer fades the sound" : nil;
 }
 
+// Those that are recorded, one of each: about 1 MB together. Main queue.
+static SGDJClip *sLeads[SGDJLeads];
+static NSString *sLines[SGDJLeads], *sTongue;   // what they say, and in which language
+
+static double (^const chance)(void) = ^double { return arc4random_uniform(1u << 30) / (double)(1u << 30); };
+
+static void recordLead(SGDJLead lead) {
+    static BOOL under[SGDJLeads];
+    NSString *language = SGLanguageInUse();
+    if (![language isEqualToString:sTongue]) for (int i = 0; i < SGDJLeads; i++) sLeads[i] = nil;
+    sTongue = language;
+    if (sLeads[lead] || under[lead] || SGDJVoiceSilence()) return;
+    under[lead] = YES;
+    NSString *line = SGL(sLines[lead] = SGDJLeadLine(lead, sLines[lead], chance));
+    // Off the main queue: the first use of the speech engine holds the thread.
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSMutableArray<NSString *> *times = [NSMutableArray array];
+        render(@[@[line]], 0, language, [NSMutableData data], 0, times, ^(SGDJClip *clip) {
+            under[lead] = NO;
+            if (![language isEqualToString:sTongue]) return;
+            sLeads[lead] = clip;
+            SGLog(@"vitrine dj: lead %d of %.1f s recorded, %@", (int)lead, clip.length, times.firstObject);
+        });
+    });
+}
+
 void SGDJVoiceWake(void) {
     static BOOL woken;
     if (woken || SGDJVoiceSilence()) return;
     woken = YES;
-    NSString *language = SGLanguageInUse();
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        render(@[@[SGDJName]], 0, language, [NSMutableData data], 0, nil, ^(SGDJClip *clip) {});
-    });
+    recordLead(SGDJLeadGreeting);
+}
+
+SGDJClip *SGDJTakeLead(SGDJLead lead) {
+    SGDJClip *clip = [sTongue isEqualToString:SGLanguageInUse()] ? sLeads[lead] : nil;
+    if (clip) sLeads[lead] = nil;   // the next one is recorded with the next set
+    return clip;
 }
 
 void SGDJRecord(SGDJSet *set, SGDJFacts facts, NSDictionary<NSString *, NSString *> *names, dispatch_block_t done) {
@@ -135,7 +149,7 @@ void SGDJRecord(SGDJSet *set, SGDJFacts facts, NSDictionary<NSString *, NSString
             done();
             return;
         }
-        NSArray<NSString *> *lines = SGDJIntroduction(facts, last, ^{ return arc4random_uniform(1u << 30) / (double)(1u << 30); });
+        NSArray<NSString *> *lines = SGDJIntroduction(facts, last, chance);
         last = lines;
         NSMutableArray<NSString *> *shown = [NSMutableArray array], *times = [NSMutableArray array];
         for (NSString *line in lines) [shown addObject:SGL(line)];
@@ -143,6 +157,7 @@ void SGDJRecord(SGDJSet *set, SGDJFacts facts, NSDictionary<NSString *, NSString
             SGLog(@"vitrine dj: an introduction of %.1f s was ready after %.1f s: name %.1f, lyrics %.1f; %@", clip.length, CFAbsoluteTimeGetCurrent() - asked, named, sung, [times componentsJoinedByString:@"; "]);
             set.clip = clip;
             done();
+            for (int lead = 0; lead < SGDJLeads; lead++) recordLead(lead);
         });
     });
 }

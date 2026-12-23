@@ -307,6 +307,17 @@ int main(int argc, const char **argv) {
             @[ofArtist, @(SGDJFactLike | SGDJFactListening)], @[ofSong, @(SGDJFactLike | SGDJFactListening)], @[wanted, @(SGDJFactAsked)],
         ];
         NSArray *setLines = SGDJSetLines(), *firstLines = SGDJFirstSongLines();
+        NSMutableSet<NSString *> *starts = [NSMutableSet set], *alike = [NSMutableSet set];
+        for (NSString *line in setLines) [starts addObject:[line componentsSeparatedByString:@" "][0]];
+        for (int lead = 0; lead < SGDJLeads; lead++) {
+            NSArray<NSString *> *lines = SGDJLeadLines(lead);
+            for (NSString *line in lines) if ([starts containsObject:[line componentsSeparatedByString:@" "][0]]) [alike addObject:line];
+            NSString *last;
+            BOOL twice = NO;
+            for (int i = 0; i < 200; i++) { NSString *line = SGDJLeadLine(lead, last, ^double { return drand48(); }); twice |= [line isEqualToString:last]; last = line; }
+            CHECK(!twice && lines.count >= 3, "%lu lines to say first, and none twice in a row", (unsigned long)lines.count);
+        }
+        CHECK(!alike.count, "none of those begins as a line about the set does (%s)", [[alike.allObjects componentsJoinedByString:@" "] UTF8String]);
         BOOL mixes_ = NO, holes = NO, repeats = NO, unlike = YES, shaped = YES;
         NSArray *said = nil;
         for (NSArray *one in facts) {

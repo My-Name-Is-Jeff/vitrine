@@ -8,6 +8,7 @@ static const double kStuck = 1.5;       // the output stopped in the middle of i
 static const double kJump = 2;          // further ahead than the time that passed: the listener moved the song
 static const double kSettles = 0.5;     // from the change to the song, until a report of another song counts
 static const double kLands = 1.5;       // the longest wait for the song to be back at its start
+static const double kMore = 1.5;        // seconds of silence between two sentences: a short pause, and under the 2 s that the output holds it
 
 BOOL SGDJFitsIntro(double length, double position, double singing, double speed) {
     double over = position + length * speed;
@@ -49,7 +50,7 @@ BOOL SGDJFitsIntro(double length, double position, double singing, double speed)
     _position = position;
     _positionAt = now;
     if (jumped) return [self over:@"the listener moved the song" step:0];
-    if (said >= _length) {
+    if (said >= _length && !(_waits && said < _length + kMore)) {
         if (!_alone) return [self over:nil step:0];
         _rewound = now;
         return SGDJTalkRewind;
@@ -57,7 +58,7 @@ BOOL SGDJFitsIntro(double length, double position, double singing, double speed)
     if (said < 0) return now - _began < kNoSound ? SGDJTalkGoesOn : [self over:@"no sound on this phone" step:0];
     if (said > _said) _saidAt = now;
     _said = said;
-    return now - _saidAt < kStuck ? SGDJTalkGoesOn : [self over:@"the sound of this phone stopped" step:0];
+    return now - _saidAt < kStuck ? (said >= _length ? SGDJTalkMore : SGDJTalkGoesOn) : [self over:@"the sound of this phone stopped" step:0];
 }
 
 @end

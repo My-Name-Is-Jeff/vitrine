@@ -1530,9 +1530,18 @@ First up, {song} by {artist}." The other songs are not introduced. DJ voice is a
   said over the song. While the song has no sound, its position on the lock screen and in the lyrics runs on, then goes back to 0.
 - **Waiting for the sentence:** mostly it was recorded with the set, ahead of time. Only the first set of a session, a request, and a second press of the DJ button within 10 s have to wait for it: what plays goes on for 2 s
   at most after the songs were picked. Then the set starts without a sentence, and none is said later. A set that follows by itself can still get its sentence in the first 3 s of its song.
-- **What the log says:** for each sentence, how long it took to get the song's name and its lyrics, and for each part of it the language, the quality of the voice (1 basic, 2 enhanced, 3 premium), and the seconds until the voice was
+- **What is said first:** a few words recorded before, so that the voice comes at once and not after the songs are found. While they are said, the songs are picked and the first one loads without sound. The introduction follows them. If it is
+  not ready 1.5 s after them, the song starts without it.
+  - A greeting, one of 3: when the DJ starts and has not played for 15 minutes, or for the first time in a launch.
+  - That something else comes, one of 6 ("Okay, switching it up."): when the listener presses the DJ button while the DJ plays, or when a set follows by itself and more than half of the songs of the set before were skipped, before they counted as a
+    play. In the second case it is joined to the introduction. It is left out when it would not be true, that is when the next set is from the same playlist or is the radio made from the one that was skipped. It is also left out for two sets in a row, for songs of
+    a request, after something else was played, and after a launch, when the skips are not known.
+  - That the DJ looks, one of 3 ("Let me see what I can find."): for a request, over what plays, which goes on.
+  - The mod keeps one recording of each in memory, about 1 MB together, and makes a new one after it was used. The greeting is recorded when Your Library is opened, the others after the first introduction. If one is not ready, the set starts without it.
+  - When nothing plays on the phone, there is no sound to mix the voice into. The words are then said when the first song plays.
+- **What the log says:** "a lead of 1.8 s is said" for the first words. For each sentence, how long it took to get the song's name and its lyrics, and for each part of it the language, the quality of the voice (1 basic, 2 enhanced, 3 premium), and the seconds until the voice was
   found, until its first sound and until its end. A title in another script is a part of its own.
-- **Starting the speech engine:** a sentence takes 0.2 s when Apple's speech engine runs, and 0.6 to 1.9 s when it has to start first, once over 3 s (2026-12-23). So the mod starts the engine once a launch, when Your Library is opened (the DJ's row is there) or when the DJ is started, whichever comes first.
+- **Starting the speech engine:** a sentence takes 0.2 s when Apple's speech engine runs, and 0.6 to 1.9 s when it has to start first, once over 3 s (2026-12-23). So the mod starts the engine once a launch, by recording the greeting, when Your Library is opened (the DJ's row is there) or when the DJ is started, whichever comes first.
 - **What ends it:** a pause stops the voice, and the song starts from 0 when it is played again. A skip, another start or a jump in the song stops the voice and gives the
   music its sound. In the first 0.5 s of a sentence a change of song does not stop it, because Spotify sometimes reports another song for a moment at a start (about once in 40). If none of these ends the sentence, the code that mixes the voice into the music (`SpeedPitch.x`) brings the music back 2 s after the last word.
 - **When it is silent:** with VoiceOver, in the sleep timer's fade, and while the mod's Karaoke or Stage is on or its Lossless is switched on, since the voice was
@@ -1545,7 +1554,7 @@ First up, {song} by {artist}." The other songs are not introduced. DJ voice is a
   - "Got a fresh set for you" and three more are only for a set of which nothing is known.
   - The DJ never says the word "Mix". Of "60s Mix" it says "the 60s", of "Rock Mix" "some Rock", and an artist's mix is announced like the artist's radio. "Let's go back to" is not said of the present decade. A mix whose name does
     not end in " Mix", as in some languages, and a Daily Mix are "close to what you usually play".
-  - `scripts/check-languages.py` fails when a translation lacks a name or its full stop.
+  - `scripts/check-languages.py` fails when a translation lacks a name or its full stop. The harness checks that the words said first and the line after them do not begin alike.
 - **The sound:** Apple's speech synthesis speaks with the best installed voice of the language: premium, then enhanced, then the
   language's default. Of two equally good ones the male voice is used. A title or an artist in
   another script gets a voice of that language. `SGPlayerSpeak` (`SpeedPitch.x`) mixes the voice into Spotify's output, so the mod's mute
@@ -1605,7 +1614,7 @@ Not run, or only in part:
 - **Playing a playlist from its top for a mood or genre request:** in `harness/vitrine-dj` only.
 - **The voice** is meant to stay silent with VoiceOver and in the sleep timer's fade, and to stop at a phone call. None of these was tried. Nor was a set that
   plays on another device, where the voice stays silent; only the harness has that case.
-- **Sets made ahead, and a session that starts again when it has run out** (2026-12-23): in `harness/vitrine-dj` only.
+- **Sets made ahead, a session that starts again when it has run out, and what is said first** (2026-12-23): in `harness/vitrine-dj` only.
 - **AutoMix,** Spotify's blending of one song into the next: whether it works between the DJ's songs is not known, because it blends nothing in the simulator.
 
 ## DJ queue

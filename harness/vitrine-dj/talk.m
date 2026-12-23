@@ -248,12 +248,15 @@ static NSMutableArray<NSString *> *sQueue;
 static NSMutableArray<NSArray *> *sLater;       // @[time, block]
 static NSMutableArray<NSString *> *sLines;      // of the log
 static double sChanged;                         // when the queue last did
+static BOOL sLeads, sRequested;                 // whether leads are recorded, and whether sets are a request's
+static NSString *sSource, *sMadeFrom;           // where every set is from, nil for a new source each time; and what that radio was made from
+static NSMutableArray<NSNumber *> *sLed;        // the leads that were taken
 static SGDJShow *sShow;
 
 static SGDJNow *nowPlaying(void) {
     SGDJNow *now = [SGDJNow new];
     now.song = sSong; now.context = sContext; now.mine = [sContext hasPrefix:@"dj"];
-    now.plays = sPlays; now.paused = sPlays && sPaused; now.position = sPosition; now.reported = sReported;
+    now.plays = sPlays; now.paused = sPlays && sPaused; now.position = sPosition; now.duration = 200; now.reported = sReported;
     NSUInteger left = 0;
     for (NSString *song in sQueue) left += [song hasPrefix:@"s"];
     now.left = sOneByOne ? MIN(left, 2u) : left;
@@ -266,6 +269,11 @@ static void plays(NSString *song, double position) {
 }
 static void later(double seconds, dispatch_block_t block) { if (seconds >= 0) [sLater addObject:@[@(sNow + seconds), [block copy]]]; }
 
+static SGDJClip *clipOf(double length) {
+    NSMutableData *samples = [NSMutableData dataWithLength:(NSUInteger)(length * 24000) * sizeof(float)];
+    for (NSUInteger i = 0; i < samples.length / sizeof(float); i++) ((float *)samples.mutableBytes)[i] = -kVoice;
+    return [SGDJClip clip:samples rate:24000];
+}
 @interface Studio : NSObject <SGDJStudio>
 @end
 @implementation Studio {
@@ -287,21 +295,26 @@ static void later(double seconds, dispatch_block_t block) { if (seconds >= 0) [s
         int number = ++sMade;
         NSMutableArray *songs = [NSMutableArray array];
         for (char c = 'a'; c < 'f'; c++) [songs addObject:[NSString stringWithFormat:@"s%d%c", number, c]];
-        set.songs = songs; set.made = sSettings;
+        set.songs = songs; set.made = sSettings; set.asked = sRequested;
+        set.source = [SGDJSource source:sSource ?: [NSString stringWithFormat:@"source %d", number] kind:SGDJKindMix];
+        set.source.from = sMadeFrom;
         done(set);
     });
 }
 - (void)record:(SGDJSet *)set done:(dispatch_block_t)done {
     double length = sSpeech;
     later(sRecords, ^{
-        NSMutableData *samples = [NSMutableData dataWithLength:(NSUInteger)(length * 24000) * sizeof(float)];
-        for (NSUInteger i = 0; i < samples.length / sizeof(float); i++) ((float *)samples.mutableBytes)[i] = -kVoice;
-        set.clip = [SGDJClip clip:samples rate:24000];
+        set.clip = clipOf(length);
         set.singing = -1;
         done();
     });
 }
 - (void)unpick:(SGDJSet *)set { sUnpicked++; }
+- (SGDJClip *)lead:(SGDJLead)lead {
+    if (!sLeads) return nil;
+    [sLed addObject:@(lead)];
+    return clipOf(lead == SGDJLeadGreeting ? 3 : 1.5);
+}
 // As the keeper: not while the queue changed in the last second.
 - (void)left:(void (^)(NSUInteger))done {
     if (sNow - sChanged < 1) { later(0.5, ^{ [self left:done]; }); return; }
@@ -356,6 +369,13 @@ static NSString *heard(double from) {
     }];
     return [parts componentsJoinedByString:@" "];
 }
+// Seconds of the voice since `from`.
+static double spokenSince(double from) {
+    double said = 0;
+    for (NSUInteger i = 0; i < sParts.count; i++) if ([sParts[i][0] isEqualToString:@"voice"] && [sParts[i][1] doubleValue] >= from)
+        said += (i + 1 < sParts.count ? [sParts[i + 1][1] doubleValue] : sNow) - [sParts[i][1] doubleValue];
+    return said;
+}
 // How long after `from` `what` was first heard, and where in the song that was.
 static double heardAt(NSString *what, double from, double *place) {
     for (NSArray *part in sParts) if ([part[1] doubleValue] >= from && [part[0] isEqualToString:what]) { if (place) *place = [part[2] doubleValue]; return [part[1] doubleValue] - from; }
@@ -381,7 +401,8 @@ static void skips(int songs, double each) { while (songs--) { skip(); live(each)
 static void fresh(void) {
     SGPlayerSpeak(nil, 0, NO);
     sLater = [NSMutableArray array]; sLines = [NSMutableArray array]; sParts = [NSMutableArray array];
-    sHere = sPlays = YES; sPaused = sLosesSeek = sFades = sNoSongs = sOneByOne = NO;
+    sHere = sPlays = YES; sPaused = sLosesSeek = sFades = sNoSongs = sOneByOne = sLeads = sRequested = NO;
+    sSource = sMadeFrom = nil; sLed = [NSMutableArray array];
     sLoads = sSeekAt = sOld = 0;
     sPicks = 0.5; sRecords = 1; sSpeech = 3;
     sMade = sUnpicked = sPlayed = sNothing = 0;
@@ -484,11 +505,94 @@ static void checkShow(void) {
     CHECK([heard(from) hasSuffix:@"s2a"] && ![heard(from) containsString:@"voice"] && logged(@"VoiceOver is on"), "nothing is said while the voice is to be silent (%s)", heard(from).UTF8String);
 }
 
+// The longest that nothing was heard since `from`.
+static double silent(double from) {
+    double most = 0;
+    for (NSUInteger i = 0; i < sParts.count; i++) if ([sParts[i][0] isEqualToString:@"silence"] && [sParts[i][1] doubleValue] >= from)
+        most = MAX(most, (i + 1 < sParts.count ? [sParts[i + 1][1] doubleValue] : sNow) - [sParts[i][1] doubleValue]);
+    return most;
+}
+static NSString *led(void) { return [sLed componentsJoinedByString:@" "]; }
+static void leads(void) { fresh(); sLeads = YES; }
+// The listener goes through `songs` songs: the last `skipped` are skipped, those before are heard for the most part.
+static void through(int skipped, int songs) {
+    for (int i = 0; i < songs; i++) {
+        live(1.2);
+        if (i < songs - skipped) sPosition = 150;
+        skip();
+    }
+}
+
+static void checkLeads(void) {
+    printf("What is said first:\n");
+    double from, place = 0;
+    leads(); from = sNow; [sShow start:NO]; live(12);
+    CHECK([led() isEqualToString:@"0"] && heardAt(@"voice", from, NULL) < 0.1, "the first start since the launch: a greeting, at once");
+    CHECK([heard(from) isEqualToString:@"voice s1a"] && near(spokenSince(from), 6), "the introduction follows it, with the first song silent under both (%s, %.1f s of 6)", heard(from).UTF8String, spokenSince(from));
+    CHECK(silent(from) < 0.6 && heardAt(@"s1a", from, &place) > 0 && place < 0.1, "at most %.1f s of silence, and the song starts at its start", silent(from));
+    live(5); from = sNow; sLed = [NSMutableArray array];
+    [sShow start:NO]; live(8);
+    CHECK([led() isEqualToString:@"1"] && heardAt(@"voice", from, NULL) < 0.1 && near(spokenSince(from), 4.5) && [heard(from) isEqualToString:@"voice s2a"], "the DJ button: that something else comes, at once, then the introduction (%s, %.1f s of 4.5)", heard(from).UTF8String, spokenSince(from));
+    CHECK(silent(from) < 0.6, "with no gap (%.1f s)", silent(from));
+    live(5); from = sNow; sLed = [NSMutableArray array];
+    [sShow start:NO]; live(8);
+    CHECK(!sLed.count && [heard(from) hasSuffix:@"voice s3a"], "not for two sets in a row");
+
+    for (int never = 0; never < 2; never++) {
+        leads(); sRecords = never ? -1 : 10; from = sNow; [sShow start:NO]; live(20);
+        CHECK([heard(from) isEqualToString:@"voice silence s1a"] && near(spokenSince(from), 3) && silent(from) < 2.2, "a greeting, and the introduction %s: the song starts %.1f s after the tap, and nothing is said later", never ? "never comes" : "takes 10 s", heardAt(@"s1a", from, NULL));
+    }
+    leads(); sPicks = 8; from = sNow; [sShow start:NO]; live(20);
+    CHECK([heard(from) hasPrefix:@"voice silence album"] && [heard(from) hasSuffix:@"voice s1a"], "songs that take 8 s: what plays comes back until then (%s)", heard(from).UTF8String);
+    leads(); sNoSongs = YES; from = sNow; [sShow start:NO]; live(8);
+    CHECK(sNothing == 1 && heardAt(@"album", from, NULL) < 1, "no songs: the greeting stops and what plays is back");
+    leads(); sPaused = YES; plays(@"album", 50); from = sNow; [sShow start:NO]; live(12);
+    CHECK([heard(from) hasSuffix:@"voice s1a"] && near(spokenSince(from), 6) && heardAt(@"voice", from, NULL) < 1.5, "with nothing playing the greeting comes with the first song, after %.1f s", heardAt(@"voice", from, NULL));
+    leads(); from = sNow; [sShow start:NO]; live(4); skip(); live(5);
+    CHECK([sSong isEqualToString:@"s1b"] && loud(), "a skip ends it");
+    leads(); [sShow start:NO]; live(2); sPaused = YES; plays(sSong, sPosition); live(3); sPaused = NO; from = sNow; plays(sSong, sPosition); live(6);
+    CHECK([heard(from) isEqualToString:@"s1a"] && !sShow.talks, "so does a pause (%s)", heard(from).UTF8String);
+    leads(); sWhy = @"VoiceOver is on"; [sShow start:NO]; live(8);
+    CHECK(!sLed.count, "nothing is said while the voice is to be silent");
+
+    leads(); from = sNow; [sShow hear]; live(3);
+    CHECK([led() isEqualToString:@"2"] && [heard(from) isEqualToString:@"voice album"], "a request: that it is looked up, over what plays, which goes on");
+    [sShow start:YES]; live(12);
+    CHECK([led() isEqualToString:@"2"] && [heard(from) hasSuffix:@"voice s1a"], "and no greeting after that (%s)", heard(from).UTF8String);
+    leads(); from = sNow; [sShow hear]; live(0.2); [sShow start:YES]; live(12);
+    CHECK([heard(from) hasSuffix:@"voice s1a"] && near(spokenSince(from), 4.5), "songs that are found quickly wait for it (%.1f s of 4.5)", spokenSince(from));
+
+    struct { int skips; BOOL said; const char *what; } cases[] = {{0, NO, "all heard"}, {1, NO, "one skipped"}, {2, NO, "two skipped"}, {3, YES, "the last three skipped"}, {5, YES, "all skipped"}};
+    for (int i = 0; i < 5; i++) {
+        started(); sLeads = YES; sLed = [NSMutableArray array];
+        through(cases[i].skips, 5); from = sNow; live(8);
+        CHECK([led() isEqualToString:cases[i].said ? @"1" : @""] && [sSong isEqualToString:@"s2a"] && near(spokenSince(from), cases[i].said ? 4.7 : 3), "%s: %s (%.1f s said)", cases[i].what, cases[i].said ? "the DJ says that something else comes" : "only the introduction", spokenSince(from));
+    }
+    live(5); sLed = [NSMutableArray array]; through(5, 5); live(8);
+    CHECK(!sLed.count && [sSong isEqualToString:@"s3a"], "nothing after a second set in a row that is skipped");
+    live(5); through(5, 5); live(8);
+    CHECK([led() isEqualToString:@"1"], "but after a third");
+    started(); sLeads = YES; live(12); sSource = @"radio"; sMadeFrom = @"source 2";
+    through(5, 5); live(15); sLed = [NSMutableArray array]; through(5, 5); live(8);
+    CHECK(!sLed.count && [sSong isEqualToString:@"s3a"], "not when the next set is the radio of the one that was skipped");
+    fresh(); sSource = @"same"; [sShow start:NO]; live(15); sLeads = YES; through(5, 5); live(8);
+    CHECK(!sLed.count && [sSong isEqualToString:@"s2a"], "nor when it is from the same playlist");
+    fresh(); sRequested = YES; [sShow start:YES]; live(15); sLeads = YES; through(5, 5); live(8);
+    CHECK(!sLed.count && [sSong isEqualToString:@"s2a"], "nor for the songs of a request");
+    started(); sLeads = YES; sContext = @"album"; sQueue = [NSMutableArray array]; plays(@"album", 0); live(20); sLed = [NSMutableArray array];
+    [sShow start:NO]; live(8);
+    CHECK(!sLed.count && [sSong hasPrefix:@"s"], "nor when an album was played in between");
+    sContext = @"album"; sQueue = [NSMutableArray array]; plays(@"album", 0); live(16 * 60); sLed = [NSMutableArray array];
+    [sShow start:NO]; live(8);
+    CHECK([led() isEqualToString:@"0"], "after a quarter of an hour without the DJ it greets again");
+}
+
 int DJTalkChecks(void) {
     checkTalks();
     printf("The same with an output that flags its silence:\n");
     sFlagged = YES;
     checkTalks();
     checkShow();
+    checkLeads();
     return sFailed;
 }

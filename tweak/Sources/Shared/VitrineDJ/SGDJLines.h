@@ -35,6 +35,17 @@ NSSet<NSString *> *SGDJListened(NSArray<SGPlay *> *plays, int64_t now);
 // before. {song}, {artist}, {request}, {playlist}, {decade}, {genre}, {mood} and {seed} stand for names, so that each language
 // can put them where they belong. The translations are in Core/Languages.
 NSArray<NSString *> *SGDJIntroduction(SGDJFacts facts, NSArray<NSString *> *last, double (^random)(void));
+// What is said before the introduction of a set, or while it is not ready yet.
+typedef NS_ENUM(NSInteger, SGDJLead) {
+    SGDJLeadGreeting,   // the DJ has not played for a while
+    SGDJLeadChange,     // the listener left the set before, and something else comes
+    SGDJLeadRequest,    // what the listener asked for is looked up
+};
+enum { SGDJLeads = SGDJLeadRequest + 1 };
+// A line in English for `lead`, not the one of it that was said before.
+NSString *SGDJLeadLine(SGDJLead lead, NSString *last, double (^random)(void));
+// Every line of `lead`, for the harness.
+NSArray<NSString *> *SGDJLeadLines(SGDJLead lead);
 // The sentence in pieces, in order: @[text, language] for a name that a voice of `voice` cannot read, as it is written in
 // another script ("热恋冰淇淋" in an English sentence), else @[text].
 NSArray<NSArray<NSString *> *> *SGDJPieces(NSString *line, NSDictionary<NSString *, NSString *> *names, NSString *voice);

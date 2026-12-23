@@ -309,6 +309,7 @@ static void newRadio(SGDJSource *known) {
         SGDJSource *radio = artist && (!song || chance() < 0.5) ? artist : song;
         if (!radio) return;
         if (radio == artist) sArtist = radio.seed;
+        radio.from = known.uri;
         radio.seedName = sNames[radio.seed];
         if (sRadio) [sSources removeObject:sRadio];
         [sSources addObject:sRadio = radio];
@@ -687,6 +688,7 @@ void SGVitrineDJStart(NSString *said) {
         play(number, fresh, nil, nil);
         return;
     }
+    [sShow hear];
     NSString *provider = request.words ? requestAI() : nil;
     if (provider) {
         if (request.change && sAsked) said = [NSString stringWithFormat:@"%@, %@", sAsked, said];
@@ -756,6 +758,7 @@ static SGDJNow *nowOf(SPTPlayerState *state) {
     now.plays = state.isPlaying;
     now.paused = state.isPaused;
     now.position = state.position;
+    now.duration = state.duration;
     now.reported = state.timestamp.timeIntervalSinceReferenceDate;
     // Two at most when the DJ queue switch is off (DJQueue.x).
     now.left = now.mine ? SGDJLeft(state.future, now.context, SGDJPlayed()) : 0;
@@ -830,6 +833,7 @@ static SGDJNow *nowOf(SPTPlayerState *state) {
     names[@"artist"] = sBy[song];
     SGDJRecord(set, facts, names, done);
 }
+- (SGDJClip *)lead:(SGDJLead)lead { return SGDJTakeLead(lead); }
 - (void)say:(SGDJClip *)clip alone:(BOOL)alone {
     SGPlayerSpeak(clip.samples, clip.rate, alone);
     [_looks invalidate];

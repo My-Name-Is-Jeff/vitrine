@@ -103,7 +103,7 @@ After each case the music must have its sound again. The cases are:
 - the mod asks Spotify to go back to the start of the song, and Spotify does not do it
 - Spotify reports the song before once more, after the new song has begun. That report must not end the sentence.
 
-After that, `talk.m` runs whole sessions with `SGDJShow.m`: the listener starts the DJ, asks for another set, skips slowly and fast, and plays an album. Songs, introductions and the queue take some seconds to come, or never come. The checks compare what was heard, for example `album voice s1a`: the album, the voice, then the first song of set 1.
+After that, `talk.m` runs whole sessions with `SGDJShow.m`: the listener starts the DJ, asks for another set, skips slowly and fast, and plays an album. Songs, introductions and the queue take some seconds to come, or never come. The checks compare what was heard, for example `album voice s1a`: the album, the voice, then the first song of set 1. They also cover what is said first: a greeting, that something else comes after skips, or that a request is looked up.
 
 Each check prints `ok` or `FAIL` and what it is about. All cases run twice. iOS takes sound in short pieces, and Spotify can label a piece as silence.
 In one of the two runs the stand-in sets that label on silent pieces, in the other it does not, and the voice has to be heard in both.

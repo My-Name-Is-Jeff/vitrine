@@ -31,6 +31,7 @@ enum { SGDJLooks = 3 };   // mixes left out for one set before those not looked 
 @property (nonatomic, copy) NSString *name;   // the playlist's, or what the listener asked for; nil when it is not known
 @property (nonatomic, copy) NSArray<NSString *> *tracks;   // nil until loaded
 @property (nonatomic, copy) NSString *seed, *seedName;   // of a radio: the song or artist it is made from, and its name when that is known
+@property (nonatomic, copy) NSString *from;   // of a radio: the source whose song or artist it was made from
 @property (nonatomic, copy) NSString *first;   // starts the source's first set, played lately or not
 @property (nonatomic) double share;   // its chance beside the others of its kind, 1 unless set
 @property (nonatomic) BOOL matched;   // `tracks` has the ones that go together best first (SGDJMatch.h): a set is picked from the nearest third

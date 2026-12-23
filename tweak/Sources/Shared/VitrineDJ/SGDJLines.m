@@ -164,6 +164,32 @@ SGDJFacts SGDJFactsOf(SGDJSource *source, BOOL asked, NSString *song, NSSet<NSSt
     return facts | SGDJFactLike | (lately ? SGDJFactListening : 0);
 }
 
+// Each goes before every line of kSet: none starts with a word that one of those starts with.
+NSArray<NSString *> *SGDJLeadLines(SGDJLead lead) {
+    return @[@[
+        @"Hey, it's Vitrine, your DJ. Good to have you here.",
+        @"Hi, I'm Vitrine, your DJ. Glad you're here.",
+        @"Hey, I'm your DJ, Vitrine. Sit back and enjoy.",
+    ], @[
+        @"Okay, switching it up.",
+        @"Alright, changing up the beat.",
+        @"No worries, here's something different.",
+        @"Not the mood? No problem.",
+        @"Okay, new direction.",
+        @"Fair enough, moving on.",
+    ], @[
+        @"Let me see what I can find.",
+        @"Okay, let me look for that.",
+        @"Hang on, I'll find you something.",
+    ]][lead];
+}
+
+NSString *SGDJLeadLine(SGDJLead lead, NSString *last, double (^random)(void)) {
+    NSMutableArray<NSString *> *lines = [SGDJLeadLines(lead) mutableCopy];
+    [lines removeObject:last ?: @""];
+    return lines[MIN((NSUInteger)(random() * lines.count), lines.count - 1)];
+}
+
 #pragma mark - How it is said
 
 NSString *SGDJBaseOf(NSString *language) { return [language componentsSeparatedByString:@"-"].firstObject; }
