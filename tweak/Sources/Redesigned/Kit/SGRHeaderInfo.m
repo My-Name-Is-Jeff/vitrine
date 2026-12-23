@@ -317,6 +317,12 @@ UIImageView *SGRCreatorPicture(UIView *root) {
     [self setNeedsLayout];
 }
 
+- (void)setAboutRoom:(CGFloat)room {
+    if (_aboutRoom == room) return;
+    _aboutRoom = room;
+    [self setNeedsLayout];
+}
+
 - (CGFloat)aboutHeightForWidth:(CGFloat)width {
     [self contentHeightForWidth:width];
     return _measuredAbout;
@@ -704,7 +710,7 @@ UIImageView *SGRCreatorPicture(UIView *root) {
     }
     if (previous) height += kRowAbove;
     height += _roundPlay ? kRoundPlay : SGRActionHeight;
-    _measuredAbout = _about.hidden ? 0 : kAboutAbove + ceil([_about sizeThatFits:CGSizeMake(text, CGFLOAT_MAX)].height);
+    _measuredAbout = !_aboutText.length ? 0 : kAboutAbove + ceil([_about sizeThatFits:CGSizeMake(text, CGFLOAT_MAX)].height);
     height += _measuredAbout;
     _measuredWidth = width;
     _measuredHeight = height;
@@ -714,15 +720,18 @@ UIImageView *SGRCreatorPicture(UIView *root) {
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGFloat width = self.bounds.size.width, edge = [self sgr_sideIn:width], text = MAX(0, width - 2 * edge);
-    CGFloat content = [self contentHeightForWidth:width];
-    CGFloat y = round(self.bounds.size.height - SGRHeaderInfoBottom - content);
-    CGFloat top = self.pinnedTop, needed = content - _measuredAbout;
+    CGFloat content = [self contentHeightForWidth:width], needed = content - _measuredAbout;
+    _about.hidden = !_aboutText.length || (_leading && !_about.numberOfLines && content + SGRHeaderInfoBottom > self.bounds.size.height);
+    if (_about.hidden) content = needed;
+    // Pinned or not, the rest of the content stays where it is as the description's room comes.
+    CGFloat top = self.pinnedTop, height = self.bounds.size.height - (top > 0 ? _aboutRoom : 0);
+    CGFloat y = round(height - SGRHeaderInfoBottom - (top > 0 ? needed : content));
     // A picture too tall to start where the name does rises over it, and the lines under it stay where the name has them.
-    if (top > 0 && top + needed > self.bounds.size.height && _titleImage && !_title.hidden) {
+    if (top > 0 && top + needed > height && _titleImage && !_title.hidden) {
         top += ceil([_title sizeThatFits:CGSizeMake(text, CGFLOAT_MAX)].height) + kLineGap
              - ceil([self sgr_sizeOf:_title width:text].height) - kPictureBelow;
     }
-    if (top > 0 && top + needed <= self.bounds.size.height) y = round(top);
+    if (top > 0 && top + needed <= height) y = round(top);
     // No name, no picture: it belongs to the line.
     _picture.hidden = !_picture.image || _creator.hidden;
 

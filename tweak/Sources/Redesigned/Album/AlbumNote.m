@@ -105,6 +105,7 @@ void SGRAlbumAskAbout(UIView *page, NSString *artist, NSString *album, void (^ar
     SGRAlbumAsked *asked = askedOn(page);
     if (asked && [asked->artist isEqualToString:artist] && [asked->album isEqualToString:album]) return;
     if (!artist.length || !album.length || !SGEnabled(SGRKeyAlbumNotes)) return;
+    BOOL had = asked && asked->about;
     asked = [SGRAlbumAsked new];
     objc_setAssociatedObject(page, &kStateKey, asked, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     asked->artist = [artist copy];
@@ -115,7 +116,7 @@ void SGRAlbumAskAbout(UIView *page, NSString *artist, NSString *album, void (^ar
         SGRAlbumAsked *now = weakAsked;
         if (!now || askedOn(weakPage) != now) return;
         SGLog(@"redesign album: Apple Music has %@, %@", about.teaser ? @"a note" : @"no note", about.genre ?: @"no genre");
-        if (!about) return;
+        if (!about && !had) return;   // nothing new, and no other album's to take away
         now->about = about;
         arrived();
     });
