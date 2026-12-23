@@ -363,6 +363,29 @@ static void finishCover(UIView *holder, CGFloat radius) {
     [over setNeedsLayout];
 }
 
+// Core Animation draws an image view smooth whatever its raster scale says, as Top picks' cover is one. A plain view over
+// it holds the same picture and is drawn in squares.
+static void coarsenPicture(UIImageView *picture) {
+    static char kCoarseKey, kSourceKey;
+    UIImageView *copy = objc_getAssociatedObject(picture, &kCoarseKey);
+    if (!copy) {
+        UIView *holder = [[UIView alloc] initWithFrame:picture.bounds];
+        copy = [[UIImageView alloc] initWithFrame:holder.bounds];
+        holder.autoresizingMask = copy.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        holder.userInteractionEnabled = NO;
+        holder.clipsToBounds = YES;
+        copy.contentMode = picture.contentMode;
+        copy.layer.minificationFilter = kCAFilterTrilinear;
+        [holder addSubview:copy];
+        [picture addSubview:holder];
+        objc_setAssociatedObject(picture, &kCoarseKey, copy, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        __weak UIImageView *weakCopy = copy;
+        SGRObserveImage(picture, &kSourceKey, ^(UIImageView *view) { weakCopy.image = view.image; });
+        SGRLookCoarsen(holder, 4);
+    }
+    if (copy.image != picture.image) copy.image = picture.image;
+}
+
 #pragma mark - Home
 
 static char kFeedKey, kCardCoverKey;
@@ -421,7 +444,7 @@ static void dressCard(UIView *button) {
     if (large) {
         [(UIView *)objc_getAssociatedObject(holder, &kOverKey) removeFromSuperview];
         SGRLookCoarsen(holder, 0);
-        if (SGRLookNow().pixels) finishCover(large, 0);
+        if (SGRLookNow().pixels) coarsenPicture(large);
         return;
     }
     finishCover(holder, SGRRadiusCover);

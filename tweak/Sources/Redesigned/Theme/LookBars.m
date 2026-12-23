@@ -49,7 +49,7 @@
         UILabel *name = [UILabel new];
         name.textAlignment = NSTextAlignmentCenter;
         name.adjustsFontSizeToFitWidth = YES;
-        name.minimumScaleFactor = 0.8;
+        name.minimumScaleFactor = 0.7;
         [_glyphs addObject:glyph];
         [_names addObject:name];
         UIView *line = [UIView new];
