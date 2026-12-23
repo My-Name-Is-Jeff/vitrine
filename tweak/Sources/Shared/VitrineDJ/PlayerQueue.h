@@ -15,7 +15,7 @@ extern NSString *const SGDJMark;
 BOOL SGDJSpotifyFits(void);
 // Nil while Vitrine DJ is off, or this Spotify does not fit. Main queue.
 SGDJKeeper *SGDJQueueKeeper(void);
-// Whether Spotify has said which account is signed in. No session starts before that. Main queue.
-BOOL SGDJKnowsAccount(void);
+// A part of the hash of the account that is signed in, nil until Spotify has said which one. No session starts before that. Main queue.
+NSString *SGDJAccount(void);
 // The uids of the song that plays and those before it.
 NSSet<NSString *> *SGDJPlayed(void);

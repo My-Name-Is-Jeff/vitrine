@@ -1383,6 +1383,8 @@ Special cases:
   the saved queue at once, since Spotify can be closed the next moment.
 - **Accounts:** each account has its own saved queue, so songs of one are never put in the queue of another. The setting holds part of a hash of
   the user name with each, not the name. After a log-out the mod leaves the queue alone until Spotify says who is signed in.
+  When another account signs in without Spotify being closed, its sets come from its own mixes. The scores and the last 300
+  songs are shared by all accounts on the phone. This was not tried in Spotify.
 - **When the DJ does not start:** the saved queue has to be stored before the DJ plays, so the mod first needs the account and Spotify's queue. If it
   does not get both within 15 s, the DJ does not start, and a banner says "Spotify did not answer". The log says which of the two was missing.
 - **Retries:** Spotify puts a new session's songs in its queue in parts, within about a second. The mod puts the queue in order when all of

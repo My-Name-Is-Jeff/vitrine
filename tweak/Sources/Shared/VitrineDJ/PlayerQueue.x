@@ -32,7 +32,7 @@ static SGDJKeeper *sKeeper;
 static NSString *sAccount;   // Main queue.
 static BOOL sWriting;   // the call to -setQueue: under way is the DJ's own. Main queue.
 
-BOOL SGDJKnowsAccount(void) { return sAccount != nil; }
+NSString *SGDJAccount(void) { return sAccount; }
 
 SGDJKeeper *SGDJQueueKeeper(void) { return sKeeper.off ? nil : sKeeper; }
 

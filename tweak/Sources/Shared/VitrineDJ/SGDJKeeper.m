@@ -35,6 +35,7 @@ static NSSet<NSString *> *keys(NSArray<id<SGDJQueued>> *songs) {
     NSArray<NSString *> *_sessions;
     NSMutableDictionary<NSString *, NSNumber *> *_started;   // since the launch, with how many songs
     NSString *_context;
+    NSString *_left;           // what played for the account before this one: its queue has none of this one's songs
     BOOL _launched;            // a session comes back, and songs may have been put behind it before Spotify was closed
     BOOL _held, _later;
     BOOL _filled;              // Spotify has the session's songs in the queue
@@ -78,6 +79,7 @@ static NSSet<NSString *> *keys(NSArray<id<SGDJQueued>> *songs) {
     NSString *account = _player.account;
     if (!account) return NO;
     if ([account isEqualToString:_account]) return YES;
+    _left = _account ? _context : nil;
     _account = account;
     _songs = _accounts[account][kSongs] ?: @[];
     _sessions = _accounts[account][kSessions] ?: @[];
@@ -98,6 +100,8 @@ static NSSet<NSString *> *keys(NSArray<id<SGDJQueued>> *songs) {
 }
 
 - (BOOL)owns:(NSString *)context { return context && !_off && ([_sessions containsObject:context] || _started[context]); }
+
+- (BOOL)isLeft:(NSString *)context { return [context hasPrefix:_mark] && [context isEqualToString:_left] && ![self owns:context]; }
 
 - (void)keep:(NSArray<NSArray *> *)songs {
     if ([songs isEqualToArray:_songs]) return;
@@ -176,6 +180,7 @@ static BOOL arrived(NSArray *song, NSCountedSet<NSString *> *queued) {
 // The listener's songs in the queue, in its order, and behind them the stored ones that are not in it. Before a session is
 // `filled`, only a song queued by hand is known to be the listener's.
 - (NSArray<NSArray *> *)songsWith:(SGDJQueueNow *)now filled:(BOOL)filled {
+    if ([self isLeft:now.context]) return _songs;
     NSMutableArray *songs = [NSMutableArray array];
     NSSet *stored = [self storedKeys], *played = keys(now.before);
     NSCountedSet<NSString *> *copies = [self queuedIn:now.before], *behind = [self queuedIn:now.next];
@@ -316,7 +321,7 @@ static BOOL arrived(NSArray *song, NSCountedSet<NSString *> *queued) {
 // Another device that has a song in the queue of its session puts it back. In case it cannot, as when Spotify is closed there,
 // the songs are kept here as well.
 - (void)theyHave:(SGDJQueueNow *)now {
-    if (_starting) return;
+    if (_starting || [self isLeft:now.context]) return;
     _filled |= SGDJLeft(now.next, now.context, now.played) > 0;
     NSArray<NSArray *> *gone = [self goneIn:now], *all = [self songsWith:now filled:_filled];
     _theirs = [all subarrayWithRange:NSMakeRange(0, all.count - gone.count)];

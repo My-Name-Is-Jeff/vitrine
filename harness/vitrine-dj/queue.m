@@ -426,6 +426,13 @@ static void restarts(void) {
     NSMutableArray *kept = [NSMutableArray array];
     for (NSArray *song in store[@"queues"][@"one"][@"queue"]) [kept addObject:song[0]];
     is([kept componentsJoinedByString:@" "], @"w x y z", @"and the songs of the first stay stored");
+    // Spotify still gives the first one's queue for a while. Then the second plays something.
+    [dj queueChanged];
+    [core run:1];
+    [core.next removeAllObjects];
+    [core album];
+    [core run:40];
+    is(shown(core), @"", @"nor do they come to the queue of the second when it plays something");
 
     // Something else plays right after an edit.
     core = withDJ([NSMutableDictionary dictionary], &dj);

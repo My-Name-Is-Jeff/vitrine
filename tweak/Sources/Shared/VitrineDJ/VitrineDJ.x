@@ -141,6 +141,15 @@ static void each(NSArray *items, void (^ask)(id item, void (^answer)(id)), void 
 // Before each set: a list that did not load is asked again.
 static void findSources(void (^done)(void)) {
     dispatch_group_t group = dispatch_group_create();
+    // The mixes are one account's own, and another can sign in without Spotify being closed.
+    static NSString *whose;
+    NSString *account = SGDJAccount();
+    if (account && whose && ![account isEqualToString:whose]) {
+        sSources = nil;
+        sRadio = nil;
+        sHeard = nil;
+    }
+    whose = account ?: whose;
     if (!sSources) {
         sSources = [NSMutableArray array];
         addSource(kDaylist, SGDJKindNow, 1);
@@ -333,7 +342,7 @@ static void play(NSUInteger start, NSString *title, NSString *detail) {
         [SGDJQueueKeeper() start:songs.count play:^(NSString *address) {
             if (start != sStart) return;
             if (!address) {
-                SGLog(@"vitrine dj: does not start, %s", SGDJKnowsAccount() ? "the queue could not be read" : "Spotify has not said which account is signed in");
+                SGLog(@"vitrine dj: does not start, %s", SGDJAccount() ? "the queue could not be read" : "Spotify has not said which account is signed in");
                 notice(@"Spotify did not answer");
                 return;
             }
