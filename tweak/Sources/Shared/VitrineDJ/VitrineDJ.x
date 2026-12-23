@@ -83,6 +83,7 @@ static NSString *sLast;                               // the source of the last 
 static NSMutableDictionary<NSString *, NSString *> *sFrom;   // a song's source
 static SPTPlayerState *sPlaying;                      // the last state of a session of ours
 static BOOL sAdding;
+static NSUInteger sComing;                            // the start whose songs are being picked and announced, 0 for none
 
 static double (^const chance)(void) = ^double { return arc4random_uniform(1u << 30) / (double)(1u << 30); };
 
@@ -382,11 +383,15 @@ static void announce(NSArray<NSString *> *songs, SGDJSource *source, void (^read
     SGDJAnnounce(songs[0], facts, names, ready);
 }
 
+// That start is the keeper's now, or comes to nothing.
+static void gone(NSUInteger start) { if (start == sComing) sComing = 0; }
+
 // A session that plays `songs` first.
 static void begin(NSUInteger start, NSArray<NSString *> *songs, NSString *title, NSString *detail) {
-    if (start != sStart) return;
+    if (start != sStart) { gone(start); return; }
     id<SGVitrineDJPlayer> player = SGPlayer();
     [SGDJQueueKeeper() start:songs.count play:^(NSString *address) {
+        gone(start);
         if (start != sStart) return;
         if (!address) {
             SGLog(@"vitrine dj: does not start, %s", SGDJAccount() ? "the queue could not be read" : "Spotify has not said which account is signed in");
@@ -415,9 +420,10 @@ static void begin(NSUInteger start, NSArray<NSString *> *songs, NSString *title,
 // The session of start number `start`, unless another one was asked for since. `title` and `detail` say what was
 // understood of a request.
 static void play(NSUInteger start, NSString *title, NSString *detail) {
+    sComing = start;
     newSet(^(NSArray<NSString *> *songs, SGDJSource *source) {
-        if (start != sStart) return;
-        if (!songs || !SGPlayer()) { notice(@"Vitrine DJ found no songs. Try again."); return; }
+        if (start != sStart) { gone(start); return; }
+        if (!songs || !SGPlayer()) { gone(start); notice(@"Vitrine DJ found no songs. Try again."); return; }
         // With the voice on, what plays goes on until the sentence is made.
         announce(songs, source, ^{ begin(start, songs, title, detail); });
     });
@@ -677,13 +683,15 @@ void SGVitrineDJStart(NSString *said) {
 }
 
 // The next set, once few songs are left. The state's future is only a first look: it holds two songs at most when the
-// DJ queue switch is off (DJQueue.x), so the queue itself decides.
+// DJ queue switch is off (DJQueue.x), so the queue itself decides. Not when another start was asked for: it would take the
+// songs of that request, and its sentence the place of that start's.
 static void addSet(NSString *context) {
+    NSUInteger start = sStart;
     sAdding = YES;
     [SGDJQueueKeeper() left:^(NSUInteger left) {
-        if (left == NSNotFound || left >= SGDJSetMinimum) { sAdding = NO; return; }
+        if (left == NSNotFound || left >= SGDJSetMinimum || start != sStart || sComing) { sAdding = NO; return; }
         newSet(^(NSArray<NSString *> *songs, SGDJSource *source) {
-            if (!songs) { sAdding = NO; return; }
+            if (!songs || start != sStart || sComing) { sAdding = NO; return; }
             NSArray<SPTPlayerTrack *> *tracks = tracksFor(songs, context);
             for (SPTPlayerTrack *track in tracks) track.provider = @"context";
             announce(songs, source, nil);
@@ -736,7 +744,7 @@ static void judge(SPTPlayerState *left) {
     if (!sPlaying) return;
     if (before && ![SGURIString(before.track.URI) isEqualToString:SGURIString(state.track.URI)]) { learn(before); judge(before); }
     NSString *context = SGURIString(state.contextURI);
-    if (!sAdding && state.isPlaying && [SGDJQueueKeeper() owns:context] && SGDJLeft(state.future, context, SGDJPlayed()) < SGDJSetMinimum) addSet(context);
+    if (!sAdding && !sComing && state.isPlaying && [SGDJQueueKeeper() owns:context] && SGDJLeft(state.future, context, SGDJPlayed()) < SGDJSetMinimum) addSet(context);
 }
 @end
 

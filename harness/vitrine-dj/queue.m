@@ -50,6 +50,8 @@ typedef NS_ENUM(NSInteger, Fault) { Works, Refuses, Slow, Silent, Lost };   // S
 - (void)queueChanged;
 - (void)edited:(NSArray<NSArray<NSString *> *> *)songs revision:(NSString *)revision;
 - (void)woke;
+- (void)left:(void (^)(NSUInteger left))done;
+- (void)ask:(NSUInteger)count then:(dispatch_block_t)then;   // a start that is asked for and never plays
 @end
 
 @interface Core : NSObject
@@ -309,6 +311,8 @@ static SGDJQueueNow *nowOf(Read *read) {
 - (void)queueChanged { [self.keeper queueIs:nowOf([self.core reading])]; }
 - (void)edited:(NSArray<NSArray<NSString *> *> *)songs revision:(NSString *)revision { [self.keeper listenerSet:songs revision:revision]; }
 - (void)woke { [self.keeper woke]; }
+- (void)left:(void (^)(NSUInteger))done { [self.keeper left:done]; }
+- (void)ask:(NSUInteger)count then:(dispatch_block_t)then { [self.keeper start:count play:^(NSString *address) { then(); }]; }
 @end
 id<DJ> DJOpen(Core *core, NSMutableDictionary *store, BOOL off) {
     Device *device = [Device new];
@@ -660,6 +664,25 @@ static void taps(void) {
     is(shown(core), @"", @"switched off during a session, none of its songs stay when something else plays");
     [core close];
     is(DJOpen(core, store, YES) ? @"runs" : @"nothing", @"nothing", @"and after that nothing runs");
+}
+
+// Another session was asked for and does not play yet: the one that plays takes no further set.
+static void replaces(void) {
+    id<DJ> dj = nil;
+    Core *core = withDJ([NSMutableDictionary dictionary], &dj);
+    [core skip];
+    [core skip];
+    [core run:5];
+    __block NSUInteger before = NSNotFound, during = 0, after = NSNotFound;
+    [dj left:^(NSUInteger left) { before = left; }];
+    [core run:1];
+    [dj ask:5 then:^{ [dj left:^(NSUInteger left) { during = left; }]; }];
+    [core run:3];
+    is([NSString stringWithFormat:@"%lu, %@", (unsigned long)before, during == NSNotFound ? @"none" : @(during)], @"2, none", @"a session about to be replaced takes no set");
+    [core run:20];
+    [dj left:^(NSUInteger left) { after = left; }];
+    [core run:1];
+    is([NSString stringWithFormat:@"%lu", (unsigned long)after], @"2", @"but does again when the other one never plays");
 }
 
 static void devices(void) {
@@ -1028,6 +1051,7 @@ static void cases(void) {
     restarts();
     keeps();
     taps();
+    replaces();
     devices();
 }
 

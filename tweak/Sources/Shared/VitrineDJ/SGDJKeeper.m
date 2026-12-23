@@ -607,9 +607,9 @@ static BOOL arrived(NSArray *song, NSCountedSet<NSString *> *queued) {
         [_player after:0.5 do:^{ [self left:done]; }];
         return;
     }
-    if (!_settled || ![self owns:_context]) { done(NSNotFound); return; }
+    if (!_settled || _starting || ![self owns:_context]) { done(NSNotFound); return; }
     [self ask:^(void (^answer)(id)) { [self->_player readQueue:answer]; } then:^(SGDJQueueNow *now) {
-        done([self isNow:now] ? SGDJLeft(now.next, now.context, now.played) : NSNotFound);
+        done([self isNow:now] && !self->_starting ? SGDJLeft(now.next, now.context, now.played) : NSNotFound);
     }];
 }
 

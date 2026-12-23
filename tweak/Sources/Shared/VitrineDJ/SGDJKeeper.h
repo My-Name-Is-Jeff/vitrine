@@ -52,7 +52,7 @@
 - (void)queueIs:(SGDJQueueNow *)now;
 // The listener rearranged the queue in Spotify, from that of `revision` to these songs, each as its address and uid.
 - (void)listenerSet:(NSArray<NSArray<NSString *> *> *)songs revision:(NSString *)revision;
-// How many of the session's songs are to come; NSNotFound while that is not known.
+// How many of the session's songs are to come; NSNotFound while that is not known, and once another session was asked for.
 - (void)left:(void (^)(NSUInteger left))done;
 // Puts a set behind the session's songs. Answers once: whether it is in the queue.
 - (void)add:(NSArray<id<SGDJQueued>> *)songs to:(NSString *)context done:(void (^)(BOOL added))done;
