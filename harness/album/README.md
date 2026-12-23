@@ -39,6 +39,9 @@ Mod Settings it is CD cover on the Albums page. To see it on the mock album, wit
 The mock carries a real album's id, so the page would download what Apple Music has for it. The last two settings turn
 that off: `album.motion` is the animated cover, which would hide the disc, and `album.notes` the album's text and genre.
 
+With `album.notes` on, the note comes in under the buttons and the log says how much taller the header got for it. Spotify's
+header grows by its column's margin by itself; the mock's is moved by hand, so that it does is checked in the app.
+
 The disc slides out once as the page opens and ends beside the cover. The log has a `[harness] disc at` line at 0.4 s,
 which has to read "slide running, tilt effects 1", and at 3 s, "slide none, tilt effects 1". With the word `reduce`, listed below, both
 read "slide none, tilt effects 0". The tilt effect turns the disc's highlight as the phone is tilted, which the Simulator

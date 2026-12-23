@@ -33,6 +33,13 @@ UIControl *SGRHeaderDownloadControl(UIView *header);
 @interface SGRHeaderInfo : UIView
 // YES when anything shown changed. nil or empty hides that line.
 - (BOOL)showTitle:(NSString *)title creator:(NSString *)creator length:(NSString *)length about:(NSString *)about;
+// What a tap on the description does, for one that is the start of a longer text: "More" stands at its end. nil, the
+// default, leaves it as text and its touches to the page.
+@property (nonatomic, copy) void (^aboutAction)(void);
+// The most lines the description takes, 2 until set; 0 is all of it.
+@property (nonatomic) NSInteger aboutLines;
+// What the description adds to the content's height at `width`, the gap over it included; 0 without one.
+- (CGFloat)aboutHeightForWidth:(CGFloat)width;
 // Spotify's own control behind the creator line -- the album's artist row, the playlist's collaborators
 // button -- so a tap on the line opens whoever made it, and several of them open Spotify's own picker.
 // The line keeps its color: it is the page's one piece of secondary text, not a link to be tinted. nil

@@ -29,6 +29,7 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Settings/SGPageStyle.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
+#import "Shared/AnimatedArtwork/SGAlbumAbout.h"
 #import "Shared/Player/PlayerEvents.h"
 #import "Shared/SpotifyMetadata/SpotifyMetadata.h"
 #import "Album.h"
@@ -972,6 +973,34 @@ static void applyShowCover(UIView *header, UIView *cover, SGRHeaderInfo *info, U
     conceal(cover);
 }
 
+#pragma mark - the note's room
+
+// Spotify's header is as tall as its own column, which has no description. The note's height goes under the column's rows
+// as a margin, as a drawn cover's goes over them (applyDrawnCover), so the header grows by it and the tracks start under it.
+static void applyNoteRoom(UIView *header, CGFloat room) {
+    UIView *title = SGRFindByIdentifier(header, @"CreativeWorkPlatform.Components.UI.TitleRow", &kTitleKey);
+    UIStackView *column = nil;
+    for (UIView *v = title.superview; v && v != header; v = v.superview) {
+        if ([v isKindOfClass:UIStackView.class]) column = (UIStackView *)v;
+    }
+    if (!column) return;
+    BOOL own = column.layoutMarginsRelativeArrangement;
+    // The column ignored its margins until now, so its other sides are to have none.
+    NSDirectionalEdgeInsets margins = own ? column.directionalLayoutMargins : NSDirectionalEdgeInsetsZero;
+    if (fabs(margins.bottom - room) < 0.5) return;
+    margins.bottom = room;
+    column.insetsLayoutMarginsFromSafeArea = NO;
+    column.directionalLayoutMargins = margins;
+    column.layoutMarginsRelativeArrangement = YES;
+    SGLog(@"redesign album: header %.0fpt taller for the note", room);
+    // As for a drawn cover: the header has its new height by the next turn of the run loop.
+    __weak UIView *weakHeader = header;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIView *page = weakHeader ? SGRAlbumPageOf(weakHeader) : nil;
+        if (page) applyHeader(weakHeader, page);
+    });
+}
+
 #pragma mark - what the header shows
 
 static NSString *trimmed(NSString *text) {
@@ -1019,6 +1048,7 @@ static SGRHeaderInfo *applyInfo(UIView *header, UIView *page, NSString **artist,
     SGRHeaderInfo *info = objc_getAssociatedObject(header, &kInfoKey);
     if (!info) {
         info = [[SGRHeaderInfo alloc] initWithFrame:CGRectZero];
+        info.aboutLines = 0;   // cut to a line or two already, with "More" at its end
         objc_setAssociatedObject(header, &kInfoKey, info, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if (info.superview != header) [header addSubview:info];
@@ -1051,7 +1081,15 @@ static SGRHeaderInfo *applyInfo(UIView *header, UIView *page, NSString **artist,
     // Local Files' line comes late (reserveLine): a blank one keeps its place, or Play and the cover move as it comes.
     NSString *genre = length ? SGRAlbumGenre(page) : nil;
     if (genre) length = [NSString stringWithFormat:@"%@ • %@", genre, length];
-    [info showTitle:*album creator:*artist length:length ?: (SGRAlbumIsLocalFiles(page) ? @" " : nil) about:nil];
+    // An album's note goes where a playlist's description is.
+    SGAlbumAbout *about = SGRAlbumAboutOf(page);
+    [info showTitle:*album creator:*artist length:length ?: (SGRAlbumIsLocalFiles(page) ? @" " : nil) about:about.teaser];
+    if (!!info.aboutAction != (about.note != nil)) {
+        __weak UIView *notePage = page;
+        info.aboutAction = about.note ? ^{ SGRAlbumShowNote(notePage); } : nil;
+    }
+    // Local Files and a podcast have their own margins on the column, and no note.
+    if (!show && !SGRAlbumIsLocalFiles(page) && header.bounds.size.width >= 1) applyNoteRoom(header, [info aboutHeightForWidth:header.bounds.size.width]);
     // The line as it reads, without the accessibility label to fall back on: no line, no row loses its artist.
     // A podcast has none: with one, its rows are an album's (AlbumRows.x).
     SGRAlbumSetArtist(page, show ? nil : line);

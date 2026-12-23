@@ -534,6 +534,22 @@ static NSString *trailingLabel(UIView *root) {
     [condensed addSubview:disc];
 
     [self.window makeKeyAndVisible];
+    // Spotify's header is as tall as its column measures, margins and all: the note's room (applyNoteRoom) makes it taller
+    // and the list under it starts lower. The mock's frames are fixed, so they are moved by hand.
+    CGFloat rest = 486.67 + line;
+    for (NSNumber *when in @[@0.5, @1, @2, @3.2, @5]) at(when.doubleValue, ^{
+        CGFloat room = outer.layoutMarginsRelativeArrangement ? outer.directionalLayoutMargins.bottom : 0;
+        if (fabs(header.bounds.size.height - rest - room) < 0.5) return;
+        for (UIView *grown in @[headerElement, header, wash]) {
+            CGRect frame = grown.frame;
+            frame.size.height = rest + room;
+            grown.frame = frame;
+        }
+        CGRect list = self->_listView.frame;
+        list.origin.y = rest + room;
+        self->_listView.frame = list;
+        NSLog(@"[harness] header %.0fpt taller for the note", room);
+    });
     if (downloads) downloadScript();
     // `scroll`: the page part way up. `pull`: pulled down past its top. `slide`: the CD cover's slide run again at
     // 5 s and held a tenth of a second in. The log says whether it ran when the page opened.
