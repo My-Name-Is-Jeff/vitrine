@@ -1,3 +1,4 @@
+#import <os/lock.h>
 #import "Core/SGCore.h"
 #import "PlayerState.h"
 
@@ -26,6 +27,7 @@ void SGSetPlayerStateLens(SPTPlayerState *(*lens)(SPTPlayerState *state)) {
 @end
 
 // The platform's observer, the player it was told by and the last state, for SGRetellPlayerState.
+static os_unfair_lock sg_platformPlayerLock = OS_UNFAIR_LOCK_INIT;
 static __weak id sg_platform, sg_platformPlayer;
 static SPTPlayerState *sg_platformState;
 
@@ -98,15 +100,24 @@ static SGPlayerObserver *sg_ownObserver;
 static __weak id sg_player;
 
 id SGPlayer(void) {
-    return sg_player;
+    os_unfair_lock_lock(&sg_platformPlayerLock);
+    id active = sg_platformPlayer;
+    os_unfair_lock_unlock(&sg_platformPlayerLock);
+    return active ?: sg_player;
 }
 
 %hook _TtC23NowPlaying_PlatformImpl28StatefulPlayerImplementation
 - (void)player:(id)player stateDidChange:(id)state {
-    if (sg_lens && NSThread.isMainThread && [state isKindOfClass:objc_getClass("SPTPlayerState")]) {
-        sg_platform = self;
-        sg_platformPlayer = player;
-        sg_platformState = state;
+    if ([state isKindOfClass:objc_getClass("SPTPlayerState")]) {
+        if (player) {
+            os_unfair_lock_lock(&sg_platformPlayerLock);
+            sg_platformPlayer = player;
+            os_unfair_lock_unlock(&sg_platformPlayerLock);
+        }
+        if (sg_lens && NSThread.isMainThread) {
+            sg_platform = self;
+            sg_platformState = state;
+        }
     }
     id shown = sg_lens && [state isKindOfClass:objc_getClass("SPTPlayerState")] ? sg_lens(state) : state;
     %orig(player, shown ?: state);
