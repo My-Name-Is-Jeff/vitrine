@@ -10,8 +10,8 @@ The program in this directory checks, on the Mac and without Spotify:
 
 - which songs are picked for a set, and from which song the DJ makes a radio, the endless list Spotify makes from one
   song (`SGDJSets.m`)
-- that a set goes in the queue before the songs the listener queued, and which of those have to be put back when the DJ
-  stops (`SGDJSets.m`)
+- that a set goes in the queue before the songs the listener had queued when the DJ started (`SGDJSets.m`)
+- that no song the listener queued is lost or comes back twice (`SGDJKeeper.m`, checked by `queue.m`; see below)
 - what a request is taken to mean, and what plays next when the listener skips two songs of a request (`SGDJRequest.m`)
 - which sentence the DJ says, and how titles and names go into it (`SGDJLines.m`)
 - that Vitrine recognises the two messages with which Spotify's app starts its DJ and lists Your Library, and answers
@@ -21,12 +21,28 @@ Playback and the sound of the voice are not checked; they need Spotify. With Xco
 
     ./build.sh && ./build/vitrine-dj
 
-It prints `all passed`, or the checks that failed. Two more commands show what the code makes of requests:
+It prints each check, and at the end `all passed` or how many failed. Two more commands show what the code makes of requests:
 
 - `./build/vitrine-dj words <file>` reads a text file with one request a line and prints the words that Spotify's search is
   asked for. For `play some Drake` these are `Drake` and `drake mix`; the search ignores capitals.
 - `./build/vitrine-dj heard requests.json` prints what each request in the file is taken to mean: `play some Drake`
   gives `artist Drake`. Another file in the same form works too.
+
+## queue.m
+
+When the DJ starts, the listener may have songs queued. They wait behind the DJ's, and Spotify drops them when something else is
+played. Vitrine stores them and puts them back. `queue.m` runs that code against a stand-in for Spotify's player, whose clock it
+moves itself. The stand-in can refuse a command, carry it out late, carry it out and never answer, or lose it. It can also be
+closed between any two steps.
+
+After some written cases it makes 8,000 random runs, each of 25 steps: a start of the DJ, a skip, an album, a queued song, a fault or
+a close. It then compares the songs the listener queued with those that played or are still in the queue. The runs are the same
+each time the program is started. For the first few that fail it prints the number of the run (`seed`), the songs that were lost
+(`-x`) or doubled (`+x`), and the steps as the numbers `random_` in `queue.m` gives them.
+
+The stand-in copies what Spotify 9.1.90 was seen to do. Spotify may do more than was seen, so a change to `SGDJKeeper.m` also needs
+a try in Spotify. One thing was never looked at: whether songs queued by hand are still there after Spotify was closed during a
+session. In half of the random runs the stand-in keeps them, and in the other half it drops them.
 
 ## requests.json
 
