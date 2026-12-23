@@ -270,7 +270,8 @@ static UIView *rowChevron(void) {
 @property (nonatomic) BOOL drawer;
 @property (nonatomic, readonly) CGFloat height;
 @property (nonatomic) CGFloat room;   // what its list's inset has for it
-@property (nonatomic, weak) UILabel *spotifyDetail;   // a description of Spotify's, for the font of the row's own
+// The title and the description of a row of Spotify's, for the fonts of the row's own.
+@property (nonatomic, weak) UILabel *spotifyTitle, *spotifyDetail;
 @end
 
 @implementation SGModSettingsRow {
@@ -348,9 +349,14 @@ static UIView *rowChevron(void) {
     return MAX(kPillHeight, ceil((SGSpotifyListFont(YES).lineHeight + 12) * 1.5) / 1.5);
 }
 
+// Off the row above which this one stands, so a new text size is Spotify's own; read off the list before that.
+- (UIFont *)titleFont {
+    return self.spotifyTitle.font ?: SGSpotifyListFont(NO);
+}
+
 // As Spotify's: 12pt from the edge and from the title, and as large as the text to the nearest 4pt.
 - (CGFloat)arrow {
-    return round(SGSpotifyListFont(NO).pointSize / 4) * 4;
+    return round(self.titleFont.pointSize / 4) * 4;
 }
 
 // Spotify's rows wrap what does not fit, with 8pt over and under the text and 4pt between the two labels. Measured
@@ -366,7 +372,7 @@ static UIView *rowChevron(void) {
         self.accessibilityLabel = [NSString stringWithFormat:@"%@, %@", _title.text, _detail.text];
         [self addSubview:_detail];
     }
-    UIFont *title = SGSpotifyListFont(NO), *detail = self.spotifyDetail.font ?: _detail.font;
+    UIFont *title = self.titleFont, *detail = self.spotifyDetail.font ?: _detail.font;
     CGFloat width = self.superview.bounds.size.width - 48 - self.arrow - 24;
     if (_measuredHeight && width == _measuredWidth && [title isEqual:_title.font] && [detail isEqual:_detail.font]) return _measuredHeight;
     _title.font = title;
@@ -410,9 +416,20 @@ static UIView *rowChevron(void) {
     }
 }
 
-// The room beside the pill is not the button.
+// The room beside the pill is not the button, nor is the first row of Spotify's under it.
 - (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event {
-    return self.drawer ? CGRectContainsPoint(CGRectInset(_pill.frame, -8, -8), point) : [super pointInside:point withEvent:event];
+    if (!self.drawer) return [super pointInside:point withEvent:event];
+    return CGRectContainsPoint(CGRectIntersection(CGRectInset(_pill.frame, -8, -8), self.bounds), point);
+}
+
+// VoiceOver taps the middle of what it is told the element covers: the row's middle can lie past a short pill's end.
+- (CGRect)accessibilityFrame {
+    return self.drawer ? UIAccessibilityConvertFrameToScreenCoordinates(_pill.frame, self) : [super accessibilityFrame];
+}
+
+- (BOOL)accessibilityActivate {
+    [self open];
+    return YES;
 }
 
 - (void)setHighlighted:(BOOL)highlighted {
@@ -488,16 +505,22 @@ static CGFloat settingsRowFoot(UICollectionView *list, SGModSettingsRow *row, CG
     }
     // With a cell before it in sight, or none to be had, it is the first of its kind.
     BOOL leads = page && ([first compare:page] == NSOrderedAscending || (page.section == 0 && page.item == 0));
-    if (leads && ![page isEqual:anchor]) {
+    // Another replaces it only when it comes earlier, or when the row there is no such row any more: a row of another
+    // kind further down, first in sight, would lead the ones after it just so.
+    UICollectionViewCell *held = anchor ? [list cellForItemAtIndexPath:anchor] : nil;
+    if (leads && (!anchor || [page compare:anchor] == NSOrderedAscending || (held && !opensPage(held)))) {
         anchor = page;
         objc_setAssociatedObject(list, &kAnchorKey, anchor, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if (pageCell && !row.spotifyDetail) {
-        __block UILabel *detail = nil;
+        __block UILabel *title = nil, *detail = nil;
         SGForEachView(pageCell, ^(UIView *v) {
             UILabel *label = [v isKindOfClass:UILabel.class] ? (UILabel *)v : nil;
-            if (label.text.length && (!detail || label.font.pointSize < detail.font.pointSize)) detail = label;
+            if (!label.text.length) return;
+            if (!detail || label.font.pointSize < detail.font.pointSize) detail = label;
+            if (!title || label.font.pointSize > title.font.pointSize) title = label;
         });
+        row.spotifyTitle = title;
         row.spotifyDetail = detail;
     }
     BOOL there = anchor && anchor.section < list.numberOfSections && anchor.item < [list numberOfItemsInSection:anchor.section];
