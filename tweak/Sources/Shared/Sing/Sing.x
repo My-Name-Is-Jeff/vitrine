@@ -389,12 +389,38 @@ static void prepareAheadSoon(void) {
 #pragma mark - the stage
 
 static BOOL sg_headListening;
+static CFAbsoluteTime sg_listensSince;
+// When the head was last heard, 0 once its motion has stopped. Written on HeadGestures' motion queue.
+static _Atomic CFAbsoluteTime sg_headHeard;
+// Whether a head turns the stage now (readHead). Main thread.
+static BOOL sg_headTurns;
+static const CFTimeInterval kHeadGone = 2;
 // On HeadGestures' motion queue only.
 static SGStageFront sg_front;
 // Recenter, read on the motion queue: stored on the main thread.
 static _Atomic double sg_frontSeconds = 5;
 
+static void updateRest(void);
+
+static void turnsNow(BOOL turns) {
+    if (turns == sg_headTurns) return;
+    sg_headTurns = turns;
+    SGLog(@"sing: %@", turns ? @"a head turns the stage" : @"no head turns the stage");
+    updateRest();
+}
+
+// Head tracking is on for headphones to come too, and on the speaker, or with Motion & Fitness off, no motion does: the
+// stage then has nothing to follow, and the model may rest. Listening asks nothing of the engine, so motion is heard
+// while it rests. Each song that plays on after a pause gives the headphones kHeadGone to send their first again.
+static void readHead(void) {
+    if (!sg_headListening) return;
+    CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
+    turnsNow(now - atomic_load(&sg_headHeard) < kHeadGone || (sg_headTurns && now - sg_listensSince < kHeadGone));
+}
+
 static void headMoved(CMDeviceMotion *motion) {
+    CFAbsoluteTime before = atomic_exchange(&sg_headHeard, motion ? CFAbsoluteTimeGetCurrent() : 0);
+    if (!before != !motion) dispatch_async(dispatch_get_main_queue(), ^{ readHead(); });
     SGSingEngine *engine = atomic_load_explicit(&sg_engine, memory_order_acquire);
     if (!motion) sg_front.hasFront = false;
     double angle = motion ? SGStageHeadAngle(&sg_front, motion.attitude.yaw, motion.timestamp, sg_frontSeconds) : 0;
@@ -413,9 +439,12 @@ BOOL SGStageSystemSpatial(void) {
 // place itself; otherwise the stage goes back ahead (HeadGestures hands a listener taken out nil).
 static void updateHead(void) {
     SPTPlayerState *player = SGPlayerState();
-    BOOL wanted = SGStageOn() && !SGSingMissing() && SGStageHead() && player.isPlaying && !player.isPaused;
+    BOOL follows = SGStageOn() && !SGSingMissing() && SGStageHead(), wanted = follows && player.isPlaying && !player.isPaused;
     BOOL listen = wanted && !SGStageSystemSpatial();
+    // A pause stops the listening and keeps the rest, so the song plays on with the stage as it was.
+    if (!listen && (wanted || !follows)) turnsNow(NO);
     if (listen == sg_headListening) return;
+    sg_listensSince = CFAbsoluteTimeGetCurrent();
     sg_headListening = listen;
     SGLog(@"sing: the stage %@", listen ? @"follows the head" : wanted ? @"stands down for iOS's own spatial audio" : @"is ahead");
     SGHeadMotionListen(@"sing", listen ? ^(CMDeviceMotion *motion) { headMoved(motion); } : nil);
@@ -466,10 +495,10 @@ BOOL SGStagePartsApart(void) {
     return SGSingChosenModel() == SGSingModelStems;
 }
 
-// Whether the stage changes anything: something is off its home, or a venue, a width or the head is in play.
+// Whether the stage changes anything: something is off its home, a venue or a width is in play, or a head turns it.
 static BOOL stageActs(void) {
     if (!SGStageOn()) return NO;
-    if (SGStageHead() || SGStageNumber(SGKeyStageWidth) != 100 || (SGStageVenueNow() && SGStageNumber(SGKeyStageRoom) > 0)) return YES;
+    if (sg_headTurns || SGStageNumber(SGKeyStageWidth) != 100 || (SGStageVenueNow() && SGStageNumber(SGKeyStageRoom) > 0)) return YES;
     for (int place = 0; place < SGStagePlaces; place++) {
         BOOL shown = place == SGStageVoice || (place == SGStageBand) != SGStagePartsApart();
         SGStageSpot spot = SGStageSpotOf(place), home = SGStageHome(place);
@@ -505,8 +534,6 @@ static float instrumentNow(NSString *key) {
 static void applyInstruments(SGSingEngine *engine) {
     if (engine) SGSingEngineSetInstruments(engine, instrumentNow(SGKeySingDrums), instrumentNow(SGKeySingBass), instrumentNow(SGKeySingOther));
 }
-
-static void updateRest(void);
 
 void SGStageChanged(void) {
     sg_frontSeconds = SGStageNumber(SGKeyStageFront);
@@ -557,15 +584,17 @@ static void watch(void);
 // Resting: nothing needs the model, so the engine is held as for the heat and the song plays straight. The vocals and
 // the instruments are as sung (which plays exactly the song), the stage is off or changes nothing, and no page traces the lines: the Sing page's card
 // reads them thirty times a second while it shows with Spotify in front (SGSingReadLevels), so a second without a
-// read is the page gone (popped, covered or in the background). The lyrics page reads none: it is not a viewer.
+// read is the page gone (popped, covered or in the background). The lyrics page reads none: it is not a viewer. The
+// Stage page says when it shows (SGStageShown), as its lights read nothing until the parts are told apart.
 static const CFTimeInterval kLinesGoneAfter = 1;
 static CFAbsoluteTime sg_linesReadAt;
+static int sg_stagesShown;
 static BOOL sg_resting;
 
 // Whether nothing but the vocals' level needs the model: nothing on the stage, no level for an instrument, no page
-// reading the lines.
+// reading the lines or showing the stage.
 static BOOL onlyTheVocals(void) {
-    return !stageActs() && instrumentNow(SGKeySingDrums) == 1 && instrumentNow(SGKeySingBass) == 1 && instrumentNow(SGKeySingOther) == 1
+    return !stageActs() && !(sg_stagesShown && SGStageOn()) && instrumentNow(SGKeySingDrums) == 1 && instrumentNow(SGKeySingBass) == 1 && instrumentNow(SGKeySingOther) == 1
            && (!SGSingOn() || CFAbsoluteTimeGetCurrent() - sg_linesReadAt > kLinesGoneAfter);
 }
 
@@ -693,7 +722,7 @@ static void apply(void) {
     BOOL rest = restful(), toRest = rest && !sg_resting;
     if (rest != sg_resting) {
         sg_resting = rest;
-        if (rest) SGLog(@"sing: rests, the vocals and the instruments as sung, nothing on the stage and the lines not shown: the song plays as it is, the model kept %.0f s",
+        if (rest) SGLog(@"sing: rests, the vocals and the instruments as sung, nothing on the stage and no page shown: the song plays as it is, the model kept %.0f s",
                         SGSingLoaderKeepSeconds);
         else if (on && !held && !sg_stopped && !sg_refused) SGLog(@"sing: separates again (the vocals at %.2f, the drums, the bass and the rest at %.2f, %.2f and %.2f, the stage %@, the lines %@)",
                    levelNow(), instrumentNow(SGKeySingDrums), instrumentNow(SGKeySingBass), instrumentNow(SGKeySingOther), stageActs() ? @"in use" : @"not in use", CFAbsoluteTimeGetCurrent() - sg_linesReadAt > kLinesGoneAfter ? @"not shown" : @"shown");
@@ -720,12 +749,21 @@ static void updateRest(void) {
     if (restful() != sg_resting) apply();
 }
 
+void SGStageShown(BOOL shown) {
+    sg_stagesShown += shown ? 1 : -1;
+    updateRest();
+}
+
 BOOL SGSingOn(void) {
     return SGHidden(SGKeySing);
 }
 
 BOOL SGSingRuns(void) {
     return SGSingOn() || SGStageOn();
+}
+
+BOOL SGSingChangesSound(void) {
+    return SGSingOn() || (SGStageOn() && !sg_resting);
 }
 
 // Karaoke or the stage switched on or off: a fresh try, whatever stopped it before.
@@ -871,6 +909,11 @@ SGSingState SGSingCurrentState(void) {
 SGSingState SGStageCurrentState(void) {
     SGSingState state = stateNow();
     return SGStageOn() ? state : MIN(state, SGSingStateOff);
+}
+
+BOOL SGStageSounds(void) {
+    SPTPlayerState *player = SGPlayerState();
+    return player.isPlaying && !player.isPaused && SGStageCurrentState() == SGSingStateSinging;
 }
 
 static NSString *textOf(SGSingState state) {
@@ -1292,17 +1335,27 @@ static void routeChanged(AVAudioSessionRouteChangeReason reason) {
     if (reason == AVAudioSessionRouteChangeReasonOldDeviceUnavailable) dropLead(@"the headphones it played on are gone", SGPlayerState());
 }
 
+// Announces a state, its words or the stage falling silent, once each.
+static SGSingState tell(void) {
+    static BOOL sounded;
+    SGSingState state = stateNow();
+    NSString *text = textOf(state);
+    BOOL sounds = SGStageSounds();
+    if (state != sg_shown || ![text isEqualToString:sg_shownText] || sounds != sounded) {
+        sg_shown = state;
+        sg_shownText = text;
+        sounded = sounds;
+        announce();
+    }
+    return state;
+}
+
 static void tick(void) {
+    readHead();
     // The Sing page gone a second ago: Sing may rest.
     updateRest();
     updatePart();
-    SGSingState state = stateNow();
-    NSString *text = textOf(state);
-    if (state != sg_shown || ![text isEqualToString:sg_shownText]) {
-        sg_shown = state;
-        sg_shownText = text;
-        announce();
-    }
+    SGSingState state = tell();
     SPTPlayerState *player = SGPlayerState();
     if (player) {
         sg_lastRaw = rawPosition(player);
@@ -1393,6 +1446,7 @@ static void watch(void) {
     updateHead();
     checkLanding(state);
     updatePart();
+    if (sg_watch) tell();
     // Paused while not separating: the lead is dropped with nothing heard lost. Not through an interruption, which
     // holds the worker and keeps the lead for when Spotify plays again.
     SGSingEngine *engine = atomic_load(&sg_engine);

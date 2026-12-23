@@ -59,7 +59,7 @@ void SGSingEngineSetInstruments(SGSingEngine *engine, float drums, float bass, f
 SGSingStage *SGSingEngineStage(SGSingEngine *engine);
 
 // How far the stage turns with the head, for Sing.x and the Stage page's drawing alike: off a front that
-// follows where the head points, 95% of the way there `frontSeconds` after it turned (Back in front), so the stage drifts back ahead of a head that stays turned and the
+// follows where the head points, 95% of the way there `frontSeconds` after it turned (Recenter), so the stage drifts back ahead of a head that stays turned and the
 // attitude's own drift never carries it off. A gap in the motion over 1 s (headphones out and in again), or a
 // front cleared to zero, starts it over where the head points.
 typedef struct {

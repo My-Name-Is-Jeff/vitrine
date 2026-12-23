@@ -137,6 +137,14 @@ double SGSingHeldLead(void);
 // this; 0 while Sing never ran.
 double SGSingLeadOf(SPTPlayerState *state);
 BOOL SGStageOn(void);
+// Whether the song is not Spotify's own sound now, or may stop being it with no switch flipped: Karaoke is on, or the stage is
+// and does not rest. For Lossless, which plays its file only over the song as it is.
+BOOL SGSingChangesSound(void);
+// The Stage page came on screen with Stage on, or left it: the engine separates meanwhile whatever is on the stage, so
+// the first part dragged is heard at once. Each YES is followed by its NO.
+void SGStageShown(BOOL shown);
+// Whether the parts are told apart and heard now: a song plays, and the engine keeps up with it.
+BOOL SGStageSounds(void);
 // Whether iOS holds the song in place itself on this route (Spatialize Stereo), so the stage does not turn with the head.
 BOOL SGStageSystemSpatial(void);
 // The loudness (RMS) of each part at its level, in the tenth of a second that plays now, for the Stage page's lights; NO,

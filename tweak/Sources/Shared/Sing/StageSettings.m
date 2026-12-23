@@ -42,13 +42,13 @@ UIViewController *SGStageSettingsPage(BOOL linksToKaraoke) {
         SGSetStageOn(value);
         [page.stage refresh];
     };
-    // What is wrong, where something is: a stage that plays needs no words.
+    // What is wrong, or what it waits for: a stage that plays needs no words.
     SGModRow *status = SGStatActionRow(@"Status", nil, ^NSString *{ return SGStageStatusText(); }, ^{
         SGShowNotice(page, SGL(@"Stage"), SGStageStatusDetail() ?: SGStageStatusText());
     });
     status.visible = ^BOOL {
         SGSingState state = SGStageCurrentState();
-        return state != SGSingStateOff && state != SGSingStateWaiting && state != SGSingStateBuffering && state != SGSingStateSinging;
+        return state != SGSingStateOff && state != SGSingStateSinging;
     };
     // By SGStageVenue's numbers.
     SGModRow *venue = SGPictureRow(@"Venue", @[@"Off", @"Voice only", @"Studio", @"Club", @"Concert hall", @"Open air"],

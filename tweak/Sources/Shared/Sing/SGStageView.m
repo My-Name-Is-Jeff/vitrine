@@ -4,8 +4,9 @@
 // it is in the hand its home shows it faintly.
 //
 // Each part stands in its own light, which is as bright as the part is loud and near. The loudness is read ten times a
-// second, as often as the engine measures it, and only while the drawing is in a window, Stage is on, a song plays,
-// Spotify is in front, and neither Reduce Motion nor Low Power Mode is on; the light stands still otherwise.
+// second, as often as the engine measures it, and only while the drawing is in a window, Stage is on, the parts are told
+// apart and heard (SGStageSounds), Spotify is in front, and neither Reduce Motion nor Low Power Mode is on; the lights
+// fade to their rest otherwise. While it shows, the engine separates whatever is on the stage (SGStageShown).
 //
 // With Head tracking on, the listener's head turns as the user's does, by the angle the sound is turned by
 // (SGStageHeadAngle), and the stage stays. It listens to the head only while it is in a window, Spotify is in front
@@ -31,6 +32,7 @@ static const CGFloat kAround = 30;       // from the farthest place to the drawi
 static const CGFloat kOver = 40, kUnder = 54;   // over the farthest place, and under the listener
 static const CGFloat kListenerTop = 19;  // from the listener's middle to over the nose
 static const CGFloat kHintGap = 10;      // from the drawing to the words under it
+static const CGFloat kBack = 44;         // the button that puts every part back
 static const CGFloat kHomePull = 12;     // a part this near its home is in it
 static const CGFloat kLight = 104;       // a light's width, at the nearest place and full loudness
 static const float kDegreeStep = 10, kMeterStep = 0.5f;
@@ -99,6 +101,7 @@ static CGFloat boothSide(CGFloat size) { return size < 1 ? 46 : 62; }
     __weak typeof(self) weakSelf = self;
     UIAccessibilityCustomAction *(^action)(NSString *, SGStageSpot (^)(SGStageSpot)) = ^(NSString *name, SGStageSpot (^to)(SGStageSpot)) {
         return [[UIAccessibilityCustomAction alloc] initWithName:SGL(name) actionHandler:^BOOL(UIAccessibilityCustomAction *each) {
+            if (!SGStageOn()) return NO;
             [weakSelf moveTo:to(SGStageSpotOf(place))];
             UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification, weakSelf.accessibilityValue);
             return YES;
@@ -133,7 +136,9 @@ static CGFloat boothSide(CGFloat size) { return size < 1 ? 46 : 62; }
     return booth;
 }
 
+// By VoiceOver, which reaches a part the stage takes no finger for.
 - (void)moveTo:(SGStageSpot)spot {
+    if (!SGStageOn()) return;
     self.moved((SGStageSpot){fminf(90, fmaxf(-90, spot.degrees)), fminf(SGStageFarthest, fmaxf(SGStageNearest, spot.meters))});
 }
 
@@ -172,7 +177,8 @@ static CGFloat boothSide(CGFloat size) { return size < 1 ? 46 : 62; }
     SGStageMark *_held;
     CGPoint _grab, _grabbedAt;
     BOOL _dragged;
-    BOOL _listening;
+    BOOL _listening, _shown;
+    BOOL _moved, _warns;              // a part is off its home; the words say what keeps the stage from following the head
     NSTimer *_readings;
 }
 
@@ -230,6 +236,8 @@ static CAShapeLayer *shapeIn(CALayer *layer, UIColor *fill, UIColor *stroke, CGF
         twice.numberOfTapsRequired = 2;
         twice.delegate = self;
         [mark addGestureRecognizer:twice];
+        // One part in the hand at a time.
+        mark.exclusiveTouch = YES;
         [_lights addSublayer:mark.light];
         [_stage addSubview:mark.ghost];
         if (mark.booth) [_stage addSubview:mark.booth];
@@ -262,7 +270,7 @@ static CAShapeLayer *shapeIn(CALayer *layer, UIColor *fill, UIColor *stroke, CGF
     _caption.numberOfLines = 0;
     [self addSubview:_caption];
     _snap = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleRigid];
-    for (NSNotificationName name in @[UIApplicationDidBecomeActiveNotification, UIApplicationWillResignActiveNotification, SGSingChangedNotification,
+    for (NSNotificationName name in @[UIApplicationDidBecomeActiveNotification, UIApplicationDidEnterBackgroundNotification, SGSingChangedNotification,
                                       UIAccessibilityReduceMotionStatusDidChangeNotification]) {
         [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refresh) name:name object:nil];
     }
@@ -282,6 +290,7 @@ static CAShapeLayer *shapeIn(CALayer *layer, UIColor *fill, UIColor *stroke, CGF
 - (void)dealloc {
     [_readings invalidate];
     if (_listening) SGHeadMotionListen(kListener, nil);
+    if (_shown) SGStageShown(NO);
 }
 
 #pragma mark - where things are
@@ -330,7 +339,7 @@ static CAShapeLayer *shapeIn(CALayer *layer, UIColor *fill, UIColor *stroke, CGF
 - (CGSize)sizeThatFits:(CGSize)size {
     CGFloat width = size.width - self.layoutMargins.left - self.layoutMargins.right;
     CGFloat caption = ceil([_caption sizeThatFits:CGSizeMake(width, CGFLOAT_MAX)].height);
-    return CGSizeMake(size.width, kOver + [self radiusFor:width] + kUnder + kHintGap + caption + 12);
+    return CGSizeMake(size.width, kOver + [self radiusFor:width] + kUnder + kHintGap + caption + (self.showsBoth ? kBack : 0) + 12);
 }
 
 - (void)layoutSubviews {
@@ -347,8 +356,9 @@ static CAShapeLayer *shapeIn(CALayer *layer, UIColor *fill, UIColor *stroke, CGF
     }
     CGFloat caption = ceil([_caption sizeThatFits:CGSizeMake(width, CGFLOAT_MAX)].height);
     _caption.frame = CGRectMake(inset, height + kHintGap, width, caption);
-    CGFloat across = fmin(width, [_back sizeThatFits:CGSizeMake(width, 44)].width + 24);
-    _back.frame = CGRectMake(inset + (width - across) / 2, CGRectGetMidY(_caption.frame) - 22, across, 44);
+    CGFloat across = fmin(width, [_back sizeThatFits:CGSizeMake(width, kBack)].width + 24);
+    CGFloat top = self.showsBoth ? CGRectGetMaxY(_caption.frame) : CGRectGetMidY(_caption.frame) - kBack / 2;
+    _back.frame = CGRectMake(inset + (width - across) / 2, top, across, kBack);
 }
 
 #pragma mark - the room
@@ -504,12 +514,26 @@ static void setPath(CAShapeLayer *shape, UIBezierPath *path, CAMediaTimingFuncti
     return CGRectMake(middle.x - half, middle.y - half, 2 * half, 2 * half);
 }
 
+- (BOOL)showsBoth {
+    return _moved && _warns;
+}
+
 - (void)showBack {
-    BOOL moved = NO;
+    BOOL moved = NO, both = self.showsBoth;
     for (SGStageMark *mark in _marks) moved |= !mark.hidden && !sameSpot(SGStageSpotOf(mark.place), SGStageHome(mark.place));
-    // Whoever has moved a part needs no telling how: the way back takes the words' place.
-    _back.alpha = moved && SGStageOn() ? 1 : 0;
-    _caption.alpha = 1 - _back.alpha;
+    _moved = moved && SGStageOn();
+    // Whoever has moved a part needs no telling how: the way back takes the hint's place. A warning stays, over it.
+    _back.alpha = _moved ? 1 : 0;
+    _caption.alpha = _moved && !_warns ? 0 : 1;
+    if (both != self.showsBoth) [self fitAgain];
+}
+
+// The words or the button make the header another height, which the page reads as it lays out.
+- (void)fitAgain {
+    [self setNeedsLayout];
+    UIView *table = self.superview;
+    while (table && ![table isKindOfClass:UITableView.class]) table = table.superview;
+    [table setNeedsLayout];
 }
 
 - (void)putBack {
@@ -714,13 +738,22 @@ static void setPath(CAShapeLayer *shape, UIBezierPath *path, CAMediaTimingFuncti
     } completion:nil];
 }
 
+- (void)show:(BOOL)shown {
+    if (shown == _shown) return;
+    _shown = shown;
+    SGStageShown(shown);
+}
+
 - (void)refresh {
     CMAuthorizationStatus allowed = CMHeadphoneMotionManager.authorizationStatus;
     BOOL on = SGStageOn(), follows = on && SGStageHead(), apart = SGStagePartsApart(), held = follows && SGStageSystemSpatial();
     UIApplicationState state = UIApplication.sharedApplication.applicationState;
-    [self listen:self.window && state != UIApplicationStateBackground && follows && !held && allowed == CMAuthorizationStatusAuthorized];
-    [self read:self.window && on && state == UIApplicationStateActive && SGStageCurrentState() >= SGSingStateWaiting
-        && !UIAccessibilityIsReduceMotionEnabled() && !NSProcessInfo.processInfo.lowPowerModeEnabled];
+    BOOL refused = follows && (allowed == CMAuthorizationStatusDenied || allowed == CMAuthorizationStatusRestricted);
+    BOOL seen = self.window && on && state != UIApplicationStateBackground;
+    [self show:seen];
+    [self listen:seen && follows && !held && allowed == CMAuthorizationStatusAuthorized];
+    [self read:seen && SGStageSounds() && !UIAccessibilityIsReduceMotionEnabled() && !NSProcessInfo.processInfo.lowPowerModeEnabled];
+    _warns = refused || held;
     for (SGStageMark *mark in _marks) {
         mark.hidden = mark.place != SGStageVoice && (mark.place == SGStageBand) == apart;
         mark.accessibilityTraits = UIAccessibilityTraitAdjustable | (on ? 0 : UIAccessibilityTraitNotEnabled);
@@ -734,7 +767,7 @@ static void setPath(CAShapeLayer *shape, UIBezierPath *path, CAMediaTimingFuncti
         [self placeMarksAnimated:NO];
     }
     NSString *text = !on ? @"Turn Stage on to place the parts of the song around you."
-        : follows && (allowed == CMAuthorizationStatusDenied || allowed == CMAuthorizationStatusRestricted)
+        : refused
             ? @"Motion & Fitness is off for Spotify, so the stage does not follow your head. Settings > Privacy & Security > Motion & Fitness turns it on."
         : held ? @"Spatialize Stereo is on, so the stage does not turn with your head."
         : apart ? @"Drag a part to where you want to hear it."
@@ -742,11 +775,7 @@ static void setPath(CAShapeLayer *shape, UIBezierPath *path, CAMediaTimingFuncti
     text = SGL(text);
     if ([text isEqualToString:_caption.text]) return;
     _caption.text = text;
-    // A caption of another length makes the header another height, which the page reads as it lays out.
-    [self setNeedsLayout];
-    UIView *table = self.superview;
-    while (table && ![table isKindOfClass:UITableView.class]) table = table.superview;
-    [table setNeedsLayout];
+    [self fitAgain];
 }
 
 @end
