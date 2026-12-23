@@ -17,6 +17,15 @@ redesigned player's ⋯ (`LyricsPick.m`, issue #67). Every source is answered by
 - Automatic for a track whose record is gone (40 picks later) asks for the track again as on a first play,
   and never drops the lines shown for none.
 
+- a slow connection, with the walk's waits a tenth as long (`SGLyricsSecond`, set by `build.sh`):
+  - with every source answering, one is asked at a time, in the order, and none after the first timed answer;
+  - with the first or the first two hanging, the next is asked after its head start and its answer goes out, unsaved,
+    and a later answer from above does not replace it;
+  - a source above that answers just after one below still wins, unless its lines are timed less finely;
+  - with all hanging the walk ends at its limit, and nothing is not kept as "no lyrics";
+  - a picked source that hangs keeps its pick, and the order's answer goes out as the order's;
+  - a failed request of one source does not make another's "nothing" uncertain.
+
 - the saved lyrics (`LyricsCache.m`, the walk's answers written to disk), kept in a temporary folder made
   for the run:
   - a walk's answer is read back from its file with no source asked, with its credit;

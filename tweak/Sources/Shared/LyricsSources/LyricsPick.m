@@ -77,11 +77,11 @@ static void askMissing(SGLyricsOfferAsk *ask) {
     for (NSString *key in keys) {
         SGLyricsProvider *provider = SGLyricsProviderFor(key);
         SGLyricsQuery *query = queries[key];
-        NSUInteger failures = SGLyricsFailures();
+        NSUInteger failures = SGLyricsFailures(key);
         provider.ask(query, ^(SGLyricsResult *result) {
             if (result.karaokeLines.count && !result.provider) result.provider = provider.name;
             // As in the walk: nothing, while a request failed, may be a busy server rather than no lyrics.
-            BOOL failed = !result.karaokeLines.count && SGLyricsFailures() != failures;
+            BOOL failed = !result.karaokeLines.count && SGLyricsFailures(key) != failures;
             SGLog(@"lyrics: %@ offers %lu lines for %@%@", key, (unsigned long)result.karaokeLines.count, trackID,
                   failed ? @", a request failed on the way; not kept" : @"");
             if (!failed) ask.answers[key] = result.karaokeLines.count ? result : NSNull.null;
