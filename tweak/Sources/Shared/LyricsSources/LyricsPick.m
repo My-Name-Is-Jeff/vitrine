@@ -141,7 +141,7 @@ void SGLyricsOffers(NSString *trackID, NSTimeInterval wait, void (^done)(NSDicti
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait * NSEC_PER_SEC)), dispatch_get_main_queue(), once);
 }
 
-static void show(NSString *trackID, NSString *credit, NSArray<SGKaraokeLine *> *lines) {
+void SGLyricsShow(NSString *trackID, NSString *credit, NSArray<SGKaraokeLine *> *lines) {
     // The credit before the lines, which the lyrics page asks for once it has them.
     SGLyricsSetCredit(trackID, credit);
     SGKaraokeKeepLines(trackID, lines);
@@ -170,7 +170,7 @@ void SGLyricsChooseSource(NSString *trackID, NSString *key) {
     sg_chosen[trackID] = key;
     SGLog(@"lyrics: %@ picked for %@, %lu lines", key, trackID, (unsigned long)lyrics.karaokeLines.count);
     SGLyricsKeepChosen(trackID, lyrics);
-    show(trackID, lyrics.provider, lyrics.karaokeLines);
+    SGLyricsShow(trackID, lyrics.provider, lyrics.karaokeLines);
     SGLyricsFillWords(trackID, lyrics, SGLyricsQueryFor(trackID), nil);
 }
 
@@ -206,7 +206,7 @@ void SGLyricsChooseAutomatic(NSString *trackID) {
         return;
     }
     SGLog(@"lyrics: pick dropped for %@, back to %@, %lu lines", trackID, automatic.credit, (unsigned long)automatic.lines.count);
-    show(trackID, automatic.credit, automatic.lines);
+    SGLyricsShow(trackID, automatic.credit, automatic.lines);
     if (![automatic.kept isKindOfClass:SGLyricsResult.class]) return;
     SGLyricsFillWords(trackID, automatic.kept, SGLyricsQueryFor(trackID), nil);
 }

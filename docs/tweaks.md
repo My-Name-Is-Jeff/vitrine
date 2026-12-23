@@ -269,8 +269,9 @@ Shared:
                   still out after 2 s no longer holds the next one, which is asked beside it. The order stays the
                   priority: the answers are merged in the order asked, and one from below waits 0.5 s for a source above it
                   that is still out, or as long as the walk runs when that is the source picked for the track. After 20 s the walk ends with the best it has. A source still out counts as a failed
-                  request, so its walk is not saved and its "nothing" is not kept as no lyrics; what it says later is not used
-                  in that walk. Spotify's own timed lines wait for the walk at most 3 s after the server's reply
+                  request, so its walk is not saved and its "nothing" is not kept as no lyrics; lyrics it
+                  has later replace the walk's when the merge puts them first, in the mod's views too, unless a source was
+                  picked or a newer walk began since (takeLate()). Spotify's own timed lines wait for the walk at most 3 s after the server's reply
                   (kSourcesWait in LyricsHook.x) and then go to its page and the lyrics view as they are; as fine or finer
                   lines found later are kept for the mod's own surfaces. The lock screen, the Live Activity and Picture in
                   Picture take them at once, the redesign's lyrics page keeps the timed lines it shows until the song is opened again,

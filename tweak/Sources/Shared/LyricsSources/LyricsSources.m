@@ -11,7 +11,7 @@
 // On a slow connection a source can take many seconds to answer or to fail, so one that is not back after
 // kHeadStart no longer holds the next: that one is asked while the first is still out. The order stays the
 // priority, but an answer waits only kHigherWait for the sources above it, and the walk ends at kWalkLimit with
-// the best it has.
+// the best it has. Better lyrics from a source that was still out then replace it when they come (takeLate).
 #import "Core/SGLRU.h"
 #import "Core/SGCore.h"
 #import "LyricsSources.h"
@@ -530,8 +530,10 @@ void SGLyricsOpenCreditLinks(NSArray<SGLyricsLink *> *links, UIView *from) {
 @property (nonatomic) BOOL ended, open, failed;
 // kHigherWait has begun, and is over with no pick still out.
 @property (nonatomic) BOOL waiting, waited;
-// The walk's answer is out. Whatever a source says after that changes nothing.
+// The walk's answer is out, and `kept` is what sg_kept has for the track since. Lyrics from a source above that come in
+// later still replace it (takeLate).
 @property (nonatomic) BOOL over;
+@property (nonatomic, strong) id kept;
 // Sources that needed a name the query did not have when their turn came.
 @property (nonatomic, strong) NSMutableArray<NSString *> *passedOver;
 // The source picked for the track when the walk started, asked first.
@@ -578,12 +580,11 @@ static void finish(SGLyricsWalk *walk) {
         SGLog(@"lyrics: %@ keeps its saved lyrics, the sources asked again had nothing sure", trackID);
         lyrics = walk.expired;
         noteCredit(lyrics);
-        walk.saveAs = nil;
     }
     id picked = SGLyricsChosenSource(trackID) ? sg_kept[trackID] : nil;
     if (walk.pickedAnswered) {
         SGLyricsKeepChosen(trackID, lyrics);
-    } else if ([picked isKindOfClass:SGLyricsResult.class]) {
+    } else if ([picked isKindOfClass:SGLyricsResult.class] && [(SGLyricsResult *)picked picked]) {
         // A source was picked from the player's ⋯ while the walk ran: the pick stands, and the walk's answer
         // is what Automatic puts back. Not when the walk began with a pick of its own: that one was asked
         // first and may have answered, so the walk never learned what the order would choose.
@@ -606,6 +607,7 @@ static void finish(SGLyricsWalk *walk) {
             SGLyricsCacheSave(trackID, walk.saveAs, lyrics);
         }
     }
+    walk.kept = sg_kept[trackID];
     SGLog(@"lyrics: %@ ends with %@", trackID, lyrics
           ? [NSString stringWithFormat:@"%lu %@ lines from %@, %lu page lines",
              (unsigned long)lyrics.karaokeLines.count, timingName(lyrics.karaokeLines),
@@ -700,6 +702,39 @@ static BOOL pickIsOut(SGLyricsWalk *walk) {
 
 static void proceed(SGLyricsWalk *walk);
 
+// Whether the track's answer is still the one this walk ended with: no pick, no newer walk and no Fetch Lyrics Again since.
+static BOOL stands(SGLyricsWalk *walk) {
+    NSString *trackID = walk.query.trackID;
+    return !sg_waiting[trackID] && sg_kept[trackID] == walk.kept;
+}
+
+// A source answered after the walk's end. The answers are merged once more, and lyrics that are better by that take the
+// place of the ones kept, and of the ones in the mod's own views unless those are Spotify's and timed finer.
+static void takeLate(SGLyricsWalk *walk) {
+    NSString *trackID = walk.query.trackID;
+    SGLyricsResult *had = walk.merged;
+    merge(walk);
+    SGLyricsResult *merged = walk.merged;
+    BOOL lines = merged.karaokeLines.count && merged.karaokeLines != (had.givenLines ?: had.karaokeLines);
+    BOOL texts = merged.texts.count && merged.texts != (had.givenTexts ?: had.texts);
+    if (merged == had || !(lines || texts)) {
+        walk.merged = had;
+        return;
+    }
+    id before = walk.kept;
+    finish(walk);
+    SGLyricsResult *lyrics = walk.kept;
+    if (lyrics == before || !lines) return;   // saved lyrics can still stand over an answer that is not sure
+    if (lyrics.picked) {
+        SGLyricsShow(trackID, lyrics.provider, lyrics.karaokeLines);
+        return;
+    }
+    NSArray<SGKaraokeLine *> *shown = SGKaraokeLinesForTrack(trackID);
+    if (shown.count && SGKaraokeLinesTiming(shown) < SGKaraokeLinesTiming(lyrics.karaokeLines)) return;
+    SGLyricsSetCredit(trackID, lyrics.provider);
+    SGKaraokeKeepLines(trackID, lyrics.karaokeLines);
+}
+
 static void askSource(SGLyricsWalk *walk, SGLyricsProvider *provider) {
     SGLyricsQuery *query = walk.query;
     NSString *key = provider.key;
@@ -708,7 +743,7 @@ static void askSource(SGLyricsWalk *walk, SGLyricsProvider *provider) {
     [walk.asks addObject:ask];
     NSUInteger failures = SGLyricsFailures(key);
     provider.ask(query, ^(SGLyricsResult *fresh) {
-        if (walk.over) return;
+        if (walk.over && !stands(walk)) return;
         ask.answered = YES;
         ask.result = fresh;
         ask.failed = SGLyricsFailures(key) != failures;
@@ -723,7 +758,8 @@ static void askSource(SGLyricsWalk *walk, SGLyricsProvider *provider) {
         if ([key isEqualToString:walk.picked] && !fresh.karaokeLines.count && !ask.failed) {
             SGLyricsDropChoice(query.trackID, walk.picked);
         }
-        proceed(walk);
+        if (walk.over) takeLate(walk);
+        else proceed(walk);
     });
     if (ask.answered) return;
     after(kHeadStart, ^{

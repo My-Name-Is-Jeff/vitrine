@@ -107,7 +107,7 @@ void SGLyricsSetOrder(NSArray<NSString *> *keys);   // main thread
 BOOL SGLyricsEnabled(void);   // any source at all is on
 
 // Asks the sources in order and merges what they give, on the main queue. nil when none had lyrics, or when none of
-// those that answered within the walk's 20 s did.
+// those that answered within the walk's 20 s did. A source that answers later can still change what is kept for the track.
 void SGLyricsFetch(NSString *trackID, void (^done)(SGLyricsResult *result));
 // NO once every source has said it has nothing for the track; safe from any thread.
 BOOL SGLyricsMayHave(NSString *trackID);
@@ -332,6 +332,8 @@ void SGLyricsNoteTrackNames(NSString *trackID, NSString *title, NSString *artist
 // How many requests of the source with this key have failed since launch, with those no source is known for; any thread.
 NSUInteger SGLyricsFailures(NSString *source);
 void SGLyricsKeepChosen(NSString *trackID, SGLyricsResult *result);
+// Shows a pick's lines everywhere under `credit`, and posts SGLyricsSourceChosenNotification once they are kept.
+void SGLyricsShow(NSString *trackID, NSString *credit, NSArray<SGKaraokeLine *> *lines);
 // The walk's kept answer for the track: a result, NSNull for none, nil when not kept; and that put back.
 id SGLyricsKeptAnswer(NSString *trackID);
 void SGLyricsEachKept(void (^each)(NSString *trackID, SGLyricsResult *result));

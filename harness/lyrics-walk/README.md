@@ -19,8 +19,11 @@ redesigned player's ⋯ (`LyricsPick.m`, issue #67). Every source is answered by
 
 - a slow connection, with the walk's waits a tenth as long (`SGLyricsSecond`, set by `build.sh`):
   - with every source answering, one is asked at a time, in the order, and none after the first timed answer;
-  - with the first or the first two hanging, the next is asked after its head start and its answer goes out, unsaved,
-    and a later answer from above does not replace it;
+  - with the first or the first two hanging, the next is asked after its head start and its answer goes out, unsaved;
+  - a source above that answers after the walk's end replaces the kept answer and the lines in the views when the
+    order puts it first, and only then: not with untimed lines over timed ones, nothing, a failure or "instrumental",
+    not over a pick made meanwhile or a newer walk, and not in the views over Spotify's finer lines; who asked for the
+    lyrics is still answered once;
   - a source above that answers just after one below still wins, unless its lines are timed less finely;
   - with all hanging the walk ends at its limit, and nothing is not kept as "no lyrics";
   - nor is it when the limit comes with a source out that was only just asked, or when a source below one still
