@@ -7,6 +7,9 @@
 // be filled. Known words starred out on purpose came back as another word in 0 of 1065 with letters showing and in
 // 4 % with none, nearly all of those the same word spelled another way.
 //
+// Words are measured and cut in letters as they are read (letterAt), never in unichars, so an accent written apart
+// from its letter, ß or a ligature is one letter in both. Two words with another number of them do not fit.
+//
 // Which sources are asked, and when, is LyricsWords.m's.
 #import "LyricsSources.h"
 
@@ -27,6 +30,7 @@ typedef struct {
 @interface SGWordSheet : NSObject
 @property (nonatomic, strong) NSMutableArray<NSString *> *rows;
 @property (nonatomic, strong) NSMutableData *tokens;
+@property (nonatomic, strong) NSMutableArray<NSArray<NSString *> *> *letters;   // each word's, folded
 @property (nonatomic) NSUInteger masked;
 @end
 
@@ -35,48 +39,73 @@ typedef struct {
     if (!(self = [super init])) return nil;
     _rows = [NSMutableArray array];
     _tokens = [NSMutableData data];
+    _letters = [NSMutableArray array];
     return self;
 }
 - (const SGToken *)words { return _tokens.bytes; }
 - (NSUInteger)count { return _tokens.length / sizeof(SGToken); }
 @end
 
-static BOOL isStar(unichar c) {
-    return c == '*' || c == 0xFF0A;
+// The letter at `i` with the accents written after it.
+static NSRange letterAt(NSString *text, NSUInteger i) {
+    BOOL plain = [text characterAtIndex:i] < 0x80 && (i + 1 == text.length || [text characterAtIndex:i + 1] < 0x80);
+    return plain ? NSMakeRange(i, 1) : [text rangeOfComposedCharacterSequenceAtIndex:i];
 }
 
-static BOOL isApostrophe(unichar c) {
-    return c == '\'' || c == 0x2019;
+static BOOL isStar(NSString *letter) {
+    return [letter isEqualToString:@"*"] || [letter isEqualToString:@"\uFF0A"];
+}
+
+static BOOL isApostrophe(NSString *letter) {
+    return [letter isEqualToString:@"'"] || [letter isEqualToString:@"\u2019"];
 }
 
 static NSCharacterSet *lettersAndDigits(void) {
     return NSCharacterSet.alphanumericCharacterSet;
 }
 
-static BOOL isLetter(unichar c) {
-    return [NSCharacterSet.letterCharacterSet characterIsMember:c];
+// Of a folded letter, which is empty for an accent alone and two characters for ß.
+static BOOL isLetter(NSString *letter) {
+    return letter.length && [letter rangeOfCharacterFromSet:NSCharacterSet.letterCharacterSet.invertedSet].location == NSNotFound;
 }
 
-// A word as two sources are compared by: small letters without accents or apostrophes, each star as *.
-static NSString *folded(NSString *word) {
-    NSMutableString *bare = [NSMutableString stringWithCapacity:word.length];
-    for (NSUInteger i = 0; i < word.length; i++) {
-        unichar c = [word characterAtIndex:i];
-        if (!isApostrophe(c)) [bare appendFormat:@"%C", (unichar)(isStar(c) ? '*' : c)];
+// Whether the letter is part of a word. A star with an accent on it is: it hides nothing, but cuts no word in two.
+static BOOL inWord(NSString *letter) {
+    unichar c = [letter characterAtIndex:0];
+    if (isStar(letter) || isApostrophe(letter) || c == '*') return YES;
+    UTF32Char whole = letter.length > 1 && CFStringIsSurrogateHighCharacter(c) ? CFStringGetLongCharacterForSurrogatePair(c, [letter characterAtIndex:1]) : c;
+    return [lettersAndDigits() longCharacterIsMember:whole];
+}
+
+// The letters of a word without its apostrophes, as they are written.
+static NSArray<NSString *> *lettersOf(NSString *word) {
+    NSMutableArray<NSString *> *letters = [NSMutableArray arrayWithCapacity:word.length];
+    for (NSUInteger i = 0; i < word.length;) {
+        NSRange range = letterAt(word, i);
+        NSString *letter = [word substringWithRange:range];
+        if (!isApostrophe(letter)) [letters addObject:letter];
+        i = NSMaxRange(range);
     }
-    return [bare stringByFoldingWithOptions:NSCaseInsensitiveSearch | NSDiacriticInsensitiveSearch | NSWidthInsensitiveSearch locale:nil];
+    return letters;
+}
+
+// A letter as two sources are compared by: small, without accents, a star as *. An accented star stays as it is.
+static NSString *folded(NSString *letter) {
+    if (isStar(letter)) return @"*";
+    NSString *bare = [letter stringByFoldingWithOptions:NSCaseInsensitiveSearch | NSDiacriticInsensitiveSearch | NSWidthInsensitiveSearch locale:nil];
+    return [bare isEqualToString:@"*"] ? letter : bare;
 }
 
 // Two stars or more in a word, or one between two letters. A single star at a word's end marks a footnote, and stars
 // at both ends set a word apart (*hums*).
-static BOOL isMasked(NSString *bare) {
-    NSUInteger length = bare.length;
-    if (length < 2) return NO;
-    BOOL letters = [bare rangeOfCharacterFromSet:lettersAndDigits()].location != NSNotFound;
-    if (letters && isStar([bare characterAtIndex:0]) && isStar([bare characterAtIndex:length - 1])) return NO;
-    if ([bare containsString:@"**"]) return YES;
-    for (NSUInteger i = 1; i + 1 < length; i++) {
-        if (isStar([bare characterAtIndex:i]) && isLetter([bare characterAtIndex:i - 1]) && isLetter([bare characterAtIndex:i + 1])) return YES;
+static BOOL isMasked(NSArray<NSString *> *letters) {
+    NSUInteger count = letters.count, stars = 0;
+    for (NSString *letter in letters) stars += isStar(letter);
+    if (!stars || count < 2) return NO;
+    if (stars < count && isStar(letters.firstObject) && isStar(letters.lastObject)) return NO;
+    for (NSUInteger i = 0; i + 1 < count; i++) {
+        if (!isStar(letters[i])) continue;
+        if (isStar(letters[i + 1]) || (i && isLetter(letters[i - 1]) && isLetter(letters[i + 1]))) return YES;
     }
     return NO;
 }
@@ -94,22 +123,26 @@ static void addRow(SGWordSheet *sheet, NSString *text, NSInteger start, NSMutabl
     BOOL leads = YES;
     for (NSUInteger i = 0; i < text.length;) {
         NSUInteger from = i;
-        while (i < text.length) {
-            unichar c = [text characterAtIndex:i];
-            if (!isStar(c) && !isApostrophe(c) && ![lettersAndDigits() characterIsMember:c]) break;
-            i++;
+        NSRange letter = letterAt(text, i);
+        while (inWord([text substringWithRange:letter])) {
+            i = NSMaxRange(letter);
+            if (i == text.length) break;
+            letter = letterAt(text, i);
         }
         if (i == from) {
-            i++;
+            i = NSMaxRange(letter);
             continue;
         }
         NSRange range = NSMakeRange(from, i - from);
-        NSString *bare = folded([text substringWithRange:range]);
-        BOOL masked = isMasked(bare);
-        if (!masked) bare = [bare stringByReplacingOccurrencesOfString:@"*" withString:@""];
+        NSMutableArray<NSString *> *letters = [NSMutableArray array];
+        for (NSString *each in lettersOf([text substringWithRange:range])) [letters addObject:folded(each)];
+        BOOL masked = isMasked(letters);
+        if (!masked) [letters removeObject:@"*"];
+        NSString *bare = [letters componentsJoinedByString:@""];
         if (!bare.length) continue;
         SGToken token = {numberOf(bare, numbers), bare.length >= 4 ? numberOf([bare substringToIndex:4], numbers) : 0, row, (int32_t)start, range, masked, leads};
         [sheet.tokens appendBytes:&token length:sizeof token];
+        [sheet.letters addObject:letters];
         sheet.masked += masked;
         leads = NO;
     }
@@ -136,18 +169,19 @@ NSUInteger SGLyricsMaskedWords(NSArray<NSString *> *texts) {
     return masked;
 }
 
-// Whether the word can be the starred one: as long, with the letters that show where they show. Four stars with at
-// most two letters after them (an 's) are Apple's mark for a word of any length.
-static BOOL fits(NSString *mask, NSString *word) {
-    if ([word rangeOfCharacterFromSet:NSCharacterSet.letterCharacterSet.invertedSet].location != NSNotFound) return NO;
-    NSUInteger stars = 0;
-    while (stars < mask.length && [mask characterAtIndex:stars] == '*') stars++;
-    NSString *after = [mask substringFromIndex:stars];
-    if (stars == 4 && after.length <= 2 && ![after containsString:@"*"]) return word.length >= after.length + 2 && (!after.length || [word hasSuffix:after]);
-    if (word.length != mask.length) return NO;
-    for (NSUInteger i = 0; i < mask.length; i++) {
-        unichar c = [mask characterAtIndex:i];
-        if (c != '*' && c != [word characterAtIndex:i]) return NO;
+// Whether the word can be the starred one, both in folded letters: as many, with the ones that show where they show.
+// Four stars with at most two letters after them (an 's) are Apple's mark for a word of any length.
+static BOOL fits(NSArray<NSString *> *mask, NSArray<NSString *> *word) {
+    NSUInteger stars = 0, count = mask.count;
+    while (stars < count && [mask[stars] isEqualToString:@"*"]) stars++;
+    NSUInteger after = count - stars;
+    BOOL any = stars == 4 && after <= 2 && [mask indexOfObject:@"*" inRange:NSMakeRange(stars, after)] == NSNotFound;
+    if (any ? word.count < after + 2 : word.count != count) return NO;
+    for (NSUInteger i = any ? stars : 0; i < count; i++) {
+        if (![mask[i] isEqualToString:@"*"] && ![mask[i] isEqualToString:word[word.count - count + i]]) return NO;
+    }
+    for (NSString *letter in word) {
+        if (!isLetter(letter)) return NO;
     }
     return YES;
 }
@@ -156,7 +190,7 @@ enum { kSame = 6, kFits = 4, kNear = 2, kGap = -2, kOther = -3, kNever = -100 };
 
 // For each word of `a`, the word of `b` opposite it in the best way to lay the two songs side by side in order, -1 for
 // none. nil when the two together are too long to be songs.
-static NSData *opposites(SGWordSheet *a, SGWordSheet *b, NSArray<NSString *> *words) {
+static NSData *opposites(SGWordSheet *a, SGWordSheet *b) {
     NSUInteger n = a.count, m = b.count;
     if (!n || !m || n > kMostCells / m) return nil;
     const SGToken *of = a.words, *from = b.words;
@@ -175,7 +209,7 @@ static NSData *opposites(SGWordSheet *a, SGWordSheet *b, NSArray<NSString *> *wo
         row[0] = (int32_t)i * kGap;
         step[0] = kSkipOurs;
         if (ours.masked) {
-            for (NSUInteger j = 0; j < m; j++) fit[j] = !from[j].masked && fits(words[ours.word], words[from[j].word]);
+            for (NSUInteger j = 0; j < m; j++) fit[j] = !from[j].masked && fits(a.letters[i - 1], b.letters[j]);
         }
         for (NSUInteger j = 1; j <= m; j++) {
             const SGToken *theirs = &from[j - 1];
@@ -243,8 +277,7 @@ static BOOL isUpper(NSString *letter) {
 // A line in capitals gives its words capitals.
 static BOOL shouts(NSString *row) {
     NSUInteger upper = 0;
-    for (NSUInteger i = 0; i < row.length; i++) {
-        NSString *letter = [row substringWithRange:NSMakeRange(i, 1)];
+    for (NSString *letter in lettersOf(row)) {
         if (![letter isEqualToString:letter.uppercaseString]) return NO;
         upper += isUpper(letter);
     }
@@ -252,58 +285,62 @@ static BOOL shouts(NSString *row) {
 }
 
 // The letters of `theirs` that go in for the stars of ours, by the place of each star in our row: a run of stars
-// shares its letters out along itself, so a word in timed pieces gets each piece's own. The case is our line's.
-static void spell(NSString *row, SGToken ours, NSString *theirs, BOOL theyLead, NSMutableDictionary<NSNumber *, NSString *> *into) {
-    NSMutableString *letters = [NSMutableString string];
-    for (NSUInteger i = 0; i < theirs.length; i++) {
-        unichar c = [theirs characterAtIndex:i];
-        if (!isApostrophe(c) && !isStar(c)) [letters appendFormat:@"%C", c];
-    }
-    NSString *mask = [row substringWithRange:ours.range];
-    NSUInteger stars = 0, shown = 0;
-    for (NSUInteger i = 0; i < mask.length; i++) {
-        unichar c = [mask characterAtIndex:i];
-        if (isStar(c)) stars++;
-        else if (!isApostrophe(c)) shown++;
-    }
+// shares its letters out along itself, so a word in timed pieces gets each piece's own. The case is our line's. NO,
+// with nothing in `into`, when the word has not the letters for the stars, as when its case changes how many it has
+// (STRASSE for straße).
+static BOOL spell(NSString *row, SGToken ours, NSString *theirs, BOOL theyLead, NSMutableDictionary<NSNumber *, NSString *> *into) {
+    NSArray<NSString *> *mask = lettersOf([row substringWithRange:ours.range]);
+    NSUInteger stars = 0;
+    for (NSString *letter in mask) stars += isStar(letter);
+    NSUInteger shown = mask.count - stars;
+    NSMutableArray<NSString *> *written = [lettersOf(theirs) mutableCopy];
+    [written removeObject:@"*"];
+    [written removeObject:@"\uFF0A"];
+    NSString *word = [written componentsJoinedByString:@""];
+    BOOL capital = NO;
     if (shouts(row)) {
-        [letters setString:letters.uppercaseString];
-    } else if (shown && !isStar([mask characterAtIndex:0])) {
-        [letters setString:letters.lowercaseString];
+        word = word.uppercaseString;
+    } else if (!isStar(mask.firstObject)) {
+        word = word.lowercaseString;
     } else {
         // The first letter is a star, so its case is theirs, less what it owes to their line: capitals throughout, or
         // the start of a line that is not one here.
-        if ((letters.length > 1 && [letters isEqualToString:letters.uppercaseString]) || (theyLead && !ours.leads)) [letters setString:letters.lowercaseString];
-        if (ours.leads) [letters replaceCharactersInRange:NSMakeRange(0, 1) withString:[letters substringToIndex:1].uppercaseString];
+        if ((written.count > 1 && [word isEqualToString:word.uppercaseString]) || (theyLead && !ours.leads)) word = word.lowercaseString;
+        capital = ours.leads;
     }
-    NSUInteger hidden = letters.length - shown, at = 0;   // letters under the stars; the next of theirs
-    for (NSUInteger i = 0; i < mask.length;) {
-        unichar c = [mask characterAtIndex:i];
-        if (!isStar(c)) {
-            at += !isApostrophe(c);
-            i++;
+    NSMutableArray<NSString *> *letters = [lettersOf(word) mutableCopy];
+    if (capital) letters[0] = letters[0].uppercaseString;
+    if (letters.count != written.count || lettersOf(letters[0]).count != 1) return NO;
+    NSUInteger hidden = letters.count - shown, at = 0;   // letters under the stars; the next of theirs
+    NSUInteger end = NSMaxRange(ours.range);
+    for (NSUInteger i = ours.range.location; i < end;) {
+        NSRange range = letterAt(row, i);
+        NSString *letter = [row substringWithRange:range];
+        if (!isStar(letter)) {
+            at += !isApostrophe(letter);
+            i = NSMaxRange(range);
             continue;
         }
-        NSUInteger run = 0;
-        while (i + run < mask.length && isStar([mask characterAtIndex:i + run])) run++;
-        NSUInteger share = run == stars ? hidden : run;   // several runs are never Apple's mark, so each is as long as it looks
+        NSUInteger run = 1;
+        while (i + run < end && isStar([row substringWithRange:letterAt(row, i + run)])) run++;
+        // Apple's mark is one run: four stars with an apostrophe among them are as long as they look.
+        if (run != stars && hidden != stars) return NO;
+        NSUInteger share = run == stars ? hidden : run;
         for (NSUInteger k = 0; k < run; k++) {
             // Rounded up, so with fewer letters than stars it is a later star that gets none.
-            NSUInteger start = (k * share + run - 1) / run, end = ((k + 1) * share + run - 1) / run;
-            into[@(ours.range.location + i + k)] = [letters substringWithRange:NSMakeRange(at + start, end - start)];
+            NSUInteger first = (k * share + run - 1) / run, last = ((k + 1) * share + run - 1) / run;
+            into[@(i + k)] = [[letters subarrayWithRange:NSMakeRange(at + first, last - first)] componentsJoinedByString:@""];
         }
         at += share;
         i += run;
     }
+    return YES;
 }
 
 // The letters for the stars of `a`, a row's by the row's number; nil when `b` fills none.
-static NSDictionary<NSNumber *, NSDictionary<NSNumber *, NSString *> *> *lettersFrom(SGWordSheet *a, SGWordSheet *b, NSDictionary<NSString *, NSNumber *> *numbers) {
+static NSDictionary<NSNumber *, NSDictionary<NSNumber *, NSString *> *> *lettersFrom(SGWordSheet *a, SGWordSheet *b) {
     if (!a.masked || !b.count) return nil;
-    NSMutableArray<NSString *> *words = [NSMutableArray arrayWithObject:@""];
-    for (NSUInteger i = 0; i < numbers.count; i++) [words addObject:@""];
-    [numbers enumerateKeysAndObjectsUsingBlock:^(NSString *word, NSNumber *number, BOOL *stop) { words[number.unsignedIntegerValue] = word; }];
-    NSData *found = opposites(a, b, words);
+    NSData *found = opposites(a, b);
     if (!found) return nil;
     const int32_t *opposite = found.bytes;
     const SGToken *of = a.words, *from = b.words;
@@ -312,20 +349,25 @@ static NSDictionary<NSNumber *, NSDictionary<NSNumber *, NSString *> *> *letters
         SGToken ours = of[i];
         if (!ours.masked || opposite[i] < 0) continue;
         SGToken theirs = from[opposite[i]];
-        NSString *mask = words[ours.word], *word = words[theirs.word];
-        if (theirs.masked || !fits(mask, word)) continue;
+        NSString *mask = [a.letters[i] componentsJoinedByString:@""];
+        if (theirs.masked || !fits(a.letters[i], b.letters[(NSUInteger)opposite[i]])) continue;
         BOOL letters = [mask rangeOfCharacterFromSet:NSCharacterSet.letterCharacterSet].location != NSNotFound && ![mask hasPrefix:@"****"];
         if (!samePlace(a, b, opposite, (NSInteger)i, opposite[i], letters)) continue;
         NSString *said = [b.rows[theirs.row] substringWithRange:theirs.range];
-        if (!rows[@(ours.row)]) rows[@(ours.row)] = [NSMutableDictionary dictionary];
-        spell(a.rows[ours.row], ours, said, theirs.leads, rows[@(ours.row)]);
+        NSMutableDictionary<NSNumber *, NSString *> *into = rows[@(ours.row)] ?: [NSMutableDictionary dictionary];
+        if (spell(a.rows[ours.row], ours, said, theirs.leads, into)) rows[@(ours.row)] = into;
     }
     return rows.count ? rows : nil;
 }
 
+// `text`, which starts `offset` into its row, with its stars written over. The rest is copied as it stands, so an
+// accent whose letter is in the piece before stays where it was.
 static NSString *rewritten(NSString *text, NSUInteger offset, NSDictionary<NSNumber *, NSString *> *letters) {
-    NSMutableString *full = [NSMutableString string];
-    for (NSUInteger i = 0; i < text.length; i++) [full appendString:letters[@(offset + i)] ?: [text substringWithRange:NSMakeRange(i, 1)]];
+    NSMutableString *full = [text mutableCopy];
+    for (NSUInteger i = text.length; i-- > 0;) {
+        NSString *letter = letters[@(offset + i)];
+        if (letter) [full replaceCharactersInRange:NSMakeRange(i, 1) withString:letter];
+    }
     return full;
 }
 
@@ -352,7 +394,7 @@ static SGKaraokeLine *filledLine(SGKaraokeLine *line, NSDictionary<NSNumber *, N
 NSArray<SGKaraokeLine *> *SGLyricsFilledLines(NSArray<SGKaraokeLine *> *lines, NSArray<SGKaraokeLine *> *from) {
     NSMutableDictionary<NSString *, NSNumber *> *numbers = [NSMutableDictionary dictionary];
     SGWordSheet *ours = sheetOf(lines, numbers), *theirs = sheetOf(from, numbers);
-    NSDictionary<NSNumber *, NSDictionary<NSNumber *, NSString *> *> *letters = lettersFrom(ours, theirs, numbers);
+    NSDictionary<NSNumber *, NSDictionary<NSNumber *, NSString *> *> *letters = lettersFrom(ours, theirs);
     if (!letters) return nil;
     NSMutableArray<SGKaraokeLine *> *full = [NSMutableArray arrayWithCapacity:lines.count];
     NSUInteger row = 0;
@@ -371,7 +413,7 @@ NSArray<NSString *> *SGLyricsFilledTexts(NSArray<NSString *> *texts, NSArray<NSN
     // Not synced, every start is 0.
     BOOL timed = starts.count == texts.count && [[starts valueForKeyPath:@"@max.integerValue"] integerValue] > 0;
     for (NSUInteger i = 0; i < texts.count; i++) addRow(ours, texts[i], timed ? starts[i].integerValue : -1, numbers);
-    NSDictionary<NSNumber *, NSDictionary<NSNumber *, NSString *> *> *letters = lettersFrom(ours, sheetOf(from, numbers), numbers);
+    NSDictionary<NSNumber *, NSDictionary<NSNumber *, NSString *> *> *letters = lettersFrom(ours, sheetOf(from, numbers));
     if (!letters) return nil;
     NSMutableArray<NSString *> *full = [texts mutableCopy];
     [letters enumerateKeysAndObjectsUsingBlock:^(NSNumber *row, NSDictionary<NSNumber *, NSString *> *own, BOOL *stop) {

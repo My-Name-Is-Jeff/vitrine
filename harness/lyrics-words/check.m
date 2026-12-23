@@ -176,6 +176,130 @@ static void checkKept(void) {
     CHECK(!SGKaraokeOnlyWordsDiffer(given, SGKaraokeEstimatedLines(@[@1500, @4000], @[@"a green lamp", @"walk along"])));
 }
 
+// Letters whose length changes on the way: written as a letter and its accent, folded to two (ß, a ligature), or
+// outside the 16 bits of a unichar. A word is counted in letters as read, and is left starred when the two disagree.
+static void checkLetters(void) {
+#define IN(word) (@"we go " word @" to the sea")
+#define ACUTE @"\u0301"
+#define BOLD @"\U0001D41B"
+    FILLS(IN(@"e" ACUTE @"e" ACUTE @"e" ACUTE @"**"), IN(@"\u00e9\u00e9\u00e9xy"), IN(@"e" ACUTE @"e" ACUTE @"e" ACUTE @"xy"));
+    FILLS(IN(@"a*b*c"), IN(@"ae" ACUTE @"be" ACUTE @"c"), IN(@"ae" ACUTE @"be" ACUTE @"c"));
+    FILLS(IN(@"a*b*c"), IN(@"a\u00e9b\u00e9c"), IN(@"a\u00e9b\u00e9c"));
+    FILLS(IN(@"****"), IN(@"e" ACUTE @"abe" ACUTE), IN(@"e" ACUTE @"abe" ACUTE));
+    // ß is one letter, which folds to two and has two as a capital.
+    FILLS(IN(@"stra*e"), IN(@"stra\u00dfe"), IN(@"stra\u00dfe"));
+    FILLS(IN(@"****"), IN(@"s\u00fc\u00dfen"), IN(@"s\u00fc\u00dfen"));
+    LEAVES(IN(@"s*ra**e"), IN(@"stra\u00dfe"));
+    LEAVES(@"WE GO S*RA*E TO THE SEA", IN(@"stra\u00dfe"));
+    LEAVES(@"WE GO STRA*E TO THE SEA", IN(@"stra\u00dfe"));
+    LEAVES(@"WE GO STRA\u1e9e*N TO THE SEA", IN(@"stra\u00dfen"));
+    // A ligature is one letter too, a full width letter the same letter.
+    FILLS(IN(@"\ufb01***"), IN(@"\ufb01nal"), IN(@"\ufb01nal"));
+    LEAVES(IN(@"\ufb01***"), IN(@"final"));
+    LEAVES(IN(@"f**al"), IN(@"\ufb01nal"));
+    FILLS(IN(@"\uff47\uff52**\uff4e"), IN(@"green"), IN(@"\uff47\uff52ee\uff4e"));
+    FILLS(IN(@"gr**n"), IN(@"\uff47\uff52\uff45\uff45\uff4e"), IN(@"gr\uff45\uff45n"));
+    // Outside the BMP: a letter that shows counts, so the stars after it are not a word of their own.
+    LEAVES(IN(BOLD @"**"), IN(@"at"));
+    FILLS(IN(BOLD @"**"), IN(BOLD @"at"), IN(BOLD @"at"));
+    FILLS(IN(@"a*t*"), IN(@"a" BOLD @"t" BOLD), IN(@"a" BOLD @"t" BOLD));
+    // Four stars in two are no mark for any length.
+    LEAVES(IN(@"**'**"), IN(@"bad"));
+    FILLS(IN(@"**'**"), IN(@"ba'de"), IN(@"ba'de"));
+    // An accent on a star is no letter to fill.
+    LEAVES(IN(@"b*" ACUTE @"*"), IN(@"b\u00e9d"));
+
+    // A timed word cut between a letter and its accent.
+    SGKaraokeLine *line = [SGKaraokeLine new];
+    line.words = @[word(@"we", 0, 100, NO), word(@"be", 100, 200, NO), word(ACUTE @"*", 200, 300, YES), word(@"*", 300, 400, YES), word(@"sea", 400, 500, NO)];
+    line.end = 500;
+    SGKaraokeLine *full = SGLyricsFilledLines(@[line], timed(@[@"we b\u00e9xy sea"])).firstObject;
+    CHECK(full.words.count == 5 && [full.words[1].text isEqualToString:@"be"] && [full.words[2].text isEqualToString:ACUTE @"x"] && [full.words[3].text isEqualToString:@"y"]);
+    // A star whose accent is the next piece's.
+    line.words = @[word(@"we", 0, 100, NO), word(@"b**", 100, 200, NO), word(ACUTE @"d", 200, 300, YES), word(@"sea", 400, 500, NO)];
+    CHECK(!SGLyricsFilledLines(@[line], timed(@[@"we baed sea"])));
+}
+
+static int upTo(int n) {
+    return (int)(drand48() * n);
+}
+
+// Whether `full` is `masked` with something for each run of stars and nothing else touched.
+static BOOL onlyStars(NSString *masked, NSString *full) {
+    NSMutableString *pattern = [NSMutableString stringWithString:@"^"];
+    NSScanner *scanner = [NSScanner scannerWithString:masked];
+    scanner.charactersToBeSkipped = nil;
+    NSCharacterSet *star = [NSCharacterSet characterSetWithCharactersInString:@"*"];
+    while (!scanner.atEnd) {
+        NSString *part = nil;
+        if ([scanner scanCharactersFromSet:star intoString:&part]) [pattern appendString:@"[\\s\\S]*"];
+        else if ([scanner scanUpToCharactersFromSet:star intoString:&part]) [pattern appendString:[NSRegularExpression escapedPatternForString:part]];
+    }
+    [pattern appendString:@"\\z"];
+    NSRegularExpression *expression = [NSRegularExpression regularExpressionWithPattern:pattern options:0 error:nil];
+    return [expression numberOfMatchesInString:full options:0 range:NSMakeRange(0, full.length)] == 1;
+}
+
+// Without its apostrophes, which a word loses on its way into the stars.
+static NSString *foldedAll(NSString *text) {
+    return [[text stringByFoldingWithOptions:NSCaseInsensitiveSearch | NSDiacriticInsensitiveSearch | NSWidthInsensitiveSearch locale:nil].precomposedStringWithCanonicalMapping
+            stringByReplacingOccurrencesOfString:@"'" withString:@""];
+}
+
+// Made-up words of such letters, starred out anywhere, cut into pieces anywhere, against the word itself written
+// another way, the word with a letter less, and other words: only stars change, and to nothing but the word.
+static void checkRandomWords(void) {
+    NSArray<NSString *> *letters = @[@"a", @"b", @"k", @"E", @"\u00e9", @"e\u0301", @"n\u0303", @"\u00df", @"\ufb01", @"\uff47", @"\U0001D41B", @"\u0130", @"\u0149",
+                                     @"\u03a3", @"\u01f0", @"\u1100\u1161", @"\uac00", @"\u0915\u093f", @"o\u0302\u0301", @"'", @"*\u0301", @"7"];
+    srand48(20261223);
+    NSUInteger filledIn = 0, withLetters = 0;
+    for (int round = 0; round < 40000; round++) @autoreleasepool {
+        NSMutableArray<NSString *> *whole = [NSMutableArray array];
+        for (int i = 0, n = 2 + upTo(6); i < n; i++) [whole addObject:letters[(NSUInteger)upTo(round % 2 ? 9 : (int)letters.count)]];
+        NSMutableArray<NSString *> *shown = [whole mutableCopy];
+        for (NSUInteger i = 0; i < shown.count; i++) if (upTo(2)) shown[i] = @"*";
+        NSString *said = [whole componentsJoinedByString:@""], *mask = upTo(8) ? [shown componentsJoinedByString:@""] : @"****";
+        BOOL itself = NO;
+        NSString *theirs = said;
+        switch (upTo(5)) {
+            case 0: theirs = [[whole subarrayWithRange:NSMakeRange(1, whole.count - 1)] componentsJoinedByString:@""]; break;
+            case 1: theirs = [[whole reverseObjectEnumerator].allObjects componentsJoinedByString:@""]; break;
+            case 2: theirs = said.decomposedStringWithCanonicalMapping; itself = YES; break;
+            case 3: theirs = said.precomposedStringWithCanonicalMapping; itself = YES; break;
+            default: itself = YES;
+        }
+        NSString *before = upTo(4) ? @"we go " : @"WE GO ", *after = [before isEqualToString:@"WE GO "] ? @" TO" : @" to";
+        NSString *row = [NSString stringWithFormat:@"%@%@%@", before, mask, after];
+        NSArray<SGKaraokeLine *> *from = timed(@[[NSString stringWithFormat:@"we go %@ to", theirs]]);
+
+        NSMutableArray<SGKaraokeWord *> *words = [NSMutableArray array];
+        for (NSString *each in @[before, after]) for (NSString *part in [each componentsSeparatedByString:@" "]) if (part.length) [words addObject:word(part, 1000, 1100, NO)];
+        NSUInteger at = 2;
+        for (NSUInteger i = 0; i < mask.length;) {
+            NSUInteger cut = MIN(mask.length, i + 1 + (NSUInteger)upTo(3));
+            if (cut < mask.length && CFStringIsSurrogateLowCharacter([mask characterAtIndex:cut])) cut++;
+            [words insertObject:word([mask substringWithRange:NSMakeRange(i, cut - i)], 1000, 1100, i > 0) atIndex:at++];
+            i = cut;
+        }
+        SGKaraokeLine *line = [SGKaraokeLine new];
+        line.words = words;
+        line.start = 1000;
+        line.end = 1100;
+        CHECK([SGKaraokeLineText(line) isEqualToString:row]);
+        SGKaraokeLine *full = SGLyricsFilledLines(@[line], from).firstObject;
+        NSString *text = SGLyricsFilledTexts(@[row], @[@1000], from).firstObject;
+        CHECK(!full == !text && (!full || [SGKaraokeLineText(full) isEqualToString:text]));
+        if (!full) continue;
+        CHECK(onlyStars(row, text));
+        for (SGKaraokeWord *part in full.words) CHECK(part.text.length);
+        if (!itself || [text containsString:@"*"]) continue;
+        CHECK([foldedAll(text) isEqualToString:foldedAll([NSString stringWithFormat:@"we go %@ to", said])]);
+        filledIn++;
+        withLetters += [mask rangeOfCharacterFromSet:NSCharacterSet.letterCharacterSet].location != NSNotFound;
+    }
+    CHECK(filledIn > 4000 && withLetters > 3000);   // the words that fit did go in
+}
+
 int main(void) {
     @autoreleasepool {
         checkMasks();
@@ -183,6 +307,8 @@ int main(void) {
         checkRepeats();
         checkLines();
         checkKept();
+        checkLetters();
+        checkRandomWords();
         printf("lyrics-words: all checks passed\n");
     }
     return 0;
