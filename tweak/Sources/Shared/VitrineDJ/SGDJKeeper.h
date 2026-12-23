@@ -2,7 +2,7 @@
 // something else plays, and when it is closed, so they are stored here and put back.
 //
 // A stored song is forgotten only when it was seen playing, when the listener took it out, or when Spotify has it in its
-// queue again. A refused or unanswered command, or Spotify closed between two steps, leaves it stored.
+// queue again, for another device's session too. Each account has its own. A refused or unanswered command, or Spotify closed between two steps, leaves it stored.
 //
 // Foundation only, and Spotify's player behind a protocol: harness/vitrine-dj runs it against a player that refuses,
 // delays, never answers and is closed at any step. Main queue.
@@ -27,25 +27,30 @@
 - (void)queueSong:(NSString *)uri done:(void (^)(NSError *error))done;
 - (id<SGDJQueued>)song:(NSString *)uri uid:(NSString *)uid;   // as a song of the session
 - (void)after:(double)seconds do:(dispatch_block_t)block;
+@property (nonatomic, copy, readonly) NSString *account;   // that is signed in, nil until it is known
 @end
 
 @interface SGDJKeeper : NSObject
 // `mark` is how the address of each session starts. `kept` is what `save` was last given, nil at first.
 - (instancetype)initWithPlayer:(id<SGDJPlayer>)player mark:(NSString *)mark kept:(NSDictionary *)kept save:(void (^)(NSDictionary *kept))save;
+// Whether `kept` has songs of any account.
++ (BOOL)holdsSongs:(NSDictionary *)kept;
 // Vitrine DJ was switched off: what is stored is put back, whatever plays.
 @property (nonatomic) BOOL off;
-@property (nonatomic, readonly) NSUInteger count;   // of the stored songs
+@property (nonatomic, readonly, getter=isDone) BOOL done;   // off, and nothing of this account's is stored
 // Gives the address for a new session, once the queue was read and the listener's songs in it are stored; nil when it could not
 // be read for 15 s.
 - (void)start:(void (^)(NSString *address))play;
 // Whether this device started the session at `context`: only that one adds sets to it and keeps its queue.
 - (BOOL)owns:(NSString *)context;
 // At each change of the player's state.
-- (void)plays:(NSString *)context playing:(BOOL)playing;
+- (void)plays:(NSString *)context;
+// The app came to the front: until now Spotify may have been suspended.
+- (void)woke;
 // At each change of the queue.
 - (void)queueIs:(SGDJQueueNow *)now;
-// The listener rearranged the queue in Spotify, to these uids.
-- (void)listenerSet:(NSArray<NSString *> *)uids;
+// The listener rearranged the queue in Spotify, from that of `revision` to these uids.
+- (void)listenerSet:(NSArray<NSString *> *)uids revision:(NSString *)revision;
 // How many of the session's songs are to come; NSNotFound while that is not known.
 - (void)left:(void (^)(NSUInteger left))done;
 // Puts a set behind the session's songs. Answers once: whether it is in the queue.

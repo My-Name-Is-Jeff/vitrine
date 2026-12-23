@@ -1,5 +1,6 @@
 // The player behind SGDJKeeper, on Spotify's classes. With Vitrine DJ off this does nothing, unless songs of the listener's
 // are still stored from before it was switched off: those are put back once.
+#import <CommonCrypto/CommonDigest.h>
 #import "Core/SGCore.h"
 #import "Shared/Player/PlayerState.h"
 #import "PlayerQueue.h"
@@ -28,6 +29,7 @@ NSString *const SGDJMark = @"spotify:internal:vitrine-dj:";
 
 static SGDJPlayerQueue *sPlayerQueue;
 static SGDJKeeper *sKeeper;
+static NSString *sAccount;   // Main queue.
 static BOOL sWriting;   // the call to -setQueue: under way is the DJ's own. Main queue.
 
 SGDJKeeper *SGDJQueueKeeper(void) { return sKeeper.off ? nil : sKeeper; }
@@ -46,12 +48,13 @@ BOOL SGDJSpotifyFits(void) {
         NSDictionary<NSString *, NSArray<NSString *> *> *needed = @{
             @"SPTEsperantoPlayer": @[@"state", @"playContext:options:", @"getQueueWithCallback:", @"setQueue:", @"addToQueue:", @"addPlayerQueueObserver:"],
             @"ESPContextPlayerClientImpl": @[@"setQueue:onResponse:"],
-            @"ESPSetQueueRequest": @[@"nextTracksArray"],
+            @"ESPSetQueueRequest": @[@"nextTracksArray", @"queueRevision"],
             @"ESPProvidedTrack": @[@"contextTrack"],
             @"ESPContextTrack": @[@"uid"],
             @"SPTPlayerQueueImplementation": @[@"copyWithZone:", @"track", @"prevTracks", @"nextTracks", @"setNextTracks:", @"revision"],
             @"SPTPlayerTrack": @[@"UID", @"URI", @"provider", @"setProvider:", @"metadata"],
             @"SPTPlayerState": @[@"track", @"contextURI", @"future", @"reverse", @"isPlaying", @"isPaused", @"isEndless", @"position", @"duration"],
+            @"SPTAuthSessionImplementation": @[@"canonicalUsername", @"setDelegate:on:", @"productStateUpdated:"],
             @"SPTask": @[@"addCallback:", @"addErrorCallback:"],
             @"SPTPlayerContext": @[@"setURI:", @"setPages:", @"setMetadata:"],
             @"SPTPlayerContextPage": @[@"setTracks:"],
@@ -104,6 +107,7 @@ static void answer(SPTask *task, void (^done)(NSError *)) {
     SPTPlayerQueueImplementation *_reported;   // until the player's state has come to its song
 }
 
+- (NSString *)account { return sAccount; }
 - (void)readQueue:(void (^)(SGDJQueueNow *))done {
     [(id<SGDJQueuePlayer>)SGPlayer() getQueueWithCallback:^(SPTPlayerQueueImplementation *queue) {
         dispatch_async(dispatch_get_main_queue(), ^{ done(nowOf(queue)); });
@@ -138,20 +142,20 @@ static void answer(SPTask *task, void (^done)(NSError *)) {
     [sKeeper queueIs:now];
 }
 - (void)playerStateDidChange:(SPTPlayerState *)state {
-    if (sKeeper.off && !sKeeper.count) {   // all are back, and the DJ is off
-        SGLog(@"vitrine dj: is off, and the listener's songs are back in the queue");
-        sKeeper = nil;
-        sPlayerQueue = nil;
-        return;
-    }
     id<SGDJQueuePlayer> player = SGPlayer();
     if (!sKeeper.off && player && player != _observed) {
         _observed = player;
         [player addPlayerQueueObserver:self];
     }
-    [sKeeper plays:SGURIString(state.contextURI) playing:state.isPlaying && !state.isPaused];
+    [sKeeper plays:SGURIString(state.contextURI)];
     [self tellReported];
+    if (!sKeeper.done) return;
+    SGLog(@"vitrine dj: is off, and the listener's songs are back in the queue");
+    [NSNotificationCenter.defaultCenter removeObserver:self];
+    sKeeper = nil;
+    sPlayerQueue = nil;
 }
+- (void)cameToFront { [sKeeper woke]; }
 - (void)player:(id)player queueDidChange:(SPTPlayerQueueImplementation *)queue {
     dispatch_async(dispatch_get_main_queue(), ^{
         self->_reported = queue;
@@ -160,23 +164,56 @@ static void answer(SPTask *task, void (^done)(NSError *)) {
 }
 @end
 
+// The account is stored with the listener's songs as a part of its hash, never its name.
+static void signedIn(NSString *name) {
+    if (!name.length) return;
+    NSData *data = [name dataUsingEncoding:NSUTF8StringEncoding];
+    unsigned char digest[CC_SHA256_DIGEST_LENGTH];
+    CC_SHA256(data.bytes, (CC_LONG)data.length, digest);
+    NSMutableString *hash = [NSMutableString string];
+    for (int i = 0; i < 8; i++) [hash appendFormat:@"%02x", digest[i]];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if ([sAccount isEqualToString:hash]) return;
+        sAccount = hash;
+        if (SGPlayerState()) [sPlayerQueue playerStateDidChange:SGPlayerState()];
+    });
+}
+
+%group Account
+%hook SPTAuthSessionImplementation
+- (void)setDelegate:(id)delegate on:(id)scheduler {
+    %orig;
+    signedIn([(id)self valueForKey:@"canonicalUsername"]);
+}
+- (void)productStateUpdated:(id)state {
+    %orig;
+    signedIn([(id)self valueForKey:@"canonicalUsername"]);
+}
+%end
+%end
+
 // Each edit in Spotify's queue page comes here with the whole queue after it.
+%group Edits
 %hook ESPContextPlayerClientImpl
 - (void)setQueue:(id)request onResponse:(id)onResponse {
     %orig;
     if (NSThread.isMainThread && sWriting) return;
     NSArray<NSString *> *uids = [[request valueForKey:@"nextTracksArray"] valueForKeyPath:@"contextTrack.uid"];
-    dispatch_async(dispatch_get_main_queue(), ^{ [sKeeper listenerSet:uids]; });
+    NSString *revision = [[request valueForKey:@"queueRevision"] stringValue];
+    dispatch_async(dispatch_get_main_queue(), ^{ [sKeeper listenerSet:uids revision:revision]; });
 }
+%end
 %end
 
 %ctor {
     NSDictionary *kept = [NSUserDefaults.standardUserDefaults dictionaryForKey:SGKeyVitrineDJMemory];
     BOOL on = SGHidden(SGKeyVitrineDJ);
-    if ((!on && ![kept[@"queue"] count]) || !SGDJSpotifyFits()) return;
-    if (on) { %init; }
+    if ((!on && ![SGDJKeeper holdsSongs:kept]) || !SGDJSpotifyFits()) return;
+    %init(Account);
+    if (on) { %init(Edits); }
     sPlayerQueue = [SGDJPlayerQueue new];
     sKeeper = [[SGDJKeeper alloc] initWithPlayer:sPlayerQueue mark:SGDJMark kept:kept save:^(NSDictionary *songs) { SGDJRemember(songs); }];
     sKeeper.off = !on;
     SGAddPlayerStateObserver(sPlayerQueue);
+    [NSNotificationCenter.defaultCenter addObserver:sPlayerQueue selector:@selector(cameToFront) name:UIApplicationWillEnterForegroundNotification object:nil];
 }

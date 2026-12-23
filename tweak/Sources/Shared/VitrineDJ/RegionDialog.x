@@ -1,6 +1,7 @@
 // Closes "DJ is not available in your country" while Vitrine DJ is on. Spotify shows it at each start of its DJ whose
 // playlist its server refuses (DJMRegionUnavailableDialogEffectHandler, pure Swift), and here a set plays all the same.
 #import "Core/SGCore.h"
+#import "PlayerQueue.h"
 #import "VitrineDJ.h"
 
 @interface SPTEncorePopUpPresenter : NSObject
@@ -55,7 +56,7 @@ static NSSet<NSString *> *regionTitles(void) {
 %end
 
 %ctor {
-    if (!SGHidden(SGKeyVitrineDJ)) return;
+    if (!SGHidden(SGKeyVitrineDJ) || !SGDJSpotifyFits()) return;
     // Without these the dialog stays: hidden and not dismissed, it would hold back the next one.
     Class presenter = objc_getClass("SPTEncorePopUpPresenter");
     if (![presenter respondsToSelector:NSSelectorFromString(@"shared")] || ![presenter instancesRespondToSelector:@selector(dismissPopupWithAnimate:clearQueue:completion:)]) {

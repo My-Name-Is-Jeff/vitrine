@@ -5,6 +5,7 @@
 //    Its server words one for each voice (lexicon-formatlist-provider/v1/dj/available-personas), all with "DJ" in them.
 #import "Core/SGCore.h"
 #import "Core/SGLanguage.h"
+#import "PlayerQueue.h"
 #import "VitrineDJ.h"
 
 @interface SPTEncoreAttributedString : NSObject
@@ -57,7 +58,7 @@ static char kHeadingKey, kFoundKey, kTextKey;
 %end
 
 %ctor {
-    if (!SGHidden(SGKeyVitrineDJ)) return;
+    if (!SGHidden(SGKeyVitrineDJ) || !SGDJSpotifyFits()) return;
     %init(DJHeader = objc_getClass("_TtC19Endless_DJMusicImpl35DJMHeaderElementsUnitViewController"),
           DJSheet = objc_getClass("_TtC42Endless_AIDJInteractivityContainerPageImpl10TextUIView"));
     SGRequireClasses(@[@"_TtC19Endless_DJMusicImpl35DJMHeaderElementsUnitViewController",

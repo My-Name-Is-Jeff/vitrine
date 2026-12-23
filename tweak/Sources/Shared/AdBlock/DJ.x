@@ -5,6 +5,7 @@
 // answers yes too: it plays its own songs once the DJ is asked to play (Shared/VitrineDJ).
 #import "Core/SGCore.h"
 #import "AdBlock.h"
+#import "Shared/VitrineDJ/PlayerQueue.h"
 #import "Shared/VitrineDJ/VitrineDJ.h"
 
 %hook _TtC16Endless_AIDJImpl26AIDJEligibilityCheckerImpl
@@ -14,7 +15,7 @@
 %end
 
 %ctor {
-    if (!SGHidden(SGKeyFakePremium) && !SGHidden(SGKeyVitrineDJ)) return;
+    if (!SGHidden(SGKeyFakePremium) && !(SGHidden(SGKeyVitrineDJ) && SGDJSpotifyFits())) return;
     %init;
     SGRequireClasses(@[@"_TtC16Endless_AIDJImpl26AIDJEligibilityCheckerImpl"]);
 }
