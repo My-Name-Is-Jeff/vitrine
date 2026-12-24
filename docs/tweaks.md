@@ -1066,6 +1066,7 @@ Redesigned:
                   Spotify's is repainted, so there is no frame of the white dialog first; one that cannot be read in a second
                   is shown as Spotify's and dressed. A dialog that was answered or given up is not read again while it stays up
     Navbar/       the glass tab bar (TabBar.x) over its own composition (Navbar.x, NavbarLayout.m) and editor, the glass search field.
+                  TabBarSystem.x does the same on UIKit's own bar, which Spotify 9.2.10 has on an iPhone Duo.
                   Spotify is made to leave the glass bar its height where its own bar is shorter (a phone with a home button,
                   Offline or Private Session under the bar), so the now playing bar and the pages move up with it. Under both
                   bars the pages fade to half black (SGRBarFade, the stock bar's own subview), unless the Navbar page's Fade under the bar is off (on by default; iOS 26's glass bar only, the capsule bar below iOS 26 keeps SGRLegacyBottomFade; the bar's next layout drops the fade, and Spotify's own stays hidden, so no fade at all). A page scrolled down
@@ -1102,6 +1103,9 @@ Redesigned:
                   In a wide window (an iPad on its side, where it stands beside the tab bar, and an iPhone Duo open on its side)
                   the card is up to 530 pt wide and has previous, next and the queue (SGRWideCardWidth, checked by
                   harness/tabbar/wide-card-check.c); upright it is Spotify's width with today's buttons
+                  As another album starts to play, its cover moves once where Apple Music has an animated one
+                  (BarMotion.m, on until switched off, on the Albums page with the album page's own), in the catalog's smallest
+                  stream (SGMotionSmallCover). The next song of the same album, the minimized row and the open player leave it still
     ContextMenu/  the player's ⋯ and the pinned ⋯ on entity pages. On iOS 26 and later, UIKit presents the menus.
                   Earlier versions use the redesign's own dropdown for button-triggered menus, including an
                   anchored transition with Legacy Glass enabled. Both read Spotify's hidden sheet for row titles,
@@ -1288,7 +1292,12 @@ Redesigned:
                   switched on, read at launch, needs the Home look, makes them clear Liquid Glass with no cover color); in FLEX builds a meter
                   of each scroll's frames and the hooks' time (Home.h lists its files). Playing song's color (off until
                   switched on, read at launch, needs the Home look) puts the playing cover's tint (Kit/SGRPlayingColour.h,
-                  read once per artwork) in that page color in place of the first card's, fading in as the cover changes
+                  read once per artwork) in that page color in place of the first card's, fading in as the cover changes.
+                  Animated covers on Home and Search (Kit/SGRRestingCovers.h, off until switched on, its row on the Albums
+                  page) moves the albums' covers, one at a time and once through, when Home has been still for a second:
+                  at most two a rest, the largest first, none it has shown again before the app has been in the
+                  background, looked up over Wi-Fi only. What album a card shows is read from Spotify's model of it
+                  (HomeCardAlbum.swift)
     Search/       the Browse page decluttered to its category cards (an allow list of the list's cells: the watch feed
                   carousels and promos collapse, and the cards move up by the spacing they leave), the header the way Home
                   has it without the camera, and each card as Liquid Glass tinted by its own color, read off the Box's
@@ -1305,12 +1314,15 @@ Redesigned:
                   as the query or a filter changes item 0 and kept while that row is scrolled off. The first result is a
                   card there and on the page typed into (SearchTopCard.x): Spotify's own row stays, with its buttons and its
                   tap, its cell grown, a fill in the cover's color behind it, the cover larger and the title and the line
-                  under it drawn larger. A taller row (an episode) and the pages of one filter keep Spotify's rows. While
-                  typing, Spotify's first suggestion that goes on from the text completes it in gray after the caret, with an
-                  arrow that takes it, and the other suggestions are one row of glass pills in place of a row each
-                  (SearchCompletion.x); a pill's tap is its row's. Left-to-right fields only for the gray text. The switches
-                  "Top result's color", "Top result card" and "Search completion" (on until switched off, read at launch) sit
-                  on the Search page of Mod Settings
+                  under it drawn larger. With Animated covers on Home and Search on, the card's cover moves once when
+                  nobody has typed or scrolled for a second, if it shows an album or a song of one
+                  (SearchResultAlbum.swift). No other row does or is looked up: a list is scanned in seconds, and one that
+                  moves draws the eye from the best match. A taller row (an episode) and the pages of one filter keep
+                  Spotify's rows. While typing, Spotify's first suggestion that goes on from the text completes it in gray
+                  after the caret, with an arrow that takes it, and the other suggestions are one row of glass pills in
+                  place of a row each (SearchCompletion.x); a pill's tap is its row's. Left-to-right fields only for the
+                  gray text. The switches "Top result's color", "Top result card" and "Search completion" (on until
+                  switched off, read at launch) sit on the Search page of Mod Settings
     Profile/      below iOS 26, the lists a profile opens (Followers, Following, playlists): UIKit's bar with the back
                   button on a glass circle, the title on a glass capsule and Spotify's dark blur behind the bar hidden
                   while such a page is on top; the page that adds playlists to the profile has that bar without a capsule
@@ -2333,9 +2345,11 @@ accent color) and Glass reacts to touch (`spotifyglass.redesign.glassTouch`, set
 iOS, below 26 too, a page of its own with each choice drawn in itself: Default (Spotify's), San Francisco, SF
 Rounded, New York and SF Mono; More fonts, the families iOS carries of a fixed few (Avenir Next to American
 Typewriter), each weight taken as the family's nearest face; and Your fonts, the files of one family (.ttf, .otf, .ttc or .otc, picked
-together) added from Files, refused when their faces name more than one family, copied to Application Support/Vitrine/Font
-and registered again at each launch, each weight taken as the family's nearest face, Spotify's font coming back when
-the files are gone. Swiping the row deletes the family. An import from before families (one file under
+together) added from Files, refused when their faces name more than one family, copied to Application Support/Vitrine/Font,
+each weight taken as the nearest face in those files, Spotify's font coming back when the files are gone. The faces are made
+from the files and never by name, since a file can carry a name of Spotify's (its old Circular), a name iOS has, or none.
+A file with a name of Spotify's is not registered with iOS: Spotify registers its own later and ends the app when the name is taken.
+`harness/fonts/check.sh` runs the hooks on such files. Swiping the row deletes the family. An import from before families (one file under
 spotifyglass.font.file) moves to spotifyglass.font.files and the family name on first use. Then come the App icon, a strip of the icons the IPA carries that scrolls sideways, each over its name (`SGModRow.iconPictures`), which applies at once, and AI badges. Everything else on the page applies after a restart. Redesigned UI, the main page's
 first row, is the one switch between the two looks (see Layers): it glows (Settings/SGGlowSwitch), its ⓘ says what
 it changes, and flipping it counts in the restart bar. The pages show only what the stored look has: a page opened
@@ -2485,6 +2499,12 @@ whatever it is, Blue, Red, Orange, Purple and a custom one (`spotifyglass.redesi
 puts the color in the glass of UIKit's platter as its tint, so it moves and minimizes with it, and draws every tab in black or white, whichever
 has the higher contrast with the color and the darker bubble on it (3.7:1 or more, TabBarInk.h), by giving the bar the light or the dark appearance; the open tab keeps UIKit's bubble and its filled glyph. It applies at once, and is not
 there with an app look on or below iOS 26. Checked against harness/tabbar (`color`, `ink-check.c`).
+On an iPhone Duo, Spotify 9.2.10 uses a `UITabBarController` with UIKit's own bar, which stands at the side of the screen, or at its
+foot with the phone open and upright. There `Navbar/TabBarSystem.x` puts the same choices into the controller's tabs, and TabBar.x draws
+nothing. The tab apart is UIKit's prominent tab, so there is room for one, Create unless Split tabs has another. The page leaves out
+Minimize and Fade under the bar, and app looks do not draw this bar. Three things UIKit does there (iOS 27.1): it shows a tab marked
+hidden all the same, so a hidden one is left out of the list; it takes up a new order at the side only at the change after, so one tab
+goes out first; and it draws the names white or black from the style of the view that holds the buttons, whatever their color is.
 `appleTable` in TabBar.x holds the list, keyed by the name of the Encore glyph Spotify gave the tab (not by the tab's title, so it works in every language); to cover another tab, add its glyph's name there. Glyph names are the class methods of Spotify's `SPTEncoreIcon` (`home`, `search`, `collection`, `plus`, `spotifyLogo`), which the Add a tab sheet lists as its Encore icons. Checked
 in the simulator against harness/addtab/ (`navbar`, `icons`, `off`, `hide`, `edit`, `remove`, `links`).
 

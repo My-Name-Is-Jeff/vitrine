@@ -3,6 +3,8 @@
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Redesigned/Kit/SGRHeaderInfo.h"
 #import "Redesigned/Kit/SGRMiniatures.h"
+#import "Redesigned/Kit/SGRRestingCovers.h"
+#import "Redesigned/NowPlayingBar/NowPlayingBar.h"
 #import "Album.h"
 
 UIViewController *SGRAlbumSettingsPage(void) {
@@ -15,9 +17,12 @@ UIViewController *SGRAlbumSettingsPage(void) {
         ]),
         SGNotedSection(@"Apple Music", @[
             SGSwitchRow(@"Animated covers", @"At the top of an album that has one, about 5 MB each", SGRKeyAlbumMotion),
+            SGAppliesAtOnce(SGSwitchRow(@"Animated mini player cover", @"Plays once when the album changes, up to 1 MB each", SGRKeyBarMotion)),
+            SGAppliesAtOnce(SGOptionRow(@"Animated covers on Home and Search", @"One at a time when you stop scrolling or typing, only on Wi-Fi", SGRKeyRestingCovers)),
             SGRWithLooks(SGSwitchRow(@"Album notes", @"What Apple Music writes about an album, above its tracks, and its genre", SGRKeyAlbumNotes), SGRMiniatureNoNote, SGRMiniatureNote),
             SGAppliesAtOnce(SGOptionRow(@"Download in Low Data Mode", @"Also for the player and the lock screen", SGKeyMotionLowData)),
-        ], @"Only the album's name is sent to Apple Music. A cover stays still in Low Power Mode."),
+        ], @"Only the names of albums and artists are sent to Apple Music. With animated covers on Home and Search, that includes albums that are only on screen and the top result of a search. "
+                          @"A cover stays still in Low Power Mode."),
         SGSection(@"Tracks", @[
             SGRWithLooks(SGSwitchRow(@"Track numbers", @"The number of each track, before its title", SGRKeyAlbumTrackNumbers), SGRMiniatureTracks, SGRMiniatureTrackNumbers),
             SGRWithLooks(SGAppliesAtOnce(SGOptionRow(@"Play counts", @"How often each track was played on Spotify, under its title", SGRKeyAlbumPlayCounts)), SGRMiniatureTracks, SGRMiniaturePlayCounts),
