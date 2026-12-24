@@ -34,6 +34,7 @@ void SGPodcastChaptersPrefetch(NSString *episodeURI);
 SGPodcastChapter *SGPodcastChapterAt(SPTPlayerState *state, NSInteger positionMs);
 
 // Thread-safe in-memory trace buffer for chapter/sleep-timer diagnostics (shown in Share diagnostics even when
-// iOS OSLogStore returns no entries on a sideloaded build). Never pass auth tokens or header values.
+// iOS OSLogStore returns no entries on a sideloaded build). Never pass a title, an auth token or a header value.
 void SGPodcastChapterTrace(NSString *format, ...) NS_FORMAT_FUNCTION(1, 2);
+// From any thread; waits for the main one.
 NSString *SGPodcastChaptersDiagnosticsText(void);

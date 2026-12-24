@@ -767,6 +767,12 @@ SGPodcastChapter *SGPodcastChapterAt(SPTPlayerState *state, NSInteger positionMs
 }
 
 NSString *SGPodcastChaptersDiagnosticsText(void) {
+    // The report is written off the main thread; the player's state and the chapters are the main thread's.
+    if (!NSThread.isMainThread) {
+        __block NSString *text;
+        dispatch_sync(dispatch_get_main_queue(), ^{ text = SGPodcastChaptersDiagnosticsText(); });
+        return text;
+    }
     NSMutableString *out = [NSMutableString string];
     SPTPlayerState *state = SGPlayerState();
     NSString *uri = SGURIString(state.track.URI);
@@ -782,7 +788,7 @@ NSString *SGPodcastChaptersDiagnosticsText(void) {
      uri ?: @"(nil)", isEpisode, duration, (long)posMs, state.isPaused, (long)nativeType];
     [out appendFormat:@"cached=%@ currentChapter=%@\n",
      cached ? [NSString stringWithFormat:@"%lu", (unsigned long)cached.count] : @"nil",
-     cur ? [NSString stringWithFormat:@"'%@'[%ld..%ld]", cur.title ?: @"", (long)cur.startMs, (long)cur.endMs] : @"nil"];
+     cur ? [NSString stringWithFormat:@"[%ld..%ld]", (long)cur.startMs, (long)cur.endMs] : @"nil"];
 
     NSDictionary *meta = [state.track respondsToSelector:@selector(metadata)] ? state.track.metadata : nil;
     if ([meta isKindOfClass:NSDictionary.class]) {

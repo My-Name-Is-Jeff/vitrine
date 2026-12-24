@@ -194,9 +194,8 @@ static void resolveChapter(SPTPlayerState *state) {
             seekedForward = (position - sg_lastChapterPosMs) > maxAdvance;
         }
         if (seekedBack || seekedForward) {
-            SGPodcastChapterTrace(@"sleep timer: seeked %@ chapter '%@' (%ldms -> %ldms)",
-                                  seekedBack ? @"back before" : @"past",
-                                  sg_chapterTitle ?: @"", (long)sg_lastChapterPosMs, (long)position);
+            SGPodcastChapterTrace(@"sleep timer: seeked %@ the chapter (%ldms -> %ldms)",
+                                  seekedBack ? @"back before" : @"past", (long)sg_lastChapterPosMs, (long)position);
             sg_chapterStartMs = -1;
             sg_chapterEndMs = -1;
             sg_chapterTitle = nil;
@@ -217,9 +216,8 @@ static void resolveChapter(SPTPlayerState *state) {
                 sg_chapterStartMs = chapter.startMs;
                 sg_chapterEndMs = resolvedEnd;
                 sg_chapterTitle = chapter.title;
-                SGPodcastChapterTrace(@"sleep timer: locked chapter '%@' [%ld..%ld]ms at %ldms (dur=%.1fs)",
-                                      sg_chapterTitle ?: @"", (long)sg_chapterStartMs, (long)sg_chapterEndMs,
-                                      (long)position, duration);
+                SGPodcastChapterTrace(@"sleep timer: locked chapter [%ld..%ld]ms at %ldms (dur=%.1fs)",
+                                      (long)sg_chapterStartMs, (long)sg_chapterEndMs, (long)position, duration);
             }
         }
     }
@@ -436,12 +434,11 @@ static void logQueue(SPTPlayerState *state) {
     for (id track in [future isKindOfClass:NSArray.class] ? future : @[]) {
         if (seen.count == 4) break;
         if (![track isKindOfClass:NSClassFromString(@"SPTPlayerTrack")]) continue;
-        [seen addObject:[NSString stringWithFormat:@"%@ provider %@ is_queued %@ autoplay %@ -> %@", [(SPTPlayerTrack *)track trackTitle],
-                         providerOf(track), [(SPTPlayerTrack *)track metadata][@"is_queued"],
-                         [(SPTPlayerTrack *)track metadata][@"autoplay.is_autoplay"], isContextTrack(track) ? @"album" : @"not album"]];
+        [seen addObject:[NSString stringWithFormat:@"provider %@ is_queued %@ autoplay %@ -> %@", providerOf(track),
+                         [(SPTPlayerTrack *)track metadata][@"is_queued"], [(SPTPlayerTrack *)track metadata][@"autoplay.is_autoplay"], isContextTrack(track) ? @"album" : @"not album"]];
     }
-    SGLog(@"sleep timer: end of album, context %@, playing %@ (provider %@), %lu to come, last of it %@: %@", SGURIString(state.contextURI),
-          state.track.trackTitle, providerOf(state.track), (unsigned long)[future count], SGSleepTimerOnLastOfContext(state) ? @"yes" : @"no",
+    SGLog(@"sleep timer: end of album, context %@, playing provider %@, %lu to come, last of it %@: %@", SGURIString(state.contextURI),
+          providerOf(state.track), (unsigned long)[future count], SGSleepTimerOnLastOfContext(state) ? @"yes" : @"no",
           [seen componentsJoinedByString:@"; "]);
 }
 
