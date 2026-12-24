@@ -118,7 +118,8 @@ come late, out of order, or not at all.
   checks that Spotify's arrow and ⋯ are at alpha 0 and not hidden, that the grabber takes a touch 44 pt high on a view
   that is no control and leaves the name under it alone, that its tap and VoiceOver's escape press the arrow and the ⋯
   presses Spotify's, that title, add and ⋯ stand clear of each other, closed, with the lyrics open and without an add
-  button, and that a faded header takes no touch. The log ends with `header checks: n of 13 right -- PASS` or `FAIL`.
+  button, that a faded header takes no touch, and that both keep their places when Spotify puts the header back on top
+  and lays the title row out at another width. The log ends with `header checks: n of 16 right -- PASS` or `FAIL`.
   The menu's own button over the ⋯ is `harness/system-menu`'s.
 
 - `seek` is the tap around the progress bar (`PlayerControls.x`): a mock slider with Spotify's identifier and

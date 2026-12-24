@@ -1953,6 +1953,7 @@ static BOOL linesSeek(SGRKaraokeView *lyrics) {
         UIView *more = find(@"vitrine-player-more");
         UIView *element = title.superview.superview;
         CGFloat end = CGRectGetMinX(onScreen(element)) + (element.layer.mask ? CGRectGetMaxX(element.layer.mask.frame) : element.bounds.size.width);
+        check(@"lyrics", SGRPlayerLyricsOpen(), @"the lyrics are open");
         check(@"lyrics", [window hitTest:middle(more) withEvent:nil] == more && [window hitTest:middle(add) withEvent:nil] == add, @"over the lyrics add and the ⋯ still take their touches");
         check(@"lyrics", end <= CGRectGetMinX(onScreen(add)), [NSString stringWithFormat:@"the title fades out at %.1f, before add at %.1f", end, CGRectGetMinX(onScreen(add))]);
         add.hidden = YES;   // an ad, an episode with nothing to add
@@ -1963,7 +1964,23 @@ static BOOL linesSeek(SGRKaraokeView *lyrics) {
         UIView *more = find(@"vitrine-player-more"), *element = title.superview.superview;
         CGFloat end = CGRectGetMinX(onScreen(element)) + (element.layer.mask ? CGRectGetMaxX(element.layer.mask.frame) : element.bounds.size.width);
         check(@"no add", end <= CGRectGetMinX(onScreen(more)), [NSString stringWithFormat:@"with no add button the title fades out at %.1f, before the ⋯ at %.1f", end, CGRectGetMinX(onScreen(more))]);
-        NSLog(@"[harness] header checks: %lu of %lu right -- %@", (unsigned long)right, (unsigned long)checks, right == checks && checks == 13 ? @"PASS" : @"FAIL");
+        add.hidden = NO;
+        SGRPlayerToggleLyrics();
+        // Spotify takes the header's row out and puts it back on top; a wider player lays the title row out anew.
+        UIView *player = header.superview;
+        [header removeFromSuperview];
+        [player addSubview:header];
+        [self->_units.firstObject viewDidLayoutSubviews];
+        check(@"put back", [NSStringFromClass([window hitTest:middle(find(@"vitrine-player-grabber")) withEvent:nil].class) isEqualToString:@"SGRPlayerGrabberTouch"], @"the grabber takes its touch over a header put back on top");
+        UIView *info = self->_units[1].view, *outer = info.subviews.firstObject;
+        outer.frame = CGRectInset(outer.frame, 20, 0);
+        [outer addConstraint:[outer.subviews.firstObject.widthAnchor constraintEqualToAnchor:outer.widthAnchor]];
+        outer.subviews.firstObject.translatesAutoresizingMaskIntoConstraints = NO;
+        [self->_units[1] viewDidLayoutSubviews];
+        UIView *row = add.superview;
+        CGFloat inset = CGRectGetMaxX(onScreen(row)) - CGRectGetMidX(onScreen(more));
+        check(@"narrower", fabs(inset - 20) < 0.5, [NSString stringWithFormat:@"after one pass the ⋯ is %.1f from the end of the row, %.0f wide", inset, row.bounds.size.width]);
+        NSLog(@"[harness] header checks: %lu of %lu right -- %@", (unsigned long)right, (unsigned long)checks, right == checks && checks == 16 ? @"PASS" : @"FAIL");
     });
 }
 

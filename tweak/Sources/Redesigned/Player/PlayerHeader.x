@@ -46,8 +46,25 @@ static UIView *playerOf(UIView *view) {
     return player;
 }
 
-static void closePlayer(void) {
-    SGRActivate(SGRFindByIdentifier(sg_header, @"now-playing-minimize-button", &kCloseKey));
+// One of Spotify's two buttons faded, by the view around it where that holds nothing else: Spotify hides and shows an Encore
+// button by its own alpha, with no layout of the unit to follow (Shared/Player/VideoSwitch.x).
+static void fade(UIView *button, UIView *header, BOOL faded) {
+    UIView *holder = button.superview != header && button.superview.subviews.count == 1 ? button.superview : button;
+    CGFloat alpha = faded ? 0 : 1;
+    if (holder && holder.alpha != alpha) holder.alpha = alpha;
+}
+
+// Spotify 9.1.78 also has the second name.
+static UIView *closeButton(UIView *header) {
+    return SGRFindByIdentifier(header, @"now-playing-minimize-button", &kCloseKey)
+        ?: SGRFindByIdentifier(header, @"mobile-nowplaying-close-button", &kCloseKey);
+}
+
+static BOOL closePlayer(UIView *header) {
+    UIView *close = closeButton(header);
+    if (!shownIn(close, header)) return NO;
+    SGRActivate(close);
+    return YES;
 }
 
 #pragma mark - the grabber
@@ -76,8 +93,7 @@ static void closePlayer(void) {
 }
 
 - (BOOL)accessibilityActivate {
-    closePlayer();
-    return YES;
+    return closePlayer(self.superview);
 }
 
 @end
@@ -91,7 +107,7 @@ static void closePlayer(void) {
 @implementation SGRPlayerGrabberTouch
 
 - (void)tapped {
-    closePlayer();
+    closePlayer(self.bar.superview);
 }
 
 // Nothing to touch while the header has faded for the lyrics.
@@ -103,9 +119,9 @@ static void closePlayer(void) {
 @end
 
 static void placeGrabber(UIView *header) {
-    UIView *close = SGRFindByIdentifier(header, @"now-playing-minimize-button", &kCloseKey);
+    UIView *close = closeButton(header);
     BOOL closes = shownIn(close, header);
-    if (close && close.alpha != 0) close.alpha = 0;
+    fade(close, header, YES);
 
     SGRPlayerGrabber *bar = objc_getAssociatedObject(header, &kGrabberKey);
     if (!bar) {
@@ -132,10 +148,15 @@ static void placeGrabber(UIView *header) {
         touch = [SGRPlayerGrabberTouch new];
         [touch addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:touch action:@selector(tapped)]];
         objc_setAssociatedObject(header, &kTouchKey, touch, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        touch.accessibilityIdentifier = @"vitrine-player-grabber-touch";
         touch.bar = bar;
         bar.touch = touch;
     }
-    if (touch.superview != player) [player insertSubview:touch aboveSubview:branch];
+    // Spotify takes the row out and puts it back on top as a video comes and goes.
+    NSArray<UIView *> *siblings = player.subviews;
+    if (touch.superview != player || [siblings indexOfObjectIdenticalTo:touch] < [siblings indexOfObjectIdenticalTo:branch]) {
+        [player insertSubview:touch aboveSubview:branch];
+    }
     CGRect row = [header convertRect:header.bounds toView:player];
     CGFloat foot = CGRectGetMinY(row) + kTouchFoot, top = MAX(0, foot - kTouchHeight);
     touch.frame = CGRectMake(CGRectGetMidX(row) - kTouchWidth / 2, top, kTouchWidth, foot - top);
@@ -168,13 +189,15 @@ static void placeMore(void) {
     UIView *spotify = SGRFindByIdentifier(header, @"Context menu", &kMoreKey);
     if (spotify) sg_watchMenu(spotify);
 
+    // The row is a stack in a stack, laid out only after the unit's own pass.
+    [info.subviews.firstObject layoutIfNeeded];
     UIStackView *row = info ? SGRowIn(info) : nil;
     UIView *player = playerOf(header);
     if (!row || !player || ![info isDescendantOfView:player]) {
-        if (spotify && spotify.alpha != 1) spotify.alpha = 1;
+        fade(spotify, header, NO);
         return;
     }
-    if (spotify && spotify.alpha != 0) spotify.alpha = 0;
+    fade(spotify, header, YES);
     BOOL shown = shownIn(spotify, header);
     NSDirectionalEdgeInsets margins = NSDirectionalEdgeInsetsMake(0, 0, 0, shown ? kMoreRoom : 0);
     if (!row.layoutMarginsRelativeArrangement || !NSDirectionalEdgeInsetsEqualToDirectionalEdgeInsets(row.directionalLayoutMargins, margins)) {
@@ -209,9 +232,11 @@ void SGRPlayerTitleRowLaidOut(UIViewController *unit) {
 static void headerLaidOut(UIViewController *unit, void (*watchMenu)(UIView *)) {
     UIView *header = unit.viewIfLoaded;
     if (!header) return;
+    placeGrabber(header);
+    // The AI DJ's header and the ordinary one are both alive after a change of mode: the one on screen counts.
+    if (!header.window && sg_header.window) return;
     sg_header = header;
     sg_watchMenu = watchMenu;
-    placeGrabber(header);
     placeMore();
 }
 
@@ -225,9 +250,7 @@ static void headerLaidOut(UIViewController *unit, void (*watchMenu)(UIView *)) {
 // VoiceOver's two-finger scrub closes the player.
 %hook _TtC19NowPlaying_ViewImpl24NowPlayingViewController
 - (BOOL)accessibilityPerformEscape {
-    if (%orig) return YES;
-    closePlayer();
-    return sg_header != nil;
+    return %orig || closePlayer(sg_header);
 }
 %end
 
