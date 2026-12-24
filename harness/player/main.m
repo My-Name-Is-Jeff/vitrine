@@ -1922,7 +1922,7 @@ static BOOL linesSeek(SGRKaraokeView *lyrics) {
         UIView *bar = find(@"vitrine-player-grabber"), *more = find(@"vitrine-player-more");
         check(@"spotify's", arrow.alpha == 0 && !arrow.hidden && menu.alpha == 0 && !menu.hidden, @"the arrow and the corner's ⋯ at alpha 0, neither hidden");
         CGRect at = onScreen(bar);
-        check(@"grabber", at.size.width == 60 && at.size.height == 5 && fabs(CGRectGetMidX(at) - window.bounds.size.width / 2) < 1, NSStringFromCGRect(at));
+        check(@"grabber", at.size.width == 60 && at.size.height == 4 && fabs(CGRectGetMidX(at) - window.bounds.size.width / 2) < 1, NSStringFromCGRect(at));
         UIView *touch = [window hitTest:middle(bar) withEvent:nil];
         check(@"grabber", touch.bounds.size.height >= 44 && touch.bounds.size.width >= 44 && ![touch isKindOfClass:UIControl.class],
               [NSString stringWithFormat:@"a touch on it lands on a %@ %.0fx%.0f, no control", touch.class, touch.bounds.size.width, touch.bounds.size.height]);

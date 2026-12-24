@@ -22,7 +22,7 @@
 
 static char kCloseKey, kMoreKey, kNameKey, kGrabberKey, kTouchKey, kRowMoreKey, kPressKey;
 
-static const CGFloat kBarWidth = 60, kBarHeight = 5;
+static const CGFloat kBarWidth = 60, kBarHeight = 4;
 static const CGFloat kBarMiddle = 9;      // below the header row's top
 static const CGFloat kNameDrop = 6;       // the name moved down, clear of the bar
 static const CGFloat kTouchWidth = 160, kTouchHeight = 44;
