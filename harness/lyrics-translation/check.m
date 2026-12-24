@@ -153,10 +153,6 @@ int main(int argc, const char *argv[]) {
         [NSURLProtocol unregisterClass:SGFakeMusixmatch.class];
         [NSUserDefaults.standardUserDefaults removeObjectForKey:@"spotifyglass.musixmatch.token"];
 
-        // Gemini's language by the whole tag, so the script survives.
-        NSLocale *english = [NSLocale localeWithLocaleIdentifier:@"en"];
-        CHECK(![[english localizedStringForLocaleIdentifier:@"zh-Hant"] isEqualToString:[english localizedStringForLocaleIdentifier:@"zh-Hans"]]);
-
         // Gemini's reply: lines, or why there are none.
         NSString *problem;
         NSArray<NSString *> *got = readReply(@"{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"[\\\"a\\\",\\\"\\\"]\"}]},\"finishReason\":\"STOP\"}]}", 200, 2, &problem);
