@@ -210,7 +210,7 @@ NSArray<NSString *> *SGAppFontFamilies(void) {
             return spotifys(name);
         }]]];
         sg_weights = [NSCache new];
-        SGRegisterCustomFont();
+        SGRegisterCustomFont(sg_namesakes);
     }
     if (sg_font == SGAppFontFamily) {
         NSString *name = [NSUserDefaults.standardUserDefaults stringForKey:SGKeyAppFontFamily];

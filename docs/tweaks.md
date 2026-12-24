@@ -2322,6 +2322,7 @@ Typewriter), each weight taken as the family's nearest face; and Your fonts, the
 together) added from Files, refused when their faces name more than one family, copied to Application Support/Vitrine/Font,
 each weight taken as the nearest face in those files, Spotify's font coming back when the files are gone. The faces are made
 from the files and never by name, since a file can carry a name of Spotify's (its old Circular), a name iOS has, or none.
+A file with a name of Spotify's is not registered with iOS: Spotify registers its own later and ends the app when the name is taken.
 `harness/fonts/check.sh` runs the hooks on such files. Swiping the row deletes the family. An import from before families (one file under
 spotifyglass.font.file) moves to spotifyglass.font.files and the family name on first use. Then come the App icon, a strip of the icons the IPA carries that scrolls sideways, each over its name (`SGModRow.iconPictures`), which applies at once, and AI badges. Everything else on the page applies after a restart. Redesigned UI, the main page's
 first row, is the one switch between the two looks (see Layers): it glows (Settings/SGGlowSwitch), its ⓘ says what

@@ -49,6 +49,13 @@ int main(void) {
         UIFont *system = [UIFont systemFontOfSize:20 weight:UIFontWeightRegular];
         expect(@"the system font", system, regular, 20);
         expect(@"the system font, bold", [UIFont boldSystemFontOfSize:20], bold, 20);
+        // Spotify registers its own fonts after the hooks are in, and ends the app when that fails: a name of its own is still free.
+        if ([regular hasPrefix:@"SpotifyMixUI"]) {
+            NSURL *file = CFBridgingRelease(CTFontCopyAttribute((__bridge CTFontRef)system, kCTFontURLAttribute));
+            BOOL ok = CTFontManagerRegisterFontsForURL((__bridge CFURLRef)file, kCTFontManagerScopeProcess, NULL);
+            if (!ok) failed = 1;
+            printf("  %s Spotify can still register its own font\n", ok ? "ok    " : "FAILED");
+        }
         // The same font made again: another size, other digits, Dynamic Type.
         expect(@"another size", [system fontWithSize:30], regular, 30);
         UIFontDescriptor *digits = [system.fontDescriptor fontDescriptorByAddingAttributes:@{UIFontDescriptorFeatureSettingsAttribute:

@@ -23,7 +23,7 @@ void SGRObservePlayerTransition(id owner, void (^began)(id owner), void (^ended)
 // Shared/Fonts/FontImport.m: no font of the user's own in the harness.
 NSArray<UIFontDescriptor *> *SGCustomFontFaces(void) { return @[]; }
 UIFontDescriptor *SGFontFaceNearest(NSArray<UIFontDescriptor *> *faces, UIFontWeight weight) { return nil; }
-void SGRegisterCustomFont(void) {}
+void SGRegisterCustomFont(NSSet<NSString *> *taken) {}
 
 // MotionSources.m: Apple Music is on, as it is by default.
 BOOL SGMotionAppleMusicOn(void) { return YES; }

@@ -28,8 +28,9 @@ NSArray<NSString *> *SGAppFontFamilies(void);   // More fonts: the families this
 NSArray<UIFontDescriptor *> *SGCustomFontFaces(void);
 // The upright face of normal width nearest the weight, so an italic or a condensed file never stands in for plain text.
 UIFontDescriptor *SGFontFaceNearest(NSArray<UIFontDescriptor *> *faces, UIFontWeight weight);
-// Makes the imported fonts known by name for this process, for code that makes a font again from its name.
-void SGRegisterCustomFont(void);
+// Makes the imported fonts known by name for this process, for code that makes a font again from its name. A file with a face
+// named in taken is left out: Spotify registers its own fonts after this, and ends the app when it finds a name in use.
+void SGRegisterCustomFont(NSSet<NSString *> *taken);
 // The family name the faces share, or nil when they differ, one has none, or there are none.
 NSString *SGFontSingleFamily(NSArray<NSString *> *names);
 

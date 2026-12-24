@@ -84,8 +84,9 @@ UIFontDescriptor *SGFontFaceNearest(NSArray<UIFontDescriptor *> *faces, UIFontWe
     return nearest;
 }
 
-void SGRegisterCustomFont(void) {
+void SGRegisterCustomFont(NSSet<NSString *> *taken) {
     for (NSURL *url in storedFiles()) {
+        if ([taken intersectsSet:[NSSet setWithArray:[facesIn(url) valueForKey:@"postscriptName"]]]) continue;
         CFErrorRef error = NULL;
         if (CTFontManagerRegisterFontsForURL((__bridge CFURLRef)url, kCTFontManagerScopeProcess, &error)) continue;
         NSError *failure = CFBridgingRelease(error);
