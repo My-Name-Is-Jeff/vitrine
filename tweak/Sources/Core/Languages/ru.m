@@ -2267,5 +2267,12 @@ const char *const SGLanguage_ru[] = {
     "Songs only", "Только треки",
     "Stopped", "Остановлено",
     "Failed", "Ошибка",
+    "Go back to album", "Вернуться к альбому",
+    "Go back to playlist", "Вернуться к плейлисту",
+    "Go back to song", "Вернуться к треку",
+    "Go back to episode", "Вернуться к выпуску",
+    "Continue %@", "Продолжить: %@",
+    "Continue this album", "Продолжить этот альбом",
+    "Plays from where you stopped.", "Воспроизведение начнётся с места остановки.",
     0,
 };

@@ -2266,5 +2266,12 @@ const char *const SGLanguage_ja[] = {
     "Songs only", "曲のみ",
     "Stopped", "停止しました",
     "Failed", "失敗しました",
+    "Go back to album", "アルバムに戻る",
+    "Go back to playlist", "プレイリストに戻る",
+    "Go back to song", "曲に戻る",
+    "Go back to episode", "エピソードに戻る",
+    "Continue %@", "%@ から続ける",
+    "Continue this album", "このアルバムの続きを聴く",
+    "Plays from where you stopped.", "中断したところから再生します。",
     0,
 };

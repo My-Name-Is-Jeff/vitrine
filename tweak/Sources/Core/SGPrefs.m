@@ -196,7 +196,7 @@ BOOL SGPrefsKeyIsInstallState(NSString *key) {
             // Spotify's own values kept to be put back, and state that follows what this install played or saw.
             @"spotifyglass.navbar.stock", @"spotifyglass.redesign.navbar.stock", @"spotifyglass.tabNames",
             @"spotifyglass.automix.saved", @"spotifyglass.lossless.savedQuality",
-            @"spotifyglass.liveActivity.startedAt", @"spotifyglass.audioOutputLast", @"spotifyglass.lastTrack",
+            @"spotifyglass.liveActivity.startedAt", @"spotifyglass.audioOutputLast", @"spotifyglass.lastTrack", @"spotifyglass.albumPlaces",
             @"spotifyglass.redesign.home.shelvesSeen", @"spotifyglass.settingsSearch.visited",
             // Sing's models on this iPhone: where the Neural Engine copy last loaded from, and a paused download.
             @"spotifyglass.sing.neuralReadyOn", @"spotifyglass.sing.downloadPaused", @"spotifyglass.sing.light.downloadPaused",

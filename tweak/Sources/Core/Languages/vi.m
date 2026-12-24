@@ -2266,5 +2266,12 @@ const char *const SGLanguage_vi[] = {
     "Songs only", "Chỉ bài hát",
     "Stopped", "Đã dừng",
     "Failed", "Không thành công",
+    "Go back to album", "Quay lại album",
+    "Go back to playlist", "Quay lại danh sách phát",
+    "Go back to song", "Quay lại bài hát",
+    "Go back to episode", "Quay lại tập podcast",
+    "Continue %@", "Nghe tiếp %@",
+    "Continue this album", "Nghe tiếp album này",
+    "Plays from where you stopped.", "Phát tiếp từ chỗ bạn đã dừng.",
     0,
 };

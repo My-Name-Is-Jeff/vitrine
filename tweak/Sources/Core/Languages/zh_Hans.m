@@ -2266,5 +2266,12 @@ const char *const SGLanguage_zh_Hans[] = {
     "Songs only", "仅限歌曲",
     "Stopped", "已停止",
     "Failed", "失败",
+    "Go back to album", "返回专辑",
+    "Go back to playlist", "返回歌单",
+    "Go back to song", "返回歌曲",
+    "Go back to episode", "返回单集",
+    "Continue %@", "继续播放 %@",
+    "Continue this album", "继续播放此专辑",
+    "Plays from where you stopped.", "从上次停下的位置播放。",
     0,
 };

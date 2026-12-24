@@ -559,6 +559,14 @@ Shared:
                   (PlayerGestures.x) returns before Spotify's, as it does while Gestures is on. Spotify's own flag
                   (cover_art_tilt_enabled) is left alone: with it off the cover is built without CoverArtTiltView,
                   and every hook on that view (the redesign's rounding and shadow, the hold to 2x) has nothing to reach.
+                  Going back after a stray tap (GoBack.x): a tapped song of another album or playlist ends what played, and a
+                  notice (SGAlbumQueueNotice with an action) goes back to the song and second for 6 s. It needs 30 s of
+                  listening since the last choice, and stays away for Play buttons, songs from a search, the DJ, a Jam,
+                  another device and an ad. An album left part way is kept there too (SGAlbumPlaces.h: on this iPhone, for
+                  each account by SGAccount.x's hash, 100 albums, six weeks, never exported), and its page offers to go on:
+                  a line under the redesign's header buttons (Redesigned/Album/AlbumContinue.m), a notice in the native look
+                  (Native/Album/AlbumContinue.x). The rules are SGFollowing.m, tested on the Mac by harness/go-back/.
+                  SGPlayPlace (SGPlace.h) starts a context at a song and second, for any caller
                   The sleep timer (SleepTimer.m, set from the Live Activity) pauses Spotify at a time, at the end of
                   the track or at the end of the album or playlist, the last track of it found by the tracks to come
                   that are neither queued by hand nor autoplay's (SPTPlayerTrack's provider), or by the next one

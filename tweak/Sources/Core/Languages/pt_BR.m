@@ -2266,5 +2266,12 @@ const char *const SGLanguage_pt_BR[] = {
     "Songs only", "Só músicas",
     "Stopped", "Parado",
     "Failed", "Falhou",
+    "Go back to album", "Voltar ao álbum",
+    "Go back to playlist", "Voltar à playlist",
+    "Go back to song", "Voltar à música",
+    "Go back to episode", "Voltar ao episódio",
+    "Continue %@", "Continuar %@",
+    "Continue this album", "Continuar este álbum",
+    "Plays from where you stopped.", "Toca a partir de onde você parou.",
     0,
 };

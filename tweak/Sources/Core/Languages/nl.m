@@ -2266,5 +2266,12 @@ const char *const SGLanguage_nl[] = {
     "Songs only", "Alleen nummers",
     "Stopped", "Gestopt",
     "Failed", "Mislukt",
+    "Go back to album", "Terug naar album",
+    "Go back to playlist", "Terug naar playlist",
+    "Go back to song", "Terug naar nummer",
+    "Go back to episode", "Terug naar aflevering",
+    "Continue %@", "Verder met %@",
+    "Continue this album", "Verder met dit album",
+    "Plays from where you stopped.", "Speelt verder vanaf waar je was gestopt.",
     0,
 };
