@@ -19,9 +19,13 @@ uint64_t SGLogLastSeq(void);
 #endif
 
 // An NSError as the log may show it. Share diagnostics hands the log on, and an error's own text holds file names,
-// addresses with their queries and what a server wrote; scripts/check-traps.sh fails a log line that prints one.
+// addresses with their queries and what a server wrote; scripts/check-traps.sh fails a log line that prints one. The
+// error under it is what tells a full disk from a refused write, or why AVFoundation's "unknown" -11800 came.
 static inline NSString *SGErrorCode(NSError *error) {
-    return error ? [NSString stringWithFormat:@"%@ %ld", error.domain, (long)error.code] : nil;
+    if (!error) return nil;
+    NSError *under = error.userInfo[NSUnderlyingErrorKey];
+    NSString *code = [NSString stringWithFormat:@"%@ %ld", error.domain, (long)error.code];
+    return under ? [code stringByAppendingFormat:@" (%@ %ld)", under.domain, (long)under.code] : code;
 }
 
 // Long dumps, split into numbered parts under the unified log's size cap.

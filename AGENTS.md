@@ -89,9 +89,9 @@ runs the source checks first, and every pull request runs both. An error names w
 | A failed request is not kept or shown as "nothing found" | nothing |
 | Many cells are not hidden with a height of 0, since the list then builds them all at once: take them out of the data | nothing |
 
-A deliberate exception to a timer, observer, `alloc` or display link rule says why in a comment on the line before:
-`// posted on main: <who posts it>`, `// timer: exact (<why>)`, `// alloc: <why>` or `// display link: 60 Hz (<why>)`.
-The other rules have no exception. When a mistake happens a second time, add its rule here with a check that fails on it.
+A deliberate exception to a rule of `check-traps.sh` says why in a comment on the line before:
+`// posted on main: <who posts it>`, `// timer: exact (<why>)`, `// alloc: <why>`, `// display link: 60 Hz (<why>)`,
+`// appearance: <why not dark>` or `// logged: <why it is safe>`. The other rules have no exception. When a mistake happens a second time, add its rule here with a check that fails on it.
 
 ## Working on it
 

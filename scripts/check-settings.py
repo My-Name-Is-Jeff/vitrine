@@ -16,9 +16,9 @@ import re
 import sys
 from pathlib import Path
 
-CONSTANT = re.compile(r'(?:#\s*define\s+(\w+)\s+|NSString\s*\*\s*const\s+(\w+)\s*=\s*)@"(spotifyglass\.[^"]*)"')
+CONSTANT = re.compile(r'(?:#\s*define\s+(\w+)\s+|NSString\s*\*\s*const\s+(\w+)\s*=\s*)@"([^"]*)"')
 READS = re.compile(r'\b(?:arrayForKey|dictionaryForKey|stringArrayForKey):\s*(\w+|@"[^"]*")\]|\b(?:SGArray|SGKeptFor|SGKeepFor)\((\w+|@"[^"]*")')
-TESTED = re.compile(r'\bobjectForKey:(\w+|@"[^"]*")\];(?:[^\n]*\n){0,3}?[^\n]*isKindOfClass:NS(?:Mutable)?(?:Array|Dictionary)\.class')
+TESTED = re.compile(r'\b(?P<value>\w+)\s*=[^;\n]*\bobjectForKey:(\w+|@"[^"]*")\];(?:[^\n]*\n){0,3}?[^\n]*\[(?P=value) isKindOfClass:NS(?:Mutable)?(?:Array|Dictionary)\.class')
 
 
 def fail(problems):
@@ -43,12 +43,13 @@ def main():
     files = [p for p in sorted(sources.rglob('*')) if p.suffix in ('.x', '.m', '.h', '.inc') and p.parent.name != 'Languages']
     text = {p: re.sub(r'^\s*//.*$', '', p.read_text(encoding='utf-8', errors='replace'), flags=re.M) for p in files}
     here = {p: {a or b: key for a, b, key in CONSTANT.findall(t)} for p, t in text.items()}
-    everywhere = {name: key for names in here.values() for name, key in names.items()}
+    # A file's own constant hides one of the same name elsewhere, and a static one is seen in its file alone.
+    everywhere = {a or b: key for t in text.values() for a, b, key in CONSTANT.findall(re.sub(r'^static [^\n]*$', '', t, flags=re.M))}
 
     problems, seen = [], set()
     for path, source in text.items():
         for match in [*READS.finditer(source), *TESTED.finditer(source)]:
-            name = next(g for g in match.groups() if g)
+            name = [g for g in match.groups() if g][-1]
             key = name[2:-1] if name.startswith('@') else here[path].get(name) or everywhere.get(name)
             if not key or not key.startswith('spotifyglass.') or key in seen:
                 continue

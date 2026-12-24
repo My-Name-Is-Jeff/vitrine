@@ -156,15 +156,15 @@ hits=$(files -exec awk '
     }
 
     # The signature of the function a line is in: a controller or an error handed to it is named there.
-    /^[-+A-Za-z_]/ && !signing { signing = 1; signature = "" }
+    /^[-+A-Za-z_]/ && !signing { signing = 1; signature = ""; split("", failure) }
     signing {
         signature = signature " " code
-        if (code ~ /[{;][ \t]*$/) signing = 0
+        if (code ~ /[{;}][ \t]*$/) signing = 0
     }
 
     # 5. A sheet or an alert takes the system appearance unless SGPresentDark sets its presentation too. A controller
     # that came in as an argument is its caller\047s to set, and the system\047s own pickers and share sheet are left as they are.
-    match(code, /SGPresentDark\([A-Za-z_][A-Za-z0-9_]*\)/) { dark[substr(code, RSTART + 14, RLENGTH - 15)] = 1 }
+    match(code, /SGPresentDark\([^;]*\);/) { dark[substr(code, RSTART + 14, RLENGTH - 16)] = 1 }
     code ~ /(UIDocumentPicker|UIImagePicker|PHPicker|UIActivity)[A-Za-z]*Controller[ \t]*\*[ \t]*[A-Za-z_]/ {
         name = code
         sub(/^.*(UIDocumentPicker|UIImagePicker|PHPicker|UIActivity)[A-Za-z]*Controller[ \t]*\*[ \t]*/, "", name)
@@ -175,12 +175,15 @@ hits=$(files -exec awk '
         name = code; gsub(/[ \t;]/, "", name); split(name, part, "=")
         if (part[2] in system_) system_[part[1]] = 1
     }
-    !signing && match(code, /[ \t]presentViewController:[ \t]*[^ \t]+/) {
-        name = substr(code, RSTART, RLENGTH)
-        sub(/^.*:[ \t]*/, "", name)
-        if (file !~ later && !(name in dark) && !(name in system_) && signature !~ ("[^A-Za-z0-9_]" name "[^A-Za-z0-9_]"))
+    !signing && match(code, /[ \t]presentViewController:/) {
+        name = substr(code, RSTART + RLENGTH)
+        sub(/^[ \t]*/, "", name); sub(/[ \t]+animated:.*/, "", name)
+        plain = name ~ /^[A-Za-z_][A-Za-z0-9_]*$/
+        if (file !~ later && !(name in dark) && !(name in system_) && !(plain && signature ~ ("[^A-Za-z0-9_]" name "[^A-Za-z0-9_]")) \
+            && !allowed(prev, "appearance: "))
             out(FNR, "a screen of the mod goes light in light mode: call SGPresentDark(" \
-                (name ~ /^[A-Za-z_][A-Za-z0-9_]*$/ ? name : "...") ") (Core/SGGlass.h) before it is presented")
+                (plain ? name : "...") ") (Core/SGGlass.h) in this function before it is presented, or " \
+                "`// appearance: <why not dark>` on the line before")
     }
 
     # 6. The log leaves the phone in Share diagnostics. An NSError printed whole, or its description, holds file
@@ -194,21 +197,28 @@ hits=$(files -exec awk '
             failure[found] = 1
             name = substr(name, RSTART + RLENGTH)
         }
+        # The same name for the text shown to the user is no error object.
+        if (match(code, /NSString[ \t]*\*[ \t]*[A-Za-z_][A-Za-z0-9_]*/)) {
+            found = substr(code, RSTART, RLENGTH)
+            sub(/^.*[ \t*]/, "", found)
+            if (code !~ ("NSError[ \t]*\\*[ \t]*" found "([^A-Za-z0-9_]|$)")) delete failure[found]
+        }
     }
-    !logging && code ~ /(^|[^A-Za-z0-9_])SGLog(Long)?\(/ { logging = 1; gstart = FNR; gjoined = "" }
+    # A file\047s own wrapper of SGLog (artworkLog) counts too.
+    !logging && code ~ /(^|[^A-Za-z0-9_])[A-Za-z]*Log(Long)?\(/ { logging = 1; gstart = FNR; gjoined = ""; gallowed = allowed(prev, "logged: ") }
     logging {
         gjoined = gjoined " " code
         if (code ~ /;/ || FNR - gstart > 8) {
             logging = 0
-            sub(/^.*SGLog(Long)?\(/, "", gjoined)
+            sub(/^.*[A-Za-z]Log(Long)?\(/, "", gjoined)
             gsub(/@"([^"\\]|\\.)*"/, "@", gjoined)
-            if (file ~ /^Shared\/(Lossless|LocalFiles|Fonts|AudioEffects)\// && gjoined ~ /lastPathComponent|\.path([^A-Za-z]|$)|absoluteString/)
-                out(gstart, "the name of a file of the user\047s in the log: log its pathExtension or a count")
+            if (file ~ /^Shared\/(Lossless|LocalFiles|Fonts|AudioEffects)\// && gjoined ~ /lastPathComponent|\.path([^A-Za-z]|$)|absoluteString/ && !gallowed)
+                out(gstart, "the name of a file of the user\047s in the log: log its pathExtension or a count, or say why it is safe in `// logged: <why>` on the line before")
             quoted = gjoined ~ /localizedDescription|localizedFailureReason|\.userInfo/
             # What a function of ours makes of the error is that function\047s to keep clean.
             while (sub(/[A-Za-z_][A-Za-z0-9_]*\([^()]*\)/, "0", gjoined)) {}
             for (name in failure) if (gjoined ~ ("[,:?][ \t]*" name "[ \t]*([,);:]|$)")) quoted = 1
-            if (quoted && file !~ later) out(gstart, "an NSError in the log can name the user\047s files, servers or tokens: log SGErrorCode(error) (Core/SGLog.h)")
+            if (quoted && file !~ later && !gallowed) out(gstart, "an NSError in the log can name the user\047s files, servers or tokens: log SGErrorCode(error) (Core/SGLog.h), or say why it is safe in `// logged: <why>` on the line before")
         }
     }
     {
