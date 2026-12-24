@@ -334,6 +334,12 @@ static NSString *speaker(const SGAIProvider *p) {
     return isOpenAI(p) ? serverHost() ?: @"The server" : p->name;
 }
 
+// A message for the log, which can be shared: without the host of the user's own server.
+static NSString *forLog(NSString *message) {
+    NSString *host = serverHost();
+    return host.length ? [message stringByReplacingOccurrencesOfString:host withString:@"the server"] : message;
+}
+
 #pragma mark - the keys
 
 static NSString *storedSecret(const SGAIProvider *p, NSString *account) {
@@ -821,7 +827,7 @@ static void machineSongs(const SGAIProvider *p, NSString *key, NSArray<NSString 
     NSArray<NSString *> *texts = [songs[trackKey] isKindOfClass:NSArray.class] ? songs[trackKey] : @[];
     machineSong(p, key, texts, languageTag, QOS_CLASS_UTILITY, ^(NSArray<NSString *> *translations, NSString *error) {
         if (!translations) {
-            SGLog(@"ai batch: %@ stopped after %lu of %lu songs: %@", p->tag, (unsigned long)results.count, (unsigned long)order.count, error);
+            SGLog(@"ai batch: %@ stopped after %lu of %lu songs: %@", p->tag, (unsigned long)results.count, (unsigned long)order.count, forLog(error));
             done(results.count ? results : nil, error);
             return;
         }
@@ -882,13 +888,13 @@ void SGLyricsTranslateWithAI(NSString *trackID, NSArray<SGKaraokeLine *> *lines,
                     stringByReplacingOccurrencesOfString:@"{count}" withString:@(texts.count).stringValue];
     NSString *prompt = [NSString stringWithFormat:@"%@\n\n%@", instructions, [[NSString alloc] initWithData:input encoding:NSUTF8StringEncoding]];
     NSURLRequest *request = p->request(modelID, prompt, key, NO), *plain = p->request(modelID, prompt, key, YES);
-    SGLog(@"ai: asking %@ %@ at %@, prompt %@%@", p->tag, modelID, request.URL.host, fingerprint(template),
+    SGLog(@"ai: asking %@ %@ at %@, prompt %@%@", p->tag, modelID, isOpenAI(p) ? @"the user's server" : request.URL.host, fingerprint(template),
           storedString(SGKeyAIPrompt) ? @" (edited)" : @"");
     sendAt(p, request, plain, 0, QOS_CLASS_USER_INITIATED, ^(NSData *data, NSInteger status, NSError *error) {
         id root = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
         NSString *problem = nil;
         NSArray *translations = SGAITranslationsIn(p->tag, root, status, error, texts.count, &problem);
-        SGLog(@"ai: %@ %@ lines into %@: %@", p->tag, @(texts.count), languageTag, translations ? @"translated" : problem);
+        SGLog(@"ai: %@ %@ lines into %@: %@", p->tag, @(texts.count), languageTag, translations ? @"translated" : forLog(problem));
         dispatch_async(dispatch_get_main_queue(), ^{
             if (translations && trackID) {
                 NSMutableDictionary *kept = [[sg_done objectForKey:song] mutableCopy] ?: [NSMutableDictionary dictionary];
@@ -1424,7 +1430,7 @@ void SGLyricsTranslateBatchWithAI(NSDictionary<NSString *, NSArray<NSString *> *
             problem = [NSString stringWithFormat:@"%@ translated %lu of %lu songs", who, (unsigned long)answered, (unsigned long)songs.count];
         }
         
-        SGLog(@"ai batch: %@ answered %lu of %lu songs into %@: %@", p->tag, (unsigned long)answered, (unsigned long)songs.count, languageTag, problem ?: @"ok");
+        SGLog(@"ai batch: %@ answered %lu of %lu songs into %@: %@", p->tag, (unsigned long)answered, (unsigned long)songs.count, languageTag, forLog(problem) ?: @"ok");
         dispatch_async(dispatch_get_main_queue(), ^{
             done(results.count ? results : nil, problem);
         });

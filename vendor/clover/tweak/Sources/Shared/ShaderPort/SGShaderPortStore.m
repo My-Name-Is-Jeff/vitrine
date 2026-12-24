@@ -54,7 +54,7 @@ NSString *SGShaderPortImportDir(void) {
     });
     NSError *error = nil;
     if (![NSFileManager.defaultManager createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:&error])
-        SGLog(@"shader port: cannot create import folder: %@", error);
+        SGLog(@"shader port: cannot create import folder: %@ %ld", error.domain, (long)error.code);
     return dir;
 }
 
@@ -286,11 +286,19 @@ static SGPortShader *lyricsCard(void) {
     return card;
 }
 
+NSString *SGShaderPortLogName(SGPortShader *shader) {
+    return [shader.identifier hasPrefix:@"builtin:"] ? shader.identifier : @"an imported shader";
+}
+
+NSString *SGShaderPortLogProblem(NSString *problem) {
+    return [problem hasPrefix:@"Cannot decode "] ? @"one of its images cannot be decoded" : problem;
+}
+
 static NSArray<NSURL *> *contents(NSURL *folder) {
     NSError *error = nil;
     NSArray *items = [NSFileManager.defaultManager contentsOfDirectoryAtURL:folder includingPropertiesForKeys:nil
         options:NSDirectoryEnumerationSkipsHiddenFiles error:&error];
-    if (!items) SGLog(@"shader port: cannot scan %@: %@", folder.lastPathComponent, error);
+    if (!items) SGLog(@"shader port: cannot scan a shader folder: %@ %ld", error.domain, (long)error.code);
     return items;
 }
 

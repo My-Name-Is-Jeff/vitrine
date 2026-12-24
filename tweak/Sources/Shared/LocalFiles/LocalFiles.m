@@ -165,7 +165,7 @@ static NSString *writeCover(NSData *data) {
     NSError *error = nil;
     [NSFileManager.defaultManager createDirectoryAtPath:SGLocalFileCoversDirectory() withIntermediateDirectories:YES attributes:nil error:&error];
     if (![data writeToFile:[SGLocalFileCoversDirectory() stringByAppendingPathComponent:name] options:NSDataWritingAtomic error:&error]) {
-        SGLog(@"local files: the cover was not written: %@", error);
+        SGLog(@"local files: the cover was not written: %@ %ld", error.domain, (long)error.code);
         return nil;
     }
     return name;
@@ -206,6 +206,6 @@ void SGLocalFileSaveEdit(NSString *uri, NSDictionary<NSString *, NSString *> *na
         [edits removeObjectForKey:uri];
     }
     storeEdits(edits);
-    SGLog(@"local files: %@ %@", uri, edit.count ? [NSString stringWithFormat:@"edited: %@", edit] : @"back to its own tags");
+    SGLog(@"local files: %@ %@", uri, edit.count ? named ? @"has names of the user's" : @"has a cover of the user's" : @"back to its own tags");
     changed(uri);
 }

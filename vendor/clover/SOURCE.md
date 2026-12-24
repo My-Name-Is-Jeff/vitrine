@@ -40,6 +40,11 @@ To import a whole shader pack from one ZIP. Upstream takes one shader at a time 
 - `SGPortLine.m`, `SGPortCards.m`, `SGPortNativeCard.m`, `SGPortCardDrawing.m`, `SGPortCardDrawing.h`: use those folders.
 - `SGShaderPortSettings.m`: the texts of the import row and of Enable Clover's info button.
 
+To keep the names of the user's files out of the log, which Share diagnostics hands on:
+
+- `SGShaderPortStore.m`, `SGShaderPort.h`: `SGShaderPortLogName` and `SGShaderPortLogProblem`, used by the log lines of
+  `SGShaderPortClip.m`, `SGShaderPortEngine.m`, `SGPortRenderer.m`, `SGPortCards.m` and the companion's `LockScreen.m`.
+
 `harness/clover-pack/build.sh` tests the pack import on the Mac.
 
 `build.sh` differs from upstream's in two ways. It uses Rust's prebuilt iOS standard library, so it needs neither

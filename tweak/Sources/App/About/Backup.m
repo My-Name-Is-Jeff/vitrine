@@ -65,9 +65,11 @@ NSURL *SGWriteDiagnosticsFile(void) {
     [text appendString:@"\n== log, this launch\n"];
     NSError *error;
     OSLogStore *store = [OSLogStore storeWithScope:OSLogStoreCurrentProcessIdentifier error:&error];
-    // FLEX builds dump the screen's views into the log, page after page; the report keeps the lines.
+    // FLEX builds dump the screen's views into the log, page after page; the report keeps the lines. The driver's
+    // hold its token and the phone's address.
     NSPredicate *ours = [NSPredicate predicateWithFormat:
-        @"composedMessage BEGINSWITH '[spotifyglass]' AND NOT composedMessage BEGINSWITH '[spotifyglass] screen dump'"];
+        @"composedMessage BEGINSWITH '[spotifyglass]' AND NOT composedMessage BEGINSWITH '[spotifyglass] screen dump'"
+        @" AND NOT composedMessage BEGINSWITH '[spotifyglass] driver:'"];
     NSMutableArray<NSString *> *lines = [NSMutableArray array];
     for (OSLogEntry *entry in [store entriesEnumeratorWithOptions:0 position:nil predicate:ours error:&error]) {
         [lines addObject:[NSString stringWithFormat:@"%@ %@", entry.date, [entry.composedMessage substringFromIndex:15]]];

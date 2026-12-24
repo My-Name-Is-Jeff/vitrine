@@ -100,6 +100,9 @@ void SGShaderPortReloadLibraryFromWorker(void);
 void SGShaderPortPreloadLibrary(void);
 // The file name an imported package is kept under: one name for each shader, so importing it again replaces it.
 NSString *SGShaderPortFileName(SGPortShader *shader, NSString *original);
+// For the log, which can be shared: an imported shader and its images carry the names of the user's files.
+NSString *SGShaderPortLogName(SGPortShader *shader);
+NSString *SGShaderPortLogProblem(NSString *problem);
 // Where fonts are looked for: those of an imported pack, then those built into the IPA.
 NSArray<NSURL *> *SGShaderPortFontFolders(void);
 SGPortShader *SGShaderPortRead(NSURL *url, SGShaderPortSpot folderSpot);

@@ -686,7 +686,7 @@ NSString *SGImportLRC(NSURL *url, NSString *uri, NSError **error) {
     NSError *writeError = nil;
     [NSFileManager.defaultManager createDirectoryAtPath:directory() withIntermediateDirectories:YES attributes:nil error:&writeError];
     if (![text writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:&writeError]) {
-        SGLog(@"lrc: %@ not written: %@", name, writeError);
+        SGLog(@"lrc: an imported file not written: %@ %ld", writeError.domain, (long)writeError.code);
         if (error) *error = writeError;
         return nil;
     }
@@ -704,7 +704,7 @@ NSString *SGImportLRC(NSURL *url, NSString *uri, NSError **error) {
         storeLinks(links);
     }
     if (first || key) moveToTop();
-    SGLog(@"lrc: imported %@%@", name, key ? [@" for " stringByAppendingString:key] : @"");
+    SGLog(@"lrc: imported a .%@ file%@", name.pathExtension, key ? [@" for " stringByAppendingString:key] : @"");
     // A file linked to the song now stands over a source picked for it before.
     NSString *spotify = spotifyID(key);
     if (spotify) SGLyricsDropChoice(spotify, SGLyricsChosenSource(spotify));
@@ -716,7 +716,7 @@ BOOL SGDeleteImportedLRC(NSString *name) {
     if (!name.length || name.pathComponents.count != 1) return NO;
     NSError *error = nil;
     if (![NSFileManager.defaultManager removeItemAtPath:[directory() stringByAppendingPathComponent:name] error:&error]) {
-        SGLog(@"lrc: %@ not deleted: %@", name, error);
+        SGLog(@"lrc: an imported file not deleted: %@ %ld", error.domain, (long)error.code);
         return NO;
     }
     NSMutableDictionary *links = [allLinks() mutableCopy];
