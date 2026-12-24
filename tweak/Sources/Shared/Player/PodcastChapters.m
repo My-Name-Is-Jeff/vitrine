@@ -666,7 +666,7 @@ static void askSpotify(NSString *episodeURI, NSUInteger triesLeft) {
                 });
                 return;
             }
-            SGPodcastChapterTrace(@"chapters: %@ unavailable (status %ld, %luB, %@)", episodeURI, (long)status, (unsigned long)data.length, error.localizedDescription ?: @"");
+            SGPodcastChapterTrace(@"chapters: %@ unavailable (status %ld, %luB, %@)", episodeURI, (long)status, (unsigned long)data.length, SGErrorCode(error));
             finishFetchOnMain(episodeURI, nil, NO);
         });
     });
