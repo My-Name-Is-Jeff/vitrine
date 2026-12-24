@@ -117,7 +117,9 @@ static char kFollowKey, kOffsetKey, kPictureKey;
 
 - (void)ended {
     SGRMovingCover *cover = _cover;
-    if (cover && _movesOnNextPage && !cover.window && cover.played > 0 && cover.played < kSeen) [_done removeObject:_link];
+    // Cut short before it was seen, by the player or a leave of the app with its page still there, or with its page for
+    // one that moves on the next.
+    if (cover && !cover.ranOut && (cover.window || _movesOnNextPage) && cover.played > 0 && cover.played < kSeen) [_done removeObject:_link];
     [self rested];
 }
 
