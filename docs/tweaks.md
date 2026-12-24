@@ -359,8 +359,8 @@ Shared:
                   darkened in one pass (0.25, and 0.6 across the words), and the words with a tight dark shadow are
                   drawn on; the encoder cuts the 3:4 middle as SGMotionClip.m does, so nothing is scaled on the CPU.
                   The IDs end in the style and, over moving artwork, m and the first 16 characters of the file's name
-                  (SGLyricsClipLook), and t with Translation under the line, so the clip arriving, a Canvas after an
-                  animated cover, a change of style or of the translation switch re-offers the line showing. Lines over a
+                  (SGLyricsClipLook), t with Translation under the line, and over the cover the cover's mark, so the clip
+                  arriving, a Canvas after an animated cover, the cover after its placeholder, a change of style or of the translation switch re-offers the line showing. Lines over a
                   video always look like Still, whatever the style. A song without a video uses the chosen style, and so do
                   the lines until the video comes, and over a video that will not draw (turned, its
                   frames another size than it states, as a video with non-square pixels has, cut short or gone from the
@@ -415,7 +415,8 @@ Shared:
                   fails on the way tried once more) and are, on iOS 26, the lock screen's full-screen
                   artwork (LockScreenMotion.x). With Every song, a song with neither gets its cover over copies of it
                   blurred and swaying, a seamless 8 s 3:4 loop drawn on the CPU only when the lock screen asks for it
-                  and kept per picture (SGFluidClip.m). Rendered on the Mac against harness/fluid-clip/. A track whose
+                  and kept per picture and its look (SGFluidClip.m), so a clip drawn from the placeholder Spotify hands
+                  over before a cover is not shown for the cover (SGNowPlayingCover, Player/NowPlayingExtras.x). Rendered on the Mac against harness/fluid-clip/. A track whose
                   metadata names no Canvas has it asked of Spotify's Canvas service (MotionSources.m). For the first
                   three songs of a launch it has none for, one log line each gives the song's status in Spotify's
                   metadata, asked without a country: 404 is no Canvas, 451 one withheld for legal reasons. Each track is
