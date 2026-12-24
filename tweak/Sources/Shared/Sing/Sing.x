@@ -1303,6 +1303,9 @@ static void dropLead(NSString *why, SPTPlayerState *state) {
 // track watcher clear it on main.
 static const NSTimeInterval kLandWithin = 5;
 static const double kLandedNear = 0.3;
+// The two below with sg_commandAt are one record: Spotify may ask for a seek or a skip on any thread, the main one looks for
+// where it lands.
+static os_unfair_lock sg_commandLock = OS_UNFAIR_LOCK_INIT;
 static double sg_commandTarget;               // -1 where it is not known (a relative seek)
 static NSString *sg_commandTrack;
 // On the queue's last track the lead is let play out a second before Spotify's decoder reaches the end, where Spotify
@@ -1318,9 +1321,12 @@ static NSString *nextTrack(SPTPlayerState *state) {
 }
 
 static void commanded(NSString *why, double target) {
+    NSString *track = SGURIString(SGPlayerState().track.URI);
+    os_unfair_lock_lock(&sg_commandLock);
     sg_commandTarget = target;
-    sg_commandTrack = SGURIString(SGPlayerState().track.URI);
+    sg_commandTrack = track;
     atomic_store(&sg_commandAt, CFAbsoluteTimeGetCurrent());
+    os_unfair_lock_unlock(&sg_commandLock);
     SGSingEngine *engine = atomic_load(&sg_engine);
     if (engine) SGSingEngineSetLeadCap(engine, 0);
     // Last: flushed before the cap, the worker could read ahead again what comes before the jump.
@@ -1343,21 +1349,26 @@ static void updateCap(void) {
 
 // The seek or skip on its way landed, or is given up on: the lead is read ahead again.
 static void checkLanding(SPTPlayerState *state) {
+    if (!atomic_load(&sg_commandAt)) return;
+    os_unfair_lock_lock(&sg_commandLock);
     CFAbsoluteTime asked = atomic_load(&sg_commandAt);
-    if (!asked) return;
+    double target = sg_commandTarget;
+    NSString *from = sg_commandTrack;
+    os_unfair_lock_unlock(&sg_commandLock);
     NSString *track = SGURIString(state.track.URI);
     NSDate *stamp = [state respondsToSelector:@selector(timestamp)] ? state.timestamp : nil;
     double at = state ? rawAsOf(state) : -1;
     BOOL after = [stamp isKindOfClass:NSDate.class] && stamp.timeIntervalSinceReferenceDate >= asked;
     // The report from before the command can be near the target too: the start of a song asked for again at its start.
-    BOOL there = after && (sg_commandTarget < 0 || fabs(at - sg_commandTarget) < kLandedNear);
-    BOOL landed = state && (there || (sg_commandTarget >= 0 && track && sg_commandTrack && ![track isEqualToString:sg_commandTrack]));
+    BOOL there = after && (target < 0 || fabs(at - target) < kLandedNear);
+    BOOL landed = state && (there || (target >= 0 && track && from && ![track isEqualToString:from]));
     double waited = CFAbsoluteTimeGetCurrent() - asked;
     if (!landed && waited < kLandWithin) return;
-    atomic_store(&sg_commandAt, 0);
+    // Another asked for meanwhile is still on its way.
+    if (!atomic_compare_exchange_strong(&sg_commandAt, &asked, 0)) return;
     updateSongs();
     SGLog(@"sing: %@ %.2f s after it was asked, the lead is read ahead again", landed ? [NSString stringWithFormat:@"Spotify landed at %.2f s", at]
-          : [NSString stringWithFormat:@"no landing reported (Spotify at %.2f s, %@)", at, sg_commandTarget < 0 ? @"a relative seek" : [NSString stringWithFormat:@"asked for %.2f s", sg_commandTarget]], waited);
+          : [NSString stringWithFormat:@"no landing reported (Spotify at %.2f s, %@)", at, target < 0 ? @"a relative seek" : [NSString stringWithFormat:@"asked for %.2f s", target]], waited);
     updateCap();
 }
 
