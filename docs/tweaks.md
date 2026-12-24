@@ -289,7 +289,10 @@ Shared:
                   its own under the same id 0.1 s after it starts; once they have stood for 0.5 s the lyrics are asked
                   for again under those (SGLyricsPlaying). Spotify's own page reads its lyrics once, so for a track that has
                   just begun its answer waits that 0.5 s (SGLyricsFetchForPage). The player's card-loading timeout flag is forced to its 5 s maximum while a
-                  source is on. In the redesign, with a translation language chosen, lines kept for the lyrics view with
+                  source is on. A music video is a track of its own with a length of its own. Spotify gives its lyrics without
+                  times and Musixmatch gives the song's, so Musixmatch's times are kept only when the two lengths are
+                  within 2 s; a video nothing has timed lyrics for shows its song's, by the same rule and without times when the
+                  player has not told the song's length (KaraokeSource.x). In the redesign, with a translation language chosen, lines kept for the lyrics view with
                   no translation of their own take Musixmatch's community translations (Musixmatch.m), whichever
                   source won, Spotify's own included: matched by the line's folded text, as copies kept in place of the
                   lines (KaraokeSource.x), which the view picks up. They are saved in Lyrics/Translations for the last language asked
