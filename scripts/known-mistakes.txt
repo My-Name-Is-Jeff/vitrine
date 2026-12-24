@@ -22,7 +22,6 @@ english Shared/SponsorBlock/SGSponsorBlockToast.m Action
 
 
 direction Redesigned/Kit/SGRSearchDock.m x 42
-direction Redesigned/Navbar/SearchField.x x 42
 direction Shared/AudioEffects/SGDSPCurveView.m x kSide | x kSide
 direction Shared/Navigation/TabItems.h order
 direction Shared/Sing/SGSingCard.m x kInset | x kInset
