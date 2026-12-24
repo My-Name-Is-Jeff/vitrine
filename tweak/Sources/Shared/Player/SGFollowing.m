@@ -37,21 +37,22 @@ BOOL SGWasSettled(SGMoment *now, double settled) {
 }
 
 BOOL SGIsStrayTap(SGMoment *after, BOOL oneSong, NSString *feature) {
-    return oneSong && ![feature hasPrefix:@"search"] && ![after.context hasPrefix:@"spotify:search"]
-        && ![after.context hasPrefix:@"spotify:internal:"] && ![after.track hasPrefix:@"spotify:ad:"];
+    return oneSong && [after.track hasPrefix:@"spotify:track:"] && ![after.context hasPrefix:@"spotify:track:"] && ![feature hasPrefix:@"search"] && ![after.context hasPrefix:@"spotify:search"]
+        && ![after.context hasPrefix:@"spotify:internal:"];
 }
 
 static NSString *keyOf(NSString *account, NSString *album) { return [NSString stringWithFormat:@"%@ %@", account, album]; }
 
 NSDictionary *SGAlbumPlacesLeft(NSDictionary *places, NSString *account, SGMoment *at, double unixNow) {
-    if (!account || ![at.context hasPrefix:@"spotify:album:"] || at.shuffled || !at.fromContext || !at.track) return places;
+    if (!account || ![at.context hasPrefix:@"spotify:album:"] || at.shuffled || !at.track) return places;
     NSMutableDictionary *kept = [places ?: @{} mutableCopy];
     NSString *key = keyOf(account, at.context);
     if (!at.nextTrack) {
         [kept removeObjectForKey:key];
         return kept;
     }
-    BOOL over = at.duration > 0 && at.duration - at.position <= SGSongEnds;
+    // A song queued by hand has the album stand before its next one.
+    BOOL over = !at.fromContext || (at.duration > 0 && at.duration - at.position <= SGSongEnds);
     NSMutableDictionary *place = [NSMutableDictionary dictionary];
     place[@"track"] = over ? at.nextTrack : at.track;
     place[@"title"] = over ? at.nextTitle : at.title;

@@ -77,6 +77,12 @@
 
 - (void)sgr_tapped { SGContinueAlbum(_place); }
 
+// VoiceOver taps the middle of the row, where the words may not be.
+- (BOOL)accessibilityActivate {
+    [self sgr_tapped];
+    return YES;
+}
+
 - (void)playerStateDidChange:(SPTPlayerState *)state {
     if (!self.userInteractionEnabled || ![SGURIString(state.contextURI) isEqualToString:_place.context]) return;
     self.userInteractionEnabled = NO;

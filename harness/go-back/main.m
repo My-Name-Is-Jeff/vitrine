@@ -81,6 +81,10 @@ static void taps(void) {
     SGMoment *ad = at(kAlbum, 3, 0);
     ad.track = @"spotify:ad:1";
     check(!SGIsStrayTap(ad, YES, @"album"), @"never over an ad");
+    SGMoment *episode = at(@"spotify:show:s", 3, 0);
+    episode.track = @"spotify:episode:e";
+    check(!SGIsStrayTap(episode, YES, @"show"), @"an episode is chosen by its Play button");
+    check(!SGIsStrayTap(at(@"spotify:track:3", 3, 0), YES, @"home"), @"a song by itself was chosen");
 }
 
 static void places(void) {
@@ -94,7 +98,8 @@ static void places(void) {
 
     check(SGAlbumPlacesLeft(kept, @"me", at(kList, 5, 9), now) == kept, @"no place for a playlist");
     check(SGAlbumPlacesLeft(kept, @"me", shuffled(at(kAlbum, 5, 9)), now) == kept, @"a shuffled play leaves the place alone");
-    check(SGAlbumPlacesLeft(kept, @"me", queued(at(kAlbum, 5, 9)), now) == kept, @"so does a song queued by hand, or autoplay's");
+    NSDictionary *next = SGAlbumPlaceIn(SGAlbumPlacesLeft(kept, @"me", queued(at(kAlbum, 5, 9)), now), @"me", kAlbum, now);
+    check([next[@"track"] isEqualToString:@"spotify:track:6"] && [next[@"seconds"] doubleValue] == 0, @"after a song queued by hand comes the album's next");
     check(SGAlbumPlacesLeft(kept, nil, at(kAlbum, 5, 9), now) == kept, @"so does no account");
 
     place = SGAlbumPlaceIn(SGAlbumPlacesLeft(kept, @"me", at(kAlbum, 5, 190), now), @"me", kAlbum, now);
@@ -120,6 +125,6 @@ int main(void) {
         places();
         check([SGPlaceTime(134.9) isEqual:@"2:14"] && [SGPlaceTime(0) isEqual:@"0:00"] && [SGPlaceTime(3734) isEqual:@"1:02:14"], @"the time");
         printf("%d checks, %d failed\n", checks, failed);
-        return failed || checks != 41;
+        return failed || checks != 43;
     }
 }

@@ -30,7 +30,7 @@ static void note(NSString *n, id a, id b, id c) { NSString *t = [NSString string
 %end
 %hook SPTEsperantoCosmosTransport
 - (id)callSingle:(NSString *)service method:(NSString *)method payload:(NSData *)payload onResponse:(id)b {
-    if ([method isEqualToString:@"Play"]) { note([NSString stringWithFormat:@"PLAY %@ %lu main %d", service, (unsigned long)payload.length, NSThread.isMainThread], nil, nil, nil); last = payload; }
+    if ([method hasPrefix:@"Play"] || [method hasPrefix:@"Prepare"]) { note([NSString stringWithFormat:@"PLAY %@ %@ %lu main %d", service, method, (unsigned long)payload.length, NSThread.isMainThread], nil, nil, nil); last = payload; }
     return %orig;
 }
 %end

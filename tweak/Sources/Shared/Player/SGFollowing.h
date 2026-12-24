@@ -28,7 +28,8 @@ extern const double SGSongEnds;
 // was not about to end.
 BOOL SGWasSettled(SGMoment *now, double settled);
 // Whether what plays after it can come from a stray tap: one song of an album or playlist, and not Play for all of it,
-// nor a song from a search, which was looked for (`feature` is Spotify's name of the page), an ad, or what the DJ plays.
+// nor a song from a search, which was looked for (`feature` is Spotify's name of the page), an ad, or what the DJ plays. An
+// episode, and a song that plays by itself, have no rows to miss: they are chosen by their own Play button.
 BOOL SGIsStrayTap(SGMoment *after, BOOL oneSong, NSString *feature);
 
 // The kept places: "<account> <album>" -> track, title, seconds and when. A place is a dictionary so it can be stored.
