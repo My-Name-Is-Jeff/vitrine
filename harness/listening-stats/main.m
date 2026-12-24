@@ -279,6 +279,10 @@ int main(void) {
         guest.artist = @"Artist R, Guest";
         [q record:guest];
         CHECK(merged(q, quick(YES, @[@(t + 2)])) == 0 && merged(q, quick(NO, @[@(t + 2)])) == 0, "a song whose artist is named another way is the same, in either shape");
+        // Another song of that title, heard just after, which the recorder missed.
+        NSMutableDictionary *namesake = [extendedRow(t + 45, 40000, guest.title, @"Someone Else", @"Other") mutableCopy];
+        namesake[@"spotify_track_uri"] = @"spotify:track:namesake";
+        CHECK(merged(q, SGPlaysFromExport([NSJSONSerialization dataWithJSONObject:@[namesake] options:0 error:nil])) == 1, "another artist's song of the same title is another play");
         q = freshLog(dir);
         SGPlay *renamed = heard(t);
         renamed.title = @"Song R - Live";

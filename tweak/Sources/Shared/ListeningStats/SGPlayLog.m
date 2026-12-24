@@ -199,7 +199,16 @@ typedef struct {
     BOOL spotify;
     BOOL paired;
     NSUInteger index;
+    __unsafe_unretained SGPlay *play;
 } Candidate;
+
+// Two songs that only share a title: other URIs, and artists of whom neither names the other. A song's single and album have
+// other URIs as well, and the recorder adds the guests to the artist Spotify's export names.
+static BOOL otherSongs(const Candidate *a, const Candidate *b) {
+    SGPlay *x = a->play, *y = b->play;
+    if (!x.uri.length || !y.uri.length || [x.uri isEqualToString:y.uri]) return NO;
+    return ![x.artist localizedCaseInsensitiveContainsString:y.artist] && ![y.artist localizedCaseInsensitiveContainsString:x.artist];
+}
 
 static const int64_t kReach = 90;
 
@@ -226,7 +235,7 @@ static void pairEqual(Candidate *have, size_t n, Candidate *in, size_t m, int (*
         if (in[i].paired) continue;
         while (from < n && order(&have[from], &in[i]) < 0) from++;
         for (size_t k = from; k < n && order(&have[k], &in[i]) == 0; k++) {
-            if (have[k].paired || (shapes && have[k].minute == in[i].minute)) continue;
+            if (have[k].paired || (shapes && have[k].minute == in[i].minute) || otherSongs(&have[k], &in[i])) continue;
             have[k].paired = in[i].paired = YES;
             break;
         }
@@ -256,7 +265,7 @@ static void pairNear(Candidate *have, size_t n, Candidate *in, size_t m) {
     // A pair is worth more than any distance can cost.
     int64_t (^worth)(size_t, size_t) = ^int64_t(size_t i, size_t j) {
         int64_t apart = llabs(have[i].end - in[j].end);
-        if (apart > kReach || (have[i].spotify && in[j].spotify && have[i].minute == in[j].minute)) return -1;
+        if (apart > kReach || (have[i].spotify && in[j].spotify && have[i].minute == in[j].minute) || otherSongs(&have[i], &in[j])) return -1;
         // Anywhere in the minute the basic export names is no distance.
         if (have[i].minute != in[j].minute && minuteOf(have[i].end) == minuteOf(in[j].end)) apart = 0;
         return (1ll << 32) - apart;
@@ -304,14 +313,14 @@ static Candidate *candidatesOf(NSArray<SGPlay *> *plays) {
     for (SGPlay *play in plays) {
         // The basic export alone gives no URI, so its plays are known in a log from before the mark too.
         BOOL minute = !play.uri.length && play.end % 60 == 0;
-        all[i] = (Candidate){play.end, play.ms, minute, minute || play.fromSpotify, NO, i};
+        all[i] = (Candidate){play.end, play.ms, minute, minute || play.fromSpotify, NO, i, play};
         i++;
     }
     return all;
 }
 
 // Which song a play is of, for the pairing: its title, as the basic export has no URI and both name the album's artist where
-// the recorder has the track's; titles that came with one URI are one. Two songs of one title still pair by when they were heard.
+// the recorder has the track's; titles that came with one URI are one. otherSongs keeps two songs of one title apart where it can.
 @interface SGPlaySongs : NSObject
 - (void)learn:(SGPlay *)play;
 - (NSString *)songOf:(SGPlay *)play;
