@@ -488,6 +488,20 @@ static NSURLRequest *unconditional(NSURLRequest *request) {
 %end
 %end
 
+// The core keeps the tracking requests of ads that did not get through, one file for each account, and sends them again
+// at every launch and through it. On a network that blocks the trackers none ever does, and the radio wakes for each.
+// Nothing has read the files yet when the %ctor runs.
+static void dropSavedAdTracking(void) {
+    NSFileManager *files = NSFileManager.defaultManager;
+    NSString *support = NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES).firstObject;
+    NSString *users = [support stringByAppendingPathComponent:@"Users"];
+    NSUInteger dropped = 0;
+    for (NSString *user in [files contentsOfDirectoryAtPath:users error:NULL]) {
+        dropped += [files removeItemAtPath:[NSString pathWithComponents:@[users, user, @"pending-tracking.pb"]] error:NULL];
+    }
+    if (dropped) SGLog(@"dropped the saved ad tracking requests of %lu accounts", (unsigned long)dropped);
+}
+
 static Class checkedDelegate(NSString *name) {
     Class cls = NSClassFromString(name);
     SEL callbacks[] = {
@@ -537,6 +551,7 @@ static Class checkedDelegate(NSString *name) {
     }
     // Only ad requests are touched on the core's path, so with Hide ads off its hooks would only pass every request on.
     if (ads) {
+        dropSavedAdTracking();
         Class coreDelegate = modern ? checkedDelegate(@"SPTCoreURLSessionDataDelegate")
                                     : objc_getClass("SPTCoreURLSessionDataDelegate");
         if (coreDelegate) {

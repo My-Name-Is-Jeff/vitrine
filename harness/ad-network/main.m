@@ -180,6 +180,12 @@ int main(void) {
         held(@"31 s after the next login");
         check([reads(customize, @"free") isEqualToString:@"premium:second"], @"the next account's customize is kept");
 
+        NSString *users = [NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES).firstObject stringByAppendingPathComponent:@"Users"];
+        for (NSString *user in @[@"a-user", @"b-user"]) {
+            NSArray *left = [NSFileManager.defaultManager contentsOfDirectoryAtPath:[users stringByAppendingPathComponent:user] error:NULL];
+            check([left isEqualToArray:@[@"prefs"]], [NSString stringWithFormat:@"the ad tracking the core saved is gone at launch, and nothing else of %@'s", user]);
+        }
+
         NSInteger status = 0;
         // Field 1 has to be there, once, and field 4, the ad slots, must not: the core asks again and again otherwise.
         const uint8_t config[] = {0x0A, 4, 'n', 'o', 'n', 'e'};
