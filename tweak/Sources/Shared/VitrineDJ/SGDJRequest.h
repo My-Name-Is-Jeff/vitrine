@@ -8,7 +8,7 @@
 @interface SGDJRequest : NSObject
 @property (nonatomic, copy) NSString *words;     // what to look for, without the talk around it; nil for nothing in particular
 @property (nonatomic, copy) NSString *without;   // an artist to leave out
-@property (nonatomic, copy) NSString *title;     // all of it, when what was read could be a song's title: "Ain't No Sunshine", "Let's Dance"
+@property (nonatomic, copy) NSString *title;     // all of it, or all after "play", when that could be a title: "Ain't No Sunshine", "Let's Dance"
 @property (nonatomic) BOOL playing;              // like the song that plays: "more like this"
 @property (nonatomic) BOOL like;                 // songs like it, not only its own
 @property (nonatomic) BOOL artist;               // the words name an artist: "songs by Heart"

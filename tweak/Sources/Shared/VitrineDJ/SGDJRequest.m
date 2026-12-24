@@ -86,15 +86,22 @@ static NSSet<NSString *> *stemsOf(NSString *text) {
 static BOOL unspaced(NSString *word) { return [word rangeOfString:@"[\\u3040-\\u30ff\\u3400-\\u9fff]" options:NSRegularExpressionSearch].length > 0; }
 
 // Whether `text` has each part of such a word. The parts are between の and the like, or change from one script to another.
+// Hiragana counts only right after a single kanji, "明る", as 明 alone is in 明日 too. "Song" is no part.
 static BOOL holdsAll(NSString *text, NSString *word) {
     NSString *folded = SGLyricsFoldedText(text);
     if ([folded containsString:word]) return YES;
     static NSRegularExpression *parts;
     static dispatch_once_t once;
-    dispatch_once(&once, ^{ parts = [NSRegularExpression regularExpressionWithPattern:@"[\\u30a0-\\u30ff]+|[0-9]*[\\u3400-\\u9fff]+|[a-z0-9]+" options:0 error:nil]; });
+    dispatch_once(&once, ^{ parts = [NSRegularExpression regularExpressionWithPattern:@"[\\u30a0-\\u30ff]+|[0-9]*[\\u3400-\\u9fff]{2,}|[0-9]*[\\u3400-\\u9fff](?:(?![のをにがはでとも])[\\u3040-\\u309f])?|[a-z0-9]+" options:0 error:nil]; });
     NSArray<NSTextCheckingResult *> *found = [parts matchesInString:word options:0 range:NSMakeRange(0, word.length)];
-    for (NSTextCheckingResult *part in found) if (![folded containsString:[word substringWithRange:part.range]]) return NO;
-    return found.count > 0;
+    BOOL one = NO;
+    for (NSTextCheckingResult *part in found) {
+        NSString *piece = [word substringWithRange:part.range];
+        if ([@[@"曲", @"歌", @"音楽"] containsObject:piece]) continue;
+        if (![folded containsString:piece]) return NO;
+        one = YES;
+    }
+    return one;
 }
 
 // The part of the request's words that `text` is about, 0 to 1.
@@ -284,6 +291,8 @@ static NSArray<SGDJFound *> *top(NSArray<SGDJFound *> *found) { return [found su
 SGDJFound *SGDJArtistNamed(NSString *words, NSArray<SGDJFound *> *found) {
     if (all(telling(words), moodWords())) return nil;
     for (SGDJFound *one in top(found)) if (isA(one, @"artist") && [bare(one.name) isEqualToString:bare(words)]) return one;
+    NSString *less = after(@"^(?:los|las|os|as|les|die|den|i|gli|le) (.+)$", words);   // "los Beatles"
+    if (less) for (SGDJFound *one in top(found)) if (isA(one, @"artist") && [bare(one.name) isEqualToString:bare(less)]) return one;
     for (SGDJFound *one in top(found)) if (isA(one, @"artist")) return near(words, one.name) ? one : nil;
     return nil;
 }
@@ -374,8 +383,23 @@ NSArray<SGDJFound *> *SGDJPlayedFirst(NSArray<SGDJFound *> *found, NSString *tit
     return sorted;
 }
 
+// A work with its artist: "Ohne dich von Rammstein", "米津玄師のLemon".
+static BOOL credited(NSString *text, SGDJFound *work) {
+    NSString *all = SGLyricsFoldedText(text), *name = SGLyricsFoldedText(SGLyricsBareTitle(work.name));
+    if (!name.length) return NO;
+    for (NSString *artist in work.artists) {
+        NSString *by = SGLyricsFoldedText(artist);
+        if ([all isEqualToString:[NSString stringWithFormat:@"%@の%@", by, name]]) return YES;
+        if (![all hasPrefix:[name stringByAppendingString:@" "]]) continue;
+        NSString *rest = [all substringFromIndex:name.length + 1], *who = after(@"^(?:by|del?|de la|d[oa]s?|des|du|di|dei|degli|della|von|vom) (.+)$", rest);
+        if ((who && near(who, artist)) || [rest isEqualToString:[@"d" stringByAppendingString:by]] || [rest isEqualToString:[@"d " stringByAppendingString:by]]) return YES;
+    }
+    return NO;
+}
+
 SGDJChoice *SGDJTitled(NSString *title, NSArray<SGDJFound *> *found) {
     for (SGDJFound *one in top(found)) {
+        if (isWork(one) && credited(title, one)) return workChoice(one, NO);
         if (isWork(one) && [bare(SGLyricsBareTitle(one.name)) isEqualToString:bare(title)]) return workChoice(one, NO);
         if (isA(one, @"artist") && [bare(one.name) isEqualToString:bare(title)]) return artistChoice(one, NO);   // "No Doubt", "Sin Bandera"
     }
@@ -396,10 +420,11 @@ static SGDJChoice *choose(SGDJRequest *request, NSArray<SGDJFound *> *found, NSA
         for (NSString *artist in work.artists) if (near(by, artist)) return workChoice(work, like);
     }
 
+    for (SGDJFound *work in top(found)) if (isWork(work) && credited(text, work)) return workChoice(work, like);
     SGDJFound *artist = SGDJArtistNamed(text, found);
     if (artist && !request.album && ([bare(artist.name) isEqualToString:bare(text)] || request.artist || artist == found.firstObject)) return artistChoice(artist, like);
     NSMutableArray<SGDJFound *> *several = [NSMutableArray array];
-    NSArray<NSString *> *parts = [[text stringByReplacingOccurrencesOfString:@"(?:,? and | & |, | x | plus )" withString:@"\n" options:NSRegularExpressionSearch | NSCaseInsensitiveSearch
+    NSArray<NSString *> *parts = [[text stringByReplacingOccurrencesOfString:@"(?:,? and | y a | y | e | et | und | & |と|, | x | plus )" withString:@"\n" options:NSRegularExpressionSearch | NSCaseInsensitiveSearch
                                                                       range:NSMakeRange(0, text.length)] componentsSeparatedByString:@"\n"];
     for (NSString *part in parts) for (SGDJFound *one in found) if (isA(one, @"artist") && [bare(one.name) isEqualToString:bare(part)]) { [several addObject:one]; break; }
     if (parts.count > 1 && several.count == parts.count) {

@@ -4,7 +4,8 @@
 // Another language is one more table in tables(). Its patterns are matched without accents (unless `accents` says that they
 // matter) and without case, against the whole of the text, and what a group holds is taken from the text as it was
 // written:
-//   strip    talk around the request, which is what the group holds
+//   strip    talk around the request, which is what the group holds: first what comes before a verb such as "play", then
+//            the verbs, and last what comes after all
 //   queue    after what plays, the group is what to queue
 //   without  the first group is the music, or nothing, and the second one what to leave out
 //   except   the same with the groups the other way round
@@ -16,7 +17,7 @@
 //   more     more of a mood: the group is one of `moods`, or one of `degrees`, which has the mood for it
 //   genres   music like one of these is that music, and no artist's
 //   moods    alone, these words mean the mood and not a song called so. `bland` words between them say nothing
-//   sung     songs without singing are instrumental
+//   sung     songs without singing, anywhere in the text. It becomes `instrumental`, or that English word
 #import "SGDJRequest.h"
 
 static NSDictionary<NSString *, NSDictionary *> *tables(void) {
@@ -26,17 +27,17 @@ static NSDictionary<NSString *, NSDictionary *> *tables(void) {
         tables = @{
         @"es": @{
             @"strip": @[@"(?:oye|por favor|puedes|podrias|me puedes|quiero|quisiera|me gustaria|me apetece|tengo ganas de|vamos a),? (.+)",
-                        @"(?:(?:me )?pon(?:me|nos|er|erme|es)?|reproduce|reproducir|toca(?:me|r)?|dame|escuchar|oir)(?: ahora)?(?: (?-i:a)| la cancion| el tema)? (.+)", @"(.+?),? (?:por favor|ahora|para mi|sin parar)"],
+                        @"(?:(?:me )?pon(?:me|nos|er|erme|es)?|reproduce|reproducir|toca(?:me|r)?|dame|escuchar|oir)(?: ahora)?(?: (?-i:a)| (?:la cancion|el tema|el album|el disco)(?! del? ))? (.+)", @"(.+?),? (?:por favor|ahora|sin parar)"],
             @"queue": @[@"(?:pon|anade|agrega|mete|encola) (.+?) (?:a|en) (?:la |mi )?(?:cola|fila)", @"(?:pon|anade|agrega|mete) (?:a|en) (?:la |mi )?(?:cola|fila) (.+)", @"encola (.+)",
-                        @"(?:pon|reproduce|toca) (.+?)(?<! hasta) (?:a continuacion|despues|luego)", @"(?:pon|reproduce|toca) a continuacion (.+)"],
-            @"without": @"(?:(.*?)(?<! de)(?<! como),? )?(?:pero |y |con )?(?:sin|menos|excepto|salvo|nada de|no (?:quiero|(?:me )?pongas)(?: escuchar| oir)?(?: (?-i:a))?)(?: mas)?(?: (?:canciones|musica|nada) de)? (.+)",
+                        @"(?:pon|reproduce|toca) (.+?)(?<! hasta) (?:a continuacion|luego|despues(?: de est[ae](?: cancion| tema)?)?)", @"(?:pon|reproduce|toca) a continuacion (.+)"],
+            @"without": @"(?:(.*?)(?<! de)(?<! como),? )?(?:pero |y |con )?(?:sin|menos|excepto|salvo|nada de|no (?:quiero|me gusta|(?:me )?pongas)(?: escuchar| oir)?(?: (?-i:a))?)(?: mas)?(?: (?:canciones|musica|nada) de)? (.+)",
             @"any": @"(?:algo|cualquier cosa|lo que (?:sea|quieras)|sorprendeme|musica|(?:algo de|un poco de|mas|otra) musica|canciones|(?:una|otra) cancion|todo|elige tu|tu eliges)",
             @"fresh": @"(?:(?:algo|musica|canciones|una cancion|un tema|cosas|artistas) (?:nuev[oa]s?|diferentes?|distint[oa]s?|que no (?:conozca|conozco|haya escuchado|he escuchado))|novedades|descubrir (?:algo|musica)(?: nuev[oa])?)",
             @"known": @"(?:(?:algo|musica|canciones)(?: que)? (?:conocid[oa]s?|familiar(?:es)?|(?:ya )?(?:conozco|conozca))|mi musica|mis canciones|mis (?:canciones )?(?:favorit[oa]s|preferid[oa]s)|lo de siempre)",
             @"hits": @"(?:(?:los )?(?:grandes )?exitos(?: (?:actuales|de (?:hoy|ahora)|del momento))?|lo mas (?:popular|escuchado|sonado)|(?:algo|musica|canciones) popular(?:es)?|(?:que|lo que) (?:esta de moda|se escucha ahora)|(?:algo|musica) de moda)",
             @"liked": @"(?:las |mis )?(?:canciones|temas) (?:que me (?:gustan|gustaron)|guardad[oa]s)|mis me gusta",
             @"this": @"(?:(?:algo|musica|canciones|mas) )*(?:(?:como|del estilo de) (?:est[oae]|esta cancion|este tema)|asi|(?:parecid|similar)(?:[oa]s?|es)?(?: a (?:est[oae]|esta cancion|este tema))?)",
-            @"song": @"est[ae](?: (?:cancion|tema))?",
+            @"song": @"est[aeo](?: (?:cancion|tema))?",
             @"like": @"(?:(?:algo|musica|canciones|artistas|grupos|cosas|mas) )*(?:como|(?:parecid[oa]s?|similar(?:es)?) a|(?:al|del) estilo de|(?:que suene|que suenen) (?:como|a)) (.+)",
             @"by": @"(?:(?:las|unas|una|un|otra|los|mas|algunas) )?(?:mejores )?(?:canciones|cancion|musica|temas?|exitos|cosas|algo) de(?: (?-i:la|los|las))? (.+)",
             @"some": @"(?:algo de|un poco de|mas|unas?|unos) (.+)",
@@ -48,10 +49,10 @@ static NSDictionary<NSString *, NSDictionary *> *tables(void) {
         },
         @"pt": @{
             @"strip": @[@"(?:ei|oi|por favor|voce pode|pode|poderia|da pra|eu quero|quero|queria|eu gostaria de|gostaria de|vamos),? (.+)",
-                        @"(?:me )?(?:toca(?:r)?|toque|coloca(?:r)?|coloque|bota(?:r)?|bote|poe|reproduz(?:ir|a)?|ouvir|escutar|da)(?: ai| pra mim| para mim| agora)?(?: a musica| (?-i:o|a|os|as)(?! que | de ))? (.+)", @"(.+?),? (?:por favor|agora|pra mim|para mim|sem parar)"],
+                        @"(?:me )?(?:toca(?:r)?|toque|coloca(?:r)?|coloque|bota(?:r)?|bote|poe|reproduz(?:ir|a)?|ouvir|escutar)(?: ai| pra mim| para mim| agora)?(?: (?:a musica|o album|o disco)(?! d[aeo]s? )| (?-i:o|a|os|as)(?! que | de ))? (.+)", @"(.+?),? (?:por favor|agora|sem parar)"],
             @"queue": @[@"(?:coloca|coloque|bota|bote|poe|adiciona|adicione) (.+?) (?:na|a) (?:minha )?fila", @"(?:coloca|coloque|bota|bote|poe|adiciona|adicione) (?:na|a) (?:minha )?fila (.+)",
-                        @"(?:toca|toque|coloca|coloque) (.+?) (?:em seguida|a seguir|depois)", @"(?:toca|toque|coloca|coloque) (?:em seguida|a seguir) (.+)"],
-            @"without": @"(?:(.*?)(?<! d[eoa])(?<! como),? )?(?:mas |e |com )?(?:sem|menos|exceto|tirando|nada de|nao (?:quero|toca|toque|coloca|coloque)(?: ouvir| escutar)?)(?: mais)?(?: (?:musicas?|nada) (?:de|do|da))? (?:o |a )?(.+)",
+                        @"(?:toca|toque|coloca|coloque) (.+?) (?:em seguida|a seguir|depois(?: dess[ae](?: musica)?)?)", @"(?:toca|toque|coloca|coloque) (?:em seguida|a seguir) (.+)"],
+            @"without": @"(?:(.*?)(?<! d[eoa])(?<! como),? )?(?:mas |e |com )?(?:sem|menos|exceto|tirando|nada de|nao (?:quero|toca|toque|coloca|coloque)(?: mais)?(?: ouvir| escutar)?)(?: mais)?(?: (?:musicas?|nada) (?:de|do|da))? (?:o |a )?(.+)",
             @"any": @"(?:algo|alguma coisa|qualquer (?:coisa|uma)|me surpreend[ae]|surpreenda me|musicas?|(?:uma|mais|outra|alguma) musica|(?:um pouco de) musica|tudo|voce (?:escolhe|decide)|tanto faz)",
             @"fresh": @"(?:(?:algo|alguma coisa|coisas?|(?:uma )?musicas?|artistas) (?:nov[oa]s?|diferentes?|que (?:eu )?(?:nao conheco|nao conheca|nunca ouvi))|novidades|lancamentos|descobrir (?:algo|musicas?)(?: nov[oa]s?)?)",
             @"known": @"(?:(?:algo|musicas?)(?: que)? (?:conhecid[oa]s?|familiar(?:es)?|(?:eu )?(?:ja )?conheco)|minhas? musicas?|(?:as )?minhas(?: musicas)? (?:favoritas|preferidas)|o de sempre)",
@@ -70,11 +71,11 @@ static NSDictionary<NSString *, NSDictionary *> *tables(void) {
         },
         @"fr": @{
             @"strip": @[@"(?:he(?=[, ])|s'il te plait|stp|tu peux|peux[ -]tu|est-ce que tu peux|tu pourrais|pourrais[ -]tu|pouvez[ -]vous|vous pouvez|je veux|je voudrais|j'aimerais|j'ai envie d(?:e |')|on veut),? ?(.+)",
-                        @"(?:me |nous )?(?:mets?(?:[ -]moi|[ -]nous)?|mettre|joue(?:[ -]moi)?|jouer|passe(?:[ -]moi)?|passer|lance|lancer|ecouter|entendre|d'ecouter|donne[ -]moi)(?: maintenant)?(?: la chanson| le morceau| le titre)? (.+)",
-                        @"(.+?),? (?:s'il te plait|s'il vous plait|stp|svp|maintenant|pour moi)"],
+                        @"(?:me |nous )?(?:mets?(?:[ -]moi|[ -]nous)?|mettre|joue(?:[ -]moi)?|jouer|passe(?:[ -]moi)?|passer|lance|lancer|ecouter|entendre|d'ecouter|donne[ -]moi)(?: maintenant)?(?: (?:la chanson|le morceau|le titre|l'album)(?! des? | du | d'))? (.+)",
+                        @"(.+?),? (?:s'il te plait|s'il vous plait|stp|svp|maintenant)"],
             @"queue": @[@"(?:mets|ajoute|rajoute) (.+?) (?:a|dans|en) (?:la |ma )?(?:file(?: d'attente)?|liste d'attente)", @"(?:mets|ajoute|rajoute) (?:a|dans|en) (?:la |ma )?(?:file(?: d'attente)?|liste d'attente) (.+)",
-                        @"(?:mets|joue|passe) (.+?) (?:ensuite|(?:juste )?apres)", @"(?:mets|joue|passe) ensuite (.+)"],
-            @"without": @"(?:(.*?)(?<! de)(?<! comme)(?<! veux)(?<! mets)(?<! joue),? )?(?:mais |et |avec )?(?:(?:sans|sauf|excepte|a part) |moins d(?:e |')|(?:surtout )?pas d(?:e |')|rien d(?:e |')|(?:je ne veux|ne mets|ne joue) pas (?:ecouter |entendre )?(?:de |d')?)(?:(?:chansons|musique|morceaux) (?:de |d'))?(.+)",
+                        @"(?:mets|joue|passe) (.+?) (?:ensuite|(?:juste )?apres(?: (?:celle-ci|celui-ci|cette chanson|ce titre|ce morceau|ca))?)", @"(?:mets|joue|passe) ensuite (.+)"],
+            @"without": @"(?:(.*?)(?<! de)(?<! comme)(?<! veux)(?<! mets)(?<! joue),? )?(?:mais |et |avec )?(?:(?:sans|sauf|excepte|a part) |moins d(?:e |')|(?:(?<=^)|(?<=, )|(?<=mais )|(?<=et ))(?:surtout )?(?:pas|rien) d(?:e |')|(?:je ne veux|ne mets|ne joue) (?:pas|plus) (?:ecouter |entendre )?(?:de |d')?)(?:(?:chansons|musique|morceaux) (?:de |d'))?(.+)",
             @"any": @"(?:quelque chose|un truc|n'importe quoi|ce que tu veux|surprends[ -]moi|(?:de la |encore de la |une autre )?musique|(?:une|une autre) chanson|des chansons|tout|a toi de choisir|tu choisis|peu importe)",
             @"fresh": @"(?:quelque chose de (?:nouveau|neuf|different)|(?:du|de) (?:nouveau|neuf)|(?:de la |des? )?(?:nouvelles?|nouveaux|nouveautes?)(?: (?:musiques?|chansons|morceaux|titres|artistes|sorties))?|des nouveautes|(?:quelque chose|un truc|une chanson|(?:de la )?musique|(?:des )?(?:chansons|morceaux|titres)) que je (?:ne )?connais pas|(?:me faire )?decouvrir (?:de la (?:nouvelle )?musique|quelque chose))",
             @"known": @"(?:quelque chose de (?:connu|familier)|(?:quelque chose|(?:de la )?musique|(?:des |les )?(?:chansons|morceaux|titres)) que je connais(?: deja)?|ma musique|mes (?:chansons|morceaux|titres)(?: prefere(?:e?)s)?|mes prefere(?:e?)s|mes favoris)",
@@ -93,16 +94,16 @@ static NSDictionary<NSString *, NSDictionary *> *tables(void) {
         },
         @"de": @{
             @"strip": @[@"(?:he|bitte|kannst du|konntest du|ich will|ich mochte(?: gerne?)?|ich wurde gern(?:e)?|ich hatte gern(?:e)?|ich habe lust auf|lass uns),? (?:bitte |mal |mir |uns )*(.+)",
-                        @"(?:mach|leg) (?:mir |uns |mal |bitte )*(.+?) (?:an|auf|rein)", @"(?:spiel(?:e)?|gib) (?:mir |uns |mal |bitte |jetzt )*(?:das lied |den song |den titel )?(.+?)(?: ab)?", @"(.+?) (?:horen|anhoren|spielen|abspielen|anmachen|auflegen)",
-                        @"(.+?),? (?:bitte|jetzt|fur mich)"],
+                        @"(?:mach|leg) (?:mir |uns |mal |bitte )*(.+?) (?:an|auf|rein)", @"(?:spiel(?:e)?|gib) (?:mir |uns |mal |bitte |jetzt )*(?:(?:das lied|den song|den titel|das album) (?!(?:vom?|de[rsnm]|aus|zum) ))?(.+?)(?: ab)?", @"(.+?) (?:horen|anhoren|spielen|abspielen|anmachen|auflegen)",
+                        @"(.+?),? (?:bitte|jetzt)"],
             @"queue": @[@"(?:setz(?:e)?|pack(?:e)?|tu|fug(?:e)?|stell(?:e)?|leg(?:e)?) (.+?) (?:(?:in|auf|an|zu)(?: die| der| meine| meiner)?|zur|der) (?:warteschlange|schlange|queue)(?: hinzu)?", @"spiel(?:e)? (?:als nachstes|danach) (.+)",
-                        @"spiel(?:e)? (.+?) (?:als nachstes|danach)"],
-            @"without": @"(?:(.*?)(?<! von)(?<! wie),? )?(?:aber |und |mit )?(?:ohne|au(?:ß|ss)er|bis auf|nur nicht|nicht|kein(?:e|en|er)?|weniger)(?: mehr)?(?: (?:songs|lieder|musik|titel) von)? (.+)",
+                        @"spiel(?:e)? (.+?) (?:als nachstes|danach|nach (?:diesem|dem) (?:lied|song))"],
+            @"without": @"(?:(.*?)(?<! von)(?<! wie),? )?(?:aber |und |mit |nur |blo(?:ß|ss) |ich mag )?(?:ohne|au(?:ß|ss)er|bis auf|nur nicht|weniger|(?:(?<=^)|(?<=, )|(?<=aber )|(?<=und )|(?<=nur )|(?<=blo[ßs] )|(?<=bloss )|(?<=ich mag ))(?:nicht|kein(?:e|en|er)?))(?: mehr)?(?: (?:songs|lieder|musik|titel) von)? (.+?)(?: mehr)?",
             @"any": @"(?:(?:irgend)?(?:et)?was|egal(?: was)?|uberrasch(?:e)? mich(?: mal)?|musik|(?:et)?was musik|(?:mehr|andere) musik|lieder|songs|(?:ein|irgendein) (?:lied|song)|alles|such du aus|du entscheidest)",
             @"fresh": @"(?:(?:(?:et)?was|irgendwas) (?:neues|anderes|frisches|unbekanntes)|(?:neue|unbekannte|frische) (?:musik|songs|lieder|titel|kunstler)|neues|neuheiten|neuerscheinungen|(?:(?:et)?was|songs|lieder|musik|ein lied|einen song),?(?: das| den| die| was)? ich (?:noch )?nicht kenne|(?:neue )?musik entdecken)",
-            @"known": @"(?:(?:et)?was (?:bekanntes|vertrautes)|(?:bekannte|vertraute) (?:musik|songs|lieder)|(?:et)?(?:was|songs|lieder|musik),?(?: das| die| was)? ich (?:schon )?kenne|meine (?:musik|songs|lieder|lieblingsmusik|lieblingslieder|favoriten)|das ubliche)",
+            @"known": @"(?:(?:et)?was (?:bekanntes|vertrautes)|(?:bekannte|vertraute) (?:musik|songs|lieder)|(?:et)?(?:was|songs|lieder|musik),?(?: das| die| was)? ich (?:schon )?kenne|meine (?:musik|songs|lieder|lieblingsmusik|lieblingslieder|lieblingssongs|favoriten)|das ubliche)",
             @"hits": @"(?:(?:die )?(?:aktuellen? |gro(?:ß|ss)ten )?(?:hits|charts)(?: von heute)?|(?:die )?beliebte(?:n|ste|sten)? (?:musik|songs|lieder)|was (?:gerade |ist )*(?:beliebt|angesagt|in)(?: ist)?|(?:et)?was (?:beliebtes|angesagtes))",
-            @"liked": @"(?:meine )?(?:lieblingssongs|gelikte[nr]? (?:songs|lieder|titel)|gespeicherte[nr]? (?:songs|lieder|titel)|likes|(?:songs|lieder|musik|titel),? (?:die (?:ich mag|mir gefallen|mir gefallt)))",
+            @"liked": @"(?:meine )?(?:gelikte[nr]? (?:songs|lieder|titel)|gespeicherte[nr]? (?:songs|lieder|titel)|likes|(?:songs|lieder|musik|titel),? (?:die (?:ich mag|mir gefallen|mir gefallt)))",
             @"this": @"(?:(?:mehr|(?:et)?was|noch|musik|songs|lieder) )*(?:(?:so )?wie (?:das|dies(?:es|er|e)?|dieses lied|dieser song)(?: hier)?|in (?:der|dieser) (?:art|richtung)|(?:so )?(?:ahnliche(?:s|r)?)(?: (?:musik|songs|lieder))?|so ?was|davon)",
             @"song": @"(?:das|dies(?:es|en|er)|(?:diese[sn]|das|den) (?:lied|song|titel))",
             @"like": @"(?:(?:mehr|so ?was|(?:et)?was|musik|songs|lieder|kunstler|bands|ahnliche(?:s|r)?) )*(?:(?:so |ahnlich )?wie|im stil von|in der art von) (.+)",
@@ -118,9 +119,9 @@ static NSDictionary<NSString *, NSDictionary *> *tables(void) {
         },
         @"it": @{
             @"strip": @[@"(?:ehi|per favore|puoi|potresti|mi puoi|voglio|vorrei|mi piacerebbe|ho voglia di|mi va),? (.+)",
-                        @"(?:(?:mi )?metti(?:mi|ci)?|mettere|metter[em]i|mi fai (?:sentire|ascoltare)|riproduci|riprodurre|suona(?:mi)?|suonare|fammi (?:sentire|ascoltare)|dammi|ascoltare|sentire)(?: ora| adesso)?(?: la canzone| il brano)? (.+)", @"(.+?),? (?:per favore|per piacere|adesso|per me)"],
-            @"queue": @[@"(?:metti|aggiungi) (.+?) (?:in|alla|nella) (?:mia )?coda", @"(?:metti|aggiungi) (?:in|alla|nella) (?:mia )?coda (.+)", @"(?:metti|riproduci|suona) (.+?) (?:dopo questa|(?:subito )?dopo)"],
-            @"without": @"(?:(.*?)(?<! di)(?<! come),? )?(?:ma |e |con )?(?:senza|tranne|eccetto|a parte|meno|niente|non (?:voglio|mettere)(?: (?:sentire|ascoltare))?)(?: piu)?(?: (?:canzoni|musica|brani) d(?:i|ei|egli|elle|ella|el))? (.+)",
+                        @"(?:(?:mi )?metti(?:mi|ci)?|mettere|metter[em]i|mi fai (?:sentire|ascoltare)|riproduci|riprodurre|suona(?:mi)?|suonare|fammi (?:sentire|ascoltare)|dammi|ascoltare|sentire)(?: ora| adesso)?(?: (?:la canzone|il brano|l'album)(?! d(?:i|el|ei|egli|ella|elle|ello) | dell'))? (.+)", @"(.+?),? (?:per favore|per piacere|adesso)"],
+            @"queue": @[@"(?:metti|aggiungi) (.+?) (?:in|alla|nella) (?:mia )?coda", @"(?:metti|aggiungi) (?:in|alla|nella) (?:mia )?coda (.+)", @"(?:metti|riproduci|suona) (.+?) (?:subito )?dopo(?: quest[ao](?: canzone| brano)?)?"],
+            @"without": @"(?:(.*?)(?<! di)(?<! come),? )?(?:ma |e |con )?(?:senza|tranne|eccetto|a parte|meno|niente|non (?:voglio|mettere)(?: piu)?(?: (?:sentire|ascoltare))?)(?: piu)?(?: (?:canzoni|musica|brani) d(?:i|ei|egli|elle|ella|el))? (.+)",
             @"any": @"(?:qualcosa|qualsiasi cosa|quello che vuoi|sorprendimi|(?:della |un po' di |altra )?musica|(?:una |un'altra )?canzone|canzoni|tutto|scegli tu|fai tu)",
             @"fresh": @"(?:qualcosa (?:di (?:nuovo|diverso)|che non (?:conosco|ho mai sentito))|(?:nuova musica|musica nuova|nuove canzoni|canzoni nuove|nuovi artisti)|novita|nuove uscite|(?:musica|(?:una )?canzone|canzoni|(?:un )?brano|brani) che non conosco|scoprire (?:qualcosa(?: di nuovo)?|(?:nuova )?musica(?: nuova)?))",
             @"known": @"(?:qualcosa (?:di (?:conosciuto|familiare)|che (?:conosco|so gia))|(?:musica|(?:le )?canzoni|brani) che (?:gia )?conosco|la mia musica|le mie canzoni(?: preferite)?|i miei (?:brani )?preferiti|le mie preferite|il solito)",
@@ -139,7 +140,7 @@ static NSDictionary<NSString *, NSDictionary *> *tables(void) {
         },
         @"ja": @{
             @"accents": @YES,   // カ and ガ are two letters
-            @"strip": @[@"(?:ねえ|ねぇ|ディージェイ)[、, 　]*(?:DJ[、, 　]*)?(.+)", @"(.+?)[をが]?(?:かけて|流して|ながして|再生して|聴かせて|聞かせて|きかせて|聴きたい|聞きたい|ききたい|お願い|おねがい)(?:ください|下さい|ほしい|欲しい|くれる|くれない|くれます|もらえる|もらえます|します|んだけど|んですけど|んです|です|か|な|ね|よ)*",
+            @"strip": @[@"(?:ねえ|ねぇ|ディージェイ)[、, 　]*(?:DJ[、, 　]*)?(.+)", @"(.+?)[をが]?(?:かけて|流して|ながして|再生して|聴かせて|聞かせて|きかせて|聴きたい|聞きたい|ききたい|お願い|おねがい)(?:ください|下さい|ほしい|欲しい|くれる|くれない|くれます|くれません|もらえる|もらえます|もらえません|ちょうだい|頂戴|します|んだけど|んですけど|んです|です|か|な|ね|よ)*",
                         @"(.+?)(?:がいい|が良い|が聴きたい)(?:です|かな|な|ね|よ)*",
                         @"(?:何か|なにか|なんか)(.+)", @"(.+?)[、 　]*(?:お願いします|おねがいします|で|が)"],
             @"queue": @[@"(.+?)を?(?:次に|キューに|再生待ちに|待ち行列に)(?:追加|入れ|いれ|足し)?(?:して|て)?(?:ください|下さい|おいて)?", @"次[はに][、 　]*(.+?)"],
@@ -151,7 +152,7 @@ static NSDictionary<NSString *, NSDictionary *> *tables(void) {
             @"hits": @"(?:(?:今)?(?:人気|話題|流行り|はやり|トレンド)の(?:曲|音楽|歌)|(?:今)?(?:流行っている|流行ってる|はやっている|はやってる)(?:曲|音楽|歌)|人気曲|ヒット(?:曲|チャート|ソング)|流行りの?)",
             @"liked": @"(?:(?:私の)?お気に入り(?:の(?:曲|音楽|歌))?|いいねした(?:曲|歌))(?:を?シャッフル)?",
             @"this": @"(?:もっと|他にも)?(?:(?:これ|この(?:曲|歌))(?:みたいな|に似た|と似た|っぽい|のような)|(?:こういう|こんな|似た|似たような)(?:感じの)?)(?:曲|音楽|歌|の|感じ|やつ)*",
-            @"song": @"(?:これ|この(?:曲|歌))",
+            @"song": @"(?:これ|(?:この|今の)(?:曲|歌))",
             @"like": @"(.+?)(?:みたいな|っぽい|のような|に似た|と似た|風の?)(?:曲|音楽|歌|アーティスト|バンド|感じ|の|やつ)*",
             @"by": @"(?:もっと)?(.+?)の(?:曲|歌|音楽|楽曲|ヒット曲|名曲)",
             @"some": @"(?:もっと)(.+)",
@@ -192,6 +193,12 @@ static NSString *trimmed(NSString *text) {
     return [text stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@" 　\t\n.,!?¡¿\"“”„«»。、！？「」"]];
 }
 
+// The same places in both, or `text` itself.
+static NSString *unaccented(NSString *text) {
+    NSString *plain = [text stringByFoldingWithOptions:NSDiacriticInsensitiveSearch locale:nil];
+    return plain.length == text.length ? plain : text;
+}
+
 // A request while it is taken apart, in one language.
 @interface SGDJPhrase : NSObject
 @property (nonatomic, strong) NSDictionary *table;
@@ -204,8 +211,7 @@ static NSString *trimmed(NSString *text) {
     _text = trimmed(text).precomposedStringWithCanonicalMapping;
     _plain = _text;
     if (_table[@"accents"]) return;
-    NSString *plain = [_text stringByFoldingWithOptions:NSDiacriticInsensitiveSearch locale:nil];
-    if (plain.length == _text.length) _plain = plain;   // the places in both are the same
+    _plain = unaccented(_text);
 }
 
 - (NSArray *)groupsOf:(NSString *)name { return groups(_table[name], _plain, _text); }
@@ -241,11 +247,11 @@ static SGDJRequest *readIn(NSDictionary *table, NSString *said) {
     SGDJPhrase *phrase = [SGDJPhrase new];
     phrase.table = table;
     phrase.text = [said stringByReplacingOccurrencesOfString:@"’" withString:@"'"];
-    // "Hey DJ" is said in any language.
-    for (NSString *rest; (rest = [groups(@"(?:(?:hey|ok|dj)[,、]? ?|(?:hola|salut|bonjour|hallo|ciao|ola|oi)(?:,| dj,?) )(.+)", phrase.plain, phrase.text) firstObject]); ) phrase.text = rest;
+    for (NSString *rest; (rest = [groups(@"(?:(?:hey|ok|dj)[,、]? ?|(?:hola|salut|bonjour|hallo|ciao|ola|oi), )(.+)", phrase.plain, phrase.text) firstObject]); ) phrase.text = rest;
     if (!phrase.text.length) return nil;
     SGDJRequest *request = [SGDJRequest new];
     NSString *whole = phrase.text, *spoken = nil;   // what comes after a verb such as "pon", which can be a title too: "pon Sin Bandera"
+    NSUInteger verb = 0;   // which of `strip` it was
     BOOL known = NO;   // something of this language was in it
 
     // Before the talk goes, as "pon" is in both "pon Hello" and "pon Hello en la cola", and after it, for "por favor, pon Hello en la cola".
@@ -253,13 +259,19 @@ static SGDJRequest *readIn(NSDictionary *table, NSString *said) {
         NSString *queued = request.queue ? nil : [phrase held:@"queue"], *rest = queued;
         // The first of them is what comes before a verb, and the last one what comes after all.
         NSArray<NSString *> *strips = table[@"strip"];
-        for (NSUInteger one = 0; !rest && one < strips.count; one++) {
+        // After a verb only what stands behind it in the list goes: "pon Dame Tu Cosita" names the song with its "dame".
+        for (NSUInteger one = spoken ? verb + 1 : 0; !rest && one < strips.count; one++) {
             rest = groups(strips[one], phrase.plain, phrase.text).firstObject;
-            if (rest && (spoken || (one && one + 1 < strips.count))) spoken = trimmed(rest);
+            if (!rest) continue;
+            BOOL middle = one && one + 1 < strips.count;
+            if (middle) verb = one;
+            if (spoken || middle) spoken = trimmed(rest);
         }
         rest = trimmed(rest);
         if (!rest.length) break;
         known = YES;
+        // "metti Il giorno dopo" can be a title.
+        if (queued) request.orTitle = groups(@"\\S+ (.+ (?:despues|luego|depois|apres|danach|dopo))", phrase.plain, phrase.text).firstObject;
         phrase.text = rest;
         if (queued) {
             request.queue = YES;
@@ -305,18 +317,22 @@ static SGDJRequest *readIn(NSDictionary *table, NSString *said) {
     NSString *like = [phrase groupsOf:@"like"].firstObject, *kind = like && ([phrase mood:like] || [[table[@"genres"] componentsSeparatedByString:@" "] containsObject:like]) ? like : nil;
     if (kind) like = nil;   // "夏っぽい曲", which sounds like no artist
     NSString *by = like || kind ? nil : [phrase groupsOf:@"by"].firstObject, *some = kind ?: (like || by ? nil : [phrase groupsOf:@"some"].firstObject);
-    if (by && groups(@"(?:\\S+ )?(?:19|20)?[0-9]0(?:s|er|ern|年代)?", [phrase without:by], by)) by = nil;   // "canciones de los 80" names no artist
+    if (by && groups(@"(?:\\S+ )?(?:(?:19|20)?[0-9]0(?:s|er|ern|年代)?|sesenta|setenta|ochenta|noventa|sessenta|oitenta|sessanta|settanta|ottanta|novanta|(?:sech|sieb|acht|neun)zigern?|cuna|ninar|fondo|fundo|fond|sottofondo)", [phrase without:by], by)) by = nil;   // "canciones de los 80" and "música de fondo" name no artist
     NSString *music = trimmed(like ?: by ?: some ?: phrase.text);
     if (like || by || some) known = YES;
     request.like = like != nil;
     request.mood = !like && [phrase mood:music];
     if (!known && !request.mood) return nil;
-    if (!request.mood || request.without) request.title = (like || by || some || request.without) && spoken ? spoken : whole;
+    if (!request.mood || request.without) request.title = spoken && ![spoken isEqualToString:music] ? spoken : whole;
     request.words = music.length ? music : phrase.text;
     return request;
 }
 
 SGDJRequest *SGDJReadIn(NSString *text, NSArray<NSString *> *languages) {
+    // The patterns take seconds for a pasted page.
+    if (text.length > 500) text = [text substringToIndex:500];
+    // "Hey DJ" is said in any language, and "DJ Snake" is a name.
+    text = groups(@"(?:hey|he|hei|ehi|ei|e ai|oye|ok|hola|salut|bonjour|hallo|ciao|ola|oi|ヘイ)[,、]? ?dj[,、]? ?(.+)", unaccented(text), text).firstObject ?: text;
     for (NSString *language in languages) {
         NSString *code = [language componentsSeparatedByString:@"-"].firstObject;
         SGDJRequest *request = tables()[code] ? readIn(tables()[code], text) : nil;
