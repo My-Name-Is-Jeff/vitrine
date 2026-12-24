@@ -194,8 +194,12 @@ static void updateBottomFade(UIView *stockBar) {
 
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
     [super touchesBegan:touches withEvent:event];
-    // The first finger leads until it lifts. A second one is still this recognizer's, so UIKit's buttons do not get it.
-    if (self.finger || self.state != UIGestureRecognizerStatePossible) return;
+    // The first finger leads until it lifts. UIKit takes a later one from the tab's own button only as the state is set.
+    if (self.state == UIGestureRecognizerStateBegan || self.state == UIGestureRecognizerStateChanged) {
+        self.state = UIGestureRecognizerStateChanged;
+        return;
+    }
+    if (self.state != UIGestureRecognizerStatePossible) return;
     self.finger = touches.anyObject;
     self.currentLocation = [self.finger locationInView:self.view];
     self.state = UIGestureRecognizerStateBegan;
