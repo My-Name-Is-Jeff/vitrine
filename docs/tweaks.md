@@ -939,8 +939,15 @@ Shared:
                   or half the track (ListeningStats.x; not while Spotify buffers, as at a song it does not get to play; the
                   time between two reports of the player counts as at most the track once through, as Spotify can be suspended while another device plays), Spotify's data export read in, either shape, loose or zipped, plays
                   already there skipped one for one, so quick repeats of a song stay (SGPlayLog.m; merge's comment in SGPlayLog.h
-                  says what makes two plays the same), and a page of the top tracks, artists and albums of a week, a month,
-                  a year and all time (ListeningStatsPage.m). Over the tops of a period a chart shows which place its first five
+                  says what makes two plays the same), and a page (ListeningStatsPage.m) that opens one for today, the past week, month and year,
+                  all time and two dates picked on it (SGPeriodPage.m): the listening time and plays, with those of as many days before
+                  up to the same time of day, once the plays on record go back that far; bars of the listening time by day, month
+                  or year, by weekday (the average of such a day, from two weeks on) and by hour (SGBarsChart.m); and the top tracks,
+                  artists or albums, by plays or by listening time. A line of a top list opens all there is on record of that song, artist or album
+                  (SGOnePage.m), and so does Your plays in the ⋯ menu of a song, album or artist when Your plays in menus is on (StatsMenu.x;
+                  what the menu is for is read off its rows, SheetSong.swift, and the row shares the menu's foot with the mod's others, Core/SGMenuFooter.m). Periods begin at midnight and are cut by the calendar, so a day the clock changes on is one day,
+                  the hours are those of the phone's time zone now, and a play counts as a whole at the moment it ended (SGTimes.m, which adds up 100,000 plays in a few ms). The log has no genres.
+                  Over the tops of a period a chart shows which place its first five
                   tracks, artists or albums had on the days before (SGPlacesChart.m), and a line of a top list has an arrow with
                   the places gained or lost since the chart's first day, or New. A day's place is the one the page would have shown
                   that day: SGStats.m adds up the period ending on each of the 7 to 13 days in one pass over the plays, off the main
@@ -1734,6 +1741,9 @@ while Learn from what I play is off, or on a night that was not the listener's.
 - **The page What the DJ learned** lists what the scores say, with the songs each rests on. The listener can have more or less of each, say that they have no preference, have it forgotten, or add an artist themselves. That goes before the scores and does not fade. An artist that is left out plays only in a request for that artist, also when Spotify is slow to say whose songs they are: the set then waits. A set that is ready is picked anew, but one that is in the queue already plays. Likes and unlikes alone never leave an artist out. "Forget everything" erases the file and all that was said.
 - **A search:** three songs skipped within 15 s of their start in 20 s, or five in 30 s, mean that the listener looks for something else. The DJ then says nothing and plays up to 8 songs from as many sources. A song that is heard for 30 s ends the search, and the next set, that song's radio, takes the place of the others.
   These skips change no score.
+- **Good finds** (`findsDueAt:` in `SGDJTaste.m`, `findToBring` in `VitrineDJ.x`): a song that the DJ brought from New, Mix, Popular, Radio or the best of the year, that was not heard of before in the history file, and that played to its end, comes back as the first song of a Familiar set, and the introduction says that the DJ played it before.
+  The first time is 5 days later at the earliest, the second and last 14 days after that. One that was not heard for 60 days is given up. One skip ends it, a quick one or one in a search too, and so does whatever is written down that shows that the listener knows the song: a like, a playlist, the queue, a play or a request of their own,
+  a play in Listening stats, or a place in a Familiar list. The Familiar lists are read after the first set for this, and until all of them are, none comes back. Those that came back once go first, then the newest. The first song of a song's own radio is no find, and neither is a song that ended after three others without a touch. A set has one at most, and a set that was asked for has none. None comes back while Learn from what I play is off or after "Not me tonight"; a set that waited is then picked anew, but one that is in the queue plays. How it ended says nothing about the Familiar list of that set. All of it is read from the history file; nothing else is stored.
 
 ### Which songs play
 
@@ -1938,10 +1948,10 @@ Special cases:
 
 ### More, less, back, and not me
 
-The heading "DJ" at the top of the player is a button. Under it is one line that says why the set was picked, and a tap opens a menu.
+The heading "DJ" at the top of the player is a button: a small chevron after the name says so, and a tap opens a menu. The heading is one line, as the ordinary one is.
 
 - **The reason** follows from the source of the set (`SGDJReason` in `SGDJLines.m`), such as "More like Queen", "New picks for you, from Discover Weekly" or
-  "You asked for rainy day jazz". It never says "Mix". A long one is cut off on the player and stands in full at the top of the menu. It is there with DJ voice off
+  "You asked for rainy day jazz". It never says "Mix". It stands at the top of the menu, on as many lines as it needs, and VoiceOver reads it with the heading. Until 2026-12-24 it was also a second line under the heading, cut off there when it was long. It is there with DJ voice off
   too, but not while a song from the listener's own queue plays.
 - **More like this:** the next 3 sets that begin within 2 hours lean towards the set. They come from the same source while it has songs, then from the radio made from it, then from another source of its kind. A banner says so, and what plays goes on.
   Of a request for songs like another one, the sets lean towards the radio of that song or artist. Of any other request the menu does not offer it, since no source is like it.
@@ -1949,6 +1959,8 @@ The heading "DJ" at the top of the player is a button. Under it is one line that
 - The newest tap on a kind counts. A tap changes no score of a source, a song or an artist. The last 100 are kept under `taps` in the DJ's memory: `at` (Unix seconds), `more`, `source`, and when known `kind` (`SGDJKind`), `seed`, and `guest` for one made during "Not me tonight".
 - **Previous set** plays the set before from its start, without an introduction. Each further tap goes back one more, up to the last 10 sets, also after a relaunch, but not to a set of another account.
   It is a new session, as after a press of the DJ button, so the listener's queue is kept in the same way. The set that was ready plays after it.
+- **Back to Rumours:** for 5 minutes after the DJ cut something off, the menu goes back to that album, playlist or podcast, at the same song and second, which it shows below the name (`keepPlace` in `VitrineDJ.x`; `SGPlace` of "Go back" does it). "Previous set" stays below it when there is one.
+  A shuffled playlist goes on with the same song, and what follows is shuffled anew. There is no such row for a song that the listener queued, autoplay, a radio or a search, as Spotify cannot start those again, nor when the DJ started during an ad or in a Jam. What was paused counts as cut off too. It goes when other music plays or another account signs in. More sets within the 5 minutes change nothing.
 - **Stop after this set:** the set plays to its end, then the songs the listener has queued, those of before the DJ started too, and then the music stops. A set that was ready is thrown away, and one that was in the queue already is taken out, unless it began meanwhile, or is what a search has found: then that one is the last. When Spotify refuses, it is tried again at the next song (`end:` in `SGDJShow.m`, `leave:in:done:` in `SGDJKeeper.m`).
   The menu has a check mark while it holds, and a second tap ends it. So do "More like this", the DJ button, a request, "Previous set", other music and closing Spotify. Two skips in a request's last set bring nothing else. When the listener plays the session again after its end, the DJ goes on.
 - **Not me tonight** is for when someone else picks the music. Until 6:00 the songs that play do not count for the DJ: not for the most played songs, "I see you've been listening to", the radios or the scores of the sources. It is in the menu, with a check mark while it is on, and on the
@@ -2034,7 +2046,8 @@ First up, {song} by {artist}." The other songs are not introduced. DJ voice is a
   `AIDJPredicatesImpl` has to say that the DJ plays, and `CompositeJumpable` that there is another set to go to. The mod makes these
   answer yes while Vitrine DJ plays.
 - **The labels:** the player's heading reads "DJ", as with Spotify's DJ. For the mod's songs Spotify leaves it empty or writes "Queue",
-  so the mod hides it and draws a heading in the same place, with the reason and the menu (above). That button was not seen in Spotify yet (2026-12-23): its place comes from the ordinary player, whose row is 48 pt high. The sheet's greeting is replaced too, because Spotify's names a voice of its
+  so the mod hides it and draws a heading in the same place, with the menu (above). A tap counts 160 pt wide in the whole row of 48 pt. In the redesign `PlayerHeader.x` puts the name level with the ordinary one, under the grabber, and a tap counts 44 pt high, 14 of them below the row. The text grows up to the size XXXL.
+  `harness/player` checks both looks (`dj`). The sheet's greeting is replaced too, because Spotify's names a voice of its
   own ("DJ X").
 - **Starting:** the row in Your Library and the sheet both make Spotify send a message to play the DJ's playlist
   (`PlaylistPlayService` `Play`, through `SPTEsperantoCosmosTransport`). The mod answers that message itself and starts a set. Spotify
