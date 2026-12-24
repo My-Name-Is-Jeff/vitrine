@@ -91,8 +91,7 @@ runs the source checks first, and every pull request runs both. An error names w
 | A name that the iOS 26 SDK lacks (GitHub builds with it) is declared in the file that uses it, behind its `@available` | `scripts/check-sdk.sh`, on a Mac with the macOS 26 SDK in its Command Line Tools; not for Swift. Else only the build job of a pull request |
 | A harness builds after a change to the sources it compiles | `scripts/check-harnesses.sh` |
 | An alert after a file or photo picker waits for the picker: `SGShowNotice` or `SGPresentAfterMenu` | nothing |
-| An answer that comes late is dropped when the song, page or account it was asked for is gone | nothing |
-| A failed request is not kept or shown as "nothing found" | nothing |
+| An answer that comes late is dropped when the song, page or account it was asked for is gone, and a failed request is not kept or shown as "nothing found" | `SGAsk` (`Core/SGAsked.h`) does both, for what its question names: ask through it, with `SGAccount()` in the question where the answer is the account's. Nothing for a request made without it |
 | What saves only when Spotify ends or leaves the front saves at `SGWillRestartNotification` too (a restart from the settings sends neither), and has it on disk when its observer returns | `harness/restart/` for the files it builds |
 | Many cells are not hidden with a height of 0, since the list then builds them all at once: take them out of the data | nothing |
 
