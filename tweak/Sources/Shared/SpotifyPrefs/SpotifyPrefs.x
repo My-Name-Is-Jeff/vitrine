@@ -7,7 +7,8 @@
 #import "Shared/Lossless/SGLossless.h"
 #import "SpotifyPrefs.h"
 
-static __weak SPTPreferences *sg_preferences, *sg_loaded;
+static __weak SPTPreferences *sg_preferences;
+static __weak SPTPreferences *sg_loaded;
 
 SPTPreferences *SGSpotifyPreferences(void) {
     SPTPreferences *preferences = sg_preferences;
@@ -47,7 +48,7 @@ static void reconcileWhenLoaded(void) {
     SGSpotifyReadBlends();
     // Lowered when Spotify last quit, and lossless is off now: nothing else would put it back.
     if (!SGHidden(SGKeyLossless)) SGLosslessLowerQuality(NO);
-    dispatch_async(dispatch_get_main_queue(), ^{ SGAutoMixReconcile(); });   // it reads them only when its switch was flipped before
+    SGAutoMixReconcile();   // it reads them only when its switch was flipped before
 }
 
 %hook _TtC31Preferences_CorePreferencesImpl28SPTPreferencesImplementation

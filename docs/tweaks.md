@@ -16,7 +16,7 @@
                                 (SGModRow.looks), a preview pinned over the rows), SGPageStyle (the system
                                 Settings look), SGRestartBar (the bar that counts what waits for a restart), SGGlowSwitch
                                 (and SGGlowRing, its rainbow, for other views),
-                                SGMarquee (a title that glides side to side when it is too long, for every layer)
+                                SGMarquee (a title that scrolls round as iOS's do when it is too long, for every layer)
     tweak/Sources/Shared/       what works the same with either look, see Layers below
     tweak/Sources/Native/       tweaks on Spotify's own screens, running only while Redesigned UI is off
     tweak/Sources/Redesigned/   the redesign, running only while Redesigned UI is on
@@ -38,7 +38,7 @@
                                 check`), check-harnesses.sh (runs the harnesses that run on the Mac; --apps builds the simulator ones), check-layers.sh (the one-way imports between layers),
                                 check-traps.sh (the known traps of AGENTS.md a script can see), check-clover.py (what
                                 Clover looks up in the tweak is there; --clover builds only), check-settings.py (each list
-                                or dictionary setting has its place in an export), check-languages.py
+                                or dictionary setting has its place in an export), check-mistakes.py and check-change.py (mistakes made more than once), check-languages.py
                                 (checks that the translation tables hold the same English lines), phone.py (the
                                 phone driver's client, see Diagnostics); tests/, C tests of plain C code that build
                                 without Theos or a Mac (scripts/tests/shim stands in for the Accelerate calls)
@@ -127,8 +127,9 @@ Shared:
     AdBlock/      EeveeSpotify's ad blocking: the ad and upsell services silenced (AdServices.x), ad components out of the
                   Hub JSON (AdHubs.x) and the feeds (Feeds.m, by the identifiers in a section and never its titles), Premium pop-ups dropped (AdPopups.x), and the responses
                   rewritten on the way in (AdNetwork.x, Premium.m over the protobuf walker in Protobuf.m; the account requests it
-                  holds back go through while nobody is signed in and for 30 s after, checked by harness/ad-network/), with crossfade
-                  and automix switched on in the player core, the core and Settings both kept on the audio.crossfade
+                  holds back go through while nobody is signed in and for 30 s after, checked by harness/ad-network/). The core's ad
+                  config gets a valid answer with no ad slots, since the core asks again and again after an empty one, and the ad
+                  tracking it saved to send again is dropped at launch. Crossfade and automix are switched on in the player core, the core and Settings both kept on the audio.crossfade
                   prefs rather than the account's Playback Settings, and crossfade's switch kept in step with its
                   slider (Crossfade.x). The same rewrite switches music videos on: the core plays them without its
                   Premium check and the player draws Switch to video (the chip on 9.1.78 on the Simulator, the
@@ -289,7 +290,10 @@ Shared:
                   its own under the same id 0.1 s after it starts; once they have stood for 0.5 s the lyrics are asked
                   for again under those (SGLyricsPlaying). Spotify's own page reads its lyrics once, so for a track that has
                   just begun its answer waits that 0.5 s (SGLyricsFetchForPage). The player's card-loading timeout flag is forced to its 5 s maximum while a
-                  source is on. In the redesign, with a translation language chosen, lines kept for the lyrics view with
+                  source is on. A music video is a track of its own with a length of its own. Spotify gives its lyrics without
+                  times and Musixmatch gives the song's, so Musixmatch's times are kept only when the two lengths are
+                  within 2 s; a video nothing has timed lyrics for shows its song's, by the same rule and without times when the
+                  player has not told the song's length (KaraokeSource.x). In the redesign, with a translation language chosen, lines kept for the lyrics view with
                   no translation of their own take Musixmatch's community translations (Musixmatch.m), whichever
                   source won, Spotify's own included: matched by the line's folded text, as copies kept in place of the
                   lines (KaraokeSource.x), which the view picks up. They are saved in Lyrics/Translations for the last language asked
@@ -412,7 +416,7 @@ Shared:
     LyricsPiP/    the song's lyrics in the system's Picture in Picture window, over other apps, under either look
                   (LyricsPiP.h). Started and closed from the player's ⋯
                   (PlayerMenu.m, and a row in SpeedPitchMenu.x's block where the sheet itself shows), offered only for a
-                  song with timed lyrics and no video. Start by itself (spotifyglass.lyricsPiP.auto, off) starts it when
+                  song with timed lyrics. Start by itself (spotifyglass.lyricsPiP.auto, off) starts it when
                   Spotify is left with the lyrics open: a window is held ready for that from the first play, through any
                   pause, with nothing running. However it was started, it closes when Spotify comes back to
                   the front. One started from the menu stays when Spotify was in front all along and only the phone was
@@ -427,8 +431,9 @@ Shared:
                   while the song is paused, has no timed lyrics, or the window is stowed away or the phone locked. Play
                   and pause go to Spotify's player, a turn of the main queue late: the close button says pause too, and the song
                   is to play on. A skip goes about as far as its button says, to the start of the
-                  line there. It touches neither the audio session nor the now playing info. A music video has the
-                  window first: it closes this one while Spotify is in front (SGPlayerVideoShowing, VideoPiP.x). An ad,
+                  line there. It touches neither the audio session nor the now playing info. A window that is up
+                  stays when the song is switched to its music video; none is held ready over a video, whose own window
+                  comes up as Spotify is left (SGPlayerVideoShowing, VideoPiP.x). An ad,
                   an episode, a song without lyrics and one without timing each say so. A song whose lyrics are not in and
                   not being looked for is asked for every 5 s while the window is seen and the song plays. What a line shows with it is the
                   lyrics' own setting; the Lyrics page's Lyrics in Picture in Picture page has the shape, background and
@@ -534,7 +539,7 @@ Shared:
                   of the page and stays in it closed, below the screen: whenever the page and not the
                   player itself brings it up, its place says whether it is open), what the player is doing read through
                   one hook for every feature that wants it (PlayerState.x), the last track played for the settings
-                  pages' previews to show when nothing plays (SGLastTrack.m), Spotify's own now playing bar asked for as soon
+                  pages' previews to show when nothing plays (SGLastTrack.m, not after another account signed in), Spotify's own now playing bar asked for as soon
                   as the main screen is up and the player has a song, which Spotify does some 2 s later at launch
                   (BarAtLaunch.x: nothing is stored or drawn, and it asks once), the lock screen widget's flags, and in the
                   more button's menu Speed and pitch: both done to Spotify's audio by Apple's time and pitch unit, put
@@ -653,7 +658,8 @@ Shared:
                   Rewind after a pause (EpisodeStep.m, spotifyglass.episodeStep, on until switched off; its row is under Trim
                   silence): an episode (audiobook chapters too) starts 5 s earlier after 5 minutes, 10 s after an hour and
                   15 s after six. The last episode that stopped, its second and the time are stored
-                  (spotifyglass.episodePause), so it holds after a restart and with songs in between; it counts once,
+                  (spotifyglass.episodePause, with the account's hash: another account does not get it), so it holds after a
+                  restart and with songs in between; it counts once,
                   half a second into the play, as Spotify reports a paused video episode as playing for a moment. No step
                   after a seek during the pause, on another Connect device, or where the episode starts earlier by itself
                   (Spotify's core has audiobook_enable_smart_resumption, set by its server). SponsorBlock and End of chapter
@@ -772,8 +778,9 @@ Shared:
                   is active (SGSingLoader.m), on any iPhone with iOS 18, a CPU copy first and warmed, only with 1 GB left to the
                   process (0.4 GB for Light and Instruments, and 1.6 or 0.65 GB beside a load still out, Combined wanting both its models' room; no floor on the iPhone's memory: both copies warm add 0.1 GB of footprint), then on Automatic, where the iPhone has a
                   Neural Engine, a Neural Engine copy of the same model beside it, which takes every window once it is
-                  in, in the background too, each load with a deadline and kept a minute after the mic goes off; the
-                  Neural Engine copy loads only with 0.5 GB left to the process (0.25 GB for Light and Instruments), its first load after every install
+                  in, in the background too, one load of each copy at a time and each with a deadline, kept a minute after the mic goes off; the
+                  Neural Engine copy loads only with 0.5 GB left to the process (0.25 GB for Light and Instruments), looked at again at
+                  each return to Spotify, its first load after every install
                   compiling it for up to ten minutes while Karaoke runs on the CPU (while it loads, the CPU's falling
                   behind spends none of the 8 s after which Karaoke gives a song up, nor counts toward its three in a
                   row), unless Prepare after updates (on by default) compiled it already: with the model in and the mic off, 15 s after
@@ -853,7 +860,7 @@ Shared:
                   about 2.5 MB for four minutes. SGSingMasks.m finds the place in the song by the print, to the sample,
                   within 3 s of Spotify's position, and gives nothing where the sound does not match it, so another
                   recording under the same track, or a crossfade, goes to the model. Each window looks there first, and the
-                  model runs for the gaps only, which are kept in turn. The model is loaded only when sound that is not kept
+                  model runs for the gaps only, which are kept in turn. A window of silence is kept as silence without a run. The model is loaded only when sound that is not kept
                   comes within 25 s, and let go once none does for 60 s; as Spotify leaves the front it is loaded unless the
                   song is kept and the queue's last, since no load starts in the background. Written every 40 s of new song,
                   at a pause and as Spotify leaves the front, at QOS_CLASS_UTILITY; a damaged end is cut off; past 500 MB
@@ -899,7 +906,8 @@ Shared:
                   sheet teaches one's own nod and shake, five of each after a tone, a ring showing the head live (a dot
                   that moves with it, ticks lighting toward where it went; SGHeadMotionListen) and five dots counting
                   what landed, with Redo last; the threshold kept is the one that fires on all five but one at least, the nod
-                  stored before the shakes begin, so Cancel keeps it. Forget shows only while something is learned.
+                  stored before the shakes begin, so Cancel keeps it. Leaving Spotify stops the lesson, and Try again starts the
+                  gesture over. Forget shows only while something is learned.
                   The one CMHeadphoneMotionManager is lent to other features
                   (SGHeadMotionListen: the stage), and runs for them with the switch off, the detector then
                   unfed. The detector is
@@ -978,7 +986,10 @@ Shared:
                   unicast to each receiver's port 5353 instead, and each answer is passed to Spotify's socket over
                   loopback with recvfrom reporting the receiver as its source. Spotify asks the same question from four
                   sockets, two for each address family, every two seconds or so; it is relayed once every 3 s for each
-                  family (on a busy Wi-Fi with 21 receivers, 124 rounds a minute became 31), and a new question goes at once. No setting. Tested on the Mac against
+                  family (on a busy Wi-Fi with 21 receivers, 124 rounds a minute became 31), and a new question goes at once. In the
+                  background it is relayed once a minute, and never with no receiver known; a failed Bonjour browse, which is
+                  what a denied Local Network permission gives, is tried again five times in a minute and a half and then when
+                  Spotify next comes to the front. No setting. Tested on the Mac against
                   harness/connect/
     AppIcon/      the home screen icon, picked on the Appearance page from the alternate icons the IPA carries
                   (Vitrine's, which pipeline.sh adds from icons/, EeveeSpotify's with
@@ -1221,7 +1232,9 @@ Redesigned:
                   The title and the artist are in the Music app's type (PlayerTitle.x): SF 20 semibold over 20 regular,
                   the artist in a light tint of the player's color, and 17 over 15 beside the lyrics' cover. The type goes
                   onto the label inside each of Spotify's marquees right after Spotify writes it and before it measures it,
-                  so its height, glide and fade follow; beside the lyrics' cover a mask ends the line sooner than the glide knows. The styles keep their own type.
+                  so its height follows. Spotify's label then stays at alpha 0, its fade mask off, and an SGMarqueeLabel draws the line
+                  in the marquee's place, since Spotify's glides to the end and back; beside the lyrics' cover it is given the room
+                  the row has there (SGRPlayerTitleRoom). The styles keep their own type.
                   An explicit song's badge stands after the title in the artist's tint, and the title's window ends before it;
                   Spotify's own badge goes to alpha 0. Beside a Jam or a speed badge it stays Spotify's, before the artist.
                   Checked against harness/player/ (`title`).
@@ -1282,7 +1295,10 @@ Redesigned:
                   for each cover, off the main thread. With Standard no hook of
                   LookPages.x is installed
     Lyrics/       the full screen lyrics page on glass with Apple Music style lyrics over it, always on (SGRKaraokeView,
-                  which the player shows in itself too, Player/PlayerLyrics.x, where with Hide the controls set to
+                  which the player shows in itself too, Player/PlayerLyrics.x; over a music video the small cover before
+                  the title grows into the thumbnail and the video fades out where it is, plays on unseen, and is back as
+                  the lyrics close; Player/PlayerCards.x makes that player as high as the screen, since Spotify makes it
+                  only as high as its parts for the cards to follow. In the player, with Hide the controls set to
                   Everything, everything else -- the header row, the thumbnail, the title row and the controls --
                   fades a few seconds after the last touch and the lines take the whole safe area until a tap where
                   the rest was or a scroll back; set
@@ -2292,7 +2308,10 @@ build, release, install and flags take the one IPA in `ipa/`. With several there
 IPA="ipa/Spotify 9.2.10.ipa"`.
 
 tweak/Makefile runs the source checks (`scripts/check.sh sources`: check-layers.sh, see Layers, check-traps.sh,
-check-settings.py and check-languages.py) before every build. `make check` runs them and the C tests.
+check-settings.py, check-languages.py and check-mistakes.py) before every build. `make check` runs them, check-change.py and the tests.
+check-mistakes.py fails on five mistakes that were made here again and again, for cases that are not in scripts/known-mistakes.txt:
+an ivar read through nil, text that skips `SGL`, a layout that ignores right to left, a repeating timer that does not say why, and an account's data kept without
+the account. check-change.py compares with main: it fails when that list has something new, and warns when a function changed in one of two copies only.
 check-traps.sh fails on the known traps of AGENTS.md that a script can see in the source, Diagnostics/ left
 out: an observer on the main queue for a notification other than a UIApplication…Notification, a repeating
 NSTimer with no tolerance set within 15 lines or a repeating dispatch timer with no leeway, alloc/init sent
@@ -2346,8 +2365,9 @@ loopback without a CORS preflight the server never grants (`curl -H 'X-Phone-Dri
 carry FLEX; `make release` and the release workflow's build leave it out, and it starts only when FLEX is
 there.
 
-`scripts/phone.py` is the client. It uses whatever already answers on 127.0.0.1:8085 or starts iproxy and
-leaves it running:
+`scripts/phone.py` is the client. For the phone it uses the iproxy that is running on 127.0.0.1:8085, or starts one and
+leaves it running. A simulator is driven by its own port, `PHONE_PORT=8086` (`scripts/sim-build.sh`): for any port but 8085
+no tunnel to the phone is opened, and a command stops when no simulator answers there.
 
     scripts/phone.py tree | state | log [--since N]
     scripts/phone.py find --class UILabel

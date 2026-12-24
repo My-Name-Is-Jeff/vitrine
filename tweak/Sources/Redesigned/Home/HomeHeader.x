@@ -1012,6 +1012,25 @@ static void layoutTint(UIView *view) {
     }
 }
 
+// A chip can carry a moving picture (Wrapped's, each December). Rive draws it 60 times a second as long as the chip is in
+// the window, whatever its alpha and with the player over it, so among chips that never show it is put to rest.
+@protocol SGRRivePlayer
+- (void)pause;
+@end
+@protocol SGRRivePicture
+- (id<SGRRivePlayer>)playerDelegate;
+- (void)setPaused:(BOOL)paused;   // MTKView's own ticks
+@end
+
+static void restChips(void) {
+    Class picture = NSClassFromString(@"RiveRuntime.RiveView");
+    SGForEachView(sg_stack, ^(UIView *v) {
+        if (![v isKindOfClass:picture]) return;
+        [((id<SGRRivePicture>)v).playerDelegate pause];
+        [(id<SGRRivePicture>)v setPaused:YES];
+    });
+}
+
 static BOOL findHeader(UIView *view) {
     if (sg_stack && [sg_stack isDescendantOfView:view]) return YES;
     for (UIView *wrapper in view.subviews) {
@@ -1023,6 +1042,7 @@ static BOOL findHeader(UIView *view) {
         if ([sub isKindOfClass:UIStackView.class]) sg_stack = (UIStackView *)sub;
     }
     sg_header = header;
+    restChips();
     if (sg_stack) return YES;
     static dispatch_once_t once;
     dispatch_once(&once, ^{ SGLog(@"redesign home: header stack not found, header left as Spotify's"); });
@@ -1115,7 +1135,8 @@ static BOOL scheduleFridayContentEvent(UIView *source) {
     if (!page || !root.window || ![page isDescendantOfView:root]) return NO;
     if (objc_getAssociatedObject(page, &kFridayEventPendingKey)) return YES;
     objc_setAssociatedObject(page, &kFridayEventPendingKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    __weak UIView *weakPage = page, *weakRoot = root;
+    __weak UIView *weakPage = page;
+    __weak UIView *weakRoot = root;
     dispatch_async(dispatch_get_main_queue(), ^{
         UIView *current = weakPage, *host = weakRoot;
         if (!current) return;
@@ -1604,6 +1625,17 @@ static void feedLaidOut(UIViewController *page) {
 %end
 %end
 
+// 9.1.90 has no Rive.
+%group HomeMovingChips
+%hook _TtC11RiveRuntime13RiveViewModel
+- (void)playerWithPlayedWithModel:(id)model {
+    %orig;
+    // Rive reports a start from inside it.
+    dispatch_async(dispatch_get_main_queue(), ^{ restChips(); });
+}
+%end
+%end
+
 %hook _TtC19Home_FunkisPageImpl20FunkisViewController
 - (void)viewDidLayoutSubviews {
     %orig;
@@ -1627,6 +1659,7 @@ static void feedLaidOut(UIViewController *page) {
     if (!SGRedesignedUI()) return;
     %init;
     if (objc_getClass("_TtC16Home_EvoPageImpl39HomeIAEvoLoadableResourceViewController")) %init(HomeIA);
+    if (objc_getClass("_TtC11RiveRuntime13RiveViewModel")) %init(HomeMovingChips);
     sg_followsPlayer = SGRHomeLook() && SGHidden(SGRKeyHomePlayingColour);
     if (sg_followsPlayer) {
         [NSNotificationCenter.defaultCenter addObserverForName:SGRPlayingColourDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
