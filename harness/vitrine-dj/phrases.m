@@ -33,7 +33,7 @@ int DJPhraseChecks(void) {
         @"pt": @[@[@"algo novo", @"new"], @[@"toca uma música que eu não conheço", @"new"], @[@"músicas que eu conheço", @"familiar"], @[@"as mais tocadas", @"popular"], @[@"toca uma música", @"anything"], @[@"músicas curtidas", @"liked"],
                  @[@"algo assim", @"this"], @[@"algo parecido com essa música", @"this"], @[@"funk sem Anitta", @"funk without Anitta"], @[@"tudo menos sertanejo", @"anything without sertanejo"], @[@"algo mais calmo", @"more calmo"], @[@"mais animada", @"more animada"],
                  @[@"músicas da Anitta", @"Anitta"], @[@"algo tipo Coldplay", @"like Coldplay"], @[@"toca um pouco de samba, por favor", @"samba"], @[@"jazz sem voz", @"jazz instrumental"], @[@"coloca Hello na fila", @"queue Hello"], @[@"coloca essa música na fila", @"queue again"],
-                 @[@"Oi, toca samba", @"samba"], @[@"uma música da Anitta", @"Anitta"], @[@"toca uma do Djavan", @"Djavan"], @[@"toca a Anitta", @"Anitta"], @[@"toca o Djavan", @"Djavan"], @[@"toca o que está em alta", @"popular"], @[@"músicas que eu gosto", @"liked"], @[@"toca Hello depois", @"queue Hello"], @[@"não quero Drake", @"without Drake"], @[@"não toca funk", @"without funk"], @[@"por amor", @"mood por amor"]],
+                 @[@"Oi, toca samba", @"samba"], @[@"uma música da Anitta", @"Anitta"], @[@"toca uma do Djavan", @"Djavan"], @[@"toca a Anitta", @"Anitta"], @[@"toca o Djavan", @"Djavan"], @[@"toca o que está em alta", @"popular"], @[@"músicas que eu gosto", @"liked"], @[@"toca Hello depois", @"queue Hello"], @[@"não quero Drake", @"without Drake"], @[@"não toca funk", @"without funk"], @[@"por amor", @"por amor"]],
         @"fr": @[@[@"quelque chose de nouveau", @"new"], @[@"mets-moi de la nouvelle musique", @"new"], @[@"des chansons que je connais", @"familiar"], @[@"les tubes du moment", @"popular"], @[@"mets de la musique", @"anything"], @[@"mes titres likés", @"liked"],
                  @[@"quelque chose comme ça", @"this"], @[@"encore des chansons comme celle de Stromae", @"like celle de Stromae"], @[@"du rap sans Booba", @"rap without Booba"], @[@"tout sauf du rap", @"anything without du rap"], @[@"pas de Drake", @"without Drake"],
                  @[@"plus calme", @"more calme"], @[@"quelque chose de plus rythmé", @"more rythmé"], @[@"des chansons de Stromae", @"Stromae"], @[@"chansons d’Angèle", @"Angèle"], @[@"dans le style de Daft Punk", @"like Daft Punk"], @[@"tu peux mettre du jazz s’il te plaît", @"jazz"],
@@ -62,6 +62,13 @@ int DJPhraseChecks(void) {
             else printf("      \"%s\" wants %s, got %s\n", one[0].UTF8String, one[1].UTF8String, got.UTF8String);
         }
         CHECK(right == all[language].count, "%lu of %lu requests in %s are understood", (unsigned long)right, (unsigned long)all[language].count, language.UTF8String);
+    }
+    // Names on their own, which no language may take apart.
+    NSDictionary<NSString *, NSArray<NSString *> *> *names = @{@"es": @[@"Hello", @"La Ley", @"Los Rodríguez", @"Despacito", @"Luis Miguel"], @"pt": @[@"Djavan", @"Legião Urbana", @"Os Mutantes", @"Garota de Ipanema"], @"fr": @[@"Dessert", @"Sanson", @"Daft Punk", @"Stromae", @"Édith Piaf"],
+        @"de": @[@"Rammstein", @"Peter Fox", @"Die Ärzte", @"Kraftwerk", @"Nena"], @"it": @[@"Mina", @"Måneskin", @"Laura Pausini", @"Volare"], @"ja": @[@"YOASOBI", @"あいみょん", @"米津玄師", @"宇多田ヒカル"]};
+    for (NSString *language in names) for (NSString *name in names[language]) {
+        SGDJRequest *r = SGDJReadIn(name, @[language, @"en"]);
+        CHECK([r.words isEqualToString:name] && !r.without && !r.like && !r.kind && !r.mood && !r.queue, "\"%s\" stays a name in %s", name.UTF8String, language.UTF8String);
     }
     NSArray *spanish = @[@"es-MX", @"en-US"];
     CHECK([SGDJReadIn(@"Sin Bandera", spanish).title isEqualToString:@"Sin Bandera"] && [SGDJReadIn(@"pon Sin Ti", spanish).title isEqualToString:@"Sin Ti"], "a name that begins like a request is looked up as one first");
