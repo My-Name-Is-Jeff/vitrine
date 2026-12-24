@@ -16,6 +16,7 @@
 #import "Shared/Navigation/StockTabs.h"
 #import "Shared/Haptics/Haptics.h"
 #import "TabBarColor.h"
+#import <UIKit/UIGestureRecognizerSubclass.h>
 #import <objc/message.h>
 
 // UITab is iOS 18's, and so is Spotify's container: nothing here runs without that class. What is newer is asked for.
@@ -29,12 +30,22 @@ static __weak SGRNativeTabBarContainer *sg_container;
 static NSArray<UITab *> *sg_stockTabs;                       // Spotify's, in Spotify's order
 static NSMutableDictionary<NSString *, UITab *> *sg_ownTabs; // the mod's own, by entry
 static NSString *sg_stockProminent;
-static BOOL sg_applying, sg_holding, sg_leaving;
+static BOOL sg_started, sg_applying, sg_leaving;
 
 static char kIdentKey, kTitleKey, kImageKey, kSelectedImageKey, kEntryKey, kHoldKey, kGlassKey;
 
 BOOL SGRSystemTabBarOn(void) {
     return sg_container != nil;
+}
+
+// Spotify makes the bar again for another login: nothing of the last one's holds for it.
+static void adopt(SGRNativeTabBarContainer *container) {
+    if (container == sg_container) return;
+    sg_container = container;
+    sg_stockTabs = nil;
+    sg_ownTabs = nil;
+    sg_stockProminent = nil;
+    sg_started = sg_leaving = NO;
 }
 
 #pragma mark - the tabs
@@ -49,6 +60,16 @@ static UIView *buttonOf(UITab *tab) {
 
 static NSString *identOf(UITab *tab) {
     return objc_getAssociatedObject(tab, &kIdentKey);
+}
+
+// Whether the app can stand on the tab. The mod's own open a link, and Create a menu.
+static BOOL hasPage(UITab *tab) {
+    return [sg_stockTabs containsObject:tab] && ![identOf(tab) isEqualToString:@"tab:create"];
+}
+
+static UITab *firstPage(NSArray<UITab *> *tabs) {
+    for (UITab *tab in tabs) if (hasPage(tab)) return tab;
+    return nil;
 }
 
 static UITab *stockTab(NSString *ident) {
@@ -129,12 +150,13 @@ static NSArray<UITab *> *composedTabs(UITab *open, NSString **prominent) {
         [tabs addObject:apart];
     }
     *prominent = apart ? apart.identifier : sg_stockProminent;
-    BOOL shown = apart != nil;
-    for (UITab *tab in tabs) if (![entries[identOf(tab)][SGRNavbarHidden] boolValue]) shown = YES;
+    // One of Spotify's pages stays, hidden or not: without it the app would have nothing to start on.
+    UITab *kept = apart && hasPage(apart) ? apart : nil;
+    if (!kept) for (UITab *tab in tabs) if (hasPage(tab) && ![entries[identOf(tab)][SGRNavbarHidden] boolValue]) kept = kept ?: tab;
+    if (!kept) kept = firstPage(tabs.array);
     for (UITab *tab in sg_stockTabs) {
         NSDictionary *entry = entries[identOf(tab)] ?: @{SGRNavbarID: identOf(tab)};
-        // A bar with nothing on it would strand whoever emptied it.
-        if (shown && tab != apart && [entry[SGRNavbarHidden] boolValue]) {
+        if (tab != kept && tab != apart && [entry[SGRNavbarHidden] boolValue]) {
             if (tab == open) sg_leaving = YES;
             else [tabs removeObject:tab];
         }
@@ -163,12 +185,13 @@ void SGRRefreshSystemTabBar(void) {
     if (!container || !sg_stockTabs) return;
     NSString *prominent = nil;
     sg_leaving = NO;
-    // Before the first of these the app has no page yet, and starts on the first tab that is shown.
-    static BOOL started;
-    NSArray<UITab *> *tabs = composedTabs(started ? container.selectedTab : nil, &prominent);
-    started = YES;
+    // Before the first of these the app has no page yet, and starts on the first page that is shown.
+    NSArray<UITab *> *tabs = composedTabs(sg_started ? container.selectedTab : nil, &prominent);
+    sg_started = YES;
     sg_applying = YES;
     putTabs(container, tabs);
+    UITab *open = container.selectedTab;
+    if (!open || !hasPage(open) || ![tabs containsObject:open]) container.selectedTab = firstPage(tabs);
     if (@available(iOS 27.0, *)) if (prominent != container.prominentTabIdentifier && ![prominent isEqualToString:container.prominentTabIdentifier]) container.prominentTabIdentifier = prominent;
     sg_applying = NO;
     [container.view setNeedsLayout];
@@ -192,7 +215,9 @@ static void openStockTab(SGRNativeTabBarContainer *container, UITab *tab) {
     [container tabBarController:container didSelectTab:tab previousTab:was];
 }
 
-static void openTab(SGRNativeTabBarContainer *container, UITab *tab) {
+static void openTab(SGRNativeTabBarContainer *container, UITab *tab, BOOL tapped) {
+    // Create opens a menu, not a tab.
+    if (tapped && tab != container.selectedTab && ![identOf(tab) isEqualToString:@"tab:create"]) SGPlayTabFeedback();
     NSDictionary *entry = objc_getAssociatedObject(tab, &kEntryKey);
     if (entry) SGRNavbarOpenEntry(entry);
     else openStockTab(container, tab);
@@ -209,7 +234,26 @@ static UITab *tabAt(SGRNativeTabBarContainer *container, UIGestureRecognizer *to
 @interface SGRSystemTabHold : UILongPressGestureRecognizer <UIGestureRecognizerDelegate>
 @end
 
-@implementation SGRSystemTabHold
+// The finger of the last hold. The bar picks the tab under it as it lifts, which is not a tap. The finger is asked and not the
+// recognizer: UIKit can drop the button, and the hold with it, as the page of the hold opens.
+static UITouch *sg_finger;
+
+static BOOL holding(void) {
+    if (!sg_finger) return NO;
+    BOOL lifted = sg_finger.phase == UITouchPhaseEnded || sg_finger.phase == UITouchPhaseCancelled;
+    if (!lifted || NSProcessInfo.processInfo.systemUptime - sg_finger.timestamp < 0.3) return YES;
+    sg_finger = nil;
+    return NO;
+}
+
+@implementation SGRSystemTabHold {
+    __weak UITouch *_finger;
+}
+
+- (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    [super touchesBegan:touches withEvent:event];
+    _finger = touches.anyObject;
+}
 
 - (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)recognizer {
     NSString *ident = sg_container ? identOf(tabAt(sg_container, recognizer)) : nil;
@@ -221,15 +265,11 @@ static UITab *tabAt(SGRNativeTabBarContainer *container, UIGestureRecognizer *to
 }
 
 - (void)held {
-    if (self.state == UIGestureRecognizerStateBegan) {
-        sg_holding = YES;
-        NSString *ident = identOf(tabAt(sg_container, self));
-        if ([ident isEqualToString:@"tab:home"]) SGOpenModSettings(sg_container.selectedViewController.view);
-        else SGTapHeld(ident);
-    } else if (self.state != UIGestureRecognizerStateChanged) {
-        // The bar picks the tab as the finger lifts, after this.
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ sg_holding = NO; });
-    }
+    if (self.state != UIGestureRecognizerStateBegan) return;
+    sg_finger = _finger;
+    NSString *ident = identOf(tabAt(sg_container, self));
+    if ([ident isEqualToString:@"tab:home"]) SGOpenModSettings(sg_container.selectedViewController.view);
+    else SGTapHeld(ident);
 }
 
 @end
@@ -290,7 +330,7 @@ static void colorPlatters(UITabBarController *container) {
 
 - (void)setTabs:(NSArray<UITab *> *)tabs {
     if (!sg_applying) {
-        sg_container = self;
+        adopt(self);
         rememberStock(tabs);
     }
     %orig;
@@ -298,7 +338,10 @@ static void colorPlatters(UITabBarController *container) {
 }
 
 - (void)setProminentTabIdentifier:(NSString *)ident {
-    if (!sg_applying) sg_stockProminent = [ident copy];
+    if (!sg_applying) {
+        adopt(self);
+        sg_stockProminent = [ident copy];
+    }
     %orig;
 }
 
@@ -306,15 +349,15 @@ static void colorPlatters(UITabBarController *container) {
     %orig;
     static dispatch_once_t once;
     dispatch_once(&once, ^{ SGRMigrateNavbarNames(); });
-    sg_container = self;
+    adopt(self);
     if (!sg_stockTabs) rememberStock(self.tabs);
-    if (@available(iOS 27.0, *)) sg_stockProminent = self.prominentTabIdentifier;
+    if (@available(iOS 27.0, *)) if (!sg_stockProminent) sg_stockProminent = self.prominentTabIdentifier;
     __weak SGRNativeTabBarContainer *weakSelf = self;
     SGBarTabOpen = ^BOOL(NSString *ident) {
         SGRNativeTabBarContainer *container = weakSelf;
         for (UITab *tab in container.tabs) {
             if (![identOf(tab) isEqualToString:ident]) continue;
-            openTab(container, tab);
+            openTab(container, tab, NO);
             return YES;
         }
         return NO;
@@ -343,20 +386,21 @@ static void colorPlatters(UITabBarController *container) {
 
 - (BOOL)tabBarController:(UITabBarController *)controller shouldSelectTab:(UITab *)tab {
     if (sg_applying) return %orig;
-    if (sg_holding) return NO;
+    if (holding()) return NO;
     __weak SGRNativeTabBarContainer *weakSelf = self;
-    if (SGTapWaits(identOf(tab), ^{ if (weakSelf) openTab(weakSelf, tab); }, nil)) return NO;
+    if (SGTapWaits(identOf(tab), ^{ if (weakSelf) openTab(weakSelf, tab, YES); }, nil)) return NO;
     if (objc_getAssociatedObject(tab, &kEntryKey)) {
-        openTab(self, tab);
+        openTab(self, tab, YES);
         return NO;
     }
     SGRNavbarForgetTap();
-    return %orig;
+    BOOL opens = %orig;
+    if (opens && tab != self.selectedTab) SGPlayTabFeedback();
+    return opens;
 }
 
 - (void)tabBarController:(UITabBarController *)controller didSelectTab:(UITab *)tab previousTab:(UITab *)previous {
     %orig;
-    if (tab != previous) SGPlayTabFeedback();
     if (sg_leaving) dispatch_async(dispatch_get_main_queue(), ^{ SGRRefreshSystemTabBar(); });
 }
 

@@ -1006,7 +1006,9 @@ static void orientationChanged(void) {
 %hook SPNavigationController
 - (void)pushViewController:(UIViewController *)page animated:(BOOL)animated {
     %orig;
-    if (!sg_window || !spotifyTurns() || ((UIViewController *)self).presentingViewController) return;
+    UIViewController *stack = (UIViewController *)self;
+    // A stack that is not on screen yet is a sheet being made: its first page is pushed as well.
+    if (!sg_window || !spotifyTurns() || !stack.viewIfLoaded.window || stack.presentingViewController) return;
     sg_shut = YES;
     SGRPlayerShowLandscape(NO);
 }

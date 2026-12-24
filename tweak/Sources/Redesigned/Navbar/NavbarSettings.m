@@ -79,11 +79,20 @@ static void appendTab(NSDictionary *tab) {
     SGRRefreshTabBar();
 }
 
-// The identities of Spotify's own tabs that stand in the split list: they leave the bar's list while they do.
-static NSSet<NSString *> *splitStockIDs(void) {
+static NSSet<NSString *> *stockIDsIn(NSArray<NSDictionary *> *split) {
     NSMutableSet<NSString *> *idents = [NSMutableSet set];
-    for (NSDictionary *entry in SGRNavbarSplit()) if (!entry[SGRNavbarURI] && entry[SGRNavbarID]) [idents addObject:entry[SGRNavbarID]];
+    for (NSDictionary *entry in split) if (!entry[SGRNavbarURI] && entry[SGRNavbarID]) [idents addObject:entry[SGRNavbarID]];
     return idents;
+}
+
+// The identities of Spotify's own tabs that stand in the split list.
+static NSSet<NSString *> *splitStockIDs(void) {
+    return stockIDsIn(SGRNavbarSplit());
+}
+
+// Those the bar sets apart, which leave its list: a bar with room for one leaves the others in the row.
+static NSSet<NSString *> *apartStockIDs(void) {
+    return stockIDsIn(SGRNavbarSplitShown());
 }
 
 // The tabs the bar shows, as the shared pages list them (BarTabs.h), with those only the split list has. With Custom tab
@@ -502,7 +511,7 @@ static NSArray<UITabBarItem *> *itemsFor(NSArray<NSDictionary *> *entries, BOOL 
     NSMutableArray<NSDictionary *> *shown = [NSMutableArray array];
     if (custom) for (NSDictionary *entry in entries) if (![entry[SGRNavbarHidden] boolValue]) [shown addObject:entry];
     if (!shown.count) [shown addObjectsFromArray:stockEntries()];
-    NSSet<NSString *> *splitStock = custom ? splitStockIDs() : nil;
+    NSSet<NSString *> *splitStock = custom ? apartStockIDs() : nil;
     NSMutableArray<NSDictionary *> *main = [NSMutableArray array], *apart = [NSMutableArray array];
     for (NSDictionary *entry in shown) if (![splitStock containsObject:entry[SGRNavbarID]]) [main addObject:entry];
     if (custom) [apart addObjectsFromArray:SGRNavbarSplitShown()];
@@ -905,7 +914,7 @@ static const CGFloat kLabelsSide = 16 - kPictureRing, kLabelsEdge = 11;   // the
     SGRTabCell *cell = [table dequeueReusableCellWithIdentifier:@"tab"] ?: [[SGRTabCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"tab"];
     NSDictionary *entry = _entries[(NSUInteger)path.row];
     BOOL hidden = [entry[SGRNavbarHidden] boolValue];
-    SGFillCell(cell, SGRNavbarShownTitle(entry), [splitStockIDs() containsObject:entry[SGRNavbarID]] ? SGL(@"Apart, on the right") : nil, hidden ? SGGrey() : nil, nil);
+    SGFillCell(cell, SGRNavbarShownTitle(entry), [apartStockIDs() containsObject:entry[SGRNavbarID]] ? SGL(@"Apart, on the right") : nil, hidden ? SGGrey() : nil, nil);
     UIListContentConfiguration *content = (UIListContentConfiguration *)cell.contentConfiguration;
     content.image = glyphFor(entry, NO);
     content.imageProperties.tintColor = hidden ? SGGrey() : UIColor.whiteColor;
