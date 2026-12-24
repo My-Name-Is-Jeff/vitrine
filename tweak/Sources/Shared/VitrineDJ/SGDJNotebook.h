@@ -51,5 +51,5 @@ enum { SGDJNotesMost = 10000 };
 - (void)read:(id (^)(NSArray<SGDJNote *> *notes))use then:(void (^)(id answer))done;
 - (void)add:(SGDJNote *)note;   // after what was asked before
 - (void)erase;
-- (void)flush;                  // waits for all of it
++ (void)flush;                  // waits for all of it, of every notebook
 @end

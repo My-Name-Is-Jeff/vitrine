@@ -110,7 +110,7 @@ void SGDJKeep(NSDictionary<NSString *, id> *changes) {
     [kept addEntriesFromDictionary:changes];
     [kept removeObjectsForKeys:[changes allKeysForObject:NSNull.null]];
     SGPrefsWriteUnmemoized(^{ [NSUserDefaults.standardUserDefaults setObject:kept forKey:SGKeyVitrineDJMemory]; });
-    if (changes[@"told"]) [sShow look];   // a set that is ready can have an artist who was just left out (conditions)
+    if (changes[@"accounts"]) [sShow look];   // a set that is ready can have an artist who was just left out (conditions)
 }
 static void remember(NSArray *recent) {
     SGDJKeep(@{@"recent": recent.count > kRecent ? [recent subarrayWithRange:NSMakeRange(recent.count - kRecent, kRecent)] : recent});
@@ -268,9 +268,9 @@ static void findSources(void (^done)(void)) {
 // How the DJ weighs its sources, kinds and playlists. Until 2026-12 a playlist had one number, up to 3 either way, which counts on a little.
 static NSDictionary<NSString *, NSNumber *> *weights(void) {
     NSMutableDictionary *weights = [NSMutableDictionary dictionaryWithDictionary:[SGDJTasteNow() weightsAt:unixNow()]];
-    NSDictionary *kept = SGDJKept();
-    NSDictionary<NSString *, NSNumber *> *before = kept[@"taste"];
-    for (NSString *source in before) if (!kept[@"told"][source] && !kept[@"forgot"][source]) weights[source] = @([weights[source] doubleValue] + 0.3 * before[source].doubleValue);
+    NSDictionary *own = SGDJOwn();
+    NSDictionary<NSString *, NSNumber *> *before = own[@"taste"];
+    for (NSString *source in before) if (!own[@"told"][source] && !own[@"forgot"][source]) weights[source] = @([weights[source] doubleValue] + 0.3 * before[source].doubleValue);
     return weights;
 }
 
@@ -584,7 +584,7 @@ static void newSet(SetDone done) {
         sLooks = 0;
         NSString *without = SGLyricsFoldedText(sWithout);
         for (SGDJSource *source in sSources) source.missed = without.length && source.seedName && [SGLyricsFoldedText(source.seedName) isEqualToString:without];
-        SGDJSteer(sSources, SGDJKept()[@"taps"], [sShow.sets valueForKey:@"began"], nightEnds() > 0, unixNow());
+        SGDJSteer(sSources, SGDJOwn()[@"taps"], [sShow.sets valueForKey:@"began"], nightEnds() > 0, unixNow());
         if (sShow.searching) tasters(done);
         else nextSet(0, done);
     }));
@@ -883,6 +883,26 @@ static NSUInteger newStart(void) {
     return ++sStart;
 }
 
+// What one account asked for, played and liked is not the next one's.
+void SGDJAccountTurned(void) {
+    static NSString *whose;   // the last one known
+    NSString *account = SGDJAccount();
+    BOOL another = whose && ![account isEqualToString:whose];   // signed out counts, and the first one of a launch does not
+    whose = account ?: whose;
+    SGDJLearningTurns();
+    if (!another) return;
+    sOn = nil;
+    sAlone = 0;
+    sGrows = nil;
+    newStart();
+    sRequest = nil;
+    sKind = nil;
+    sWithout = sAsked = sSaid = sHeard = sArtist = nil;
+    sNamed = nil;
+    sGoesOn = NO;
+    [sShow leave];
+}
+
 // Other music than the DJ's started. What is still looked up or loaded would cut it off, so that is dropped. Spotify's autoplay, which
 // starts by itself when an album has ended, is nobody's choice: the DJ still comes.
 static void otherMusic(SPTPlayerState *state) {
@@ -951,7 +971,7 @@ void SGVitrineDJStart(NSString *said) {
 static void tap(BOOL more) {
     SGDJSet *set = sShow.playing;
     if (!set || (more && !SGDJLeans(set.source))) return;
-    if (!set.tasters) SGDJKeep(@{@"taps": SGDJTapped(SGDJKept()[@"taps"], more, set.source, nightEnds() > 0, unixNow())});
+    if (!set.tasters) SGDJKeepOwn(@{@"taps": SGDJTapped(SGDJOwn()[@"taps"], more, set.source, nightEnds() > 0, unixNow())});
     SGLog(@"vitrine dj: %s like the set that plays", more ? "more" : "less");
     sAlone = 0;
     if (more) {
@@ -1019,9 +1039,9 @@ NSArray<UIMenuElement *> *SGVitrineDJMenu(void) {
 
 #pragma mark - What plays
 
-// The last set of the DJ's with the song.
+// The last set of the DJ's with the song, for the account that is signed in.
 static SGDJSet *setOf(NSString *song) {
-    for (SGDJSet *set in sShow.sets.reverseObjectEnumerator) if ([set.songs containsObject:song]) return set;
+    for (SGDJSet *set in sShow.sets.reverseObjectEnumerator) if ([set.account isEqualToString:SGDJAccount()] && [set.songs containsObject:song]) return set;
     return nil;
 }
 
@@ -1106,7 +1126,9 @@ static void saved(SGDJSave *save) {
     if (playing && save.what == SGDJNoteLiked && isOurs(state)) grow(save.songs[0], track.trackTitle, SGDJCauseLiked);
     if (sGrows && (save.what == SGDJNoteUnliked || save.what == SGDJNoteHidden) && [save.songs containsObject:sGrows.seed]) sGrows = nil;
     if (save.songs.count > kSaved || nightEnds() || !SGEnabled(SGKeyVitrineDJLearns)) return;
+    NSString *account = SGDJAccount();
     void (^learnt)(NSString *, NSString *, NSString *) = ^(NSString *song, NSString *artist, NSString *name) {
+        if (![SGDJAccount() isEqualToString:account]) return;   // another one signed in meanwhile
         SGDJNote *note = noteOf(save.what, song, nil);
         note.artist = artist;
         note.artistName = name;
@@ -1206,8 +1228,8 @@ static SGDJNow *nowOf(SPTPlayerState *state) {
 }
 - (void)log:(NSString *)line { SGLog(@"vitrine dj: %@", line); }
 - (NSString *)conditions {
-    NSDictionary *told = SGDJKept()[@"told"];
-    return [NSString stringWithFormat:@"%@ %d %ld %@ %@ %lu %@ %lu", SGDJAccount(), SGHidden(SGKeyVitrineDJMatch), (long)[NSUserDefaults.standardUserDefaults integerForKey:SGKeyVitrineDJMatchFile], [SGDJKept()[@"taps"] lastObject][@"at"], sGrows.uri,
+    NSDictionary *told = SGDJTold();
+    return [NSString stringWithFormat:@"%@ %d %ld %@ %@ %lu %@ %lu", SGDJAccount(), SGHidden(SGKeyVitrineDJMatch), (long)[NSUserDefaults.standardUserDefaults integerForKey:SGKeyVitrineDJMatchFile], [SGDJOwn()[@"taps"] lastObject][@"at"], sGrows.uri,
             (unsigned long)told.count, [told.allValues valueForKeyPath:@"@max.at"], (unsigned long)SGDJTasteNow().hidden.count];
 }
 - (NSString *)account { return SGDJAccount(); }

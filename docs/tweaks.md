@@ -1477,11 +1477,13 @@ The code is in `Shared/VitrineDJ/`:
 
 ### What the DJ learns
 
-The DJ writes one line for each song of its own when it ends or is left, in `Application Support/Vitrine/DJ.tsv`: the song and its artist, the playlist and the kind of set it came from, how far it played, how it ended, how many songs had played by themselves
+The DJ writes one line for each song of its own when it ends or is left, in `Application Support/Vitrine/DJ-<account>.tsv`: the song and its artist, the playlist and the kind of set it came from, how far it played, how it ended, how many songs had played by themselves
 since the listener last touched anything, and the kind of output, such as `CarAudio`. It also writes a line for a like or unlike, a song hidden or shown again, a song added to a playlist or removed from one, a song queued during a session, and a play of a song that the DJ once played and
 the listener now started. From the order of a song's lines one can read whether it came back, and whether the listener then played it. The file keeps the last 10,000 lines, is not in the iPhone's backup, and never has the words of a request. Nothing is written
 while Learn from what I play is off, or on a night that was not the listener's.
 
+- **Each account has its own.** `<account>` is a part of the hash of its name, never the name. What the listener said on the page, "More like this" and "Less like this" are stored by account too, in `spotifyglass.vitrineDJ.memory`, which no backup carries. While Spotify has not said who is signed in, nothing is
+  learned. "Forget everything" erases only the account that is signed in. Scores and taps of older versions go to the first account seen after the update. Shared by all accounts are the last 300 songs, the nights that were not the listener's, and Listening stats, from which the DJ takes the most played songs.
 - **Likes, hidden songs and playlists** are read in Spotify's calls to its own core, `SPTEsperantoCosmosTransport callSingle:`: `CollectionService` (Add, Remove, Ban, Unban, BanGlobal, UnbanGlobal, BanInPlayContext, UnbanInPlayContext) and `PlaylistService` (Modify). The call goes on unchanged.
   The clients of both services in the 9.1.90 and 9.2.10 binaries use that door. The button itself was not tapped in a test. The log says `vitrine dj: 1 songs with the letter l` for a like. More than 10 songs at once are not learned from.
 - **The scores** (`SGDJTaste.m`) guess the chance that a song plays to its end. There is one for the listener, and one for each kind, playlist and artist. A few songs move a score little, and it goes back to nothing with time: by half in 45 days for a playlist, 90 for a kind and 180 for an artist. They are

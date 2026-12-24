@@ -334,6 +334,11 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     }];
 }
 
+- (void)leave {
+    [self forget];
+    [self endSearch];
+}
+
 - (void)drop {
     if (_start.told) return;
     [self endLead];

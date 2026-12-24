@@ -45,10 +45,18 @@ static NSString *clean(NSString *text) {
     dispatch_queue_t _queue;
 }
 
+// One for all: an account that is signed out and in again has a second notebook of the same file.
+static dispatch_queue_t theQueue(void) {
+    static dispatch_queue_t queue;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ queue = dispatch_queue_create("vitrine.dj.history", dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_UTILITY, 0)); });
+    return queue;
+}
+
 - (instancetype)initWithPath:(NSString *)path {
     if ((self = [super init])) {
         _file = [NSURL fileURLWithPath:path];
-        _queue = dispatch_queue_create("vitrine.dj.history", dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_UTILITY, 0));
+        _queue = theQueue();
     }
     return self;
 }
@@ -99,5 +107,5 @@ static NSString *clean(NSString *text) {
 }
 
 - (void)erase { dispatch_async(_queue, ^{ [NSFileManager.defaultManager removeItemAtURL:self->_file error:nil]; }); }
-- (void)flush { dispatch_sync(_queue, ^{}); }
++ (void)flush { dispatch_sync(theQueue(), ^{}); }
 @end

@@ -1,7 +1,8 @@
 // What Vitrine DJ writes down (SGDJNotebook.m), learns from it (SGDJTaste.m), and reads in Spotify's own calls (SGDJSaveIn).
 #import "Shared/AdBlock/Protobuf.h"
 #import "Shared/VitrineDJ/SGDJMessages.h"
-#import "Shared/VitrineDJ/SGDJTaste.h"
+#import "Shared/VitrineDJ/SGDJLearning.h"
+#import "Core/SGPrefs.h"
 #import "learn.h"
 
 static int sFailed;
@@ -64,7 +65,7 @@ static void history(void) {
     SGDJNotebook *history = [[SGDJNotebook alloc] initWithPath:path];
     CHECK([answer(history) count] == 0, "no file reads as nothing");
     for (int i = 0; i < 3; i++) [history add:played(kStart + i, @"a", 200)];
-    [history flush];
+    [SGDJNotebook flush];
     id out = nil;
     [[NSURL fileURLWithPath:path] getResourceValue:&out forKey:NSURLIsExcludedFromBackupKey error:nil];
     CHECK([answer(history) count] == 3 && [out boolValue], "notes are kept in a file that is not backed up");
@@ -251,6 +252,75 @@ static void unlike(void) {
     CHECK(SGDJUnalike(@[sources[0]], nil, 8, always).count == 1 && !SGDJUnalike(@[], nil, 8, always).count, "from as many as there are");
 }
 
+// What SGDJLearning.m has from the rest of the mod.
+static NSString *sWho;
+static NSDictionary *sStored;
+static BOOL sLearns = YES;
+NSString *SGDJAccount(void) { return sWho; }
+BOOL SGEnabled(NSString *key) { return sLearns; }
+NSDictionary *SGDJKept(void) { return sStored ?: @{}; }
+void SGDJKeep(NSDictionary<NSString *, id> *changes) {
+    NSMutableDictionary *kept = [SGDJKept() mutableCopy];
+    [kept addEntriesFromDictionary:changes];
+    [kept removeObjectsForKeys:[changes allKeysForObject:NSNull.null]];
+    sStored = kept;
+}
+static void signs(NSString *who, BOOL waits) {
+    sWho = who;
+    SGDJLearningTurns();
+    if (waits) while (!SGDJTasteNow()) [NSRunLoop.currentRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
+}
+static double drawn(NSString *by) { return [SGDJTasteNow() drawTo:artist(by) at:kStart]; }
+
+static void accounts(void) {
+    printf("Two accounts on one phone:\n");
+    NSString *folder = SGDJLearningFolder = [NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
+    NSString *mix = @"spotify:playlist:p";
+    sStored = @{@"recent": @[@"r"], @"taste": @{mix: @2}, @"taps": @[@{@"at": @1}]};
+    SGDJLearningBegin(nil);
+    SGDJLearn(note(SGDJNoteLiked, kStart, @"early"));
+    SGDJTell(artist(@"early"), @"early", SGDJWordLess);
+    SGDJForgetAll();
+    [SGDJNotebook flush];
+    CHECK(!SGDJTasteNow() && !SGDJTold().count && !SGDJOwn().count && sStored[@"taste"] && ![NSFileManager.defaultManager fileExistsAtPath:folder], "while no account is known, nothing is learned, kept or erased");
+
+    signs(@"aaaa", YES);
+    CHECK([SGDJOwn()[@"taste"][mix] isEqual:@2] && SGDJOwn()[@"taps"] && !sStored[@"taste"] && !sStored[@"taps"] && sStored[@"recent"], "the scores of older versions go to the first account");
+    SGDJLearn(note(SGDJNoteLiked, kStart, @"a"));
+    SGDJLearn(note(SGDJNoteHidden, kStart + 1, @"h"));
+    SGDJTell(artist(@"x"), @"x", SGDJWordLess);
+    double liked = drawn(@"a");
+    CHECK(liked > 1.5 && SGDJTasteNow().hidden.count == 1 && SGDJTasteNow().neverPlaysAny, "the first one is learned from");
+
+    signs(nil, NO);
+    SGDJLearn(note(SGDJNoteLiked, kStart, @"none"));
+    CHECK(!SGDJTasteNow() && !SGDJTold().count, "signed out, nothing of it is left at hand");
+    signs(@"bbbb", YES);
+    CHECK(drawn(@"a") == 1 && drawn(@"none") == 1 && !SGDJTasteNow().hidden.count && !SGDJTasteNow().neverPlaysAny && !SGDJTold().count && !SGDJOwn().count && ![[SGDJTasteNow() thoughtsAt:kStart] count], "the second starts with nothing of the first one's");
+    SGDJLearn(note(SGDJNoteLiked, kStart, @"b"));
+    SGDJTell(artist(@"y"), @"y", SGDJWordMore);
+    SGDJForget(artist(@"a"));
+
+    signs(@"aaaa", NO);
+    SGDJLearn(note(SGDJNoteLiked, kStart + 2, @"c"));   // before the file was read
+    signs(@"bbbb", NO);
+    signs(@"aaaa", YES);
+    CHECK(drawn(@"a") == liked && drawn(@"b") == 1 && drawn(@"c") == liked && [SGDJTold().allKeys isEqual:@[artist(@"x")]] && !SGDJOwn()[@"forgot"], "the first has all of its own back, also what came while its file was read");
+
+    signs(@"bbbb", YES);
+    SGDJForgetAll();
+    CHECK(drawn(@"b") == 1 && !SGDJOwn().count, "one forgets everything");
+    signs(@"aaaa", YES);
+    CHECK(drawn(@"a") == liked && SGDJTold().count == 1 && SGDJOwn()[@"taste"], "and the other's stays");
+    signs(@"bbbb", YES);
+    CHECK(drawn(@"b") == 1 && drawn(@"y") == 1, "forgotten also when its file is read again");
+    sLearns = NO;
+    SGDJLearn(note(SGDJNoteLiked, kStart, @"b"));
+    CHECK(drawn(@"b") == 1, "nothing is learned while the switch is off");
+    [SGDJNotebook flush];
+    [NSFileManager.defaultManager removeItemAtPath:folder error:nil];
+}
+
 int DJLearnChecks(void) {
     history();
     ends();
@@ -259,5 +329,6 @@ int DJLearnChecks(void) {
     told();
     saves();
     unlike();
+    accounts();
     return sFailed;
 }

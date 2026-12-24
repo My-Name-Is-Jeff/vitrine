@@ -53,8 +53,7 @@ static NSString *titleOf(NSString *subject, SGDJWord word) {
 }
 
 - (void)fill {
-    SGDJTaste *taste = SGDJTasteNow();
-    if (!taste) return;   // read in a moment
+    SGDJTaste *taste = SGDJTasteNow();   // nil until Spotify says who is signed in, which it does while the DJ is on
     NSMutableArray<SGModRow *> *likes = [NSMutableArray array], *skips = [NSMutableArray array], *told = [NSMutableArray array];
     __weak SGDJLearned *page = self;
     for (SGDJThought *thought in [taste thoughtsAt:NSDate.date.timeIntervalSince1970]) {
@@ -74,8 +73,8 @@ static NSString *titleOf(NSString *subject, SGDJWord word) {
     NSMutableArray<SGModSection *> *sections = [NSMutableArray arrayWithArray:@[
         SGNotedSection(nil, @[SGSwitchRow(@"Learn from what I play", nil, SGKeyVitrineDJLearns)],
                        @"The DJ learns from the songs you finish, skip, like, hide or add to a playlist. This stays on this iPhone. When this is off, the DJ still uses what it learned before."),
-        SGNotedSection(@"What you told the DJ", told, @"Your choices go before what the DJ learns. An artist you leave out plays only when you ask for that artist."),
     ]];
+    if (taste) [sections addObject:SGNotedSection(@"What you told the DJ", told, @"Your choices go before what the DJ learns. An artist you leave out plays only when you ask for that artist.")];
     if (likes.count) [sections addObject:SGSection(@"You seem to like", likes)];
     if (skips.count) [sections addObject:SGSection(@"You seem to like less", skips)];
     if (likes.count || skips.count) {
@@ -87,7 +86,7 @@ static NSString *titleOf(NSString *subject, SGDJWord word) {
     }
     SGModRow *forget = SGWithSymbol(SGActionRow(@"Forget everything", nil, ^{ [page askAll]; }), @"trash");
     forget.color = SGRed();
-    [sections addObject:SGSection(nil, @[forget])];
+    if (taste) [sections addObject:SGSection(nil, @[forget])];
     [self replaceSettingsSections:sections];
 }
 
