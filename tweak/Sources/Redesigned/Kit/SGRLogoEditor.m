@@ -10,7 +10,7 @@
 #import "SGRLogoTrim.h"
 #import "SGRTokens.h"
 
-static const CGFloat kPopoverWidth = 360, kBar = 56, kTrimHeight = 210;
+static const CGFloat kPopoverWidth = 360, kTrimHeight = 210;
 static NSString *const kFit = @"fit";
 
 #pragma mark - a page of the sheet
@@ -18,7 +18,7 @@ static NSString *const kFit = @"fit";
 // As tall as its rows, which the sheet and the popover follow; translucent cards, as the sheet's glass is the background.
 @class SGRLogoEditor;
 @interface SGRLogoPage : SGModPage
-@property (nonatomic, readonly) CGFloat fitted;   // 0 until the rows are laid out
+@property (nonatomic, readonly) CGFloat fitted;   // with the title's bar; 0 until the rows are laid out
 @end
 
 @interface SGRLogoPage ()
@@ -59,9 +59,17 @@ static NSString *const kFit = @"fit";
 
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
-    CGFloat height = self.tableView.contentSize.height;
-    if (height <= 0 || height == _fitted) return;
-    _fitted = height;
+    UITableView *table = self.tableView;
+    CGFloat height = table.contentSize.height;
+    UIEdgeInsets insets = table.adjustedContentInset;
+    if (@available(iOS 26, *)) {
+        // Where all rows fit, nothing goes under the title, and the edge there is only a line across the sheet's glass.
+        BOOL fits = height <= table.bounds.size.height - insets.top - insets.bottom + 1;
+        if (table.topEdgeEffect.hidden != fits) table.topEdgeEffect.hidden = fits;
+    }
+    CGFloat fitted = ceil(height + insets.top);   // the title's bar over the rows
+    if (height <= 0 || fitted == _fitted) return;
+    _fitted = fitted;
     [self fit];
 }
 
@@ -72,7 +80,7 @@ static NSString *const kFit = @"fit";
 
 - (void)fit {
     if (self.navigationController.topViewController != self || _fitted <= 0) return;
-    self.navigationController.preferredContentSize = CGSizeMake(kPopoverWidth, _fitted + kBar);
+    self.navigationController.preferredContentSize = CGSizeMake(kPopoverWidth, _fitted);
     UISheetPresentationController *sheet = self.navigationController.modalPresentationStyle == UIModalPresentationPopover ? nil
         : self.navigationController.sheetPresentationController;
     [sheet animateChanges:^{ [sheet invalidateDetents]; }];
@@ -97,23 +105,22 @@ static NSInteger colorIndex(NSInteger color) {
     return kCustom;
 }
 
-// A disc of the color; the picture's own colors are a ring of them, and any color is the ring with a plus.
+// Filled to the edge: the card rounds the corners, as far as the outline here.
 static UIImage *swatch(NSInteger index, CGSize size) {
     return [[[UIGraphicsImageRenderer alloc] initWithSize:size] imageWithActions:^(UIGraphicsImageRendererContext *context) {
-        CGRect all = CGRectInset((CGRect){CGPointZero, size}, 1, 1);
-        UIBezierPath *disc = [UIBezierPath bezierPathWithOvalInRect:all];
+        CGRect all = (CGRect){CGPointZero, size};
         if (index > 0 && index < kCustom) {
             [index == 3 ? SGRAccent() : SGColorRGB(kColors[index]) setFill];
-            [disc fill];
+            [context fillRect:all];
             // Black on the dark sheet needs an outline.
             [[UIColor colorWithWhite:1 alpha:0.3] setStroke];
-            [disc stroke];
+            [[UIBezierPath bezierPathWithRoundedRect:CGRectInset(all, 0.5, 0.5) cornerRadius:size.width * 0.12] stroke];
             return;
         }
         if (index == kCustom) {
             CGPoint center = CGPointMake(size.width / 2, size.height / 2);
             for (int i = 0; i < 36; i++) {
-                UIBezierPath *wedge = [UIBezierPath bezierPathWithArcCenter:center radius:all.size.width / 2 startAngle:i * M_PI / 18
+                UIBezierPath *wedge = [UIBezierPath bezierPathWithArcCenter:center radius:size.width * 0.71 startAngle:i * M_PI / 18
                                                                   endAngle:(i + 1.3) * M_PI / 18 clockwise:YES];
                 [wedge addLineToPoint:center];
                 [[UIColor colorWithHue:i / 36.0 saturation:0.85 brightness:1 alpha:1] setFill];
@@ -123,7 +130,7 @@ static UIImage *swatch(NSInteger index, CGSize size) {
         }
         UIImage *photo = [[UIImage systemImageNamed:@"photo"] imageWithTintColor:UIColor.whiteColor renderingMode:UIImageRenderingModeAlwaysOriginal];
         [[UIColor colorWithWhite:1 alpha:0.15] setFill];
-        [disc fill];
+        [context fillRect:all];
         CGFloat wide = size.width * 0.5, tall = wide * photo.size.height / photo.size.width;
         [photo drawInRect:CGRectMake((size.width - wide) / 2, (size.height - tall) / 2, wide, tall)];
     }];
@@ -180,7 +187,7 @@ static UIImage *swatch(NSInteger index, CGSize size) {
 
 - (NSArray<SGModSection *> *)sections {
     __weak SGRLogoEditor *weakSelf = self;
-    SGModRow *color = SGPictureRow(@"Color", @[@"Original", @"White", @"Black", @"Accent color", @"Custom"],
+    SGModRow *color = SGPictureRow(@"Color", @[@"Original", @"White", @"Black", @"Accent", @"Custom"],
         ^NSInteger { return colorIndex(weakSelf.look.color); }, ^(NSInteger index) {
             if (index == kCustom) [weakSelf pickColor];
             else [weakSelf setColor:kColors[index]];
@@ -415,7 +422,7 @@ UIViewController *SGRPresentLogoEditor(SGRHeaderInfo *info, SGRLogoFiles *files,
     __weak UINavigationController *weakNav = nav;
     sheet.detents = @[[UISheetPresentationControllerDetent customDetentWithIdentifier:kFit resolver:^CGFloat(id<UISheetPresentationControllerDetentResolutionContext> context) {
         CGFloat fitted = ((SGRLogoPage *)weakNav.topViewController).fitted;
-        return MIN(fitted > 0 ? fitted + kBar : 320, context.maximumDetentValue * 0.6);
+        return MIN(fitted > 0 ? fitted : 320, context.maximumDetentValue * 0.6);
     }]];
     sheet.largestUndimmedDetentIdentifier = kFit;
     sheet.prefersScrollingExpandsWhenScrolledToEdge = NO;   // a slider dragged near the top does not grow it
