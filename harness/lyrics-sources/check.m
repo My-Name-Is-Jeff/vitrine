@@ -314,8 +314,41 @@ static void checkChoruses(void) {
     CHECK(!SGLyricsChoruses(nil) && !SGLyricsChoruses(SGKaraokeStaticLines(@[@"a"])) && SGLyricsNextChorus(nil, 0) == NSNotFound);
 }
 
+// One <p> from 1 to 5 s, its words made up.
+static SGKaraokeLine *lineOf(NSString *inside) {
+    return SGTTMLLines([NSString stringWithFormat:@"<tt><body><div><p begin=\"1.0\" end=\"5.0\">%@</p></div></body></tt>", inside]).firstObject;
+}
+#define SPAN(from, to, text) "<span begin=\"" from "\" end=\"" to "\">" text "</span>"
+
+static void checkUntimed(void) {
+    // Text beside the spans stays in the line, with its spaces as they are written.
+    CHECK([SGKaraokeLineText(lineOf(@SPAN("1.0", "2.0", "Red") ", big " SPAN("2.0", "3.0", "boat") "!")) isEqualToString:@"Red, big boat!"]);
+    // Words of their own, over the time the spans leave: one word would be cut anywhere to fit a row.
+    SGKaraokeLine *spread = lineOf(@SPAN("1.0", "2.0", "red") " one two " SPAN("4.0", "4.5", "boat") " three");
+    CHECK(spread.words.count == 5 && spread.words[1].start == 2000 && spread.words[1].end == 3000 && spread.words[2].end == 4000);
+    CHECK(spread.words[4].start == 4500 && spread.words[4].end == 5000);
+    // A space written inside a span parts it from what is beside it.
+    CHECK([SGKaraokeLineText(lineOf(@SPAN("1.0", "2.0", "red ") "big" SPAN("2.0", "3.0", " boat"))) isEqualToString:@"red big boat"]);
+    SGKaraokeLine *line = lineOf(@"(" SPAN("1.0", "2.0", "red") " &amp; " SPAN("2.0", "3.0", "blue") ")");
+    CHECK([SGKaraokeLineText(line) isEqualToString:@"(red & blue)"] && line.words.count == 3);
+    CHECK([SGKaraokeLineText(lineOf(@"the " SPAN("1.0", "2.0", "bo") SPAN("2.0", "3.0", "at"))) isEqualToString:@"the boat"]);
+    // Laid out over lines, nothing is added.
+    line = lineOf(@"\n  " SPAN("1.0", "2.0", "red") "\n  " SPAN("2.0", "3.0", "boat") "\n");
+    CHECK(line.words.count == 2 && [SGKaraokeLineText(line) isEqualToString:@"red boat"]);
+    // A span with neither time nor a known role is still left out, as ruby is.
+    CHECK([SGKaraokeLineText(lineOf(@SPAN("1.0", "2.0", "red") "<span>x</span>")) isEqualToString:@"red"]);
+    // The backing's, beside its spans and with none.
+    line = lineOf(@SPAN("1.0", "2.0", "red") "<span ttm:role=\"x-bg\">(" SPAN("2.0", "3.0", "ooh") ")</span>");
+    CHECK([SGKaraokeLineText(line) isEqualToString:@"red"] && [SGKaraokeLineText(line.backing) isEqualToString:@"(ooh)"]);
+    line = lineOf(@SPAN("1.0", "2.0", "red") "<span ttm:role=\"x-bg\">(ooh)</span>");
+    CHECK([SGKaraokeLineText(line) isEqualToString:@"red"] && [SGKaraokeLineText(line.backing) isEqualToString:@"(ooh)"]);
+    line = lineOf(@SPAN("1.0", "2.0", "red") "<span ttm:role=\"x-bg\" begin=\"3.0\" end=\"4.0\">(ooh)</span>");
+    CHECK(line.backing.start == 3000);
+}
+
 int main(int argc, char **argv) {
     @autoreleasepool {
+        checkUntimed();
         checkChoruses();
         // Thai, Lao, Khmer and Burmese, long lines with no space, and Thai among Latin and brackets.
         checkSplit(@"ฉันรักเธอมากกว่าสิ่งใดในโลกนี้และจะอยู่เคียงข้างเธอตลอดไป", YES);
