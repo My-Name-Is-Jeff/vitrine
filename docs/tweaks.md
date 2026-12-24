@@ -1323,8 +1323,8 @@ Redesigned:
                   9.1.90, whose Pins section it is made of
     Playlist/     the playlist page (Liked Songs and one's own too, all three being the same page) the way the Music
                   app lays one out: the cover full bleed across the top dissolving into the page's field with no seam,
-                  the title, the creator and the length centered under it, one row of glass controls (shuffle, a
-                  Play capsule taking its glyph and its word from Spotify's own button, and Add or Download when Spotify supplies them), the find bar
+                  the title, the creator and the length centered under it, one centered row (shuffle, a
+                  Play capsule taking its glyph and its word from Spotify's own button, Add and Download), the find bar
                   and the curation pills collapsed on iOS 26 and later (Glass playlist chips keeps them), and the track
                   rows on the field with a hairline between them (Playlist.h lists its files). Below iOS 26 the curation row retains Spotify's layout
                   and uses Legacy Glass. Sort and Mix, the two of those pills the ⋯ menu does not already offer,
@@ -1361,10 +1361,14 @@ Redesigned:
                   gone, the one row of shuffle, Play and download, and its rows as the playlist's are. Its pinned ⋯
                   opens the system menu, as every other redesigned page's does. Its download button is the plain one, not the Granular one, so its state is read from its
                   owner's `currentStatus`, whose cases are its own (none, waiting, downloading, downloaded); it keeps no
-                  progress while it downloads, so the ring turns (Kit/SGRDownload.m). When Spotify supplies Add and an
-                  enabled Download button for a playlist, mix or album, each gets its own circle. The header's circles beside Play
-                  are flat gray, not glass, and lighter while shuffle is on or the item is added (`SGRKeepFlatCircle`). Play sits on the
-                  right and the other controls, to Play's left, scroll when they don't fit the header's width. This
+                  progress while it downloads, so the ring turns (Kit/SGRDownload.m). On a playlist, mix or album the row is shuffle, Play,
+                  Add and Download, one group in the middle of the page, 12pt apart and mirrored right to left. Play is 160pt
+                  wide, less on a page narrower than 380pt. A playlist of one's own has no Add, and a Download that Spotify
+                  has switched off shows only where there is no Add. The circles beside Play are flat gray, not glass, 48pt
+                  across, and lighter while shuffle is on or the item is added (`SGRKeepFlatCircle`). With Album and
+                  playlist covers on Square the cover is 68pt in from each side, 304pt at most, with corners of 10
+                  (`SGRSquareCoverSide`), and starts under the pinned buttons on a phone (`SGRSquareCoverTop`), for which
+                  Spotify's header is made taller. It fades over the first 90pt of the scroll on a playlist. This
                   multi-control row is derived from [Vitrine-Pixie](https://github.com/Glongq/Vitrine-Pixie);
                   each control fires Spotify's own action. Both pages use `SGRHeaderDownloadControl` in
                   `Kit/SGRHeaderInfo.m` to recognize the granular and plain button identifiers.

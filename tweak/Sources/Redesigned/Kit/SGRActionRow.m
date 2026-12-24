@@ -78,6 +78,9 @@ static UIFont *capsuleFont(void) {
 
     _title = [UILabel new];
     _title.userInteractionEnabled = NO;
+    // A long word ("Shuffle Play" in some languages) in a row of four buttons.
+    _title.adjustsFontSizeToFitWidth = YES;
+    _title.minimumScaleFactor = 0.75;
     [self addSubview:_title];
 
     self.isAccessibilityElement = YES;
@@ -120,6 +123,16 @@ static UIFont *capsuleFont(void) {
     CGSize text = _title.bounds.size;
     CGFloat start = spare + [self sgr_wordStart];
     _title.frame = CGRectMake(start, round((bounds.size.height - text.height) / 2), MAX(0, bounds.size.width - kCapsuleTrail - start), text.height);
+    // A word too long even for its smallest size is left to VoiceOver, and the glyph stands alone.
+    BOOL fits = !_glyph.image || _title.frame.size.width >= floor(text.width * _title.minimumScaleFactor);
+    _title.hidden = !fits;
+    if (!fits) _glyph.center = CGPointMake(CGRectGetMidX(bounds), _glyph.center.y);
+    if (self.effectiveUserInterfaceLayoutDirection != UIUserInterfaceLayoutDirectionRightToLeft) return;
+    for (UIView *part in @[_glyph, _title]) {
+        CGRect frame = part.frame;
+        frame.origin.x = bounds.size.width - CGRectGetMaxX(frame);
+        part.frame = frame;
+    }
 }
 
 - (void)feedFrom:(UIView *)source {
@@ -195,7 +208,7 @@ static UIFont *capsuleFont(void) {
 
 void SGRKeepFlatCircle(UIView *button, BOOL on) {
     static char kCircleKey, kOnKey;
-    CGFloat side = SGRGlassCircleSize;
+    CGFloat side = SGRActionHeight;
     UIView *circle = objc_getAssociatedObject(button, &kCircleKey);
     if (!circle) {
         circle = [[UIView alloc] initWithFrame:CGRectMake(0, 0, side, side)];
@@ -211,7 +224,7 @@ void SGRKeepFlatCircle(UIView *button, BOOL on) {
         // so the white glyph stays past 3:1 even on the lighter circle.
         circle.backgroundColor = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
             BOOL high = traits.accessibilityContrast == UIAccessibilityContrastHigh;
-            return [UIColor colorWithWhite:1 alpha:on ? (high ? 0.4 : 0.3) : (high ? 0.2 : 0.12)];
+            return [UIColor colorWithWhite:1 alpha:on ? (high ? 0.4 : 0.3) : (high ? 0.24 : 0.16)];
         }];
     }
     circle.center = CGPointMake(CGRectGetMidX(button.bounds), CGRectGetMidY(button.bounds));
