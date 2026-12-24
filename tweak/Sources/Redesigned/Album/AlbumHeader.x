@@ -48,7 +48,7 @@ static char kHeaderKey, kCoverKey, kTitleKey, kParentKey, kMetaKey, kAddKey, kPl
 static char kHeroKey, kHeroHeightKey, kHeaderHeightKey, kInfoKey, kHeaderWatchedKey, kRetryKey;
 static char kExploreKey, kRowWatchedKey, kMoreKey, kPinnedMoreKey, kFollowKey, kBellKey, kSettingsKey;
 static char kPageURIKey, kDrawnHostKey, kLineRoomKey, kShowAskedKey, kShowCoverKey, kRoomWaitsKey;
-// How far down Local Files' cover is, where a playlist's square is, and from its bottom to the title.
+// From the bottom of Local Files' cover to the title.
 static const CGFloat kDrawnGap = 24;
 // A podcast's square is 68pt down, and so is where Local Files' text goes by with a cover across the page.
 static const CGFloat kDrawnTop = 68;
@@ -701,7 +701,7 @@ static UIImageView *coverImageIn(UIView *cover) {
     return found ?: empty;
 }
 
-static void setSquareBottom(UIView *header, CGFloat bottom, CGFloat now);
+static void setSquareBottom(UIView *header, UIView *cover, CGFloat bottom);
 
 // The picture runs from the top of the header down past where its text begins, so the title and the artist
 // sit on the bottom of its dissolve; the dissolve is a mask, so what shows through it is the page's field at
@@ -747,11 +747,11 @@ static void applyHero(UIView *header, UIView *cover, CGFloat bottom, SGRWidePane
     if (!hero.fullBleed) {
         CGRect square = [cover convertRect:cover.bounds toView:header];
         // The redesign's is wider than Spotify's and lower, under the pinned buttons. The rows go down until Spotify's ends
-        // where this one does. Beside a CD it keeps Spotify's size.
-        if (!hero.hasDisc && square.size.width >= MAX(kMinCover, hero.spotifySide - 0.5)) {
-            hero.spotifySide = square.size.width;
+        // where this one does. Beside a CD it keeps Spotify's size, and so does an episode's.
+        if (hero.albumID && !hero.hasDisc && square.size.width >= MAX(kMinCover, hero.spotifySide - 0.5)) {
+            hero.spotifySide = MAX(hero.spotifySide, square.size.width);
             CGFloat width = SGRHeaderRoom(header).size.width, side = SGRSquareCoverSide(width), top = SGRSquareCoverTop(width);
-            setSquareBottom(header, top + side, CGRectGetMaxY(square));
+            setSquareBottom(header, cover, top + side);
             square = CGRectMake(CGRectGetMidX(square) - side / 2, top, side, side);
         }
         if (square.size.width >= kMinCover && (square.size.width > hero.square.size.width + 0.5
@@ -1097,12 +1097,16 @@ static CGFloat setNoteRoom(UIView *header, UIStackView *column, CGFloat room) {
     return more;
 }
 
-// And over the rows, for the square cover in the first of them to end at `bottom` rather than where it does `now`.
-static void setSquareBottom(UIView *header, CGFloat bottom, CGFloat now) {
+// And over the rows, for Spotify's cover in the first of them to end at `bottom`. Measured from that row, as Local Files'
+// title is, so it is the same before and after the column has been laid out with the room.
+static void setSquareBottom(UIView *header, UIView *cover, CGFloat bottom) {
     UIStackView *column = columnIn(header);
+    if (!column || ![cover isDescendantOfView:column]) return;
     NSDirectionalEdgeInsets margins = roomOf(column);
-    CGFloat room = MAX(0, round(bottom - (now - margins.top)));
-    if (!column || fabs(room - margins.top) < 0.5) return;
+    CGFloat own = [column convertPoint:column.bounds.origin toView:header].y + CGRectGetMaxY([cover convertRect:cover.bounds toView:column])
+                - CGRectGetMinY(column.arrangedSubviews.firstObject.frame);
+    CGFloat room = MAX(0, round(bottom - own));
+    if (fabs(room - margins.top) < 0.5) return;
     margins.top = room;
     setRoom(header, column, margins);
     SGLog(@"redesign album: header %.0fpt taller for the square cover", room);

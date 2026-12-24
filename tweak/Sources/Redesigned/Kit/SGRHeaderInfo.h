@@ -34,7 +34,7 @@ UIControl *SGRHeaderDownloadControl(UIView *header);
 // Beside the cover on a phone on its side (SGRSideways.h) rather than under it: every line and the row of buttons start at
 // the leading edge, with no inset of their own.
 @property (nonatomic) BOOL leading;
-// With `leading`: the row of buttons is as wide as the text, Play at its far end and the others together at the near one.
+// With `leading`: the row of buttons is as wide as the text, Play taking what the others leave.
 @property (nonatomic) BOOL fillsRow;
 // There the page's bar shows the name while the lines are still under it, so each line goes as it reaches the middle of the
 // bar. Called as the page scrolls; nil brings every line back.

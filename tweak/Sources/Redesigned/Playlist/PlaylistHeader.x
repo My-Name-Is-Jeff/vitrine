@@ -16,7 +16,7 @@
 //
 // Nothing is measured from what the header shows: -[SPTFreeTierPlaylistEncoreHeaderViewController update]
 // counts a stored fullHeaderHeight and pins headerViewHeightConstraint to it. So the redesign changes no
-// height: the cover's square is where the full bleed picture goes, and the block keeps its place, its size
+// height but for a square cover (fitSquare): the cover's square is where the full bleed picture goes, and the block keeps its place, its size
 // and its fading as the header collapses.
 //
 // What is in the block is the redesign's own (the Kit's SGRHeaderInfo), not Spotify's rearranged. Moving Spotify's
@@ -46,7 +46,7 @@ static char kFindPullKey, kFindActionKey;
 
 static char kCoverKey, kMetaKey, kPlayKey, kLayoutKey, kToolbarKey, kScrimKey, kBarScrimKey;
 static char kShuffleKey, kAddKey, kInfoKey, kBlockHeightKey, kBlockWatchedKey;
-static char kAccessoryKey, kListKey, kListHeroKey, kListSquareKey, kListBarKey, kWideFindKey;
+static char kAccessoryKey, kListKey, kListHeroKey, kListSquareKey, kListBarKey, kSquareFitKey, kWideFindKey;
 static char kHeroKey, kHeroHeightKey, kRestPlaneKey, kRowKey, kRowWatchedKey, kMoreKey, kCreatorKey, kPinnedMoreKey, kSortKey, kTitleKey;
 
 #pragma mark - finding things
@@ -361,32 +361,63 @@ static void applyHero(UIView *layout, UIView *cover, UIImage *art, UIView *plane
     conceal(cover);
 }
 
-// Full bleed covers off, Spotify's square is a step smaller than the redesign's (SGRSquareCoverSide) and starts beside the
+// What a playlist's header was last fitted to a square cover for.
+@interface SGRSquareFit : NSObject
+// The page's width, and the tallest the block has been at it: 0 before it is laid out. It only grows, so a refit has an end,
+// where the height kept on the block is forgotten while Spotify counts.
+@property (nonatomic) CGFloat width, blockHeight;
+@property (nonatomic, weak) UIView *block;
+@end
+@implementation SGRSquareFit
+@end
+
+// Full bleed covers off, Spotify's square is another size than the redesign's (SGRSquareCoverSide) and starts beside the
 // pinned buttons, not under them (SGRSquareCoverTop). It stands on the block, no wider than the page less a number. That
 // number becomes ours, and the header as much taller: its full height, its guide's and the ones Spotify fixes inside it.
-// Spotify counts them anew on every -update, so it is added on every one.
+// Spotify counts them anew on every -update, so it is done on every one. The header is never made lower than Spotify has it:
+// Spotify takes that for a collapsed one and closes the gap under the cover (iPad, 9.2.10, 2026-12-24).
 static void fitSquare(UIViewController<SGPlaylistHeaderHeights> *header) {
-    static char kCoverKey, kOwnKey;
-    static const CGFloat kSpotifyTop = 68, kSpotifyGap = 16, kGap = 22;   // from the square to the block, whose title starts under its top
+    static char kCoverKey, kOwnKey, kMostKey;
+    static const CGFloat kSpotifyTop = 68, kSpotifyGap = 16;   // over the square, and from it to the block
     UIView *view = header.viewIfLoaded;
-    if (!view || SGRFullBleedCovers() || SGRSideways(view) || SGRIsWide(SGRPlaylistPageOf(view))) return;
-    UIView *cover = SGRFindByIdentifier(view, @"Components.Header.UI.ArtworkImage", &kCoverKey);
-    NSLayoutConstraint *cap = nil, *stand = nil;
+    UIView *cover = view ? SGRFindByIdentifier(view, @"Components.Header.UI.ArtworkImage", &kCoverKey) : nil;
+    NSLayoutConstraint *cap = nil;
+    UIView *under = nil;
     for (NSLayoutConstraint *c in cover.superview.constraints) {
         if (c.firstItem != cover || !c.secondItem) continue;
         if (c.firstAttribute == NSLayoutAttributeWidth && c.relation == NSLayoutRelationLessThanOrEqual) cap = c;
-        if (c.firstAttribute == NSLayoutAttributeBottom && c.secondAttribute == NSLayoutAttributeTop) stand = c;
+        if (c.firstAttribute == NSLayoutAttributeBottom && c.secondAttribute == NSLayoutAttributeTop) under = c.secondItem;
     }
-    if (!cap || !stand) return;
+    // Kept whatever comes of it, as squareMisfits asks for another -update by it: Spotify's first ones come before the cover
+    // has its constraints.
+    SGRSquareFit *last = objc_getAssociatedObject(header, &kSquareFitKey), *fit = SGRFullBleedCovers() ? nil : [SGRSquareFit new];
+    fit.width = view.bounds.size.width;
+    fit.block = under ?: last.block;
+    fit.blockHeight = MAX(last && fabs(last.width - fit.width) < 0.5 ? last.blockHeight : 0, [objc_getAssociatedObject(fit.block, &kBlockHeightKey) doubleValue]);
+    objc_setAssociatedObject(header, &kSquareFitKey, fit, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (!cap || !under) return;
     NSNumber *own = objc_getAssociatedObject(cap, &kOwnKey);
     if (!own) objc_setAssociatedObject(cap, &kOwnKey, own = @(cap.constant), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    CGFloat width = view.bounds.size.width, side = SGRSquareCoverSide(width);
-    CGFloat more = SGRSquareCoverTop(width) + side + kGap - (kSpotifyTop + width + own.doubleValue + kSpotifyGap);
-    if (more <= 0) return;
-    cap.constant = side - width;
-    stand.constant = -kGap;
+    // Two limits that do not go by the page's width: one that did pushed a page still being put together wider, which moved it
+    // again, without end (iPad, 9.2.10, 2026-12-24).
+    NSLayoutConstraint *most = objc_getAssociatedObject(cover, &kMostKey);
+    if (!most) {
+        most = [cover.widthAnchor constraintLessThanOrEqualToConstant:SGRSquareCoverSide(CGFLOAT_MAX)];
+        objc_setAssociatedObject(cover, &kMostKey, most, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    BOOL fits = fit && !SGRSideways(view) && !SGRIsWide(SGRPlaylistPageOf(view));
+    if (most.active != fits) most.active = fits;
+    CGFloat inset = fits ? SGRSquareCoverSide(0) : own.doubleValue;
+    if (cap.constant != inset) cap.constant = inset;
+    if (!fits) return;
     CGFloat bar = header.topAccessoryViewHeight;
-    SGRPlaylistRaiseFixed(cover.superview, header.fullHeaderHeight - bar, bar, more);
+    // An iPad's header is half the screen tall, and its square what the block leaves of that. Before the block has been laid
+    // out it goes by a phone's, whose header is as tall as its content.
+    CGFloat height = header.fullHeaderHeight - bar;
+    CGFloat blockTop = fit.blockHeight > 0 ? height - fit.blockHeight : kSpotifyTop + fit.width + own.doubleValue + kSpotifyGap;
+    CGFloat side = SGRSquareCoverSide(fit.width);
+    CGFloat more = MAX(0, SGRSquareCoverTop(fit.width) + side + kSpotifyGap - blockTop);
+    SGRPlaylistRaiseFixed(cover.superview, height, bar, more);
     header.fullHeaderHeight += more;
     header.layoutGuideHeightConstraint.constant += more;
     UIView *art = cover.subviews.lastObject;
@@ -401,6 +432,14 @@ static void fitSquare(UIViewController<SGPlaylistHeaderHeights> *header) {
         objc_setAssociatedObject(list, &kListSquareKey, box, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     SGLog(@"redesign playlist: square cover %.0f, header %.0fpt taller", side, more);
+}
+
+// Whether the page has another width by now, or a taller block, than the header was fitted for.
+static BOOL squareMisfits(UIViewController<SGPlaylistHeaderHeights> *header) {
+    SGRSquareFit *fit = objc_getAssociatedObject(header, &kSquareFitKey);
+    if (!fit) return NO;
+    if (fabs(fit.width - header.view.bounds.size.width) > 0.5) return YES;
+    return [objc_getAssociatedObject(fit.block, &kBlockHeightKey) doubleValue] > fit.blockHeight + 0.5;
 }
 
 #pragma mark - the block, the redesign's own
@@ -1387,6 +1426,9 @@ static UIView *layoutIn(UIView *root) {
     %orig;
     UIView *layout = layoutIn(((UIViewController *)self).viewIfLoaded);
     if (layout) applyHeader(layout);
+    // Spotify does not count again for a page that has another width (PlaylistWide.x).
+    UIViewController<SGPlaylistHeaderHeights> *header = (UIViewController<SGPlaylistHeaderHeights> *)self;
+    if (squareMisfits(header)) [header update];
 }
 
 // What the page's model says changes without a layout pass of the header's: the saves count comes in after the

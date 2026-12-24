@@ -604,6 +604,8 @@ UIImageView *SGRCreatorPicture(UIView *root) {
         UIView *button = buttons[i];
         BOOL hide = !shown[i].boolValue;
         if (button.hidden == hide) continue;
+        // What else waits for a layout is not part of the move.
+        if (seen && !changed) [UIView performWithoutAnimation:^{ [self layoutIfNeeded]; }];
         button.hidden = hide;
         changed = YES;
         if (hide) button.frame = CGRectZero;
@@ -680,7 +682,7 @@ UIImageView *SGRCreatorPicture(UIView *root) {
         x += wide + SGRActionSpacing;
         if (button.hidden) continue;
         // One that has just come does not fly in from the corner.
-        if (CGRectIsEmpty(button.frame)) [UIView performWithoutAnimation:^{ button.frame = frame; }];
+        if (CGRectIsEmpty(button.frame)) [UIView performWithoutAnimation:^{ button.frame = frame; [button layoutIfNeeded]; }];
         else button.frame = frame;
     }
 }
