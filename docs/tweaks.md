@@ -29,7 +29,8 @@
                                 re-signed IPA has; without it the widget stays a placeholder and Siri asks to verify
     scripts/                    pipeline.sh (build + inject), build-extension.sh (the widget extension, without an
                                 Xcode project), merge-appintents.py (the widget's intents into Spotify's), insert-dylib.py (a load command into
-                                Spotify's extensions), install.sh (sign + install), record-trees.py, record-session.py,
+                                Spotify's extensions), install.sh (sign + install), find-ipa.sh (the IPA
+                                the Makefile builds from), record-trees.py, record-session.py,
                                 dump-log.sh, extract-flags.py, make-rhymes.py (Highlight rhymes' table, from the CMU
                                 Pronouncing Dictionary), check-layers.sh (the one-way imports between layers),
                                 check-traps.sh (the known traps of AGENTS.md a script can see), check-clover.py (what
@@ -436,7 +437,9 @@ Shared:
                   the large cover, the song's lines over it from a button in the lock screen player's header, in the
                   place of its small cover while the large one is open (LockScreenAddonLyrics.x hands it the lines with
                   the lyrics page's look, and the song's clock in a notification's state, only while the lyrics are
-                  picked; SpringBoard catches the touches over them, as the cover sheet takes every touch there)
+                  picked; SpringBoard catches the touches over them, as the cover sheet takes every touch there).
+                  The add-on knows Spotify by its bundle id, com.spotify.client: a Vitrine signed with another id gets
+                  none of this on the lock screen
     LocalFiles/   local files (LocalFiles.h lists its files): Edit info in the player's ⋯ menu, the table's footer
                   under Speed and pitch, which closes the menu and opens a form sheet (the three names, the cover
                   with a menu to change it, Restore file's info; nothing is stored before Save, and a swipe away
@@ -1906,6 +1909,9 @@ Spotify's own through.
                     # (SCREENS="playlist artist" for some); every snapshot says whether the mod was at stock
     make log        # stream [spotifyglass] log lines from the phone
     make flags      # regenerate the flag table from the IPA
+
+build, release, install and flags take the one IPA in `ipa/`. With several there, name one: `make release
+IPA="ipa/Spotify 9.2.10.ipa"`.
 
 tweak/Makefile runs `scripts/check-layers.sh` (see Layers) and `scripts/check-traps.sh` before every build.
 check-traps.sh fails on the known traps of AGENTS.md that a script can see in the source, Diagnostics/ left
