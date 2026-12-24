@@ -945,9 +945,11 @@ static UIScrollView *listAbove(UIView *header) {
 }
 
 // How far down the screen the header starts with the page at rest. An album's starts at its top; a podcast's and Local
-// Files' under the bar, with the find row hidden above (applyDrawnCover).
+// Files' under the bar, with the find row hidden above (applyDrawnCover). An iPhone Duo has no bar at the top: there a podcast
+// rests 14pt down with the find row in view (9.2.10, 2026-12-24). 0 before the page has its insets.
 static CGFloat aboveHeader(UIScrollView *list, UIView *page) {
-    if (SGRAlbumIsShow(page)) return round(list.contentInset.top - kShowFindPull);
+    CGFloat top = list.contentInset.top;
+    if (SGRAlbumIsShow(page)) return round(top > kDrawnFindPull ? top - kDrawnFindPull : top);
     return SGRAlbumIsLocalFiles(page) ? round(list.safeAreaInsets.top - kDrawnFindPull) : 0;
 }
 
@@ -995,8 +997,7 @@ static void applyDrawnCover(UIView *header, SGRHeaderInfo *info, CGFloat bottom,
     CGFloat inset = aboveHeader(list, page);
     UIView *host = objc_getAssociatedObject(header, &kDrawnHostKey);
     if (inset <= 0) {
-        // Not on the page yet, or on an iPhone Duo, whose list loses the bar's room at its top once it is: there only the sides
-        // still change, as the player opens over the page.
+        // Not on the page yet, or a Local Files on an iPhone Duo: there only the sides still change, as the player opens over it.
         setFrame(host, CGRectMake(across.origin.x, host.frame.origin.y, across.size.width, host.bounds.size.height));
         [(SGRDrawnCoverHero *)host.subviews.firstObject sgr_place];
         return;
@@ -1193,14 +1194,19 @@ static NSString *firstText(UIView *root) {
 }
 
 // The kind and the date ("Album • 31. 1. 2025", "Single • 2024") are cells of a collection view, a label each;
-// read in the order they are drawn in.
+// read in the order they are drawn in: line by line, as Spotify breaks a podcast's at the accessibility text sizes, and
+// from the right in a right to left language.
 static NSString *metadataText(UIView *metadata) {
     NSMutableArray<UILabel *> *labels = [NSMutableArray array];
     SGForEachView(metadata, ^(UIView *v) {
         if ([v isKindOfClass:UILabel.class] && trimmed(((UILabel *)v).text) && v.window) [labels addObject:(UILabel *)v];
     });
+    BOOL rtl = SGRRightToLeft(metadata);
     [labels sortUsingComparator:^NSComparisonResult(UILabel *a, UILabel *b) {
-        CGFloat ax = [a convertPoint:CGPointZero toView:metadata].x, bx = [b convertPoint:CGPointZero toView:metadata].x;
+        CGRect af = [a convertRect:a.bounds toView:metadata], bf = [b convertRect:b.bounds toView:metadata];
+        if (CGRectGetMaxY(af) < CGRectGetMidY(bf)) return NSOrderedAscending;
+        if (CGRectGetMaxY(bf) < CGRectGetMidY(af)) return NSOrderedDescending;
+        CGFloat ax = rtl ? -CGRectGetMaxX(af) : af.origin.x, bx = rtl ? -CGRectGetMaxX(bf) : bf.origin.x;
         return ax < bx ? NSOrderedAscending : (ax > bx ? NSOrderedDescending : NSOrderedSame);
     }];
     NSMutableArray<NSString *> *parts = [NSMutableArray array];
@@ -1210,9 +1216,12 @@ static NSString *metadataText(UIView *metadata) {
     for (UILabel *label in labels) {
         NSString *text = trimmed(label.text);
         NSTextCheckingResult *found = parts.count ? [year firstMatchInString:text options:0 range:NSMakeRange(0, text.length)] : nil;
-        [parts addObject:found ? [text substringWithRange:found.range] : text];
+        if (found) text = [text substringWithRange:found.range];
+        // Isolated (U+2068, U+2069), or a rating would stand among the English words before it.
+        [parts addObject:rtl ? [NSString stringWithFormat:@"\u2068%@\u2069", text] : text];
     }
-    return parts.count ? [parts componentsJoinedByString:@" "] : nil;
+    // Isolated text gives the line no direction: the mark (U+200F) does.
+    return parts.count ? [rtl ? @"\u200F" : @"" stringByAppendingString:[parts componentsJoinedByString:@" "]] : nil;
 }
 
 #pragma mark - two columns
@@ -1299,7 +1308,7 @@ static SGRHeaderInfo *applyInfo(UIView *header, UIView *page, SGRWidePane *pane,
     *artist = line ?: trimmed(parent.accessibilityLabel);
     // Local Files' line comes late (reserveLine): a blank one keeps its place, or Play and the cover move as it comes.
     NSString *genre = length ? SGRAlbumGenre(page) : nil;
-    if (genre) length = [NSString stringWithFormat:@"%@ • %@", genre, length];
+    if (genre) length = [NSString stringWithFormat:SGRRightToLeft(header) ? @"\u200F\u2068%@\u2069 • %@" : @"%@ • %@", genre, length];
     // An album's note goes where a playlist's description is.
     SGAlbumAbout *about = SGRAlbumAboutOf(page);
     [info showTitle:*album creator:*artist length:length ?: (SGRAlbumIsLocalFiles(page) ? @" " : nil) about:about.teaser];
@@ -1672,12 +1681,32 @@ static void applyPage(UIView *page) {
 }
 %end
 
+// An iPhone Duo turned gives the page another rest, and Spotify leaves the list where it was: upright the find row was under
+// the clock and the title over the cover (9.2.10, 2026-12-24). A podcast's list that was at its rest goes to the new one. Spotify
+// puts the old place back at every step of the turn and once more at its end, so this comes after that.
+%hook _TtC28CreativeWorkPlatform_TabsKit27PCFFTabLayoutViewController
+- (void)viewWillTransitionToSize:(CGSize)size withTransitionCoordinator:(id<UIViewControllerTransitionCoordinator>)coordinator {
+    static char kListKey;
+    UIView *page = SGRAlbumPageOf(((UIViewController *)self).view);
+    UIScrollView *list = SGRAlbumIsShow(page) ? (UIScrollView *)SGRFindByIdentifier(page, @"PCFFTabLayoutViewController.overlayScrollView", &kListKey) : nil;
+    CGFloat y = list.contentOffset.y;
+    BOOL rested = list && fabs(y + aboveHeader(list, page)) < 1;
+    %orig;
+    if (!rested) return;
+    [coordinator animateAlongsideTransition:nil completion:^(id<UIViewControllerTransitionCoordinatorContext> context) {
+        if (list.contentOffset.y != y) return;
+        [list setContentOffset:CGPointMake(list.contentOffset.x, -aboveHeader(list, page)) animated:!UIAccessibilityIsReduceMotionEnabled()];
+    }];
+}
+%end
+
 %ctor {
     if (!SGRedesignedUI()) return;
     %init;
     SGRequireClasses(@[
         @"_TtCO19LegacyUI_ECMCoreKit5Views10HeaderView",
         @"_TtC28CreativeWorkPlatform_PageKit24CreativeWorkTemplateView",
+        @"_TtC28CreativeWorkPlatform_TabsKit27PCFFTabLayoutViewController",
         @"_TtC28EncoreConsumerMobile_BaseKit14PlayButtonView",
         @"_TtC28EncoreConsumerMobile_BaseKit19HeaderNavigationBar",
     ]);
