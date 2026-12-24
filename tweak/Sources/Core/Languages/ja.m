@@ -347,6 +347,10 @@ const char *const SGLanguage_ja[] = {
     "Color", "色",
     "Color behind Top picks", "トップピックの背景色",
     "Color the device button", "デバイスボタンに色を付ける",
+    "Chorus", "サビ",
+    "Next chorus", "次のサビ",
+    "Show choruses", "サビを表示",
+    "Marks each chorus on the progress bar and adds a button that goes to the next one, only for songs whose lyrics name the chorus.", "進行状況バーにサビの位置を示し、次のサビに移動するボタンを追加します。歌詞にサビの情報がある曲だけが対象です。",
     "Colors", "色",
     "Colors: Spotify puts the cover's color behind Spotify's green, Artwork takes the green from the cover too, and Plain is white on the lock screen's own background. The card also shows on a paired Apple Watch, in its Smart Stack, from iOS 18, and in CarPlay from iOS 26, as a smaller card of the line or the track. A tap there opens Spotify on the iPhone.", "色: Spotifyではジャケットの色をSpotifyの緑の背後に置き、アートワークでは緑もジャケットから取ります。プレーンはロック画面の背景の上に白で表示します。このカードはペアリングしたApple Watchのスマートスタック（iOS 18以降）と、CarPlay（iOS 26以降）にも、歌詞の行または曲の小さなカードとして表示されます。そこをタップするとiPhoneでSpotifyが開きます。",
     "Comments card", "コメントカード",
@@ -2271,5 +2275,7 @@ const char *const SGLanguage_ja[] = {
     "Songs only", "曲のみ",
     "Stopped", "停止しました",
     "Failed", "失敗しました",
+    "Safari links", "Safariのリンク",
+    "Opens Spotify links you tap in Safari here instead of on the web page.\n\n1. In the Settings app, open Safari (under Apps on iOS 18 and later), then Extensions, then Vitrine.\n2. Turn on Allow Extension.\n3. Under Permissions, set open.spotify.com to Allow.\n\nSafari asks before it opens Spotify. Tap Cancel to stay on the web page.", "SafariでタップしたSpotifyのリンクを、Webページではなくここで開きます。\n\n1. 設定アプリでSafari（iOS 18以降は「アプリ」の中）を開き、「機能拡張」、「Vitrine」の順に進みます。\n2. 「機能拡張を許可」をオンにします。\n3. アクセス権で、open.spotify.comを「許可」にします。\n\nSafariはSpotifyを開く前に確認します。Webページにとどまるには「キャンセル」をタップします。",
     0,
 };

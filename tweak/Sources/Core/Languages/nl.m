@@ -347,6 +347,10 @@ const char *const SGLanguage_nl[] = {
     "Color", "Kleur",
     "Color behind Top picks", "Kleur achter Topkeuzes",
     "Color the device button", "Kleur de apparaatknop",
+    "Chorus", "Refrein",
+    "Next chorus", "Volgend refrein",
+    "Show choruses", "Refreinen tonen",
+    "Marks each chorus on the progress bar and adds a button that goes to the next one, only for songs whose lyrics name the chorus.", "Markeert elk refrein op de voortgangsbalk en voegt een knop toe die naar het volgende gaat, alleen bij nummers waarvan de songtekst het refrein benoemt.",
     "Colors", "Kleuren",
     "Colors: Spotify puts the cover's color behind Spotify's green, Artwork takes the green from the cover too, and Plain is white on the lock screen's own background. The card also shows on a paired Apple Watch, in its Smart Stack, from iOS 18, and in CarPlay from iOS 26, as a smaller card of the line or the track. A tap there opens Spotify on the iPhone.", "Kleuren: Spotify zet de kleur van de hoes achter Spotify-groen, Artwork neemt het groen ook van de hoes en Effen is wit op de eigen achtergrond van het toegangsscherm. De kaart verschijnt ook op een gekoppelde Apple Watch, in de Smart Stack, vanaf iOS 18, en in CarPlay vanaf iOS 26, als kleinere kaart van de regel of het nummer. Een tik daar opent Spotify op de iPhone.",
     "Comments card", "Reactiekaart",
@@ -2271,5 +2275,7 @@ const char *const SGLanguage_nl[] = {
     "Songs only", "Alleen nummers",
     "Stopped", "Gestopt",
     "Failed", "Mislukt",
+    "Safari links", "Safari-links",
+    "Opens Spotify links you tap in Safari here instead of on the web page.\n\n1. In the Settings app, open Safari (under Apps on iOS 18 and later), then Extensions, then Vitrine.\n2. Turn on Allow Extension.\n3. Under Permissions, set open.spotify.com to Allow.\n\nSafari asks before it opens Spotify. Tap Cancel to stay on the web page.", "Opent Spotify-links die je in Safari aantikt hier in plaats van op de webpagina.\n\n1. Open Safari in de app Instellingen (vanaf iOS 18 onder Apps), dan Extensies en dan Vitrine.\n2. Zet Sta extensie toe aan.\n3. Zet open.spotify.com onder Bevoegdheden op Sta toe.\n\nSafari vraagt het voordat Spotify wordt geopend. Tik op Annuleer om op de webpagina te blijven.",
     0,
 };

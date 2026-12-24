@@ -34,6 +34,7 @@
 #import "Shared/Player/SGLastTrack.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Player.h"
+#import "PlayerChorus.h"
 #import "PlayerQuality.h"
 #import "Redesigned/Theme/PlayerSkin.h"
 
@@ -255,7 +256,7 @@ static const CGFloat kCardPadding = 16, kCoverSide = 64;
 
 - (CGFloat)layOutHeaderForWidth:(CGFloat)width {
     CGFloat inset = self.tableView.layoutMargins.left;
-    CGFloat cardWidth = width - 2 * inset;
+    CGFloat cardWidth = width - inset - self.tableView.layoutMargins.right;
     CGFloat cardHeight = round(MIN(kCardMaxHeight, MAX(kCardMinHeight, cardWidth * kCardAspect)));
     self.showcase.frame = CGRectMake(inset, 16, cardWidth, cardHeight);
     return CGRectGetMaxY(self.showcase.frame);
@@ -324,6 +325,9 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
     SGModRow *remember = SGSwitchRow(@"Remember Speed & Pitch", @"Restore the last slider values when Spotify is relaunched", SGKeyRememberSpeedPitch);
     remember.changed = ^(BOOL on) { SGPlayerRememberSpeedPitchChanged(on); };
     remember.forceTile = YES;
+    SGModRow *choruses = SGSwitchRow(@"Show choruses", nil, SGRKeyPlayerChoruses);
+    choruses.info = @"Marks each chorus on the progress bar and adds a button that goes to the next one, only for songs whose lyrics name the chorus.";
+    choruses.changed = ^(BOOL on) { SGRChorusRead(); };
     SGModRow *litDevice = SGSwitchRow(@"Color the device button", @"On headphones, a speaker or another device", SGRKeyPlayerLitDevice);
     litDevice.changed = ^(BOOL on) {
         (void)on;
@@ -341,7 +345,7 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
         SGSection(nil, @[SGRPlayerStyleRow()]),
         SGSection(nil, cover),
         SGSection(nil, @[SGWithTile(remember, @"speedometer", UIColor.systemOrangeColor)]),
-        SGNotedSection(@"Controls", @[SGNeedsRestart(SGSwitchRow(@"Volume", nil, SGRKeyPlayerVolume)),
+        SGNotedSection(@"Controls", @[choruses, SGNeedsRestart(SGSwitchRow(@"Volume", nil, SGRKeyPlayerVolume)),
                                       SGNeedsRestart(SGOptionRow(@"Follow the cover", nil, SGRKeyPlayerFollowsCover)),
                                       litDevice,
                                       SGOptionRow(@"Streaming quality", @"Between the times under the progress bar", SGRKeyPlayerQuality),
