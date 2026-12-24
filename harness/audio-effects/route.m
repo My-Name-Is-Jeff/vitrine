@@ -220,6 +220,26 @@ static void late(void) {
     first();
     check([playing() isEqualToString:@"off"], @"None picked while a file is on its way stays None");
 
+    // The Sony brings a preset of the user's with a curve of its own.
+    for (NSNumber *none in @[@NO, @YES]) {
+        clearDefaults();
+        SGAutoEqOutputChanged(kSony, @"WH-1000XM5");
+        SGDSPSetString(SGKeyDSPGraphicEqNodes, kSonyLine);
+        SGDSPSetSwitch(SGKeyDSPGraphicEq, YES);
+        SGDSPSaveUserPreset(@"Curve");
+        SGAutoEqSetOutputPreset(@"Curve");
+        if (none.boolValue) {
+            SGAutoEqTakeOff();
+            SGAutoEqRememberOutput(YES);
+        }
+        SGAutoEqOutputChanged(kSpeaker, @"Speaker");
+        arrive = pick(@"someone/Speaker%20Fix", kLine);
+        SGAutoEqOutputChanged(kSony, @"WH-1000XM5");
+        check(plays(kSonyLine, @"", YES), @"the Sony came with its preset's curve");
+        arrive();
+        check(plays(kSonyLine, @"", YES), [NSString stringWithFormat:@"which a file picked on the speaker leaves on%@ (%@)", none.boolValue ? @", with None remembered too" : @"", playing()]);
+    }
+
     [NSURLProtocol unregisterClass:HeldFile.class];
 }
 

@@ -440,11 +440,13 @@ NSArray<NSDictionary<NSString *, NSString *> *> *SGAutoEqRememberedOutputs(void)
 static BOOL applyPick(NSString *path, NSString *text, NSString *uid) {
     BOOL moved = uid && ![uid isEqualToString:sg_outputUID];
     NSDictionary *picked = entryOf(uid);
-    if (!moved || (!picked && !entryOf(sg_outputUID))) return SGAutoEqApplyText(path, text);
+    // One of the user's presets, loaded as this output came, has a Graphic EQ of its own that plays here.
+    BOOL fromPreset = moved && [SGDSPUserPresetNames() containsObject:outputPreset(sg_outputUID) ?: @""];
+    if (!moved || (!picked && !fromPreset && !entryOf(sg_outputUID))) return SGAutoEqApplyText(path, text);
     NSString *line = SGDSPGraphicEqLine(text);
     if (!line || !path.length) return NO;
     if (picked) setOutput(uid, @{@"name": stringIn(picked, @"name"), @"path": path, @"nodes": line});
-    else applyRemembered(sg_outputUID, @{@"nodes": line, @"headphone": path, @"on": @YES}, NO);
+    else applyRemembered(sg_outputUID, @{@"nodes": line, @"headphone": path, @"on": @YES}, fromPreset);
     if (!SGDSPSwitch(SGKeyDSP)) SGDSPSetSwitch(SGKeyDSP, YES);
     changed();
     return YES;
