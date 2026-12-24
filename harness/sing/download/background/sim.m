@@ -43,6 +43,12 @@ BOOL SGIsLiveContainer(void) { return NO; }
 }
 @end
 
+// UIKit ends an app built with this SDK that has no scene.
+@interface Scene : UIResponder <UIWindowSceneDelegate>
+@end
+@implementation Scene
+@end
+
 @interface NSObject (Done)
 - (void)setEventsDone:(void (^)(void))done;
 @end
