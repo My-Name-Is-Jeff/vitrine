@@ -2,8 +2,10 @@
 #import "Shared/AdBlock/Protobuf.h"
 #import "Shared/VitrineDJ/SGDJMessages.h"
 #import "Shared/VitrineDJ/SGDJLearning.h"
+#import "Shared/VitrineDJ/SGDJOrder.h"
 #import "Core/SGPrefs.h"
 #import "learn.h"
+#import "Shared/VitrineDJ/SGDJMoment.h"
 
 static int sFailed;
 #define CHECK(ok, ...) do { BOOL ok_ = (ok); if (!ok_) sFailed++; printf("%s  ", ok_ ? "ok  " : "FAIL"); printf(__VA_ARGS__); printf("\n"); } while (0)
@@ -32,8 +34,10 @@ static SGDJNote *played(double at, NSString *by, double heard) {
     one.sourceName = @"P";
     return one;
 }
+static NSTimeZone *sZone;
 static SGDJTaste *tasteOf(NSArray<SGDJNote *> *notes) {
     SGDJTaste *taste = [[SGDJTaste alloc] initWithTold:nil forgot:nil];
+    taste.zone = sZone;
     for (SGDJNote *one in notes) [taste take:one];
     return taste;
 }
@@ -164,7 +168,7 @@ static void habits(void) {
 
 static void kinds(void) {
     printf("Kinds and playlists:\n");
-    CHECK([[[tasteOf(@[]) weightsAt:kStart] allValues] isEqual:(@[@1, @1, @1, @1, @1, @1, @1])], "with nothing learned each kind keeps its turn");
+    CHECK([[[tasteOf(@[]) weightsAt:kStart] allValues] isEqual:(@[@1, @1, @1, @1, @1, @1, @1, @1])], "with nothing learned each kind keeps its turn");
     NSMutableArray<SGDJNote *> *notes = [NSMutableArray array];
     for (int i = 0; i < 60; i++) {
         SGDJNote *new = played(kStart - 60000 + i * 1000, [NSString stringWithFormat:@"n%d", i], 60), *known = played(kStart - 59500 + i * 1000, [NSString stringWithFormat:@"k%d", i], 200);
@@ -321,7 +325,145 @@ static void accounts(void) {
     [NSFileManager.defaultManager removeItemAtPath:folder error:nil];
 }
 
+// What songs sound like: calm ones by artists who were never played before.
+static void sounds(void) {
+    printf("\nWhat songs sound like:\n");
+    NSArray *calm = @[@"sound:Indie", @"sound:calm", @"sound:sad", @"sound:slow"], *lively = @[@"sound:Pop", @"sound:energetic", @"sound:fast"];
+    int __block count = 0;
+    SGDJNote *(^one)(SGDJNoteKind, NSArray *, double) = ^(SGDJNoteKind what, NSArray *traits, double heard) {
+        count++;
+        NSString *by = [NSString stringWithFormat:@"n%d", count];
+        SGDJNote *note_ = what == SGDJNotePlayed ? played(kStart + 300 * count, by, heard) : note(what, kStart + 300 * count, by);
+        note_.traits = traits;
+        return note_;
+    };
+    double now = kStart + kDay;
+    SGDJNote *kept = one(SGDJNotePlayed, calm, 200), *back = [SGDJNote noteOf:[kept.line stringByTrimmingCharactersInSet:NSCharacterSet.newlineCharacterSet]];
+    CHECK([back.traits isEqual:calm] && [back.song isEqual:kept.song], "a line keeps the traits");
+    NSArray *parts = [kept.line componentsSeparatedByString:@"\t"];
+    SGDJNote *old = [SGDJNote noteOf:[[parts subarrayWithRange:NSMakeRange(0, 16)] componentsJoinedByString:@"\t"]];
+    CHECK(old && !old.traits, "one from before has none, and is read");
+
+    NSMutableArray *notes = [NSMutableArray array];
+    for (int i = 0; i < 12; i++) {
+        [notes addObject:one(SGDJNotePlayed, calm, 200)];
+        [notes addObject:one(SGDJNotePlayed, lively, 40)];
+    }
+    SGDJTaste *taste = tasteOf(notes);
+    double up = [taste leanTo:calm late:YES at:now], down = [taste leanTo:lively late:YES at:now];
+    CHECK([taste leansAt:now] && up > 0.6 && down < -0.6, "finished calm songs and skipped lively ones: calm %.2f, lively %.2f", up, down);
+    CHECK([taste leanTo:@[] late:YES at:now] == 0 && [taste leanTo:nil late:YES at:now] == 0 && [taste leanTo:@[@"sound:Jazz"] late:YES at:now] == 0, "a song of which nothing is known is as likely as ever");
+    CHECK(fabs([taste leanTo:calm late:YES at:now + 720 * kDay]) < 0.05, "it goes back with time: %.2f after two years", [taste leanTo:calm late:YES at:now + 720 * kDay]);
+    CHECK(thought(taste, @"sound:calm", now).likes && !thought(taste, @"sound:energetic", now).likes && thought(taste, @"sound:energetic", now).songs == 12, "the page says both");
+    NSUInteger said = 0;
+    for (SGDJThought *of in [taste thoughtsAt:now]) said += SGDJIsTrait(of.subject);
+    CHECK(said && said <= SGDJTraitsMost, "%lu traits on it", (unsigned long)said);
+    CHECK(![[taste weightsAt:now].allKeys filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF BEGINSWITH 'sound:'"]].count, "and none among the playlists");
+
+    // One song with four traits must not count four times.
+    SGDJTaste *split = tasteOf(@[one(SGDJNoteLiked, calm, 0)]), *whole = tasteOf(@[one(SGDJNoteLiked, @[@"sound:calm"], 0)]);
+    double four = [split leanTo:calm late:YES at:now], single = [whole leanTo:@[@"sound:calm"] late:YES at:now];
+    CHECK(four > 0 && four <= single + 1e-9, "a like is split: %.2f with four traits, %.2f with one", four, single);
+    SGDJTaste *undone = tasteOf(@[one(SGDJNoteLiked, calm, 0), one(SGDJNoteUnliked, calm, 0)]);
+    CHECK(fabs([undone leanTo:calm late:YES at:now]) < 0.03, "and an unlike takes it back");
+    NSMutableArray *likes = [NSMutableArray array];
+    for (int i = 0; i < 60; i++) [likes addObject:one(SGDJNoteLiked, calm, 0)];
+    double fan = [tasteOf(likes) leanTo:@[@"sound:calm"] late:YES at:kStart + 300 * count];
+    CHECK(fabs(fan - 1.4) < 0.02, "60 likes take a trait to 0.7 and no further: %.2f", fan);
+    // The artist's score does not get less for it.
+    SGDJNote *plain = one(SGDJNoteLiked, nil, 0), *full = one(SGDJNoteLiked, calm, 0);
+    CHECK([tasteOf(@[plain]) drawTo:plain.artist at:plain.at] == [tasteOf(@[full]) drawTo:full.artist at:full.at], "a like says as much for the artist as before");
+
+    taste.told = SGDJToldAlso(nil, @"sound:calm", nil, SGDJWordLess, now);
+    CHECK([taste leanTo:@[@"sound:calm"] late:YES at:now] == -2.4 && !thought(taste, @"sound:calm", now), "what the listener says goes first");
+    taste.told = SGDJToldAlso(nil, @"sound:calm", nil, SGDJWordWrong, now);
+    CHECK([taste leanTo:@[@"sound:calm"] late:YES at:now] == 0, "no preference is none");
+    taste.told = nil;
+    [taste forget:@"sound:calm" at:now];
+    CHECK([taste leanTo:@[@"sound:calm"] late:YES at:now] == 0, "and it can be forgotten");
+
+    // The draw for a set, with the scores of one who likes calm songs and of one who likes both.
+    NSMutableArray *songs = [NSMutableArray array];
+    for (int i = 0; i < 14; i++) [songs addObject:[NSString stringWithFormat:@"%s%d", i % 2 ? "calm" : "lively", i]];
+    NSMutableArray *both = [NSMutableArray array];
+    for (int i = 0; i < 24; i++) [both addObject:one(SGDJNotePlayed, i % 2 ? calm : lively, i % 3 ? 200 : 40)];
+    srand48(3);
+    double (^share)(SGDJTaste *) = ^(SGDJTaste *of) {
+        double sum = 0;
+        for (int round = 0; round < 2000; round++) {
+            NSArray *set = SGDJLeaned(songs, YES, 7, ^(NSString *song) { return [of leanTo:[song hasPrefix:@"calm"] ? calm : lively late:YES at:now]; }, ^{ return drand48(); });
+            if (set.count != 7 || [NSSet setWithArray:set].count != 7 || ![set[0] isEqual:songs[0]]) return -1.0;
+            for (NSString *song in set) sum += [song hasPrefix:@"calm"];
+        }
+        return sum / 14000;
+    };
+    double fond = share(tasteOf(notes)), mixed = share(tasteOf(both));
+    CHECK(fond > 0.55 && fond < 0.85, "more calm songs come, and others still do: %.0f %%", 100 * fond);
+    CHECK(mixed > 0.38 && mixed < 0.62, "and one who likes both gets both: %.0f %%", 100 * mixed);
+    // One who skips nearly all, but calm songs less.
+    NSMutableArray *few = [NSMutableArray array];
+    for (int i = 0; i < 60; i++) [few addObject:one(SGDJNotePlayed, i % 2 ? calm : lively, i % 2 && i % 6 == 1 ? 200 : 40)];
+    double picky = share(tasteOf(few));
+    CHECK(picky > 0.52, "one who skips nearly all still gets what they skip less: %.0f %%", 100 * picky);
+    CHECK([SGDJLeaned(@[@"a", @"b"], NO, 7, ^(NSString *song) { return 0.0; }, ^{ return 0.0; }) isEqual:(@[@"a", @"b"])], "too few songs all come");
+}
+
+// In New York on a day of January 2027, whose 16th is a Saturday.
+static double on(NSInteger day, NSInteger hour) {
+    NSDateComponents *date = [NSDateComponents new];
+    date.year = 2027; date.month = 1; date.day = day; date.hour = hour; date.timeZone = sZone;
+    return [[NSCalendar calendarWithIdentifier:NSCalendarIdentifierGregorian] dateFromComponents:date].timeIntervalSince1970;
+}
+
+static void moment(void) {
+    printf("The moment:\n");
+    sZone = [NSTimeZone timeZoneWithName:@"America/New_York"];
+    CHECK(!SGDJIsLate(on(16, 21), sZone) && SGDJIsLate(on(16, 22), sZone) && SGDJIsLate(on(17, 0), sZone) && SGDJIsLate(on(17, 4), sZone) && !SGDJIsLate(on(17, 5), sZone) && !SGDJIsLate(on(17, 12), sZone), "late is from ten to five, where the listener is");
+    CHECK(SGDJFitsMoment(@"Peaceful Morning Mix", on(16, 8), sZone, NO) == 1 && SGDJFitsMoment(@"Peaceful Morning Mix", on(16, 20), sZone, NO) == -1 && SGDJFitsMoment(@"Wake Up Mix", on(16, 23), sZone, NO) == -1, "a morning list is for the morning");
+    CHECK(SGDJFitsMoment(@"Evening Mix", on(16, 19), sZone, NO) == 1 && SGDJFitsMoment(@"Late Night Mix", on(17, 1), sZone, NO) == 1 && SGDJFitsMoment(@"Late Night Mix", on(17, 9), sZone, NO) == -1 && SGDJFitsMoment(@"Sleep Mix", on(17, 14), sZone, NO) == -1, "so are those for the evening, the night and sleep");
+    CHECK(SGDJFitsMoment(@"Saturday Mix", on(16, 14), sZone, NO) == 1 && SGDJFitsMoment(@"Saturday Mix", on(17, 2), sZone, NO) == 1 && SGDJFitsMoment(@"Saturday Mix", on(17, 14), sZone, NO) == -1 && SGDJFitsMoment(@"Saturday Night Mix", on(16, 14), sZone, NO) == -1, "a Saturday goes on until its night is over");
+    CHECK(SGDJFitsMoment(@"Weekend Mix", on(15, 14), sZone, NO) == -1 && SGDJFitsMoment(@"Weekend Mix", on(15, 18), sZone, NO) == 1 && SGDJFitsMoment(@"Weekend Mix", on(18, 2), sZone, NO) == 1 && SGDJFitsMoment(@"Weekend Mix", on(18, 9), sZone, NO) == -1, "and the weekend from Friday evening to Sunday night");
+    CHECK(SGDJFitsMoment(@"Road Trip Mix", on(16, 14), sZone, YES) == 1 && !SGDJFitsMoment(@"Road Trip Mix", on(16, 14), sZone, NO) && SGDJFitsMoment(@"Morning Commute Mix", on(16, 20), sZone, YES) == -1, "a road trip is for the car, and plays elsewhere too");
+    CHECK(!SGDJFitsMoment(@"Cooking Mix", on(16, 3), sZone, YES) && !SGDJFitsMoment(@"Mornington Crescent", on(16, 20), sZone, NO) && !SGDJFitsMoment(@"Mix für den Morgen", on(16, 20), sZone, NO) && !SGDJFitsMoment(nil, on(16, 3), sZone, NO), "other names say nothing");
+
+    NSArray *calm = @[@"sound:Pop", @"sound:calm"], *lively = @[@"sound:Pop", @"sound:energetic"];
+    double day = on(16, 15), night = on(16, 23);
+    double (^apart)(SGDJTaste *, double) = ^(SGDJTaste *taste, double at) { return [taste leanTo:calm late:YES at:at] - [taste leanTo:lively late:YES at:at]; };
+    CHECK(!apart(tasteOf(@[]), day) && ![tasteOf(@[]) leansAt:day] && apart(tasteOf(@[]), night) > 0.4 && apart(tasteOf(@[]), night) < 1 && ![tasteOf(@[]) leanTo:calm late:NO at:night] && ![tasteOf(@[]) leanTo:@[@"sound:Pop"] late:YES at:night], "late, calm songs are a little likelier: %.2f", apart(tasteOf(@[]), night));
+    // Plays of the last 20 days at `hour`: those with `kept` to their end, the others left after 60 s.
+    SGDJTaste *(^after)(NSInteger, NSArray *) = ^(NSInteger hour, NSArray *kept) {
+        NSMutableArray<SGDJNote *> *notes = [NSMutableArray array];
+        for (int i = 0; i < 40; i++) {
+            NSArray *of = i % 2 ? calm : lively;
+            SGDJNote *one = played(on(16, hour) - (20 - i / 2) * kDay + i % 2 * 300, i % 2 ? @"c" : @"l", of == kept ? 200 : 60);
+            one.traits = of;
+            [notes addObject:one];
+        }
+        return tasteOf(notes);
+    };
+    SGDJTaste *owl = after(23, lively), *early = after(15, lively), *quiet = after(23, calm);
+    CHECK(apart(owl, night) < -0.5, "one whose late plays are lively keeps them: %.2f", apart(owl, night));
+    CHECK(apart(early, night) < 0 && apart(early, night) > apart(early, day), "one who likes lively songs by day still gets them late, a little less: %.2f and %.2f", apart(early, day), apart(early, night));
+    CHECK(apart(quiet, night) > apart(tasteOf(@[]), night), "and one who wants it calm gets it calmer");
+    SGDJTaste *forgotten = after(23, lively);
+    [forgotten forget:@"sound:calm" at:night];
+    [forgotten forget:@"sound:energetic" at:night];
+    CHECK(fabs(apart(forgotten, night) - apart(tasteOf(@[]), night)) < 1e-9, "forgetting a trait forgets its late score");
+    SGDJNote *before = played(on(16, 23) - kDay, @"l", 200);
+    before.traits = lively;
+    [forgotten take:before];
+    CHECK(fabs([forgotten leanTo:@[@"sound:energetic"] late:YES at:night] - [tasteOf(@[]) leanTo:@[@"sound:energetic"] late:YES at:night]) < 1e-9, "and a play from before does not bring it back");
+    owl.told = SGDJToldAlso(nil, @"sound:energetic", nil, SGDJWordWrong, night);
+    CHECK([owl leanTo:@[@"sound:energetic"] late:YES at:night] == 0, "no preference is none at night too");
+    owl.told = nil;
+    BOOL shown = NO;
+    for (NSString *subject in [owl weightsAt:night]) shown |= [subject hasPrefix:@"late:"];
+    for (SGDJThought *thought in [owl thoughtsAt:night]) shown |= [thought.subject hasPrefix:@"late:"];
+    CHECK(!shown, "the hour's own scores are on no page and weigh no list");
+}
+
 int DJLearnChecks(void) {
+    sZone = [NSTimeZone timeZoneWithName:@"UTC"];
     history();
     ends();
     habits();
@@ -330,5 +472,7 @@ int DJLearnChecks(void) {
     saves();
     unlike();
     accounts();
+    sounds();
+    moment();
     return sFailed;
 }
