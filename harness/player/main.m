@@ -2172,7 +2172,7 @@ static BOOL linesSeek(SGRKaraokeView *lyrics) {
         CGRect t = onScreen(title), l = onScreen(artist), b = onScreen(badges), row = onScreen(title.superview);
         check(@"small", SGRPlayerLyricsOpen() && fabs(t.size.height - 24 * 0.85) < 0.5 && fabs(l.size.height - 24 * 0.75) < 0.5,
               [NSString stringWithFormat:@"beside the lyrics' cover the title is %.1f high and the artist %.1f, for 17 and 15 pt", t.size.height, l.size.height]);
-        check(@"small", fabs(CGRectGetMinX(t) - CGRectGetMinX(row)) < 0.5 && fabs(CGRectGetMinX(b) - CGRectGetMinX(row)) < 0.5 && fabs(CGRectGetMinX(l) - CGRectGetMinX(row) - 18 * 0.75) < 0.5,
+        check(@"small", fabs(CGRectGetMinX(t) - CGRectGetMinX(row)) < 0.5 && fabs(CGRectGetMinX(b) - CGRectGetMinX(row)) < 0.5 && fabs(CGRectGetMinX(l) - CGRectGetMinX(row) - 18 * 0.78) < 0.5 && t.size.width > title.bounds.size.width * 0.86,
               [NSString stringWithFormat:@"title and badge start at the row's %.1f, the artist %.1f after it", CGRectGetMinX(row), CGRectGetMinX(l) - CGRectGetMinX(row)]);
         check(@"small", fabs(CGRectGetMinY(l) - CGRectGetMaxY(t)) < 0.5 && fabs(CGRectGetMidY(CGRectUnion(t, l)) - CGRectGetMidY(row)) < 0.5 && fabs(CGRectGetMidY(b) - CGRectGetMidY(l)) < 0.5,
               @"one under the other, in the middle of the row, the badge level with the artist");

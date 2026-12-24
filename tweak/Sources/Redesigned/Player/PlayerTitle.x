@@ -78,6 +78,23 @@ static UILabel *labelOf(UIView *marquee, BOOL *artist) {
     return nil;
 }
 
+// How much wider than its height says the font is at `scale`: San Francisco spaces small type wider.
+static CGFloat widening(UIView *marquee, CGFloat scale) {
+    static NSCache<UIFont *, NSNumber *> *known;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ known = [NSCache new]; });
+    BOOL artist = NO;
+    UIFont *font = labelOf(marquee, &artist).font;
+    if (!font) return 1;
+    NSNumber *wide = [known objectForKey:font];
+    if (!wide) {
+        CGFloat (^width)(UIFont *) = ^CGFloat(UIFont *f) { return [@"The Quick Brown Fox" sizeWithAttributes:@{NSFontAttributeName: f}].width; };
+        wide = @(width([font fontWithSize:font.pointSize * scale]) / (width(font) * scale));
+        [known setObject:wide forKey:font];
+    }
+    return wide.doubleValue;
+}
+
 void SGRPlayerPlaceTitle(UIView *title, BOOL small) {
     UIView *info = title.superview;
     CGRect (^placed)(UIView *) = ^CGRect(UIView *v) {
@@ -89,6 +106,7 @@ void SGRPlayerPlaceTitle(UIView *title, BOOL small) {
     if (!artist) return;
     CGRect over = placed(title), under = placed(artist);
     CGFloat first = small ? kSmallTitle : 1, second = small ? kSmallArtist : 1;
+    CGFloat firstWide = small ? first * widening(title, first) : 1, secondWide = small ? second * widening(artist, second) : 1;
     CGFloat edge = title.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft ? CGRectGetMaxX(over) : CGRectGetMinX(over);
     // The two lines stay one over the other, with the middle of the two where it was.
     CGFloat height = over.size.height * first + under.size.height * second;
@@ -97,10 +115,10 @@ void SGRPlayerPlaceTitle(UIView *title, BOOL small) {
         CGAffineTransform t = CGAffineTransformIdentity;
         if (small) {
             // The badges go with the artist's line.
-            CGFloat scale = view == title ? first : second;
+            CGFloat scale = view == title ? first : second, wide = view == title ? firstWide : secondWide;
             CGFloat y = view == title ? (top + between) / 2 : between + under.size.height * second / 2 + (view.center.y - CGRectGetMidY(under)) * second;
-            t = CGAffineTransformMakeTranslation((edge - view.center.x) * (1 - scale), y - view.center.y);
-            t = CGAffineTransformScale(t, scale, scale);
+            t = CGAffineTransformMakeTranslation((edge - view.center.x) * (1 - wide), y - view.center.y);
+            t = CGAffineTransformScale(t, wide, scale);
         }
         if (!CGAffineTransformEqualToTransform(view.transform, t)) view.transform = t;
     }
