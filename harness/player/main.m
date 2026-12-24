@@ -54,6 +54,8 @@
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
 #import "Redesigned/Theme/SkinView.h"
 #import "Redesigned/Player/SGRLyricLine.h"
+#import "Core/SGLanguage.h"
+#import "Redesigned/Kit/SGRGlyph.h"
 
 void SGRHarnessPlayFrom(NSInteger ms);
 extern BOOL sgr_harnessStyled;   // stubs.m
@@ -63,6 +65,8 @@ void SGRHarnessNames(NSString *track, NSDictionary<NSString *, NSArray<SGKaraoke
 // ../tabbar/touch.m: a finger's touches, through UIKit's own recognizers.
 extern void SGHarnessTap(UIWindow *window, CGPoint point);
 extern NSUInteger SGRHarnessDJMenus(void);
+NSUInteger SGRHarnessDJRefused(void);
+void SGRHarnessDJAsked(BOOL asked);
 
 static NSString *scenario(void) {
     const char *value = getenv("HARNESS_SCENARIO");
@@ -243,6 +247,8 @@ static NSString *colorName(UIImage *image) {
 // The AI DJ's player has a header unit of its own, with the same row in it.
 @interface _TtC19Endless_DJMusicImpl35DJMHeaderElementsUnitViewController : UIViewController @end
 @implementation _TtC19Endless_DJMusicImpl35DJMHeaderElementsUnitViewController @end
+@interface _TtC19Endless_DJMusicImpl32DJMInformationUnitViewController : UIViewController @end
+@implementation _TtC19Endless_DJMusicImpl32DJMInformationUnitViewController @end
 
 @interface _TtC20NowPlaying_ModesImpl18FooterElementsUnit : UIViewController @end
 @implementation _TtC20NowPlaying_ModesImpl18FooterElementsUnit @end
@@ -742,7 +748,7 @@ static UIViewController *playerPage(void) {
 
     [self.window makeKeyAndVisible];
 
-    UIViewController *info = [_TtC20NowPlaying_ModesImpl23InformationElementsUnit new];
+    UIViewController *info = env[@"HARNESS_DJ"] ? [_TtC19Endless_DJMusicImpl32DJMInformationUnitViewController new] : [_TtC20NowPlaying_ModesImpl23InformationElementsUnit new];
     info.view = infoView;
     UIViewController *duration = [_TtC20NowPlaying_ModesImpl19DurationElementUnit new];
     duration.view = durationView;
@@ -803,9 +809,11 @@ static UIViewController *playerPage(void) {
     else if ([scenario() isEqualToString:@"seek"]) [self runSeekChecks];
     else if ([scenario() isEqualToString:@"styled"]) [self runStyledChecks];
     else if ([scenario() isEqualToString:@"next"]) [self runNextChecks];
+    else if ([scenario() isEqualToString:@"switch"]) [self runSwitchChecks:(UIStackView *)bottom chips:floatingView progress:track];
     else if ([scenario() isEqualToString:@"visualiser"]) [self runVisualiserChecks];
     else if ([scenario() isEqualToString:@"header"]) [self runHeaderChecks];
     else if ([scenario() isEqualToString:@"dj"]) [self runDJChecks];
+    else if ([scenario() isEqualToString:@"refuse"]) [self runRefuseChecks];
     else if ([scenario() isEqualToString:@"video"]) [self runVideoChecksWithCover:miniCover title:titleElement];
     else if ([scenario() isEqualToString:@"height"]) [self runHeightChecks];
     else if ([scenario() isEqualToString:@"still"]) { chip.hidden = YES; }   // for a picture of the player as it is
@@ -1637,6 +1645,149 @@ static UIView *withIdentifier(UIView *root, NSString *identifier) {
     });
 }
 
+// Spotify's switch for lyrics in the player and the line that obeys it (PlayerLyricLine.x). The bottom stack arranges its
+// units here, as Spotify's does, with two chips over the title. HARNESS_SWITCH=off is a launch with the switch off.
+- (void)runSwitchChecks:(UIStackView *)stack chips:(UIView *)chips progress:(UIView *)bar {
+    CGFloat foot = self.window.bounds.size.height - CGRectGetMaxY(stack.frame);
+    bar.accessibilityIdentifier = @"Components.UI.ProgressBarUnitNowPlaying";
+    UIView *hide = box(chips, UIView.class, CGRectMake(180, 0, 112, 32), nil);
+    hide.backgroundColor = [UIColor colorWithWhite:1 alpha:0.16];
+    hide.layer.cornerRadius = 16;
+    UILabel *words = [[UILabel alloc] initWithFrame:hide.bounds];
+    words.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+    words.textColor = UIColor.whiteColor;
+    words.textAlignment = NSTextAlignmentCenter;
+    [hide addSubview:words];
+    stack.axis = UILayoutConstraintAxisVertical;
+    stack.translatesAutoresizingMaskIntoConstraints = NO;
+    UIView *title = nil;
+    for (UIView *unit in stack.subviews.copy) {
+        for (UIView *row in unit.subviews) if (unit != chips) row.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+        [unit.heightAnchor constraintEqualToConstant:unit.bounds.size.height].active = YES;
+        [stack addArrangedSubview:unit];
+        if (stack.arrangedSubviews.count == 2) title = unit;
+    }
+    [NSLayoutConstraint activateConstraints:@[
+        [stack.leadingAnchor constraintEqualToAnchor:stack.superview.leadingAnchor], [stack.trailingAnchor constraintEqualToAnchor:stack.superview.trailingAnchor],
+        [stack.bottomAnchor constraintEqualToAnchor:stack.superview.bottomAnchor constant:-foot],
+    ]];
+
+    NSString *const key = @"lyricsButtonNPVEnabled";
+    BOOL offAtLaunch = [NSProcessInfo.processInfo.environment[@"HARNESS_SWITCH"] isEqualToString:@"off"];
+    // As Spotify's setter does it; not always on the main thread.
+    void (^spotifySets)(BOOL) = ^(BOOL on) {
+        words.text = on ? @"Hide lyrics" : @"Show lyrics";
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{ [NSUserDefaults.standardUserDefaults setBool:on forKey:key]; });
+    };
+    words.text = offAtLaunch ? @"Show lyrics" : @"Hide lyrics";
+    SGKaraokeLine *(^line)(NSString *, NSInteger, NSInteger) = ^(NSString *text, NSInteger start, NSInteger each) {
+        NSMutableArray *built = [NSMutableArray array];
+        NSInteger at = start;
+        for (NSString *part in [text componentsSeparatedByString:@" "]) {
+            SGKaraokeWord *word = [SGKaraokeWord new];
+            word.text = part;
+            word.start = at;
+            word.end = at += each;
+            [built addObject:word];
+        }
+        SGKaraokeLine *made = [SGKaraokeLine new];
+        made.words = built;
+        made.start = start;
+        made.end = at;
+        made.timing = SGKaraokeTimingWords;
+        return made;
+    };
+    NSArray *song = @[line(@"Lanterns", 0, 1800), line(@"paper boats on quiet water drift", 2000, 4000), line(@"and nobody rows them home", 30000, 400)];
+    SGKaraokeKeepLines(@"harness", song);
+    SGRHarnessPlayFrom(-3000);
+    SGRHarnessSetTrack(@"spotify:track:one", nil, NO);
+
+    SGRLyricLineView *(^row)(void) = ^{ return (SGRLyricLineView *)firstOfClass(stack, @"SGRLyricLineView"); };
+    CGFloat (^seen)(UIView *) = ^CGFloat(UIView *view) { return view ? (view.layer.presentationLayer ?: view.layer).opacity : 0; };
+    NSString *(^sung)(void) = ^NSString *{
+        SGKaraokeLine *now = [row() valueForKeyPath:@"run.line"];
+        return now ? SGKaraokeLineText(now) : @"";
+    };
+    CGFloat (^at)(void) = ^CGFloat { return CGRectGetMinY([title convertRect:title.bounds toView:nil]); };
+    void (^done)(void) = ^{
+        [NSUserDefaults.standardUserDefaults removeObjectForKey:key];
+        NSLog(@"[harness] switch checks: %lu of %lu right -- %@", (unsigned long)(self->_checks - self->_failures), (unsigned long)self->_checks, self->_failures ? @"FAIL" : @"PASS");
+    };
+    // How bright the row and its two brightest lines are, on every frame.
+    __block CGFloat brightest = 0;
+    __block NSUInteger both = 0, between = 0, frames = 0;
+    NSTimer *watch = [NSTimer scheduledTimerWithTimeInterval:1 / 60.0 repeats:YES block:^(NSTimer *t) {
+        brightest = MAX(brightest, seen(row()));
+        NSUInteger lines = 0;
+        for (UIView *run in row().subviews) if ([NSStringFromClass(run.class) isEqualToString:@"SGRLyricRun"] && seen(run) > 0.01) lines++;
+        if (lines > 1) both++;
+        if (seen(row()) > 0.01 && seen(row()) < 0.99) between++;
+        frames++;
+    }];
+
+    if (offAtLaunch) {
+        after(3, ^{
+            [self expect:row() && brightest == 0 && row().held step:@"launched off" detail:[NSString stringWithFormat:@"the line at %.2f at the most", brightest]];
+            [self expect:SGRPlayerLyricsAvailable() step:@"launched off" detail:@"the lyrics button has lyrics to open"];
+            spotifySets(YES);
+        });
+        after(4, ^{
+            [self expect:seen(row()) == 1 && !row().held && sung().length step:@"turned on" detail:[NSString stringWithFormat:@"the line at %.2f with \"%@\"", seen(row()), sung()]];
+            [watch invalidate];
+            done();
+        });
+        return;
+    }
+    __block CGFloat place = 0;
+    after(4, ^{
+        [self expect:both == 0 && [sung() isEqualToString:@"Lanterns"] step:@"on" detail:[NSString stringWithFormat:@"\"%@\" alone", sung()]];
+    });
+    after(6.5, ^{
+        // One goes before the other comes: the two are never seen together.
+        [self expect:both <= 1 && [sung() hasPrefix:@"paper"] && row().subviews.count == 1 step:@"the next line"
+              detail:[NSString stringWithFormat:@"two lines seen on %lu frames of %lu, %lu left", (unsigned long)both, (unsigned long)frames, (unsigned long)row().subviews.count]];
+        place = at();
+        [self expect:seen(row()) == 1 && SGRPlayerLyricLineWanted() step:@"on" detail:[NSString stringWithFormat:@"the line at %.2f, the title at %.1f", seen(row()), place]];
+        NSLog(@"[harness] switch: screenshot it on now");
+    });
+    after(8, ^{
+        between = 0;
+        spotifySets(NO);
+    });
+    after(9, ^{
+        [self expect:between > 3 step:@"turned off" detail:[NSString stringWithFormat:@"seen fading on %lu frames", (unsigned long)between]];
+        [self expect:seen(row()) == 0 && row().held && !row().isAccessibilityElement && at() == place step:@"turned off"
+              detail:[NSString stringWithFormat:@"the line at %.2f, the title at %.1f", seen(row()), at()]];
+        [self expect:SGRPlayerLyricsAvailable() step:@"turned off" detail:@"the lyrics button has lyrics to open"];
+        NSLog(@"[harness] switch: screenshot it off now");
+    });
+    after(10.5, ^{
+        brightest = 0;
+        SGRHarnessPlayFrom(3000);
+        SGRHarnessSetTrack(@"spotify:track:two", nil, NO);
+        [NSNotificationCenter.defaultCenter postNotificationName:SGKaraokeLinesKeptNotification object:@"harness"];
+    });
+    after(14.5, ^{   // past the wait for a new song's lyrics
+        [self expect:brightest == 0 && at() == place step:@"the next song" detail:[NSString stringWithFormat:@"the line at %.2f at the most, the title at %.1f", brightest, at()]];
+        SGRPlayerShowLandscape(YES);
+    });
+    UIView *(^sideways)(void) = ^UIView *{ return [landscapeScreen() valueForKey:@"line"]; };
+    after(15.5, ^{
+        [self expect:sideways() && seen(sideways()) == 0 step:@"sideways" detail:[NSString stringWithFormat:@"the line at %.2f", seen(sideways())]];
+        spotifySets(YES);
+    });
+    after(16.5, ^{
+        [self expect:seen(sideways()) == 1 step:@"sideways, turned on" detail:[NSString stringWithFormat:@"the line at %.2f", seen(sideways())]];
+        SGRPlayerShowLandscape(NO);
+    });
+    after(18, ^{
+        [self expect:seen(row()) == 1 && [sung() hasPrefix:@"paper"] && at() == place step:@"turned on"
+              detail:[NSString stringWithFormat:@"the line at %.2f with \"%@\", the title at %.1f", seen(row()), sung(), at()]];
+        [watch invalidate];
+        done();
+    });
+}
+
 // The Player page opened with the player showing no clip, Animated picked on it: the card looks the clip up.
 - (void)runPreviewChecks {
     __block UINavigationController *nav;
@@ -2394,6 +2545,66 @@ static BOOL seeksBetween(SGRKaraokeView *lyrics, UIView *host, CGFloat top, CGFl
     });
 }
 
+// The DJ's X in the title row (PlayerHeader.x), with HARNESS_DJ=1 and the long title of the harness, or a longer one in HARNESS_SONG.
+- (void)runRefuseChecks {
+    __block NSUInteger right = 0, checks = 0;
+    void (^check)(NSString *, BOOL, NSString *) = ^(NSString *step, BOOL ok, NSString *detail) {
+        checks++;
+        if (ok) right++;
+        NSLog(@"[harness] refuse %@: %@ -- %@", step, detail, ok ? @"ok" : @"WRONG");
+    };
+    UIWindow *window = self.window;
+    UIView *(^find)(NSString *) = ^UIView *(NSString *name) { return SGFirstView(window, ^BOOL(UIView *v) { return [v.accessibilityIdentifier isEqualToString:name]; }); };
+    CGRect (^onScreen)(UIView *) = ^CGRect(UIView *view) { return [view convertRect:view.bounds toView:nil]; };
+    CGFloat (^middle)(UIView *) = ^CGFloat(UIView *view) { return CGRectGetMidX(onScreen(view)); };
+    UIView *add = find(@"Components.UI.AddToButton"), *title = find(@"now-playing-title-label");
+    BOOL mirrored = title.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    // From the title's end to `to`'s near edge.
+    CGFloat (^gap)(UIView *) = ^CGFloat(UIView *to) {
+        UIView *drawn = firstOfClass(title, @"SGMarqueeLabel");   // Spotify's own label keeps its width with the lyrics open
+        return mirrored ? CGRectGetMinX(onScreen(drawn)) - CGRectGetMaxX(onScreen(to)) : CGRectGetMinX(onScreen(to)) - CGRectGetMaxX(onScreen(drawn));
+    };
+    __block CGFloat wide = 0;
+    void (^stands)(NSString *) = ^(NSString *step) {
+        UIView *refuse = find(@"vitrine-player-refuse"), *more = find(@"vitrine-player-more");
+        SGRGlyphView *glyph = ((SGRGlyphButton *)refuse).glyph;
+        check(step, !refuse.hidden && fabs(fabs(middle(add) - middle(refuse)) - 48) < 0.6 && fabs(fabs(middle(more) - middle(add)) - 48) < 0.6 && (middle(refuse) < middle(add)) != mirrored && fabs(CGRectGetMidY(onScreen(refuse)) - CGRectGetMidY(onScreen(add))) < 0.6,
+              [NSString stringWithFormat:@"the X at %.1f, add at %.1f, the ⋯ at %.1f", middle(refuse), middle(add), middle(more)]);
+        check(step, gap(glyph) >= 8, [NSString stringWithFormat:@"the title ends %.1f before the X's glyph", gap(glyph)]);
+        CGPoint at = CGPointMake(middle(refuse), CGRectGetMidY(onScreen(refuse)));
+        BOOL takes = [window hitTest:at withEvent:nil] == refuse && [window hitTest:CGPointMake(at.x - 20, at.y - 20) withEvent:nil] == refuse && [window hitTest:CGPointMake(at.x + 20, at.y + 20) withEvent:nil] == refuse;
+        check(step, takes && [window hitTest:CGPointMake(middle(add), at.y) withEvent:nil] != refuse, @"44 pt to touch, and add keeps its own");
+    };
+    after(2, ^{
+        stands(@"closed");
+        UIView *refuse = find(@"vitrine-player-refuse");
+        check(@"voiceover", [refuse.accessibilityLabel isEqualToString:SGL(@"Not this song")] && (refuse.accessibilityTraits & UIAccessibilityTraitButton), refuse.accessibilityLabel);
+        wide = title.superview.bounds.size.width;
+        SGHarnessTap(window, CGPointMake(middle(refuse), CGRectGetMidY(onScreen(refuse))));
+    });
+    after(3.5, ^{
+        check(@"tap", SGRHarnessDJRefused() == 1, [NSString stringWithFormat:@"refused %lu times", (unsigned long)SGRHarnessDJRefused()]);
+        SGRPlayerToggleLyrics();
+    });
+    after(5.5, ^{
+        stands(@"lyrics open");
+        SGRPlayerToggleLyrics();
+    });
+    after(7.5, ^{
+        SGRHarnessDJAsked(YES);
+        [self playTrack:@"spotify:track:asked" image:imageURI(@"b")];
+    });
+    after(8, ^{
+        check(@"asked for", find(@"vitrine-player-refuse").hidden && fabs(title.superview.bounds.size.width - wide - 48) < 0.6, [NSString stringWithFormat:@"no X on a song the listener asked for, and the title has %.0f pt more", title.superview.bounds.size.width - wide]);
+        SGRHarnessDJAsked(NO);
+        [self playTrack:@"spotify:track:chosen" image:imageURI(@"c")];
+    });
+    after(8.5, ^{
+        stands(@"back");
+        NSLog(@"[harness] refuse checks: %lu of %lu right -- %@", (unsigned long)right, (unsigned long)checks, right == checks && checks == 12 ? @"PASS" : @"FAIL");
+    });
+}
+
 // The title's and the artist's type (PlayerTitle.x) over a mock of Encore's marquee.
 - (void)runTitleChecks {
     __block NSUInteger right = 0, checks = 0;
@@ -2673,6 +2884,9 @@ static BOOL seeksBetween(SGRKaraokeView *lyrics, UIView *host, CGFloat top, CGFl
 __attribute__((constructor(101))) static void sgr_harnessDefaults(void) {
     [NSUserDefaults.standardUserDefaults setBool:YES forKey:@"spotifyglass.redesign"];
     if ([scenario() isEqualToString:@"visualiser"]) [NSUserDefaults.standardUserDefaults setInteger:4 forKey:@"spotifyglass.redesign.player.background"];
+    if ([scenario() isEqualToString:@"switch"]) {
+        [NSUserDefaults.standardUserDefaults setBool:!getenv("HARNESS_SWITCH") forKey:@"lyricsButtonNPVEnabled"];
+    }
     if ([scenario() isEqualToString:@"customize"]) {
         for (NSString *key in @[@"player.coverShape", @"player.coverSize", @"player.style"]) {
             [NSUserDefaults.standardUserDefaults removeObjectForKey:[@"spotifyglass.redesign." stringByAppendingString:key]];
