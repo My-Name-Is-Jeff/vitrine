@@ -204,7 +204,8 @@ static void checkPlaces(int64_t now, int64_t day) {
 
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
-        NSString *dir = [[@(argv[0]) stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"files"];
+        // Whole, since zip runs in a folder of its own.
+        NSString *dir = [[[NSURL fileURLWithPath:@(argv[0])].path stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"files"];
         NSString *exportDir = [dir stringByAppendingPathComponent:@"export"];
         [NSFileManager.defaultManager removeItemAtPath:dir error:nil];
         [NSFileManager.defaultManager createDirectoryAtPath:[exportDir stringByAppendingPathComponent:@"__MACOSX"] withIntermediateDirectories:YES attributes:nil error:nil];

@@ -931,8 +931,6 @@ static void checkBreak(void) {
     SGSingEngineDestroy(engine);
 }
 
-// A model that keeps up for a while and then falls behind: the vocals fade out once, not at every window, and
-// after 8 s short of them the engine gives up and gives the lead back. And a NaN from the model never plays.
 // A 440 Hz tone, 40 s of it.
 static Audio longTone(void) {
     Audio tone = makeAudio(40 * kSGSingRate);
@@ -940,6 +938,8 @@ static Audio longTone(void) {
     return tone;
 }
 
+// A model that keeps up for a while and then falls behind: the vocals fade out once, not at every window, and
+// after 8 s short of them the engine gives up and gives the lead back.
 static void checkFallingBehind(void) {
     Audio tone = longTone();
     size_t frames = tone.frames;
