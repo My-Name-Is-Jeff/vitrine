@@ -218,7 +218,11 @@ static void showAlert(NSString *title, NSString *message) {
         UIImage *image = video ? exportClip(file, destination, longSide, &clip, &written, &alert)
                                : scale(file, destination, fill, longSide, &written, &alert);
         if (!image) {
-            if (alert) dispatch_async(dispatch_get_main_queue(), ^{ if (!asked || asker.window) showAlert(alert[0], alert[1]); });
+            if (alert) dispatch_async(dispatch_get_main_queue(), ^{
+                // Another pick or a removal came meanwhile: this one's failure is no news.
+                @synchronized(SGRPhotoPicker.class) { if (pick != newest[destination.path].unsignedIntegerValue) return; }
+                if (!asked || asker.window) showAlert(alert[0], alert[1]);
+            });
             return;
         }
         NSURL *final = clip ? clipNamed(destination, @"mp4") : nil;
