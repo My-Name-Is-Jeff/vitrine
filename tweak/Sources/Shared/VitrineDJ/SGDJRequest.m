@@ -134,13 +134,29 @@ static NSString *after(NSString *pattern, NSString *text) {
 
 #define SOME @"(?:some(?:thing)?|any(?:thing)?|stuff|things?|more|songs?|music|tracks?|tunes?|artists?|bands?|singers?|a|the|good|by|from|other|similar)"
 
+#define TALK @"hey|dj|ok(?:ay)?|please|(?:can|could|will|would) you|i(?:'d| would) (?:like|love)(?: to)?|i (?:want|wanna|need)(?: to)?|let'?s"
+
+// What can stand behind what is to be queued.
+#define THEN @"(?:,? (?:next|please|thanks|thank you|for me|now|after (?:this|that)(?: (?:song|one|track))?))"
+
 SGDJRequest *SGDJRead(NSString *text) {
     SGDJRequest *request = [SGDJRequest new];
     text = [text stringByReplacingOccurrencesOfString:@"’" withString:@"'"];
     text = [text stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@" \t\n.,!?\""]];
-    NSString *whole = text;
+    NSString *queued = after(@"^(?:(?:" TALK @"),? )*(?:queue(?: up)?|add|put) (.+?) (?:to|in|into|on|at) (?:the (?:end|back|bottom|top|front|start) of )?(?:(?:the|my|your) )?queue" THEN @"*$", text)
+        ?: after(@"^(?:(?:" TALK @"),? )*queue(?: up)? (.+)$", text) ?: after(@"^(?:(?:" TALK @"),? )*(?:play|put on|add) (.+? after (?:this|that)(?: (?:song|one|track))?" THEN @"*)$", text)
+        ?: after(@"^(?:(?:" TALK @"),? )*add (.+? next" THEN @"*)$", text);
+    NSString *next = queued ? nil : after(@"^(?:(?:" TALK @"),? )*(?:play|put on) (?!(?:the|what'?s) next)(.+? next)(?:,? please)?$", text);
+    if (next) {
+        request.orTitle = next;
+        queued = after(@"^(.+?),? next$", next);
+    }
+    request.queue = queued != nil;
+    NSString *whole = queued ?: text;   // "queue thank u, next" ends as a title does
+    if (queued) text = after(@"^(.+?)" THEN @"+$", queued) ?: queued;
+    if (queued && after(@"^(?:this|that)(?: (?:song|one|track))?(?: again)?$", text)) { request.again = YES; return request; }
     for (NSString *rest; (rest = after(@"^(?:hey |ok(?:ay)? )?(?:dj|please|(?:can|could|will|would) you|i(?:'d| would) (?:like|love)(?: to)?|i (?:want|wanna|need)(?: to)?|let'?s|hear|listen to|"
-                                       @"give me|get me|play(?: me)?|put on|throw on|queue(?: up)?|start|switch to|change (?:it )?to|make it|how about|what about)(?:,|\\b)\\s+", text)); ) text = rest;
+                                       @"give me|get me|play(?: me)?|put on|throw on|start|switch to|change (?:it )?to|make it|how about|what about)(?:,|\\b)\\s+", text)); ) text = rest;
     text = after(@"^(.+?),? (?:please|for me|now)$", text) ?: text;
 
     if (![text isEqualToString:whole]) request.title = whole;
@@ -164,12 +180,17 @@ SGDJRequest *SGDJRead(NSString *text) {
     dispatch_once(&once, ^{
         kinds = @{@"^(?:some(?:thing)?|any(?:thing)?|discover)? ?(?:brand )?(?:new|fresh|different|unfamiliar)(?: (?:music|songs?|stuff|things?|artists?|releases?))?(?: for me)?$": @(SGDJKindNew),
                   @"^(?:discover|(?:something|songs|music) i (?:have ?nt|have not|dont|do not) (?:heard|know).*)$": @(SGDJKindNew),
-                  @"^(?:my (?:music|songs|favou?rites?(?: (?:songs|music))?|likes|top songs|usual)|(?:something|songs|music|stuff)(?: that)? (?:familiar|i (?:already )?(?:like|love|know)))$": @(SGDJKindFamiliar),
+                  @"^(?:my (?:music|songs|favou?rites?(?: (?:songs|music))?|top songs|usual)|(?:something|songs|music|stuff)(?: that)? (?:familiar|i (?:already )?(?:like|love|know)))$": @(SGDJKindFamiliar),
                   @"^(?:the )?(?:top|biggest|latest|current|popular|todays?)? ?(?:hits|charts?|popular)(?: (?:songs|music|right now|today))?$|^(?:whats|something|songs) (?:popular|trending)(?: right now)?$": @(SGDJKindPopular)};
         changes = @{@"slower": @"slow", @"faster": @"fast", @"calmer": @"calm", @"happier": @"happy", @"sadder": @"sad", @"louder": @"loud", @"softer": @"soft", @"heavier": @"heavy",
                     @"darker": @"dark", @"mellower": @"mellow", @"older": @"old", @"newer": @"new", @"angrier": @"angry", @"livelier": @"energetic", @"quieter": @"calm", @"chiller": @"chill"};
     });
-    if (!plain.length || after(@"^(?:surprise me|(?:any|some)(?:thing|thing else)?|whatever|random|you (?:pick|choose|decide)|music|songs?|next)$", plain)) { request.words = request.title = nil; return request; }
+    if (!plain.length || after(@"^(?:surprise me|(?:any|some)(?:thing|thing else)?|whatever|random|you (?:pick|choose|decide)|(?:(?:some|any|more|a|another) )?(?:music|songs?)|next)$", plain)) { request.words = request.title = nil; return request; }
+    if (after(@"^(?:shuffle )?(?:(?:some |something |songs |music )?(?:from |of |in )?(?:my |the )?(?:liked|saved) (?:songs|music|tracks)(?: playlist)?|my likes|(?:the |some )?(?:songs|music|tracks) i(?: ?ve| have)? liked)$", plain)) {
+        request.liked = YES;
+        request.words = request.title = nil;
+        return request;
+    }
     for (NSString *pattern in kinds) if (after(pattern, plain)) { request.kind = kinds[pattern]; request.title = nil; return request; }
 
     NSString *more = after(@"^(?:(?:something|anything|music|songs|a (?:bit|little)|even|much) )*(?:more )(?!like |than )(.+)$", plain) ?: after(@"^(?:(?:something|anything|music|songs|a (?:bit|little)|even|much) )*(\\S+er)$", plain);
@@ -269,7 +290,7 @@ static SGDJChoice *artistChoice(SGDJFound *artist, BOOL like) {
 }
 
 static SGDJChoice *workChoice(SGDJFound *work, BOOL like) {
-    if (isA(work, @"album")) return choice(SGDJHeardAlbum, SGLyricsBareTitle(work.name), @[like ? SGDJStation(work.uri) : work.uri]);
+    if (isA(work, @"album")) return choice(like ? SGDJHeardLike : SGDJHeardAlbum, SGLyricsBareTitle(work.name), @[like ? SGDJStation(work.uri) : work.uri]);   // its radio is no album
     // Its artist's radio keeps closer to it than its own, which soon plays what the listener always does.
     SGDJChoice *made = choice(like ? SGDJHeardLike : SGDJHeardSong, SGLyricsBareTitle(work.name), @[SGDJStation(work.artist ?: work.uri)]);
     if (!like) made.first = work.uri;
@@ -319,6 +340,17 @@ static SGDJChoice *playlistChoice(NSString *text, NSArray<SGDJFound *> *found, N
     made.lists = [NSDictionary dictionaryWithObjects:[own valueForKey:@"name"] forKeys:[own valueForKey:@"uri"]];
     made.loose = best < 1;
     return made;
+}
+
+NSArray<SGDJFound *> *SGDJPlayedFirst(NSArray<SGDJFound *> *found, NSString *title, BOOL (^plays)(SGDJFound *)) {
+    NSString *wanted = bare(title);
+    NSIndexSet *titled = [found indexesOfObjectsPassingTest:^BOOL(SGDJFound *one, NSUInteger i, BOOL *stop) { return isA(one, @"track") && [bare(SGLyricsBareTitle(one.name)) isEqualToString:wanted]; }];
+    NSUInteger known = [found indexOfObjectAtIndexes:titled options:0 passingTest:^BOOL(SGDJFound *one, NSUInteger i, BOOL *stop) { return plays(one); }];
+    if (known == NSNotFound || known == titled.firstIndex) return found;
+    NSMutableArray<SGDJFound *> *sorted = [found mutableCopy];
+    [sorted removeObjectAtIndex:known];
+    [sorted insertObject:found[known] atIndex:titled.firstIndex];
+    return sorted;
 }
 
 SGDJChoice *SGDJTitled(NSString *title, NSArray<SGDJFound *> *found) {
@@ -381,6 +413,29 @@ NSString *SGDJNameSaid(NSArray<NSString *> *names, NSString *said) {
     return nil;
 }
 
+SGDJChoice *SGDJBestToQueue(SGDJHearing *hearing) {
+    SGDJRequest *request = hearing.request;
+    if (!request.like && !request.artist && !request.album && !all(telling(request.words), moodWords())) {
+        SGDJFound *named;   // the first of the name
+        for (SGDJFound *one in top(hearing.found)) {
+            if (isA(one, @"playlist") || ![bare(SGLyricsBareTitle(one.name)) isEqualToString:bare(request.words)]) continue;
+            if (isA(one, @"track")) return workChoice(one, NO);
+            named = named ?: one;
+            if (isA(one, @"artist")) break;   // Spotify puts it before a song: "queue Drake"
+        }
+        if (named) return isWork(named) ? workChoice(named, NO) : artistChoice(named, NO);
+    }
+    return SGDJBest(hearing, NSSet.set);
+}
+
+NSArray<NSString *> *SGDJSongsToQueue(SGDJChoice *choice, NSArray<NSString *> *songs, NSArray<NSString *> *recent) {
+    if (choice.first) return @[choice.first];
+    if (choice.heard == SGDJHeardAlbum) return songs;
+    SGDJSource *source = [SGDJSource new];
+    source.tracks = songs;
+    return SGDJPickAsked(source, recent, NSSet.set, SGDJQueuedMost);
+}
+
 // `found` without what was tried: a source itself, its radio, or a work whose artist's radio was.
 static NSArray<SGDJFound *> *untried(NSArray<SGDJFound *> *found, NSSet<NSString *> *tried) {
     if (!tried.count) return found;
@@ -414,4 +469,21 @@ SGDJChoice *SGDJBest(SGDJHearing *hearing, NSSet<NSString *> *tried) {
     SGDJChoice *made = choice(SGDJHeardPlaylists, request.words, sources.array);
     made.lists = lists;
     return made;
+}
+
+SGDJChoice *SGDJBestAndMore(SGDJHearing *hearing, NSSet<NSString *> *tried) {
+    SGDJChoice *best = SGDJBest(hearing, tried);
+    if (best.heard != SGDJHeardPlaylists || !best) return best;
+    SGDJChoice *next = SGDJBest(hearing, [tried ?: NSSet.set setByAddingObjectsFromArray:best.sources]);
+    if (next.heard == SGDJHeardPlaylists && (best.loose || !next.loose)) best.more = next.sources;
+    return best;
+}
+
+NSArray<NSString *> *SGDJFollowing(SGDJChoice *choice, NSArray<NSString *> *set) {
+    enum { kRadios = 3 };
+    NSMutableOrderedSet<NSString *> *all = [NSMutableOrderedSet orderedSetWithArray:choice.more ?: @[]];
+    if (choice && (choice.heard == SGDJHeardArtist || choice.heard == SGDJHeardAlbum)) for (NSString *source in choice.sources) [all addObject:SGDJStation(source)];
+    for (NSString *song in [set subarrayWithRange:NSMakeRange(0, MIN(set.count, (NSUInteger)kRadios))]) [all addObject:SGDJStation(song)];
+    [all minusSet:[NSSet setWithArray:choice.sources ?: @[]]];
+    return all.array;
 }

@@ -18,6 +18,7 @@
 //     AlbumCounts.m    how often each track was played, on its second line
 //     AlbumLocalRows.m the rows of a Local Files on this template, placed as a playlist's are
 //     AlbumNote.m      Apple Music's note about the album, under the header's buttons, and its genre
+//     AlbumContinue.m  the line that goes on with an album left part way
 //     ShowPage.x       a podcast's page, on the same template: its tabs and its episodes' rows
 //     AlbumSections.x  everything under the tracks dropped but the album's own line and its copyright: no
 //                      more by the artist, no videos, no concerts, no merch, no you might also like, each
@@ -46,8 +47,12 @@ SGAlbumAbout *SGRAlbumAboutOf(UIView *page);
 // The whole note in a sheet; nothing without one.
 void SGRAlbumShowNote(UIView *page);
 
-// AlbumSections.x. The sections under the tracks, one switch each, all dropped until switched off; the last
-// is every section none of the others names.
+// AlbumContinue.m. Puts the line that goes on with an album left part way under the buttons, once for each album `info` shows.
+@class SGRHeaderInfo;
+void SGRAlbumOfferContinue(SGRHeaderInfo *info, NSString *albumURI);
+
+// AlbumSections.x. The sections under the tracks, one switch each, all dropped until switched on (the key
+// stores the hiding, SGHiddenAtFirstRow); the last is every section none of the others names.
 #define SGRKeyAlbumHideMoreBy @"spotifyglass.redesign.album.hide.moreBy"
 #define SGRKeyAlbumHideVideos @"spotifyglass.redesign.album.hide.videos"
 #define SGRKeyAlbumHideConcerts @"spotifyglass.redesign.album.hide.concerts"
@@ -56,7 +61,7 @@ void SGRAlbumShowNote(UIView *page);
 #define SGRKeyAlbumHideOther @"spotifyglass.redesign.album.hide.other"
 
 // AlbumRows.x. A track row's artist line goes when it only repeats the album's artist, with the explicit badge
-// moved up beside the title where it fits; on until switched off (AlbumSettings.m).
+// moved up beside the title where it fits, until Artist under every track is switched on (AlbumSettings.m).
 #define SGRKeyAlbumHideTrackArtists @"spotifyglass.redesign.album.hide.trackArtists"
 // AlbumRows.x. Each track row's number at its leading edge, as the Music app has it; on until switched off
 // (AlbumSettings.m).
@@ -92,6 +97,8 @@ void SGRAlbumMove(UIView *view, CGFloat x, CGFloat y);
 // AlbumLocalRows.m. Places a Local Files row, laid out already, as a playlist's: `title` is its TitleView, `artists` the
 // label with the artists. Returns the room its cover takes before the text, 0 without one.
 CGFloat SGRAlbumPlaceLocalRow(UIView *row, UIView *title, UIView *artists);
+// Whether that placed the row `title` (its TitleView) is in.
+BOOL SGRAlbumIsLocalTitle(UIView *title);
 // The Import row's square in `cell` on glass, as a playlist's Add songs is (SGRKeyGlassAddButtons, Playlist/Playlist.h). Nothing
 // for a cell without one. Returns whether the switch is on.
 BOOL SGRAlbumGlassImport(UICollectionViewCell *cell);

@@ -19,6 +19,7 @@ void SGLog(NSString *format, ...) {
 static BOOL applies = YES;
 BOOL SGRedesignedUI(void) { return applies; }
 BOOL SGRLegacyTabBarOn(void) { return NO; }
+BOOL SGRSystemTabBarOn(void) { return NO; }   // only an iPhone Duo has that bar
 NSURL *SGSpotifyURIFromText(NSString *text) { return [NSURL URLWithString:text]; }
 BOOL SGVitrineDJOn(void) { return applies; }
 
@@ -97,6 +98,15 @@ int main(void) {
         SGTapWaits(own, single, nil);
         settle(0.4);
         expect(singles == 1 && performed == 1, @"a tap on another tab drops the waiting one");
+        SGTapWaits(@"tab:search", single, nil);
+        SGTapForget(own);
+        settle(0.4);
+        expect(singles == 2, @"forgetting another place leaves it");
+        singles = 1;
+        SGTapWaits(@"tab:search", single, nil);
+        SGTapForget(@"tab:search");
+        settle(0.4);
+        expect(singles == 1 && performed == 1, @"forgetting its own drops it");
         SGTapWaits(@"tab:search", single, nil);
         SGTapWaits(SGTapNowPlayingBar, single, nil);
         expect(singles == 2, @"one on the now playing bar runs it at once");

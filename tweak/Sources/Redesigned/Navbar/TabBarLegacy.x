@@ -53,13 +53,14 @@ static const CGFloat kNavCircleSide = 48;   // fallback size for an apart circle
 static const CGFloat kBottomSearchSide = 48, kBottomSearchMargin = 20;
 static const CGFloat kNavCompactCircleSide = 62; // native compact platter: 54pt rest / 70pt pressed
 
+static __weak UIView *sg_stockBar;
+
 static inline BOOL SGRIsMinimizedCircleCompact(void) {
-    return SGHidden(SGRKeyNavbarCompact) || SGHidden(SGRKeyBarCompact);
+    return SGHidden(SGRKeyNavbarCompact) || SGRIsBarCompact(sg_stockBar.window);
 }
 static const CGFloat kNavItemWidth = 90;    // fixed, so the capsule hugs its items instead of stretching them
 static const CGFloat kSelPillInset = 4;     // a slightly taller bubble with more tab title headroom
 static const CGFloat kLensOverhang = 4;     // the held bubble stands a little taller above and below the capsule
-static __weak UIView *sg_stockBar;
 static NSUInteger sg_searchTabCount;
 // See "compact". The circles' frames in the host's coordinates, the trailing one empty when no tab is set apart.
 static BOOL sg_minimized, sg_searchMode;
@@ -327,8 +328,8 @@ static void turnCreate(UIView *disc, UIView *glyph, BOOL open, void (^layoutPose
     disc.backgroundColor = tinted ? accent : UIColor.whiteColor;
     UIImage *image = [glyph isKindOfClass:UIImageView.class] ? ((UIImageView *)glyph).image : nil;
     disc.layer.mask = tinted ? discHole(image, disc.bounds.size.width) : nil;
-    if (!target && !open) {
-        [UIView performWithoutAnimation:^{ applyCreatePose(disc, glyph, NO); if (layoutPose) layoutPose(); }];
+    if ((!target && !open) || SGRReduceMotion()) {
+        [UIView performWithoutAnimation:^{ applyCreatePose(disc, glyph, open); if (layoutPose) layoutPose(); }];
         return;
     }
     [UIView animateWithDuration:0.32 delay:0 usingSpringWithDamping:0.8 initialSpringVelocity:0
@@ -1041,7 +1042,7 @@ static BOOL glyphNeedsRetry(UIView *source, UITabBarItem *item) {
 // persistent view transforms, so rapid retaps cannot accumulate hidden state.
 static NSArray<UIView *> *tabButtons(UITabBar *bar);
 static void bumpIcon(UITabBar *bar, UITabBarItem *item) {
-    if (!item) return;
+    if (!item || SGRReduceMotion()) return;
     NSUInteger index = [bar.items indexOfObject:item];
     NSArray<UIView *> *buttons = tabButtons(bar);
     UIView *button = index < buttons.count ? buttons[index] : nil;
@@ -1680,8 +1681,9 @@ static void alignTabContent(UITabBar *bar) {
     if (isHome(source, self.stockBar)) SGRHomeLegacyResetFilterSelection();
     // A tap Spotify did not take, or a link that opened no page, gives the pill back.
     [self holdPillFor:kLabelRepaint];
+    UIView *was = SGRNavbarLitTab();
     SGRNavbarForgetTap();
-    forwardTap(source);
+    SGRNavbarPassTap(source, self.stockBar, was);
 }
 
 // The apart tab's round button tapped, as the capsule's own tap would be: Create pops its menu, any other tab is
@@ -1703,8 +1705,9 @@ static void alignTabContent(UITabBar *bar) {
     self.selectedItem = nil;
     if (isHome(source, stockBar)) SGRHomeLegacyResetFilterSelection();
     [self holdPillFor:kLabelRepaint];
+    UIView *was = SGRNavbarLitTab();
     SGRNavbarForgetTap();
-    forwardTap(source);
+    SGRNavbarPassTap(source, stockBar, was);
     if (stockBar) syncBar(stockBar);
 }
 
@@ -1800,6 +1803,8 @@ static void alignTabContent(UITabBar *bar) {
     }
 }
 
+static const CGFloat kLetGoOutside = 44;
+
 // The lens provides its anchored (not raw-finger) horizontal target.
 // The selection is the nearest tab at every touch update; release switches Spotify's content like a plain tap.
 - (void)dragged:(SGRLegacyTabDragRecognizer *)g {
@@ -1836,7 +1841,7 @@ static void alignTabContent(UITabBar *bar) {
         } else {
             [lens moveTouchToX:hostX];
         }
-    } else if (g.state == UIGestureRecognizerStateEnded) {
+    } else if (g.state == UIGestureRecognizerStateEnded && CGRectContainsPoint(CGRectInset(self.bounds, -kLetGoOutside, -kLetGoOutside), g.currentLocation)) {
         setBarPressed(self, NO);
         [self holdPillFor:kLabelRepaint];
         // Create is selected before the bubble is let go, so it settles on Create and not back on the open tab.
@@ -1858,7 +1863,8 @@ static void alignTabContent(UITabBar *bar) {
             [self showOpenTab];
         }
         self.gestureStartItem = nil;
-    } else if (g.state == UIGestureRecognizerStateCancelled || g.state == UIGestureRecognizerStateFailed) {
+    } else if (g.state == UIGestureRecognizerStateEnded || g.state == UIGestureRecognizerStateCancelled || g.state == UIGestureRecognizerStateFailed) {
+        // Let go well away from the bar changes nothing, as with a button.
         setBarPressed(self, NO);
         [[self lens] cancelTouch];
         [self showOpenTab];
@@ -2719,6 +2725,14 @@ CGRect SGRLegacyTabBarInlineSlot(UIView *host, CGFloat height) {
     CGRect inWindow = [host convertRect:slot toView:nil];
     if (slot.size.width < 100 || CGRectGetMaxY(inWindow) > CGRectGetMaxY(bar.window.bounds)) return CGRectNull;
     return slot;
+}
+
+CGRect SGRLegacyTabBarMinimizedRow(UIView *host) {
+    CGRect slot = SGRLegacyTabBarInlineSlot(host, kNavGlassMargin);
+    UIView *barHost = sg_stockBar ? objc_getAssociatedObject(sg_stockBar, &kHostKey) : nil;
+    if (CGRectIsNull(slot) || !barHost || sg_searchMode) return CGRectNull;
+    CGRect row = CGRectUnion(slot, [barHost convertRect:sg_leadFrame toView:host]);
+    return CGRectIsEmpty(sg_trailFrame) ? row : CGRectUnion(row, [barHost convertRect:sg_trailFrame toView:host]);
 }
 
 CGRect SGRLegacyTabBarExpandedGlassRow(UIView *host) {

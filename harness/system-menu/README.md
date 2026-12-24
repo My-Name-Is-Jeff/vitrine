@@ -12,7 +12,7 @@ fold, as on the phone. On the iOS 16 simulator the redesign runs as untested (`s
 
 The header row is shaped like Spotify's (`trees/clean/player/01.txt`: a 402x48 row, the down arrow 48x48 at x 12
 and the ⋯ 48x48 at the trailing edge), each button with a 44pt glass circle first among its subviews taking no
-touches, as `PlayerHeader.x` leaves them. The player's ⋯ is the mod's own pull-down button over Spotify's ⋯, and
+touches, as `PlayerHeader.x` left them until the ⋯ moved to the title row (`harness/player`'s `header`). The player's ⋯ is the mod's own pull-down button over Spotify's ⋯, and
 a tap on it is a finger's touch (`../tabbar/touch.m`), down and up at its middle: UIKit opens the button's menu
 on the touch down. (Until 2026-10-06 the harness tapped with `-performPrimaryAction`, which opens a button's menu
 whether or not the button holds one yet, and so missed that a finger's touch on the mod's button, holding none
@@ -21,7 +21,7 @@ or `FAIL` lines, then `done`. A pick, or opening a submenu, goes through the men
 selection (`_UIContextMenuView`'s `_handleSelectionForElement:`), the harness's only private call; the mod's own
 lines (`SGLog`) go to the unified log.
 
-Every scenario but `timing` first checks the top level: the menu is on screen (within 1 s, the simulator's
+Every scenario but `timing` and the songs' first checks the top level: the menu is on screen (within 1 s, the simulator's
 first menu of a launch being slow), the mod's ⋯ takes touches, the quick row (Share, Add to Playlist, Add to
 Queue), Speed, Pitch & Reverb, Show Animated Artwork and More are in it and none of Spotify's other rows are;
 then that Spotify's ⋯ action ran once, from code, after the menu was up, that Speed and pitch was told the
@@ -30,12 +30,15 @@ sheet is the player's, and that the sheet is in the mod's window under the app's
 - `arrow`: the mod's ⋯ sits exactly over Spotify's in the window, above its glass circle and glyph, with the ⋯'s
   label for VoiceOver; a finger on the down arrow runs Spotify's arrow action, reaches nothing of the mod's and
   opens no menu; a finger on the ⋯ then sends the mod's button its touch down and opens the menu, and the press
-  (what `PlayerHeader.x`'s circle listens to) holds while the menu is up and is let go as it ends.
+  (what `PlayerHeader.x`'s glyph dims by) holds while the menu is up and is let go as it ends.
 - `timing`: ten taps, each closed again; logs the time from the touch down to the menu view in the hierarchy
   (UIKit presents it inside the touch's delivery, so 2 to 4 ms warm), and the median, best and worst of the last
   nine (the first pays for UIKit's menu classes loading).
 - `rows`: More holds Go to album, the grayed-out Lyrics and Sleep timer (below the sheet's fold), not the rows
   the quick row has; picking Go to album taps Spotify's row and the sheet goes.
+- `chapters`, `nochapters`: the first menu of an episode, its Sleep Timer submenu opened before Spotify has said
+  whether it has chapters: the submenu is up at once, End of Chapter comes into it with the answer (3 s) and sets the
+  timer, or, the answer failing, no row and no loading row is left.
 - `loading`: the first menu ever, its rows 1.5 s late: More shows the system's loading row, then the rows come
   into the open More, and Go to album fires.
 - `stored`: a first menu reads and stores the rows and is closed with no pick (its sheet goes); a second menu's
@@ -49,6 +52,13 @@ sheet is the player's, and that the sheet is in the mod's window under the app's
 - `again`: Go to album is picked and the ⋯ touched again 0.7 s later, while the pick is still held: the menu opens and
   stays, and the next touch opens it too (UIKit's menu was taken for the picked row's page, after which nothing could
   be presented).
+- `song`: two songs of an album, each an Encore ListRow with Spotify's ⋯ under their class names. Two fingers on both ask
+  for the first one's sheet alone; its menu opens with its rows and lights its row. The second song's then opens at
+  once on the stored rows, and Go to album, picked before its own rows are in, waits for them and acts on that song.
+- `songquick`: 40 taps on the two, 0.12 s apart: no sheet of Spotify's is left, and the next tap opens its song's menu;
+  a pick made after a few more quick menus still reaches Spotify's row.
+- `songdouble`: a second tap 0.1 to 0.4 s after the first, at the same place, where the menu now is: it picks no row.
+- `songnever`: the rows never come: the row is lit while the menu waits, then Spotify's own sheet is shown.
 - `credits`: View song credits presents a sheet of its own that is no menu and that is empty once it has been taken down:
   the first pick shows it with what it holds; closed, the hidden sheet goes and the mod's window is back under the app's.
 - `creditslate`: the same with the card taken down first and the page 0.9 s later, as Spotify does on a busy phone: the

@@ -24,6 +24,7 @@ BOOL SGRTabBarMinimized(void) { return NO; }
 void SGRSetPlayerMorphActive(BOOL active) {}
 
 UIView *SGRNowPlayingBarGlassPane(void) { return nil; }
+void SGRTintBarGlass(UIView *pane) {}
 BOOL SGRPlayerMeetsMinimizedBar(void) { return NO; }
 CGFloat SGRNowPlayingArtworkCornerRadius(CGFloat width) { return width / 2; }
 CGFloat SGRNowPlayingBarInlineShift(void) { return 0; }
@@ -39,3 +40,5 @@ void SGRPlayerSetLyricsThumbHidden(BOOL hidden) {}
 
 // Theme/PlayerSkin.x: the Standard player style.
 BOOL SGRPlayerSkinShowing(void) { return NO; }
+// Player/PlayerLyricLine.x: no line.
+void SGRPlayerLyricLineUpdate(void) {}

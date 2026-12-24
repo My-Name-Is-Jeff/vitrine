@@ -1,5 +1,4 @@
 // The render handoff stays ordered through overflow, index wrap and a concurrent drain.
-#define _POSIX_C_SOURCE 200809L
 #define SG_DRIVER 1
 #include "../../tweak/Sources/Shared/Lossless/SGAnchorRing.h"
 #include <assert.h>

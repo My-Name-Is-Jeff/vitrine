@@ -163,11 +163,16 @@ void SGMigrateKey(NSString *from, NSString *to) {
     [store removeObjectForKey:from];
 }
 
+NSNotificationName const SGWillRestartNotification = @"SGWillRestartNotification";
+
 void SGRestartSpotify(void) {
     // A restart inside the first seconds is not the hang SGUIMode.m looks for.
     [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyRedesignStarting];
     [NSUserDefaults.standardUserDefaults synchronize];
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ exit(0); });
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [NSNotificationCenter.defaultCenter postNotificationName:SGWillRestartNotification object:nil];
+        exit(0);
+    });
 }
 
 BOOL SGPrefsKeyIsInstallState(NSString *key) {
@@ -180,9 +185,15 @@ BOOL SGPrefsKeyIsInstallState(NSString *key) {
             @"spotifyglass.adblock.counts", @"spotifyglass.privacy.counts",
             @"spotifyglass.sponsorblock.skipCount", @"spotifyglass.sponsorblock.timeSaved",
             @"spotifyglass.trimSilence.saved",
+            // The order of Your Library's pins, kept to this device as its page says.
+            @"spotifyglass.pinOrder",
+            // Repeat turned off by a sleep timer still waiting.
+            @"spotifyglass.sleepTimer.repeatHeld",
             // Tokens and sessions services handed this install; another install adopting them would share them.
             @"spotifyglass.musixmatch.token", @"spotifyglass.motion.token", @"spotifyglass.driver.token",
             @"spotifyglass.djqueue.session", @"spotifyglass.vitrineDJ.memory", @"spotifyglass.vitrineDJ.queues",
+            // The listener's own name: a settings file is made to be handed on.
+            @"spotifyglass.vitrineDJ.name",
             // Which server SponsorBlock's private user id was last set for (the id is in the Keychain), and segments
             // marked and not sent yet.
             @"spotifyglass.sponsorblock.userID", @"spotifyglass.sponsorblock.drafts",
@@ -196,7 +207,7 @@ BOOL SGPrefsKeyIsInstallState(NSString *key) {
             // Spotify's own values kept to be put back, and state that follows what this install played or saw.
             @"spotifyglass.navbar.stock", @"spotifyglass.redesign.navbar.stock", @"spotifyglass.tabNames",
             @"spotifyglass.automix.saved", @"spotifyglass.lossless.savedQuality",
-            @"spotifyglass.liveActivity.startedAt", @"spotifyglass.audioOutputLast", @"spotifyglass.lastTrack",
+            @"spotifyglass.liveActivity.startedAt", @"spotifyglass.audioOutputLast", @"spotifyglass.lastTrack", @"spotifyglass.albumPlaces", @"spotifyglass.episodePause",
             @"spotifyglass.redesign.home.shelvesSeen", @"spotifyglass.settingsSearch.visited",
             // The icons learned from Spotify's own menus, as archived images, which no export can hold.
             @"spotifyglass.redesign.player.menuRows.glyphs",

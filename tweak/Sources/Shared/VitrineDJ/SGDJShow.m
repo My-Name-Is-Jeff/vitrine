@@ -1,6 +1,8 @@
 #import "SGDJShow.h"
+#import "SGDJSinging.h"
 #import "SGDJTalk.h"
 #import "SGDJMemory.h"
+#import "SGDJTaste.h"
 #import "Shared/ListeningStats/SGPlayLog.h"
 
 static const double kSettled = 10;     // seconds a set has played before the next one is made: not in the seconds of its own start
@@ -12,6 +14,11 @@ static const double kWhile = 15 * 60;  // seconds without the DJ, after which it
 static const double kHolds = 2;        // the output keeps the music silent for so long after a lead
 static const double kHeard = 5;        // seconds of a song after which the session works
 static const double kSilent = 2;       // without a song for so long, an introduction is over
+static const double kShortJump = 5;    // seconds of an intro that are not worth a jump
+static const double kAtStart = 3;      // a song this far in is not moved
+static const double kSilence = 0.3;    // seconds before a jump
+static const double kLate = 1;         // seconds by which a reported position can be behind
+enum { kSilenceRate = 8000 };          // samples a second
 enum { kQuietSets = 2 };               // without a word before one that is introduced, when the DJ is to talk now and then
 enum { kRestarts = 3 };                // in a row with no song heard: offline, or songs that do not play
 
@@ -45,6 +52,10 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
 }
 @end
 @implementation SGDJSet
+- (instancetype)init {
+    if ((self = [super init])) _singing = -1;
+    return self;
+}
 @end
 @implementation SGDJNow
 @end
@@ -85,6 +96,14 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     SGDJTalk *_talk;
     NSUInteger _restarts;
     BOOL _ending;   // the session was reported without a song
+    NSMutableArray<NSNumber *> *_quick;   // when songs were skipped quickly, one after the other
+    BOOL _replaces;               // _next takes the place of the session's songs to come
+    NSUInteger _waits;            // the last wait for a song to be kept
+    double _jump;                 // where the song is to start, 0 at its beginning or once it did
+    BOOL _jumps;                  // _talk is only the silence of a jump
+    BOOL _stays;                  // what comes after it can be in the queue still
+    BOOL _taking;                 // what comes after the last set is being taken out of the queue
+    double _leftOut;              // the seconds of the song's intro that were passed over
 }
 
 - (instancetype)initWithStudio:(id<SGDJStudio>)studio sets:(NSArray<SGDJSet *> *)sets {
@@ -92,6 +111,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     _studio = studio;
     _sets = [NSMutableArray arrayWithArray:sets ?: @[]];
     _quiet = kQuietSets;
+    _quick = [NSMutableArray array];
     return self;
 }
 
@@ -128,10 +148,12 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
             if (set) { [self record:set]; [self start:start with:set]; return; }
             self->_start = nil;
             [self endLead];
-            [self->_studio foundNothing];
+            if (self->_searching) self->_searching = NO;   // the set that plays goes on
+            else [self->_studio foundNothing];
             return;
         }
         if (!set) { self->_failed = self->_now.song; return; }
+        if (self->_ends) { [self->_studio unpick:set]; return; }
         self->_next = set;
         self->_added = NO;
         [self record:set];
@@ -140,7 +162,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
 }
 
 - (BOOL)talksOf:(SGDJSet *)set {
-    if (set.plain) return NO;
+    if (set.plain || set.tasters) return NO;
     if (_studio.talks == SGDJTalksAlways || (set.asked && !set.goesOn)) return YES;
     return _studio.talks == SGDJTalksSometimes && _quiet >= kQuietSets;
 }
@@ -163,34 +185,120 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
 
 // What the session needs now.
 - (void)look {
-    if (_start || !_now.mine || !_now.plays || _now.paused) return;
-    if (_next && !_added && ![_next.made isEqualToString:_studio.conditions]) [self forget];
+    if (_start || _ends || _taking || !_now.mine || !_now.plays || _now.paused) return;
+    if (_next && !_added && ![_studio stands:_next]) [self forget];
     if (_next && (_next.quiet == [self talksOf:_next] || (!_next.quiet && !_studio.silence && ![_next.spoken isEqualToString:_studio.speech]))) [self record:_next];
     BOOL few = _now.left < SGDJSetMinimum;
     if (!_next) {
         if (!_picking && (few || _studio.clock - _began >= kSettled) && ![_failed isEqualToString:_now.song]) [self pick];
         return;
     }
-    if (_added || _adding || !few) return;
+    if (_added || _adding || !(few || _replaces)) return;
+    if (_replaces) { [self replace]; return; }
     // The report is only a first look, and the queue itself decides.
     SGDJSet *next = _next;
     NSString *context = _now.context;
     _adding = YES;
+    dispatch_block_t takeBack = [self takesBack];
     [_studio left:^(NSUInteger left) {
         self->_adding = NO;
+        if (self->_ends) { takeBack(); return; }
         if (left >= SGDJSetMinimum || next != self->_next || self->_start) return;   // NSNotFound as well
         self->_adding = self->_added = YES;
-        [self->_studio add:next to:context done:^(BOOL added) {
+        [self->_studio add:next to:context replacing:NO done:^(BOOL added) {
             self->_adding = NO;
             if (!added && next == self->_next) self->_added = NO;
+            takeBack();
         }];
     }];
+}
+
+- (void)replace {
+    SGDJSet *next = _next;
+    _adding = _added = YES;
+    dispatch_block_t takeBack = [self takesBack];
+    [_studio add:next to:_now.context replacing:YES done:^(BOOL added) {
+        self->_adding = NO;
+        if (next != self->_next) return;
+        self->_added = added;
+        if (added) self->_replaces = NO;
+        takeBack();
+    }];
+}
+
+#pragma mark - The last set
+
+// For a set that is on its way into the queue when the listener wants no other.
+- (dispatch_block_t)takesBack { return ^{ if (self->_ends) [self end:YES]; }; }
+
+- (void)end:(BOOL)ends {
+    _ends = _stays = ends;
+    if (!ends) { [self look]; return; }
+    if (_start.itself) [self drop];   // the songs of a search, which nobody asked for
+    [self endSearch];
+    if (_adding || _taking) return;   // once it is in the queue it is taken out
+    if (_next && !_added) [self forget];
+    SGDJSet *last = _now.queued ? _set : self.playing ?: _set;   // a song that the listener queued can be one of an older set too
+    if (!last) return;
+    // After a search the set in the queue is what the listener found, and the last one.
+    if (last.tasters) { _stays = NO; return; }
+    // Also a set of before Spotify was closed, or after one that was gone back to.
+    _taking = YES;
+    SGDJSet *next = _next;
+    [_studio leave:last.songs in:_now.context done:^(BOOL out) {
+        self->_taking = NO;
+        if (out) self->_stays = NO;
+        if (out && next && next == self->_next) [self forget];   // else it plays, and is the last one
+        [self look];
+    }];
+}
+
+#pragma mark - A search
+
+- (void)left:(NSString *)song at:(double)position {
+    NSArray<NSString *> *songs = _set.songs;
+    BOOL back = [songs containsObject:_now.song] && [songs indexOfObject:_now.song] < [songs indexOfObject:song];
+    if (back || _ends || !_now.mine || _set.asked || position >= SGDJQuick || ![songs containsObject:song]) { [_quick removeAllObjects]; return; }
+    [_quick addObject:@(_studio.clock)];
+    // Offline, songs that do not play are left as quickly, so a search counts as a start with no song heard.
+    if (_searching || !SGDJSearches(_quick) || _restarts >= kRestarts) return;
+    _restarts++;
+    [_studio log:@"songs are skipped one after the other: unlike ones play until one is kept"];
+    _searching = YES;
+    [self forget];
+    _picking = NO;
+    [self startItself:YES];
+}
+
+// Asks again when the song has played for as long as a play counts.
+- (void)keeps {
+    NSUInteger wait = ++_waits;
+    if (!_searching || !_set.tasters || !_now.mine || !_now.plays || _now.paused) return;
+    double left = SGPlayMinimumMs / 1000.0 - [self heard:_studio.position];
+    if (left > 0) {
+        [_studio after:left + 0.1 do:^{ if (wait == self->_waits) [self keeps]; }];
+        return;
+    }
+    [_studio log:@"a song was kept, and the next set goes on from it"];
+    [self endSearch];
+    [_studio kept:_now.song];
+    [self forget];
+    _replaces = YES;
+    _failed = nil;
+    [self pick];
+}
+
+- (void)endSearch {
+    _searching = _replaces = NO;
+    [_quick removeAllObjects];
 }
 
 #pragma mark - A set that plays at once
 
 - (void)start:(BOOL)fresh {
     _restarts = 0;
+    if (_searching) fresh = YES;
+    [self endSearch];
     if (fresh) {
         [self forget];
         _picking = NO;
@@ -199,14 +307,15 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
 }
 
 - (void)startItself:(BOOL)itself {
+    _ends = NO;
     SGDJStart *start = _start = [SGDJStart new];
     start.itself = itself;
     start.greets = !itself && _studio.talks != SGDJTalksAsked && [self wasAway] && !(_over && _studio.clock - _leadAt < kStarts);   // not after the words for a request
     if (start.greets) [self say:SGDJLeadGreeting over:NO];
-    if (_next && ![_next.made isEqualToString:_studio.conditions]) [self forget];
+    if (_next && ![_studio stands:_next]) [self forget];
     SGDJSet *next = _next;
     _next = nil;
-    _added = NO;
+    _added = _replaces = NO;
     if (next) [self start:start with:next];
     else if (!_picking) [self pick];
 }
@@ -214,6 +323,8 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
 - (void)start:(SGDJStart *)start with:(SGDJSet *)set {
     start.set = set;
     start.picked = _studio.clock;
+    set.hurries = YES;
+    if (set.hurry) set.hurry();
     if (!start.itself && !_lead) {
         if (start.greets) [self say:SGDJLeadGreeting over:NO];   // it was not recorded yet at the tap
         else if (!set.asked && !set.quiet && [self changesTo:set asked:YES]) set.acknowledged = [self say:SGDJLeadChange over:NO];
@@ -223,9 +334,12 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     [self go];
 }
 
+- (SGDJSet *)next { return _next; }
+
 - (SGDJSet *)before {
     SGDJSet *now = self.playing ?: _set;
     NSUInteger at = now ? [_sets indexOfObjectIdenticalTo:now] : _sets.count;
+    while (at && _sets[at - 1].tasters) at--;
     SGDJSet *set = at ? _sets[at - 1] : nil;
     return [set.account isEqualToString:_studio.account] ? set : nil;
 }
@@ -235,6 +349,8 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     SGDJSet *set = self.before;
     if (!set) return;
     _restarts = 0;
+    _ends = NO;
+    [self endSearch];
     [self endLead];
     SGDJStart *start = _start = [SGDJStart new];
     start.again = YES;
@@ -272,6 +388,16 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     }];
 }
 
+- (void)leave {
+    _ends = NO;
+    [self drop];
+    [self endLead];
+    _start = nil;
+    _picking = NO;
+    [self forget];
+    [self endSearch];
+}
+
 - (void)drop {
     if (_start.told) return;
     [self endLead];
@@ -286,6 +412,11 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
 // again, so nothing else would ask for a set. The same song after `last` means that it only loaded again.
 - (void)ranOut:(SGDJNow *)last {
     if (_start || ![_now.context isEqualToString:last.context] || [_now.song isEqualToString:last.song]) return;
+    if (_ends) {
+        _ends = NO;   // when the listener plays it again it goes on
+        [_studio log:@"the last set is over"];
+        return;
+    }
     if (++_restarts > kRestarts) {
         [_studio log:@"the session has run out, and none of its songs was heard"];
         [_studio foundNothing];
@@ -311,9 +442,12 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     SGDJNow *before = _now;
     _now = now;
     BOOL changed = !before || ![now.song isEqualToString:before.song] || ![now.context isEqualToString:before.context];
+    position = [self heard:position];
+    if (changed) _jump = _leftOut = 0;
     if (before.mine && before.plays) _played = _studio.clock;
     if (before.mine && changed) {
         if (position >= kHeard) _restarts = 0;
+        if ([now.context isEqualToString:before.context]) [self left:before.song at:position];
         if ([_set.songs containsObject:before.song]) {
             if (SGPlayCounts(position, before.duration)) [_skipped removeObject:before.song];
             else [_skipped addObject:before.song];
@@ -329,16 +463,23 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
         if (!_set && !_start) _set = self.known;
     } else if (!_start) {
         [self forget];   // something else plays
+        _ends = NO;
+        [self endSearch];
         _set = _due = nil;
     }
+    if (!changed && !_talk && now.position < _leftOut - kLate) _leftOut = 0;   // the listener went back to its intro
+    if (changed && now.mine && _studio.startsLate) _jump = [self startOf:now.song];
+    [self keeps];
     [self speak];
+    if (changed && _ends && _stays) [self end:YES];   // Spotify refused before, or it was not known which set plays
     [self look];
 }
 
 - (void)begins:(SGDJSet *)set first:(BOOL)first again:(BOOL)again {
+    _stays = NO;
     if (set == _next) {
         _next = nil;
-        _added = NO;
+        _added = _replaces = NO;
     }
     _start = nil;
     _talk.waits = NO;   // for another set
@@ -358,6 +499,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     _due = [_now.song isEqualToString:set.songs[0]] && !set.quiet ? set : nil;
     _first = first;
     _heardAt = 0;
+    if (_due && set.hurry) set.hurry();
     if (_due) [_studio after:kLatestStart + 0.5 do:^{ [self speak]; }];   // the log says when it came too late
     [self settle];
 }
@@ -375,7 +517,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
 // skipped for the most part: one or two of five songs are skipped in any set. Not twice in a row, and not when the next set has the same songs, or
 // is the radio that was made from them. Nor is a request judged by its skips: those play something else that fits it.
 - (BOOL)changesTo:(SGDJSet *)next asked:(BOOL)asked {
-    if (!_set || _set.acknowledged) return NO;
+    if (!_set || _set.acknowledged || _set.tasters || next.tasters) return NO;
     if (!asked && (_set.asked || next.asked || _skipped.count * 2 <= _set.songs.count)) return NO;
     return ![next.source.uri isEqualToString:_set.source.uri] && ![next.source.from isEqualToString:_set.source.uri];
 }
@@ -385,6 +527,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     if (!clip) return NO;
     [_studio log:[NSString stringWithFormat:@"a lead of %.1f s is said", clip.length]];
     _talk = nil;
+    _jumps = NO;
     _due = nil;
     _lead = clip;
     _over = over;
@@ -401,6 +544,38 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
 
 - (void)hear { if (_now.plays && !_now.paused) [self say:SGDJLeadRequest over:YES]; }
 
+#pragma mark - A long intro
+
+- (double)heard:(double)position { return MAX(0, position - _leftOut); }
+
+// Where the song that begins is to start. The introduction of a set that follows by itself is said over the last bars before the singing.
+- (double)startOf:(NSString *)song {
+    double late = _set.late[song].doubleValue;
+    if (!late || _now.queued) return 0;
+    BOOL introduced = _due && !_first;
+    double start = late - MAX(SGDJBeforeSinging, introduced ? _due.clip.length * _studio.speed + 1 : 0);
+    if ([song isEqualToString:_set.songs[0]] && _set.singing >= 0 && _set.singing < start) return 0;   // its timed lyrics know of an earlier line
+    return start >= kShortJump ? start : 0;
+}
+
+// The song goes there in a moment of silence, which begins only when this phone is the one that sounds.
+- (void)jump {
+    if (!_jump || _talk || _lead || !_now.plays || _now.paused) return;
+    double to = _jump;
+    _jump = 0;
+    if (!_studio.startsLate) return;
+    NSString *why = _studio.taken;
+    if (why || _now.position > kAtStart) {
+        [_studio log:[@"a long intro is played, " stringByAppendingString:why ?: @"as the song began a while ago"]];
+        return;
+    }
+    SGDJClip *silence = [SGDJClip clip:[NSMutableData dataWithLength:(NSUInteger)(kSilence * kSilenceRate) * sizeof(float)] rate:kSilenceRate];
+    _talk = [[SGDJTalk alloc] initWithSong:_now.song length:silence.length alone:YES position:_now.position now:_studio.clock];
+    _talk.back = to;
+    _jumps = YES;
+    [_studio say:silence alone:YES];
+}
+
 #pragma mark - The introduction
 
 - (void)position:(SGDJNow *)now {
@@ -416,12 +591,14 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
 - (void)leaveOut:(NSString *)why {
     [_studio log:[@"a set is not announced, " stringByAppendingString:why]];
     _due = nil;
+    [self jump];
 }
 
 // Says what is due when its song plays: over the first bars of a set that follows by itself when it ends before the singing
 // starts, else before the song.
 - (void)speak {
     if (_talk) [self talk];
+    if (!(_first && _due)) [self jump];
     if (_talk || !_due || !_now.plays || _now.paused || ![_now.song isEqualToString:_due.songs[0]]) return;
     if (_lead) {
         // The song is silent under it, and what is said next comes when it is over.
@@ -431,6 +608,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
             if (_studio.said < 0) [_studio say:lead alone:YES];   // nothing played on this phone until now
             _talk = [[SGDJTalk alloc] initWithSong:_now.song length:lead.length alone:YES position:_now.position now:_studio.clock];
             _talk.waits = YES;
+            if (_jump) _talk.back = _jump;
             return;
         }
         [_studio say:nil alone:NO];
@@ -452,10 +630,14 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
 }
 
 - (void)introduce:(SGDJClip *)clip back:(double)back {
-    BOOL alone = _first || !SGDJFitsIntro(clip.length, _now.position, _due.singing, _studio.speed);
+    // Where nothing but the rest of a long intro is heard, that is the song's beginning.
+    double singing = _due.singing < 0 && _leftOut ? _due.late[_now.song].doubleValue : _due.singing;
+    if (_leftOut) singing = MAX(0, singing - _leftOut);
+    BOOL alone = _first || !SGDJFitsIntro(clip.length, _now.position - _leftOut, singing, _studio.speed);
     [_studio log:[NSString stringWithFormat:@"the introduction is said %@ at %.1f s, singing from %.1f s", alone ? @"before the song" : @"over the song", _now.position, _due.singing]];
     _talk = [[SGDJTalk alloc] initWithSong:_now.song length:clip.length alone:alone position:_now.position now:_studio.clock];
     if (back >= 0) _talk.back = back;
+    if (_jump) _talk.back = _jump;
     [_studio say:clip alone:alone];
     _due = nil;
 }
@@ -467,16 +649,23 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
         _talk.waits = NO;
     }
     if (step & (SGDJTalkRewind | SGDJTalkStop) && _talk.waits) [self leaveOut:@"its introduction came too late"];
-    if (step & SGDJTalkRewind) [_studio seek:_talk.back];
+    if (step & SGDJTalkRewind) {
+        if (_jumps || _jump) _leftOut = _talk.back;
+        _jump = 0;
+        [_studio seek:_talk.back];
+    }
     if (step & SGDJTalkStop) [self endTalk:_talk.outcome];
 }
 
 - (void)endTalk:(NSString *)outcome {
     if (!_talk) return;
+    if (_now.position < _leftOut - kLate) _leftOut = 0;   // it was not moved
     [_studio say:nil alone:NO];
-    if (outcome) [_studio log:[NSString stringWithFormat:@"the introduction ends after %.1f s, %@", _studio.said, outcome]];
+    if (_jumps) [_studio log:[NSString stringWithFormat:@"a song starts near the singing, at %.1f s%@", _now.position, outcome ? [@", " stringByAppendingString:outcome] : @""]];
+    else if (outcome) [_studio log:[NSString stringWithFormat:@"the introduction ends after %.1f s, %@", _studio.said, outcome]];
     else if (_talk.alone) [_studio log:[NSString stringWithFormat:@"the song starts at %.1f s after the introduction", _now.position]];
     _talk = nil;
+    _jumps = NO;
 }
 
 @end

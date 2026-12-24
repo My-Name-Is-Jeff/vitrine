@@ -1,7 +1,7 @@
-// When a page's scroll minimizes the tab bar and brings it back (SGRMinimizeStep).
+// When a page's scroll minimizes the tab bar and brings it back (SGRMinimizeStep). `make check` runs it.
 #include <assert.h>
 #include <stdio.h>
-#include "../../tweak/Sources/Redesigned/Navbar/MinimizeStep.h"
+#include "MinimizeStep.h"
 
 // A page from -100 (its top, under a 100 pt header inset) to 2000.
 static bool step(SGRMinimizeTrack *t, CGFloat offset) { return SGRMinimizeStep(t, offset, -100, 2000); }
@@ -26,6 +26,12 @@ int main(void) {
     assert(!step(&t, -100));         // the top always expands
     assert(!step(&t, -140));         // pulled past the top
 
+    // The page got shorter under a minimized bar and was pulled up with it: no scroll up. One after that is.
+    SGRMinimizeTrack c = {0, false};
+    assert(SGRMinimizeStep(&c, 1000, 0, 1000));
+    assert(SGRMinimizeStep(&c, 960, 0, 960));
+    assert(!SGRMinimizeStep(&c, 936, 0, 960));
+
     SGRMinimizeTrack s = {0, false}; // a page with almost nothing to scroll
     assert(!SGRMinimizeStep(&s, 80, 0, 100));
     s.minimized = true;              // and one that cannot scroll leaves a minimized bar minimized
@@ -39,6 +45,6 @@ int main(void) {
     assert(SGRMinimizeStepEx(&h, -60, -100, 2000, false));   // near the top, not at it
     assert(!SGRMinimizeStepEx(&h, -100, -100, 2000, false)); // the top
     assert(SGRMinimizeStepEx(&h, -60, -100, 2000, false));   // and down again minimizes
-    puts("tab bar minimize: ok");
+    puts("minimize-check: ok");
     return 0;
 }

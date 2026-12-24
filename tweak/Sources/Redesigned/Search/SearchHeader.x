@@ -29,6 +29,7 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Search.h"
 #import "Redesigned/Navbar/Navbar.h"
+#import "Redesigned/Navbar/TabBarColor.h"
 
 static char kContainerKey, kFiltersKey, kFieldGlassKey, kCancelGlassKey;
 
@@ -84,6 +85,33 @@ static void glassCancel(UIView *container, UIView *fill) {
     SGForEachView(cancel, ^(UIView *v) {
         if ([v isKindOfClass:UILabel.class] && ((UILabel *)v).textColor != UIColor.whiteColor) ((UILabel *)v).textColor = UIColor.whiteColor;
     });
+}
+
+// Spotify puts Cancel's text on the field's baseline, and its smaller font takes the capsule 1 or 2pt below the field's
+// (9.1.90, 9.2.10). The two capsules share a middle here. A field of more lines keeps Cancel on its first.
+//
+// Cancel's capsule also ends past the page's margin: 9.2.10 pins the button 7 pt over the container's edge, and on 9.1.90
+// the glass in the button is 8 pt wider than it. The capsule ends at the edge here, and the field gives up the width.
+static void placeCancel(UIView *container) {
+    static char kCancelKey, kEdgeKey;
+    UIView *cancel = SGRFindByIdentifier(container, @"SearchBarSearch.CancelButton", &kCancelKey);
+    if (!cancel) return;
+    NSLayoutConstraint *edge = objc_getAssociatedObject(cancel, &kEdgeKey);
+    if (!edge.active) {
+        for (NSLayoutConstraint *c in cancel.superview.constraints) {
+            if (c.firstItem == cancel && c.secondItem == cancel.superview && c.firstAttribute == NSLayoutAttributeTrailing) edge = c;
+        }
+        objc_setAssociatedObject(cancel, &kEdgeKey, edge, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    CGFloat over = 0;
+    // From the glass's own constraint: the button can get its size after the container's last pass.
+    for (NSLayoutConstraint *c in cancel.constraints) {
+        if (c.secondItem == cancel && c.firstAttribute == NSLayoutAttributeTrailing) over = MIN(over, -c.constant);
+    }
+    if (edge && edge.constant != over) edge.constant = over;
+    CGFloat off = CGRectGetMidY(container.bounds) - [cancel.superview convertPoint:cancel.center toView:container].y;
+    CGAffineTransform moved = fabs(off) < 4 ? CGAffineTransformMakeTranslation(0, off) : CGAffineTransformIdentity;
+    if (!CGAffineTransformEqualToTransform(cancel.transform, moved)) cancel.transform = moved;
 }
 
 // The field and Cancel of the header the container is in: glass capsules, Spotify's grey gone. Cheap to call on every pass.
@@ -584,6 +612,7 @@ void SGRLegacyBeginSearchInputTransition(UIView *source) {
 
 static void dockMaterial(UIView *backing, const void *glassKey, const void *dimKey, const void *filmKey) {
     UIView *glass = SGGlassFor(backing, glassKey);
+    SGRTintBarGlass(glass);
     glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     glass.frame = backing.bounds;
     SGShapeGlass(glass, kDockHeight / 2, YES);
@@ -1193,7 +1222,7 @@ static BOOL dockSearch(UIViewController *header, UIView *row) {
         // The header still reserves its old slot. Its empty area passes through
         // to results while the native filter chips remain interactive.
         __weak SGRLegacySearchDock *weakHitDock = dock;
-        if (!SGRFilterHitTest(root, ^UIView *(UIView *hit) {
+        if (!SGRFilterHitTest(root, ^UIView *(UIView *hit, CGPoint point) {
             UIView *filters = weakHitDock.filterRow;
             return filters && hit && (hit == filters || [hit isDescendantOfView:filters]) ? hit : nil;
         })) {
@@ -1471,7 +1500,10 @@ static void recordInputSlotWrite(SGRLegacySearchDock *dock, UITextView *text, CG
 %ctor {
     if (!SGRedesignedUI()) return;
     if (!SGHidden(SGRKeyBottomSearch)) {
-        if (!SGBelowiOS26()) return;
+        if (!SGBelowiOS26()) {
+            SGRPassView(NSClassFromString(@"_TtC13Search_ECMKitP33_4AAD529A9116A2BD7185A1FC1B0C084527MultilineSearchBarContainer"), ^(UIView *v) { placeCancel(v); });
+            return;
+        }
         // Spotify builds the field's content again once the page is up; the passes after it dress what it built.
         SGRPassControllersNamed(@[@"_TtC18Search_FeatureImpl20HeaderViewController"], ^(UIViewController *c) { dressDefaultHeader(c.viewIfLoaded); });
         Class container = NSClassFromString(@"_TtC13Search_ECMKitP33_4AAD529A9116A2BD7185A1FC1B0C084527MultilineSearchBarContainer");
