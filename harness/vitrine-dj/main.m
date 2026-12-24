@@ -561,10 +561,15 @@ int main(int argc, const char **argv) {
         SGDJSource *newer = made(@"n", SGDJKindNew, SGDJAboutNothing, @"Discover Weekly"), *nameless = [SGDJSource source:@"vitrine:request" kind:SGDJKindNow];
         NSArray *more = @[@[wanted, @YES, @(SGDJFactGoesOn | SGDJFactAsked)], @[nameless, @YES, @(SGDJFactGoesOn)], @[newer, @NO, @(SGDJFactGoesOn | SGDJFactNew)], @[most, @NO, @(SGDJFactGoesOn | SGDJFactKnown)], @[made(@"p", SGDJKindPopular, SGDJAboutNothing, @"Top"), @NO, @(SGDJFactGoesOn | SGDJFactPopular)]];
         SGDJSource *close = made(SGDJRequested, SGDJKindNow, SGDJAboutNothing, @"rainy day jazz"), *closeTo = made(SGDJRequested, SGDJKindNow, SGDJAboutNothing, nil);
+        close.uri = closeTo.uri = SGDJRequested;
         close.near = closeTo.near = YES;
         NSMutableSet *nearby = [NSMutableSet set];
         for (SGDJSource *one in @[close, closeTo]) for (int i = 0; i < 400; i++) [nearby addObject:SGDJIntroduction(SGDJFactsOfMore(one, YES, [NSMutableDictionary dictionary]), nil, ^{ return drand48(); })[0]];
         CHECK([nearby isEqual:([NSSet setWithObjects:@"More songs close to what you asked for.", @"These go well with what you asked for.", @"Staying close to {request}.", @"Here's more that goes with {request}.", nil])], "a radio after a request is said to be close to it, and not to be it");
+        SGDJSource *closeLike = made(SGDJRequested, SGDJKindNow, SGDJAboutNothing, nil);
+        closeLike.uri = SGDJRequested; closeLike.seedName = @"Queen"; closeLike.near = YES;
+        NSMutableDictionary *none = [NSMutableDictionary dictionary];
+        CHECK([SGDJReason(close, YES, none) isEqual:@"Close to {request}"] && [SGDJReason(closeTo, YES, none) isEqual:@"Close to what you asked for"] && [SGDJReason(closeLike, YES, none) isEqual:@"Close to what you asked for"], "and so does the reason");
         BOOL wrong = NO, repeated = NO;
         NSMutableSet *onward = [NSMutableSet set];
         NSUInteger alone = 0;
@@ -691,6 +696,8 @@ int main(int argc, const char **argv) {
         asked_.name = @"rainy"; asked_.following = SGDJFollowing(mood, songs(@"on", 1));
         SGDJSource *second = SGDJFollow(asked_, songs(@"b", 9)), *third = SGDJFollow(second, songs(@"c", 9));
         CHECK(!second.near && third.near && !third.following.count && [third.name isEqual:@"rainy"] && third.tracks.count == 9, "another playlist is what was asked for, and a radio is close to it");
+        SGDJSource *failed = SGDJFollow(asked_, nil);
+        CHECK(!failed.tracks && [failed.following isEqual:(@[@"spotify:station:track:on0", @"spotify:playlist:b"])], "what does not load is tried again after the others");
 
         id resolved = @{@"pages": @[@{@"tracks": @[@{@"uri": @"spotify:track:a"}, @{@"uri": @"spotify:episode:b"}, @{@"uri": NSNull.null}]}, NSNull.null, @{@"tracks": @[@{@"uri": @"spotify:track:c"}]}]};
         CHECK([SGDJTracksIn(resolved) isEqual:(@[@"spotify:track:a", @"spotify:track:c"])], "songs read from every page");

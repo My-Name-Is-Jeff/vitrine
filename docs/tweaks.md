@@ -1813,7 +1813,8 @@ request change no source's score. The words are never logged.
 DJ goes on in this order: for a mood or genre, other playlists that the same search found for the words; for an artist or an album, its radio; then the radios of the request's first three songs. Each has some 50 songs. Only after all of them do the kinds take turns again.
 The line and the reason then say that the songs are close to the request ("Close to {request}"), and not that they were asked for. One of the DJ's own kinds, such as "something new", still ends when its lists have no songs left.
 The request is in the DJ's memory with up to 100 of its songs, the name shown for it, the addresses it goes on with and an artist left out. So a session that Spotify brings back after it was closed goes on with it, for 6 hours after the request's last set began and for the same account.
-It is replaced or erased when the next set begins, and "Forget everything" on the page of what the DJ learned erases it. "More upbeat" and moving on after two skips need the words, which are not kept, so after a relaunch they do not refer to the request.
+It is replaced or erased when the next set begins, and "Forget everything" on the page of what the DJ learned erases it. While that request still plays, it is written again with its next set. "More upbeat" needs the words, which are not kept, so after a relaunch it is a request of its own.
+Two skips in a row while such a radio plays, or when nothing else fits the words, bring the next of the list at once, and at its end the DJ's own sets. One that does not load is tried again after the others; when none loads, the DJ's own sets come.
 
 In a test of 101 requests (2026-12-22), a language model judged that on average 4.0 of the five songs Automatic picked fit the request.
 

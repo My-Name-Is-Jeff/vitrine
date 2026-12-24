@@ -479,11 +479,11 @@ SGDJChoice *SGDJBestAndMore(SGDJHearing *hearing, NSSet<NSString *> *tried) {
     return best;
 }
 
-NSArray<NSString *> *SGDJFollowing(SGDJChoice *choice, NSArray<NSString *> *songs) {
+NSArray<NSString *> *SGDJFollowing(SGDJChoice *choice, NSArray<NSString *> *set) {
     enum { kRadios = 3 };
     NSMutableOrderedSet<NSString *> *all = [NSMutableOrderedSet orderedSetWithArray:choice.more ?: @[]];
     if (choice && (choice.heard == SGDJHeardArtist || choice.heard == SGDJHeardAlbum)) for (NSString *source in choice.sources) [all addObject:SGDJStation(source)];
-    for (NSString *song in [songs subarrayWithRange:NSMakeRange(0, MIN(songs.count, (NSUInteger)kRadios))]) [all addObject:SGDJStation(song)];
+    for (NSString *song in [set subarrayWithRange:NSMakeRange(0, MIN(set.count, (NSUInteger)kRadios))]) [all addObject:SGDJStation(song)];
     [all minusSet:[NSSet setWithArray:choice.sources ?: @[]]];
     return all.array;
 }

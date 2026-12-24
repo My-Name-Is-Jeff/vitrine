@@ -215,7 +215,8 @@ SGDJSource *SGDJFollow(SGDJSource *request, NSArray<NSString *> *songs) {
     source.seed = request.seed;
     source.seedName = request.seedName;
     source.near = [request.following.firstObject hasPrefix:@"spotify:station:"];
-    source.following = [request.following subarrayWithRange:NSMakeRange(1, request.following.count - 1)];
+    NSArray<NSString *> *others = [request.following subarrayWithRange:NSMakeRange(1, request.following.count - 1)];
+    source.following = songs ? others : [others arrayByAddingObject:request.following[0]];
     return source;
 }
 

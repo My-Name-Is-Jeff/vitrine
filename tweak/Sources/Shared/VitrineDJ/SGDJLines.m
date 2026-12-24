@@ -299,7 +299,7 @@ NSString *SGDJReason(SGDJSource *source, BOOL asked, NSMutableDictionary<NSStrin
     names[@"seed"] = source.seedName;
     if ([source.uri isEqualToString:SGDJRequested]) {
         names[@"request"] = source.name;
-        if (source.near && !source.seedName) return source.name ? @"Close to {request}" : @"Close to what you asked for";
+        if (source.near) return source.name ? @"Close to {request}" : @"Close to what you asked for";
         return source.seedName ? @"You asked for more like {seed}" : source.name ? @"You asked for {request}" : @"What you asked for";
     }
     if (asked && source.kind == SGDJKindNew) return @"You asked for something new";

@@ -62,9 +62,9 @@ NSString *SGDJMixWords(NSString *words);
 SGDJChoice *SGDJBest(SGDJHearing *hearing, NSSet<NSString *> *tried);
 // The same, with `more` for playlists.
 SGDJChoice *SGDJBestAndMore(SGDJHearing *hearing, NSSet<NSString *> *tried);
-// What a request goes on with once `songs`, its own, have played, the closest first: more playlists for the words, then the radios of the
-// artists or the album it named, and those of its first songs. `choice` is nil for songs that an AI named.
-NSArray<NSString *> *SGDJFollowing(SGDJChoice *choice, NSArray<NSString *> *songs);
+// What a request goes on with once its songs have played, the closest first: more playlists for the words, then the radios of the
+// artists or the album it named, and those of the first songs of `set`, its first one. `choice` is nil for songs that an AI named.
+NSArray<NSString *> *SGDJFollowing(SGDJChoice *choice, NSArray<NSString *> *set);
 // The first of `names` that is in the listener's own words, as the model adds names of its own, and is no genre or mood.
 NSString *SGDJNameSaid(NSArray<NSString *> *names, NSString *said);
 // `found`, but of several songs called `title` the first by an artist that the listener `plays` is in the place of the first one.
