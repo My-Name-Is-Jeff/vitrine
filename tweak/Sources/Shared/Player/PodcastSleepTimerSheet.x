@@ -96,6 +96,7 @@ static UIScrollView *scrollViewForVC(UIViewController *vc, UIView *root) {
 
 // Encore_TextKit wraps UILabel (id=Encore.Label-internal) several levels inside
 // OptionCell -> contentView -> _content -> SleepTimerOptionRow -> OBJC_ONLY_Label -> CoreLabel.
+// On 9.2.10 the SleepTimerOptionRow is beside the contentView, so the search starts at the cell.
 static UILabel *primaryLabelInView(UIView *view, int depth) {
     if (!view || depth > 24) return nil;
     UILabel *best = nil;
@@ -247,10 +248,9 @@ static UIFont *defaultOptionFont(void) {
 
     for (UIView *cell in cells) {
         if ([scroll isKindOfClass:UICollectionView.class] && optionCellCls && ![cell isKindOfClass:optionCellCls]) continue;
-        UIView *host = [cell respondsToSelector:@selector(contentView)] ? [(UICollectionViewCell *)cell contentView] : cell;
-        UILabel *lbl = primaryLabelInView(host, 0);
+        UILabel *lbl = primaryLabelInView(cell, 0);
         if (!lbl) continue;
-        UIView *icon = visibleIconInView(host, 0);
+        UIView *icon = visibleIconInView(cell, 0);
         if (icon && !foundCheck) {
             CGRect iconRect = [icon convertRect:icon.bounds toView:cell];
             if (CGRectGetMidX(iconRect) > cell.bounds.size.width * 0.5) {
@@ -269,8 +269,7 @@ static UIFont *defaultOptionFont(void) {
     }
     if (!normalLabel) {
         for (UIView *cell in cells) {
-            UIView *host = [cell respondsToSelector:@selector(contentView)] ? [(UICollectionViewCell *)cell contentView] : cell;
-            UILabel *lbl = primaryLabelInView(host, 0);
+            UILabel *lbl = primaryLabelInView(cell, 0);
             if (lbl) {
                 normalCell = cell;
                 normalLabel = lbl;
