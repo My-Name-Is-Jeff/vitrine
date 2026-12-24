@@ -563,7 +563,7 @@ UIControl *SGRHomeTopPicksShowAll(NSString **title) {
 
 #pragma mark - the large card
 
-static char kPartsKey, kCoverKey, kShownKey, kItemKey;
+static char kPartsKey, kCoverKey, kShownKey, kItemKey, kBareKey;
 CGFloat SGRHomeCardRadius = 16;
 
 @interface SGRLargeCardParts : NSObject
@@ -633,6 +633,9 @@ static BOOL isFirstCard(UIView *card) {
     return path && path.item == 0;
 }
 
+// How long a new item's cover may take before the color of the item before goes: until then the page would go black between.
+static const NSTimeInterval kCoverWait = 2;
+
 static void tintCard(UIView *card, UIImageView *cover) {
     SGRLargeCardParts *parts = objc_getAssociatedObject(card, &kPartsKey);
     UIImage *image = cover.image;
@@ -652,11 +655,22 @@ static void tintCard(UIView *card, UIImageView *cover) {
         if (isFirstCard(card)) SGRHomeSetPageTint(nil);
         return;
     }
-    if (bare && objc_getAssociatedObject(card, &kShownKey)) {
-        objc_setAssociatedObject(card, &kShownKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        parts.tint = nil;
-        setColor(parts, nil, YES);
-        if (isFirstCard(card)) SGRHomeSetPageTint(nil);
+    NSString *name = item ?: @"";
+    if (bare && objc_getAssociatedObject(card, &kShownKey) && ![name isEqualToString:objc_getAssociatedObject(card, &kBareKey)]) {
+        objc_setAssociatedObject(card, &kBareKey, name, OBJC_ASSOCIATION_COPY_NONATOMIC);
+        __weak UIView *weakBare = card;
+        __weak UIImageView *weakCover = cover;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kCoverWait * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            UIView *late = weakBare;
+            if (!late || ![name isEqualToString:objc_getAssociatedObject(late, &kBareKey)]) return;
+            objc_setAssociatedObject(late, &kBareKey, nil, OBJC_ASSOCIATION_COPY_NONATOMIC);
+            SGRLargeCardParts *now = objc_getAssociatedObject(late, &kPartsKey);
+            if (!now || !weakCover || weakCover.image || ![(late.accessibilityLabel ?: @"") isEqualToString:name]) return;
+            objc_setAssociatedObject(late, &kShownKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            now.tint = nil;
+            setColor(now, nil, YES);
+            if (isFirstCard(late)) SGRHomeSetPageTint(nil);
+        });
     }
     if (!image) return;
     if (objc_getAssociatedObject(card, &kShownKey) == image) {
