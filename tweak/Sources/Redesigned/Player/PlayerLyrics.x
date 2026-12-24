@@ -8,7 +8,7 @@
 // in a view of the redesign's own, flown from where Spotify's cover is drawn to where the thumbnail
 // belongs, while Spotify's list of covers goes to alpha 0 underneath: one view to move instead of a
 // paging list of them, and the two pictures are the same one, so the swap is not seen. The title row
-// is Spotify's own unit translated, the way PlayerFooter.x moves the footer's controls -- a transform
+// is Spotify's own unit translated, its two lines smaller (PlayerTitle.x), the way PlayerFooter.x moves the footer's controls -- a transform
 // survives the stack view laying its arranged views out again -- with a mask over it where the controls
 // it moved toward begin, so a long title fades out before them instead of running under them. The row
 // of chips over it (Switch to video) goes while the lines are up, since they take the room it sits in.

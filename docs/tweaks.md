@@ -1143,7 +1143,7 @@ Redesigned:
                   The title and the artist are in the Music app's type (PlayerTitle.x): SF 20 semibold over 20 regular,
                   the artist in a light tint of the player's color, and 17 over 15 beside the lyrics' cover. The type goes
                   onto the label inside each of Spotify's marquees right after Spotify writes it and before it measures it,
-                  so height, glide and fade follow. The styles keep their own type. Checked against harness/player/ (`title`).
+                  so its height, glide and fade follow; beside the lyrics' cover a mask ends the line sooner than the glide knows. The styles keep their own type. Checked against harness/player/ (`title`).
                   The player turns sideways with the phone onto a screen of its own (PlayerLandscape.x). That screen
                   is a separate window above Spotify's, and only it allows landscape, so Spotify's own windows stay
                   upright (unless Landscape app is on; see Kit/ above). The cover or its clip is on the leading side from edge to edge and fades into the field

@@ -2151,13 +2151,12 @@ static BOOL linesSeek(SGRKaraokeView *lyrics) {
         title.text = @"ที่นี่ ผู้หญิง ปู่";
         [title.superview setNeedsLayout];
         [title.superview layoutIfNeeded];
-        check(@"tall script", title.bounds.size.height > 24.5 && title.bounds.size.height < 34, [NSString stringWithFormat:@"Thai marks get a line %.1f high", title.bounds.size.height]);
+        check(@"tall script", title.bounds.size.height > 26 && title.bounds.size.height < 34 && [[title.label.attributedText attribute:NSBaselineOffsetAttributeName atIndex:0 effectiveRange:NULL] doubleValue] >= 1, [NSString stringWithFormat:@"Thai marks get a line %.1f high", title.bounds.size.height]);
         title.text = @"Ein anderes Lied";
         [title.superview setNeedsLayout];
         [title.superview layoutIfNeeded];
 
         SGRPlayerField().solidBlack = YES;
-        [NSNotificationCenter.defaultCenter postNotificationName:SGRFieldColorChangedNotification object:SGRPlayerField()];
         CGFloat r = 0, g = 0, b = 0, a = 0;
         [[artist.label.attributedText attribute:NSForegroundColorAttributeName atIndex:0 effectiveRange:NULL] getRed:&r green:&g blue:&b alpha:&a];
         check(@"color", r == g && g == b && fabs(r * a - 0.65) < 0.01, [NSString stringWithFormat:@"over black the artist is white at %.2f", r * a]);

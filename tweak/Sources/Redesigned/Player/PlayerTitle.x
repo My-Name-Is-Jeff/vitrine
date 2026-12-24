@@ -14,10 +14,10 @@
 
 // The two sizes beside the small cover, as shares of the ones under the large one.
 static const CGFloat kSmallTitle = 17.0 / 20, kSmallArtist = 15.0 / 20;
-static const CGFloat kMostOver = 6;   // the most a line grows by at each side
+static const CGFloat kMostOver = 0.3;   // the most a line grows by at each side, as a share of the type's size
 
 static NSString *const kTitleName = @"now-playing-title-label", *const kArtistName = @"now-playing-subtitle-label";
-static __weak UIView *sg_artist;   // the artist's marquee last laid out
+static NSHashTable<UIView *> *sg_artists;   // the artist's marquees: the AI DJ's player has its own
 
 UIFont *SGRPlayerTitleFont(UIContentSizeCategory largest) {
     return SGRLookFont(SGRFont(UIFontTextStyleTitle3, UIFontWeightSemibold, largest));
@@ -35,17 +35,15 @@ UIColor *SGRPlayerArtistColor(SGRArtworkField *field) {
     return [UIColor colorWithRed:MIN(1, white + r) green:MIN(1, white + g) blue:MIN(1, white + b) alpha:0.7];
 }
 
-// Whether the type changed, and with it the size.
-static BOOL dress(UILabel *label, BOOL artist) {
+static void dress(UILabel *label, BOOL artist) {
     NSAttributedString *text = label.attributedText;
-    if (!text.length) return NO;
+    if (!text.length) return;
     // Up to about the size Spotify's own type grew to.
     UIContentSizeCategory largest = UIContentSizeCategoryAccessibilityExtraLarge;
     UIFont *font = artist ? SGRPlayerArtistFont(largest) : SGRPlayerTitleFont(largest);
     NSDictionary<NSAttributedStringKey, id> *has = [text attributesAtIndex:0 effectiveRange:NULL];
     UIColor *color = artist ? SGRPlayerArtistColor(SGRPlayerField()) : has[NSForegroundColorAttributeName];
-    BOOL typed = [has[NSFontAttributeName] isEqual:font];
-    if (typed && (!color || [has[NSForegroundColorAttributeName] isEqual:color])) return NO;
+    if ([has[NSFontAttributeName] isEqual:font] && (!color || [has[NSForegroundColorAttributeName] isEqual:color])) return;
 
     NSMutableAttributedString *dressed = [text mutableCopy];
     NSRange all = NSMakeRange(0, text.length);
@@ -59,14 +57,14 @@ static BOOL dress(UILabel *label, BOOL artist) {
     CTLineRef line = CTLineCreateWithAttributedString((CFAttributedStringRef)dressed);
     CGRect ink = CTLineGetBoundsWithOptions(line, kCTLineBoundsUseGlyphPathBounds);
     CFRelease(line);
-    CGFloat above = MIN(kMostOver, MAX(0, ceil(CGRectGetMaxY(ink) - font.ascender))), below = MIN(kMostOver, MAX(0, ceil(font.descender - CGRectGetMinY(ink))));
+    CGFloat most = ceil(font.pointSize * kMostOver);
+    CGFloat above = MIN(most, MAX(0, ceil(CGRectGetMaxY(ink) - font.ascender))), below = MIN(most, MAX(0, ceil(font.descender - CGRectGetMinY(ink))));
     if (above + below > 0) {
         lines.minimumLineHeight = lines.maximumLineHeight = font.lineHeight + above + below;
         [dressed addAttribute:NSBaselineOffsetAttributeName value:@(below) range:all];
     }
     [dressed addAttribute:NSParagraphStyleAttributeName value:lines range:all];
     label.attributedText = dressed;
-    return !typed;
 }
 
 // The marquee's label when it is one of the player's two, and which.
@@ -139,12 +137,11 @@ void SGRPlayerPlaceTitle(UIView *title, BOOL small) {
     BOOL artist = NO;
     UILabel *label = labelOf((UIView *)self, &artist);
     if (label) {
-        UIFont *(^font)(void) = ^UIFont *{ return label.text.length ? [label.attributedText attribute:NSFontAttributeName atIndex:0 effectiveRange:NULL] : nil; };
         // Asked for its height, the marquee writes a new text now and not in its own pass, so that pass measures our type.
-        UIFont *before = font();
+        CGFloat before = label.intrinsicContentSize.height;
         [(UIView *)self intrinsicContentSize];
-        if (![font() isEqual:before]) [(UIView *)self invalidateIntrinsicContentSize];
-        if (artist) sg_artist = (UIView *)self;
+        if (label.intrinsicContentSize.height != before) [(UIView *)self invalidateIntrinsicContentSize];
+        if (artist) [sg_artists addObject:(UIView *)self];
     }
     %orig;
 }
@@ -153,11 +150,15 @@ void SGRPlayerPlaceTitle(UIView *title, BOOL small) {
 %ctor {
     if (!SGRedesignedUI()) return;
     %init;
+    sg_artists = [NSHashTable weakObjectsHashTable];
     // A new cover's color, which comes after the song's name.
     [NSNotificationCenter.defaultCenter addObserverForName:SGRFieldColorChangedNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
-        BOOL artist = NO;
-        UILabel *label = note.object == SGRPlayerField() && sg_artist ? labelOf(sg_artist, &artist) : nil;
-        if (label) dress(label, artist);
+        if (note.object != SGRPlayerField()) return;
+        for (UIView *marquee in sg_artists.allObjects) {
+            BOOL artist = NO;
+            UILabel *label = labelOf(marquee, &artist);
+            if (label) dress(label, artist);
+        }
     }];
     SGRequireClasses(@[@"_TtCE14Encore_TextKitO16EncoreFoundation6Encore12MarqueeLabel"]);
 }
