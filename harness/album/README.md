@@ -51,6 +51,8 @@ header's bottom and the first song are; the note has to end over the first song.
 - `past`: the page is scrolled to its songs before the note comes, and the first song has to stay where it is on the screen.
 - `fling`: with `past`, the list is still moving as the note comes. The header must not grow before the list is at rest.
 - `continue`: the album was left part way, so the line that goes on with it is under the buttons, over the note with `note`.
+- `note-fails`: with `note`, the first request fails. The log has one `note: asked` line until the page leaves and is back at 2 s, and
+  a second one after it.
 - `sideways`: the page as wide as a small phone on its side. A note too tall for the space beside the cover is left out.
 
 The disc slides out once as the page opens and ends beside the cover. The log has a `[harness] disc at` line at 0.4 s,

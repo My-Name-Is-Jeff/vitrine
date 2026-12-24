@@ -261,12 +261,12 @@ static void *kReadyContext = &kReadyContext;
 
 - (void)sgr_choosePicture {
     __weak SGRAlbumHero *weakSelf = self;
-    SGRAlbumPickCover(_albumID, ^(UIImage *image) { [weakSelf setOwn:image clip:nil]; });
+    SGRAlbumPickCover(_albumID, self, ^(UIImage *image) { [weakSelf setOwn:image clip:nil]; });
 }
 
 - (void)sgr_chooseVideo {
     __weak SGRAlbumHero *weakSelf = self;
-    SGRAlbumPickClip(_albumID, ^(UIImage *still, NSURL *clip) { [weakSelf setOwn:still clip:clip]; });
+    SGRAlbumPickClip(_albumID, self, ^(UIImage *still, NSURL *clip) { [weakSelf setOwn:still clip:clip]; });
 }
 
 // Whether Apple Music's animated cover may show on this album: an own picture or video takes its place.
@@ -636,6 +636,7 @@ static void *kReadyContext = &kReadyContext;
     [super didMoveToWindow];
     [self sgr_updateMotion];
     if (_disc) [self setNeedsLayout];   // the safe area it keeps under is the window's
+    if (self.window) SGRAlbumAskAgain(SGRAlbumPageOf(self));
 }
 
 - (void)takeShadowFrom:(UIView *)cover {

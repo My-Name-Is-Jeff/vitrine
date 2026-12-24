@@ -39,6 +39,9 @@ UIViewController *SGRAlbumSettingsPage(void);
 // Asks once for each album the page shows; `arrived` runs when something came for the album still on it. The switch is
 // read here.
 void SGRAlbumAskAbout(UIView *page, NSString *artist, NSString *album, void (^arrived)(void));
+// The page is on screen again: an album that got nothing is asked about once more, as the request may have failed. One
+// that Apple Music has nothing about answers from memory.
+void SGRAlbumAskAgain(UIView *page);
 // The genre of the album on the page, nil before it is known.
 NSString *SGRAlbumGenre(UIView *page);
 // What came for the album on the page, nil before it has. The header draws its teaser (AlbumHeader.x).
@@ -138,9 +141,9 @@ BOOL SGRAlbumHasCover(NSString *albumID);
 // Decoded off the main thread; `done` runs on the main thread, with nil when there is no picture or it cannot be read, and
 // the video beside the picture, if there is one.
 void SGRAlbumLoadCover(NSString *albumID, void (^done)(UIImage *image, NSURL *clip));
-// The system photo picker; `done` gets the stored picture (Kit/SGRPhotoPick.h).
-void SGRAlbumPickCover(NSString *albumID, void (^done)(UIImage *image));
+// The system photo picker; `done` gets the stored picture, and an alert shows only while `asker` does (Kit/SGRPhotoPick.h).
+void SGRAlbumPickCover(NSString *albumID, UIView *asker, void (^done)(UIImage *image));
 // The system video picker; `done` gets the video's first frame and the stored copy (Kit/SGRPhotoPick.h).
-void SGRAlbumPickClip(NSString *albumID, void (^done)(UIImage *still, NSURL *clip));
+void SGRAlbumPickClip(NSString *albumID, UIView *asker, void (^done)(UIImage *still, NSURL *clip));
 // The picture and the video; a pick of them still being scaled is dropped.
 void SGRAlbumRemoveCover(NSString *albumID);

@@ -77,6 +77,7 @@ static void showNote(NSString *album, NSString *note) {
 @public
     NSString *artist, *album;
     SGAlbumAbout *about;
+    BOOL nothing;   // the answer was none, or the request failed
 }
 @end
 @implementation SGRAlbumAsked
@@ -101,6 +102,13 @@ void SGRAlbumShowNote(UIView *page) {
     if (asked && asked->about.note) showNote(asked->album, asked->about.note);
 }
 
+void SGRAlbumAskAgain(UIView *page) {
+    SGRAlbumAsked *asked = askedOn(page);
+    if (!asked || !asked->nothing) return;
+    objc_setAssociatedObject(page, &kStateKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    [page setNeedsLayout];   // the header's pass asks
+}
+
 void SGRAlbumAskAbout(UIView *page, NSString *artist, NSString *album, void (^arrived)(void)) {
     SGRAlbumAsked *asked = askedOn(page);
     if (asked && [asked->artist isEqualToString:artist] && [asked->album isEqualToString:album]) return;
@@ -115,6 +123,7 @@ void SGRAlbumAskAbout(UIView *page, NSString *artist, NSString *album, void (^ar
     SGMotionAlbumAbout(artist, album, ^(SGAlbumAbout *about) {
         SGRAlbumAsked *now = weakAsked;
         if (!now || askedOn(weakPage) != now) return;
+        now->nothing = about == nil;
         SGLog(@"redesign album: Apple Music has %@, %@", about.teaser ? @"a note" : @"no note", about.genre ?: @"no genre");
         if (!about && !had) return;   // nothing new, and no other album's to take away
         now->about = about;
