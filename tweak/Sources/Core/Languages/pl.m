@@ -351,6 +351,10 @@ const char *const SGLanguage_pl[] = {
     "Color", "Kolor",
     "Color behind Top picks", "Kolor za najlepszymi propozycjami",
     "Color the device button", "Koloruj przycisk urządzenia",
+    "Chorus", "Refren",
+    "Next chorus", "Następny refren",
+    "Show choruses", "Pokaż refreny",
+    "Marks each chorus on the progress bar and adds a button that goes to the next one, only for songs whose lyrics name the chorus.", "Zaznacza każdy refren na pasku postępu i dodaje przycisk, który przechodzi do następnego, tylko w utworach, których tekst wskazuje refren.",
     "Colors", "Kolory",
     "Colors: Spotify puts the cover's color behind Spotify's green, Artwork takes the green from the cover too, and Plain is white on the lock screen's own background. The card also shows on a paired Apple Watch, in its Smart Stack, from iOS 18, and in CarPlay from iOS 26, as a smaller card of the line or the track. A tap there opens Spotify on the iPhone.", "Kolory: „Spotify” umieszcza kolor okładki za zielenią Spotify, „Okładka” zastępuje kolorem okładki także zieleń, a „Zwykły” to biel na tle ekranu blokady. Kafelek pojawia się też na sparowanym Apple Watchu, w stosie inteligentnym, od iOS 18, oraz w CarPlay od iOS 26, jako mniejszy kafelek z wersem lub utworem. Dotknięcie go otwiera Spotify na iPhonie.",
     "Comments card", "Kafelek komentarzy",
@@ -2269,5 +2273,7 @@ const char *const SGLanguage_pl[] = {
     "Songs only", "Tylko utwory",
     "Stopped", "Zatrzymano",
     "Failed", "Niepowodzenie",
+    "Safari links", "Linki z Safari",
+    "Opens Spotify links you tap in Safari here instead of on the web page.\n\n1. In the Settings app, open Safari (under Apps on iOS 18 and later), then Extensions, then Vitrine.\n2. Turn on Allow Extension.\n3. Under Permissions, set open.spotify.com to Allow.\n\nSafari asks before it opens Spotify. Tap Cancel to stay on the web page.", "Otwiera tutaj linki Spotify stuknięte w Safari zamiast na stronie internetowej.\n\n1. W aplikacji Ustawienia otwórz Safari (od iOS 18 w sekcji Aplikacje), potem Rozszerzenia, potem Vitrine.\n2. Włącz opcję Pozwól na rozszerzenie.\n3. W uprawnieniach ustaw open.spotify.com na Pozwól.\n\nSafari pyta przed otwarciem Spotify. Stuknij Anuluj, aby zostać na stronie internetowej.",
     0,
 };

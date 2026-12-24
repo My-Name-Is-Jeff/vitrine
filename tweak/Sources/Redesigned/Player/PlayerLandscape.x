@@ -35,6 +35,7 @@
 #import "Redesigned/ContextMenu/ContextMenu.h"
 #import "Player.h"
 #import "SGRLyricLine.h"
+#import "PlayerChorus.h"
 #import "PlayerLandscape.h"
 
 // The trailing column, as shares of the screen's width, and the rows on it, as shares of its height. A screen taller
@@ -105,6 +106,7 @@ static id<SPTPlayer> player(void) {
     UIView *_controls;               // everything the lyrics take the place of
     SGRPlayerScrubber *_scrubber;
     SGRLyricLineView *_line;         // the one being sung, nil when it is switched off
+    SGRChorusButton *_chorus;
     SGRGlyphButton *_shuffle, *_previous, *_play, *_next, *_repeat;
     UIControl *_volume;              // nil when the volume row is switched off
     SGRGlyphButton *_lyricsButton, *_route, *_queue;
@@ -200,6 +202,8 @@ static id<SPTPlayer> player(void) {
         _line = [SGRLyricLineView new];
         [_controls insertSubview:_line belowSubview:_scrubber];
     }
+    _chorus = [SGRChorusButton new];
+    [_controls addSubview:_chorus];
     _shuffle = [self button:@"shuffle" size:kModeSize label:@"Shuffle" in:_controls tap:^(SGRLandscapeLyricsController *screen) {
         SGRActivate(shuffleControl());
     }];
@@ -302,6 +306,9 @@ static id<SPTPlayer> player(void) {
     // In the middle between the artist and the bar.
     CGFloat sung = [SGRLyricLineView rowHeight];
     _line.frame = CGRectMake(left, round((CGRectGetMaxY(_artist.frame) + row(kBarRow) - sung) / 2), column, sung);
+    [_scrubber layoutIfNeeded];
+    CGRect played = [_scrubber convertRect:_scrubber.played.frame toView:_controls];
+    [_chorus placeAt:CGPointMake(CGRectGetMidX(_scrubber.frame), CGRectGetMidY(played)) like:_scrubber.played];
     CGFloat play = row(_volume ? kPlayRow : kPlayRowAlone);
     put(_shuffle, left + kModeSize / 2, play);
     put(_previous, left + column * 0.25, play);
@@ -724,7 +731,7 @@ static void riseOverApp(UIWindow *window, UIWindowScene *scene) {
 static void requestOrientations(UIWindowScene *scene, UIInterfaceOrientationMask mask, dispatch_block_t refused) {
     UIWindowSceneGeometryPreferencesIOS *preferences = [[UIWindowSceneGeometryPreferencesIOS alloc] initWithInterfaceOrientations:mask];
     [scene requestGeometryUpdateWithPreferences:preferences errorHandler:^(NSError *error) {
-        SGLog(@"redesign player: the scene did not turn: %@", error.localizedDescription);
+        SGLog(@"redesign player: the scene did not turn: %@", SGErrorCode(error));
         if (refused) dispatch_async(dispatch_get_main_queue(), refused);
     }];
 }
