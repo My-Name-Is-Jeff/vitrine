@@ -34,6 +34,8 @@
 #import "Shared/Sing/Sing.h"
 #import "Redesigned/ContextMenu/ContextMenu.h"
 #import "Player.h"
+#import "SGRLyricLine.h"
+#import "PlayerChorus.h"
 #import "PlayerLandscape.h"
 
 // The trailing column, as shares of the screen's width, and the rows on it, as shares of its height. A screen taller
@@ -42,7 +44,7 @@ static const CGFloat kColumnLeft = 0.495, kColumnRight = 0.944, kTallest = 480;
 static const CGFloat kHeadRow = 0.222, kBarRow = 0.372, kPlayRow = 0.524, kPlayRowAlone = 0.6, kVolumeRow = 0.675, kFootRow = 0.862;
 static const CGFloat kLinesHeadRow = 0.135, kLinesTop = 0.235, kLinesBottom = 0.815, kAloneTop = 0.06, kAloneBottom = 0.95;
 static const CGFloat kCoverShare = 0.93;   // of the column's left: the picture is no wider than this
-static const CGFloat kButton = 44, kBarTouch = 52, kVolumeHeight = 32, kHeadGap = 46, kCloseDrag = 60;
+static const CGFloat kButton = 44, kBarTouch = 52, kVolumeHeight = 32, kHeadGap = 46, kCloseDrag = 60, kLineLift = 8;
 static const CGFloat kPlaySize = 38, kSkipSize = 28, kJumpSize = 26, kModeSize = 18, kFootSize = 20, kMoreSize = 20, kAddSize = 22;
 static const NSTimeInterval kLandscapeRest = 4, kProgressTick = 0.5;
 static const double kJump = 15;   // seconds, an episode's two buttons
@@ -103,6 +105,8 @@ static id<SPTPlayer> player(void) {
     SGRGlyphButton *_add, *_more;
     UIView *_controls;               // everything the lyrics take the place of
     SGRPlayerScrubber *_scrubber;
+    SGRLyricLineView *_line;         // the one being sung, nil when it is switched off
+    SGRChorusButton *_chorus;
     SGRGlyphButton *_shuffle, *_previous, *_play, *_next, *_repeat;
     UIControl *_volume;              // nil when the volume row is switched off
     SGRGlyphButton *_lyricsButton, *_route, *_queue;
@@ -194,6 +198,13 @@ static id<SPTPlayer> player(void) {
     _scrubber = [SGRPlayerScrubber new];
     _scrubber.seeked = ^(double seconds) { SGKaraokeSeek(lround(seconds * 1000)); };
     [_controls addSubview:_scrubber];
+    if (SGRPlayerLyricLineOn()) {
+        _line = [SGRLyricLineView new];
+        [_controls insertSubview:_line belowSubview:_scrubber];
+    }
+    _chorus = [SGRChorusButton new];
+    [_chorus addTarget:_scrubber action:@selector(forgetSeek) forControlEvents:UIControlEventTouchUpInside];
+    [_controls addSubview:_chorus];
     _shuffle = [self button:@"shuffle" size:kModeSize label:@"Shuffle" in:_controls tap:^(SGRLandscapeLyricsController *screen) {
         SGRActivate(shuffleControl());
     }];
@@ -284,7 +295,7 @@ static id<SPTPlayer> player(void) {
     _cover.frame = CGRectMake(0, 0, picture, tall);
 
     // The glyphs stand on the column's two edges, the 44pt squares they are touched in past them.
-    CGFloat headMiddle = _lines ? round(kLinesHeadRow * rows) : row(kHeadRow);
+    CGFloat headMiddle = _lines ? round(kLinesHeadRow * rows) : row(kHeadRow) - (_line && SGRPlayerLyricLineWanted() ? kLineLift : 0);
     put(_more, right - kMoreSize / 2, headMiddle);
     put(_add, right - kMoreSize / 2 - kHeadGap, headMiddle);
     CGFloat titleHeight = ceil(_title.font.lineHeight), artistHeight = ceil(_artist.font.lineHeight);
@@ -293,6 +304,12 @@ static id<SPTPlayer> player(void) {
     _artist.frame = CGRectMake(left, textTop + titleHeight, textWidth, artistHeight);
 
     _scrubber.frame = CGRectMake(left, row(kBarRow) - kBarTouch / 4, column, kBarTouch);
+    // In the middle between the artist and the bar.
+    CGFloat sung = [SGRLyricLineView rowHeight];
+    _line.frame = CGRectMake(left, round((CGRectGetMaxY(_artist.frame) + row(kBarRow) - sung) / 2), column, sung);
+    [_scrubber layoutIfNeeded];
+    CGRect played = [_scrubber convertRect:_scrubber.played.frame toView:_controls];
+    [_chorus placeAt:CGPointMake(CGRectGetMidX(_scrubber.frame), CGRectGetMidY(played)) like:_scrubber.played];
     CGFloat play = row(_volume ? kPlayRow : kPlayRowAlone);
     put(_shuffle, left + kModeSize / 2, play);
     put(_previous, left + column * 0.25, play);
@@ -540,6 +557,7 @@ static id<SPTPlayer> player(void) {
     BOOL lines = SGRPlayerLyricsOpen();
     if (lines == _lines) return;
     _lines = lines;
+    _line.held = lines;
     _alone = NO;
     _wake.enabled = NO;
     UIView *view = self.view, *stage = _stage;
@@ -714,7 +732,7 @@ static void riseOverApp(UIWindow *window, UIWindowScene *scene) {
 static void requestOrientations(UIWindowScene *scene, UIInterfaceOrientationMask mask, dispatch_block_t refused) {
     UIWindowSceneGeometryPreferencesIOS *preferences = [[UIWindowSceneGeometryPreferencesIOS alloc] initWithInterfaceOrientations:mask];
     [scene requestGeometryUpdateWithPreferences:preferences errorHandler:^(NSError *error) {
-        SGLog(@"redesign player: the scene did not turn: %@", error.localizedDescription);
+        SGLog(@"redesign player: the scene did not turn: %@", SGErrorCode(error));
         if (refused) dispatch_async(dispatch_get_main_queue(), refused);
     }];
 }
@@ -728,6 +746,15 @@ static void followPlayer(void);
 void SGRPlayerLandscapeLyricsChanged(void) {
     [shownScreen() showLyrics];
     followPlayer();
+}
+
+void SGRPlayerLandscapeLyricLineChanged(void) {
+    UIView *view = shownScreen().viewIfLoaded;
+    if (!view.window) return;
+    SGRAnimateLayout(view, ^{
+        [view setNeedsLayout];
+        [view layoutIfNeeded];
+    }, nil);
 }
 
 void SGRPlayerLandscapeVideoChanged(void) {

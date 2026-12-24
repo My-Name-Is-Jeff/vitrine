@@ -10,6 +10,7 @@
 //     PlayerHeader.x     glass behind the close and more buttons
 //     PlayerControls.x   previous, play and next as bare glyphs, shuffle and repeat hidden on request, monospaced times
 //     PlayerQuality.x    the streaming quality between the times, off until switched on
+//     PlayerChorus.h     a mark over the progress bar for each chorus, and the button to the next one between the times
 //     PlayerFooter.x     share gone, lyrics, Connect and queue as one row of three glyphs
 //     PlayerVolume.m     the volume slider between the controls and the footer: this iPhone's, or the Connect device's
 //     DJPlayer.x         the AI DJ's player (its own units): skip glyphs, a four glyph footer row, over the shared
@@ -18,6 +19,7 @@
 //     PlayerScroll.x     the list held at its top, so the player is one screen and cannot be scrolled up,
 //                        and its pull held off while the progress bar is scrubbed
 //     PlayerLyrics.x     the lyrics in the player: the cover as a thumbnail, the title up beside it
+//     PlayerLyricLine.x  the line being sung over the progress bar (SGRLyricLine.h), and the room it stands in
 //     PlayerGestures.x   the gestures' hookup
 //     PlayerMorph.x      the open and close grown out of the now playing bar's card, the cover flown
 //     PlayerMotion.x     Animated artwork: the Canvas or Apple Music's animated cover behind the player
@@ -26,8 +28,9 @@
 //     PlayerLandscape.x  the player turned sideways with the phone, on a screen of its own, with PlayerLandscapeCover.m
 //                        (the cover fading into the background) and PlayerScrubber.m (its progress bar)
 //     PlayerMenu.m       the more button's system menu: Share, Add to playlist and Add to queue on top, then
-//                        speed, pitch and reverb, the backgrounds it can switch to, and Spotify's other rows
+//                        speed, pitch and reverb, Customize Player, and Spotify's other rows
 //                        under More (Redesigned/ContextMenu)
+//     PlayerCustomize.m  Customize Player: the player's look in a sheet under the cover, changed as it is picked
 //     PlayerSettings.m   the Player page in Mod Settings, led by a showcase of the player
 //     PlayerFree.x       a Spotify Free account given the player mode these units belong to
 //
@@ -54,7 +57,7 @@ typedef NS_ENUM(NSInteger, SGRPlayerBackgroundKind) {
     SGRPlayerBackgroundBlack,      // plain black, nothing moving; last, so stored choices keep their meaning
     SGRPlayerBackgroundPhoto,      // a picture of the user's over black, nothing moving (PlayerPhoto.m)
 };
-// The player's ⋯ menu switches between backgrounds without a restart.
+// Applies at once (SGRPlayerMenuSetBackground).
 SGRPlayerBackgroundKind SGRPlayerBackground(void);
 // The names of the choices, in order.
 NSArray<NSString *> *SGRPlayerBackgroundNames(void);
@@ -96,9 +99,17 @@ CGRect SGRPlayerCoverFrameIn(UIView *host);
 // The cover on screen as a picture of what Spotify draws there, for when no artwork has been read; nil when no cover
 // has laid out.
 UIImage *SGRPlayerCoverPicture(void);
-// The scale the cover is drawn at: 1 while playing, its shrink while paused, so a stand-in can draw its
+// The scale the cover is drawn at: its size while playing, the shrink of that while paused, so a stand-in can draw its
 // corners the size the cover's are.
 CGFloat SGRPlayerCoverScale(void);
+// The cover's look: rounded (0) or square (1) corners, and its size in percent of the room the player gives it. Both
+// apply at once with SGRPlayerCoverLookChanged. The corner radius is the unscaled cover's.
+#define SGRKeyPlayerCoverShape @"spotifyglass.redesign.player.coverShape"
+#define SGRKeyPlayerCoverSize @"spotifyglass.redesign.player.coverSize"
+static const NSInteger SGRPlayerCoverSizeLeast = 70;
+NSInteger SGRPlayerCoverSize(void);
+CGFloat SGRPlayerCoverRadius(void);
+void SGRPlayerCoverLookChanged(void);
 // The band that cover sits in -- the room the player gives its artwork, between the header row and the
 // title -- in `host`'s coordinates; CGRectNull when no cover has laid out.
 CGRect SGRPlayerArtworkAreaIn(UIView *host);
@@ -126,6 +137,15 @@ void SGRPlayerToggleLyrics(void);
 // Called by PlayerLyrics.x whenever either of those two changed, so the footer's lyrics glyph follows
 // (PlayerFooter.x). It returns at once when nothing changed.
 void SGRPlayerLyricsChanged(void);
+// The line being sung, over the progress bar (PlayerLyricLine.x): on until switched off, read once a launch. Wanted is
+// whether the song playing has timed lyrics for it.
+#define SGRKeyPlayerLyricLine @"spotifyglass.redesign.player.lyricLine"
+BOOL SGRPlayerLyricLineOn(void);
+BOOL SGRPlayerLyricLineWanted(void);
+// After the lyrics came, went, opened or closed, and after the opening player's layers were held (PlayerMorph.x).
+void SGRPlayerLyricLineUpdate(void);
+// The landscape player makes room for its own, or takes it back (PlayerLandscape.x).
+void SGRPlayerLandscapeLyricLineChanged(void);
 // The lyrics glyph of the footer, made on first ask in `host` and kept there; the ordinary player's footer
 // (PlayerFooter.x) and the AI DJ's (DJPlayer.x) share it. Only the one asked for last is followed by
 // SGRPlayerLyricsChanged, which is the footer on screen: each layout of a footer asks again.
@@ -280,8 +300,15 @@ BOOL SGRPlayerVisualiserShowing(void);
 void SGRPlayerVisualiserUpdate(void);
 // A view of its own drawing the same hills, for the Player page's showcase. It moves only in a window.
 UIView *SGRPlayerVisualiserPreview(void);
-// Switches the background to `kind` from the ⋯ menu or Player settings.
+// Switches the background to `kind`, from Customize Player or the Player page.
 void SGRPlayerMenuSetBackground(SGRPlayerBackgroundKind kind);
+
+#pragma mark - Customize Player (PlayerCustomize.m)
+
+// The item of the player's ⋯ (`more`, the one the menu opened from) that opens it.
+UIAction *SGRPlayerCustomizeItem(UIView *more);
+// Shape and size of the cover, for the Player page and the sheet; `changed` runs once a new one is in effect.
+NSArray<SGModRow *> *SGRPlayerCoverRows(void (^changed)(void));
 
 #pragma mark - Mod Settings (PlayerSettings.m)
 
@@ -325,6 +352,8 @@ UIColor *SGRPlayerImageInk(UIImage *image);
 // over the thumb's travel (NAN while the slider has no width).
 BOOL SGRSeekTapLands(UIView *unit, UISlider *slider, CGPoint point);
 CGFloat SGRSeekShareAt(UISlider *slider, CGPoint point);
+// Another seek has the say from here: a tap on the bar just before it does not check, and repeat, its own.
+void SGRSeekTapForget(void);
 
 // The more button's menu opens as the system menu with the player's own items (PlayerMenu.m). Called from
 // PlayerHeader.x with Spotify's more button on every pass; watching it again changes nothing.

@@ -180,6 +180,8 @@ BOOL SGPrefsKeyIsInstallState(NSString *key) {
             @"spotifyglass.adblock.counts", @"spotifyglass.privacy.counts",
             @"spotifyglass.sponsorblock.skipCount", @"spotifyglass.sponsorblock.timeSaved",
             @"spotifyglass.trimSilence.saved",
+            // The order of Your Library's pins, kept to this device as its page says.
+            @"spotifyglass.pinOrder",
             // Tokens and sessions services handed this install; another install adopting them would share them.
             @"spotifyglass.musixmatch.token", @"spotifyglass.motion.token", @"spotifyglass.driver.token",
             @"spotifyglass.djqueue.session", @"spotifyglass.vitrineDJ.memory", @"spotifyglass.vitrineDJ.queues",
@@ -198,6 +200,8 @@ BOOL SGPrefsKeyIsInstallState(NSString *key) {
             @"spotifyglass.automix.saved", @"spotifyglass.lossless.savedQuality",
             @"spotifyglass.liveActivity.startedAt", @"spotifyglass.audioOutputLast", @"spotifyglass.lastTrack",
             @"spotifyglass.redesign.home.shelvesSeen", @"spotifyglass.settingsSearch.visited",
+            // The icons learned from Spotify's own menus, as archived images, which no export can hold.
+            @"spotifyglass.redesign.player.menuRows.glyphs",
             // Sing's models on this iPhone: where the Neural Engine copy last loaded from, and a paused download.
             @"spotifyglass.sing.neuralReadyOn", @"spotifyglass.sing.downloadPaused", @"spotifyglass.sing.light.downloadPaused",
             @"spotifyglass.sing.stems.downloadPaused",

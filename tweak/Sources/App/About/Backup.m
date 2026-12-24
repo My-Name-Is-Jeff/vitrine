@@ -5,6 +5,7 @@
 #import "Shared/AdBlock/AdBlock.h"
 #import "Shared/AudioEffects/AudioEffectsPresets.h"
 #import "Shared/Lyrics/Lyrics.h"
+#import "Shared/Player/PodcastChapters.h"
 #import "Settings/SGPageStyle.h"
 #import "About.h"
 #import "ImportShape.h"
@@ -24,7 +25,6 @@ static void showAlert(NSString *title, NSString *message, UIAlertAction *confirm
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
     if (confirm) [alert addAction:confirm];
     [alert addAction:[UIAlertAction actionWithTitle:SGL(confirm ? @"Cancel" : @"OK") style:UIAlertActionStyleCancel handler:nil]];
-    SGPresentDark(alert);
     // The file picker can still be closing, with nothing to present over.
     SGPresentAfterMenu(alert);
 }
@@ -79,6 +79,8 @@ NSURL *SGWriteDiagnosticsFile(void) {
     NSUInteger keep = MIN(lines.count, 1500);
     [text appendString:[[lines subarrayWithRange:NSMakeRange(lines.count - keep, keep)] componentsJoinedByString:@"\n"]];
     if (!lines.count) [text appendFormat:@"(none: %@)", error.localizedDescription ?: @"the log is empty"];
+    [text appendString:@"\n\n== sleep timer & chapters\n"];
+    [text appendString:SGPodcastChaptersDiagnosticsText() ?: @"(none)\n"];
     NSURL *caches = [NSFileManager.defaultManager URLsForDirectory:NSCachesDirectory inDomains:NSUserDomainMask].firstObject;
     NSString *config = [NSString stringWithContentsOfURL:[caches URLByAppendingPathComponent:@"Vitrine/live-config.txt"]
                                                 encoding:NSUTF8StringEncoding error:nil];

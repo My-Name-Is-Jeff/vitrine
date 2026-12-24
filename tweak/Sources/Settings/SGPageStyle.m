@@ -112,7 +112,7 @@ void SGFitNote(UITableView *table, UIView *wrapper, CGFloat top, CGFloat bottom)
     UILabel *label = wrapper.subviews.firstObject;
     label.font = SGSubtitleFont();
     CGFloat inset = table.layoutMargins.left;
-    CGFloat width = table.bounds.size.width - 2 * inset;
+    CGFloat width = table.bounds.size.width - inset - table.layoutMargins.right;
     CGFloat height = ceil([label sizeThatFits:CGSizeMake(width, CGFLOAT_MAX)].height);
     label.frame = CGRectMake(inset, top, width, height);
     CGSize size = CGSizeMake(table.bounds.size.width, top + height + bottom);
@@ -162,6 +162,47 @@ void SGInsetForBars(UITableView *table) {
     inset.bottom = bottom;
     table.contentInset = inset;
     table.verticalScrollIndicatorInsets = inset;
+}
+
+static const CGFloat kColumn = 672, kLeastBar = 200;
+
+static BOOL roomy(UIView *view) {
+    UITraitCollection *traits = view.traitCollection;
+    return traits.horizontalSizeClass == UIUserInterfaceSizeClassRegular && traits.verticalSizeClass == UIUserInterfaceSizeClassRegular;
+}
+
+// A closed iPhone Duo, whose controls are down one side. A phone turned on its side has the same room kept on both.
+static BOOL oneSided(UIView *view) {
+    return fabs(view.safeAreaInsets.left - view.safeAreaInsets.right) >= 1;
+}
+
+void SGFitPageColumn(UITableViewController *page) {
+    UITableView *table = page.tableView;
+    UIEdgeInsets added = page.additionalSafeAreaInsets, safe = table.safeAreaInsets;
+    CGFloat side = 0;
+    if (roomy(table)) {
+        CGFloat margin = table.layoutMargins.left - safe.left;   // the system's own, 16 or 20
+        CGFloat room = table.bounds.size.width - (safe.left - added.left) - (safe.right - added.right);
+        side = MAX(0, floor((room - kColumn) / 2 - margin));
+    }
+    if (added.left == side && added.right == side) return;
+    added.left = added.right = side;
+    page.additionalSafeAreaInsets = added;
+}
+
+UIEdgeInsets SGPageColumnSides(UIView *view) {
+    UIEdgeInsets safe = view.safeAreaInsets;
+    return roomy(view) || oneSided(view) ? UIEdgeInsetsMake(0, safe.left, 0, safe.right) : UIEdgeInsetsZero;
+}
+
+BOOL SGPageBarSpan(UIView *host, UITableView *table, CGFloat widest, CGFloat *x, CGFloat *width) {
+    if (!roomy(table) && !oneSided(table)) return NO;
+    UIEdgeInsets margins = table.layoutMargins;
+    CGFloat left = margins.left, right = host.bounds.size.width - margins.right, fold = CGRectGetMaxX(SGFoldIn(host));
+    if (fold > left && right - fold >= kLeastBar) left = fold;
+    *width = MIN(right - left, widest);
+    *x = left == fold ? left : (left + right - *width) / 2;
+    return YES;
 }
 
 // The pages follow the running look's accent color, read here by its key so the page framework depends on no
@@ -402,11 +443,14 @@ BOOL SGIsAlertController(UIViewController *controller) {
 @end
 
 void SGPresentAfterMenu(UIViewController *controller) {
+    SGPresentDark(controller);
     __block int tries = 0;
     __block void (^present)(void);
     present = ^{
         UIViewController *top = SGTopController();
-        if ((top.isBeingDismissed || top.isBeingPresented || top.transitionCoordinator) && ++tries < 20) {
+        // A file picker calls its delegate before it starts to close, and takes what is presented over it along.
+        BOOL picker = [top isKindOfClass:UIDocumentPickerViewController.class];
+        if ((picker || top.isBeingDismissed || top.isBeingPresented || top.transitionCoordinator) && ++tries < (picker ? 100 : 20)) {
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.05 * NSEC_PER_SEC)), dispatch_get_main_queue(), present);
             return;
         }
@@ -429,7 +473,6 @@ void SGPresentPopover(UIViewController *panel, UIView *from) {
     popover.permittedArrowDirections = sideways ? UIPopoverArrowDirectionLeft | UIPopoverArrowDirectionRight
                                                 : UIPopoverArrowDirectionUp | UIPopoverArrowDirectionDown;
     popover.delegate = style;
-    SGPresentDark(panel);
     SGPresentAfterMenu(panel);
 }
 
@@ -455,7 +498,12 @@ void SGOfferRestart(NSString *message) {
 void SGShowNotice(UIViewController *owner, NSString *title, NSString *message) {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:SGL(@"OK") style:UIAlertActionStyleCancel handler:nil]];
+    // A picker that has just handed over its pick is still on the owner, or is the top controller itself: UIKit presents
+    // nothing over the first and takes the alert away with the second.
+    if (!owner || owner.presentedViewController) {
+        SGPresentAfterMenu(alert);
+        return;
+    }
     SGPresentDark(alert);
-    UIViewController *presenter = owner ?: SGTopController();
-    [presenter presentViewController:alert animated:YES completion:nil];
+    [owner presentViewController:alert animated:YES completion:nil];
 }
