@@ -1885,6 +1885,7 @@ const char *const SGLanguage_es[] = {
     "You asked for what is popular", "Pediste lo más popular",
     "Songs you played the most lately", "Lo que más escuchaste últimamente",
     "Songs you used to play a lot", "Canciones que antes escuchabas mucho",
+    "You have no Liked Songs yet", "Aún no tienes «Canciones que te gustan»",
     "From your Liked Songs", "De «Canciones que te gustan»",
     "Liked Songs", "Canciones que te gustan",
     "From your daylist", "De tu daylist",

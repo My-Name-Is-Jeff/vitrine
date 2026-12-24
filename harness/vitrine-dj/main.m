@@ -213,6 +213,9 @@ int main(int argc, const char **argv) {
         CHECK(fitted > 1850 && fitted < 2150, "lists that fit the moment get half of the turns: %lu of 4000", (unsigned long)fitted);
         for (SGDJSource *mood in moods) mood.fits = NO;
         CHECK(!SGDJFitting(moods), "and without one nothing changes");
+        [moods[0] setFits:YES];
+        [moods[5] setLeaning:1];
+        CHECK(!SGDJFitting(moods), "nor when the listener said what they want more of");
         // Holiday music: the days, who gets it, and how often.
         double (^on)(NSInteger, NSInteger, NSInteger) = ^(NSInteger month, NSInteger day, NSInteger hour) {
             NSDateComponents *date = [NSDateComponents new];

@@ -1885,6 +1885,7 @@ const char *const SGLanguage_vi[] = {
     "You asked for what is popular", "Bạn muốn nghe nhạc thịnh hành",
     "Songs you played the most lately", "Những bài bạn nghe nhiều nhất gần đây",
     "Songs you used to play a lot", "Những bài trước đây bạn nghe rất nhiều",
+    "You have no Liked Songs yet", "Bạn chưa có Bài hát đã thích nào",
     "From your Liked Songs", "Từ Bài hát đã thích của bạn",
     "Liked Songs", "Bài hát đã thích",
     "From your daylist", "Từ daylist của bạn",

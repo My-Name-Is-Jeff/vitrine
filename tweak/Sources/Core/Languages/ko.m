@@ -1885,6 +1885,7 @@ const char *const SGLanguage_ko[] = {
     "You asked for what is popular", "인기 곡을 요청하셨어요",
     "Songs you played the most lately", "최근에 가장 많이 들은 곡",
     "Songs you used to play a lot", "예전에 자주 듣던 곡",
+    "You have no Liked Songs yet", "아직 좋아요 표시한 곡이 없어요",
     "From your Liked Songs", "내 좋아요 표시한 곡에서",
     "Liked Songs", "좋아요 표시한 곡",
     "From your daylist", "내 daylist에서",

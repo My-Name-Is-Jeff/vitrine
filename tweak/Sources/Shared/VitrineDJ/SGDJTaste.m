@@ -22,6 +22,8 @@ BOOL SGDJIsTrait(NSString *subject) { return [subject hasPrefix:SGDJTraitPrefix]
 // What a song sounds like late in the evening and at night, a score beside that of the trait for all day.
 static NSString *const kLateCalm = @"late:calm", *const kLateLively = @"late:energetic";
 static BOOL isLate(NSString *subject) { return [subject hasPrefix:@"late:"]; }
+static NSString *lateOf(NSString *trait) { return [trait stringByReplacingOccurrencesOfString:SGDJTraitPrefix withString:@"late:"]; }
+static NSString *traitOf(NSString *late) { return [late stringByReplacingOccurrencesOfString:@"late:" withString:SGDJTraitPrefix]; }
 static BOOL isKind(NSString *subject) { return [subject hasPrefix:@"kind:"]; }
 
 NSDictionary<NSString *, NSDictionary *> *SGDJToldAlso(NSDictionary<NSString *, NSDictionary *> *told, NSString *subject, NSString *name, SGDJWord word, double now) {
@@ -93,6 +95,7 @@ enum { kThoughtSongs = 5, kAlone = 3 };
 - (NSSet<NSString *> *)hidden { return _hidden; }
 - (void)forget:(NSString *)subject at:(double)now {
     _scores[subject] = nil;
+    if (SGDJIsTrait(subject)) _scores[lateOf(subject)] = nil;   // the page shows one for both
     _forgot[subject] = @(now);
 }
 - (BOOL)hasPlayed:(NSString *)song { return song && [_played containsObject:song]; }
@@ -110,7 +113,7 @@ static NSArray<NSString *> *traitsAt(NSArray<NSString *> *traits, double at, NST
 
 // Nil when there is no subject, or `note` is from before the listener had it forgotten.
 - (SGDJScore *)scoreOf:(NSString *)subject named:(NSString *)name for:(SGDJNote *)note {
-    if (!subject.length || note.at <= _forgot[subject].doubleValue) return nil;
+    if (!subject.length || note.at <= _forgot[isLate(subject) ? traitOf(subject) : subject].doubleValue) return nil;
     SGDJScore *score = _scores[subject];
     if (!score) score = _scores[subject] = [SGDJScore start:startOf(subject) deviation:isArtist(subject) ? 0.7 : 0.5 days:isArtist(subject) ? 180 : isKind(subject) || SGDJIsTrait(subject) || isLate(subject) ? 90 : 45];
     if (name.length) score.name = name;
@@ -273,15 +276,14 @@ static void learn(BOOL heard, double weight, NSArray<SGDJScore *> *scores, NSArr
     return NO;
 }
 
-- (double)leanTo:(NSArray<NSString *> *)traits at:(double)now {
+- (double)leanTo:(NSArray<NSString *> *)traits late:(BOOL)late at:(double)now {
     double sum = 0;
-    traits = traitsAt(traits, now, _zone);
-    for (NSString *trait in traits) sum += (_told[trait] ? 1 : partOf(traits.count)) * [self scoreFor:trait at:now];
+    if (late) traits = traitsAt(traits, now, _zone);
+    for (NSString *trait in traits) if (!isLate(trait) || !_told[traitOf(trait)]) sum += (_told[trait] ? 1 : partOf(traits.count)) * [self scoreFor:trait at:now];
     return 2 * sum;
 }
 
 - (BOOL)leansAt:(double)now {
-    if (SGDJIsLate(now, _zone)) return YES;
     for (NSString *subject in [_scores.allKeys arrayByAddingObjectsFromArray:_told.allKeys ?: @[]]) if (SGDJIsTrait(subject) && fabs([self scoreFor:subject at:now]) >= kLeans) return YES;
     return NO;
 }

@@ -50,10 +50,10 @@ enum { SGDJThoughtsMost = 30, SGDJTraitsMost = 6 };
 - (BOOL)neverPlays:(NSString *)artist;   // the listener said so
 @property (nonatomic, readonly) BOOL neverPlaysAny;
 - (BOOL)leavesOutAnyAt:(double)now;
-// How much likelier a song with these traits is, as a power of two: 0 for one of which nothing is known. Late (SGDJMoment.h) a calm song is a little likelier and a lively
-// one less, until the listener's late plays say something else.
-- (double)leanTo:(NSArray<NSString *> *)traits at:(double)now;
-- (BOOL)leansAt:(double)now;   // whether it is for any
+// How much likelier a song with these traits is, as a power of two: 0 for one of which nothing is known. With `late` and at a late hour (SGDJMoment.h)
+// a calm song is a little likelier and a lively one less, until the listener's late plays say something else.
+- (double)leanTo:(NSArray<NSString *> *)traits late:(BOOL)late at:(double)now;
+- (BOOL)leansAt:(double)now;   // whether it is for any, but for the hour
 // How much likelier the artist's radio is, 1 for one of whom nothing is known.
 - (double)drawTo:(NSString *)artist at:(double)now;
 @property (nonatomic, readonly) NSSet<NSString *> *hidden;   // the songs that the listener hid

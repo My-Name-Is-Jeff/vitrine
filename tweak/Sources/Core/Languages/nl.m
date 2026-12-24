@@ -1885,6 +1885,7 @@ const char *const SGLanguage_nl[] = {
     "You asked for what is popular", "Je vroeg om wat populair is",
     "Songs you played the most lately", "Nummers die je de laatste tijd het meest speelde",
     "Songs you used to play a lot", "Nummers die je vroeger veel speelde",
+    "You have no Liked Songs yet", "Je hebt nog geen Nummers die je leuk vindt",
     "From your Liked Songs", "Uit Nummers die je leuk vindt",
     "Liked Songs", "Nummers die je leuk vindt",
     "From your daylist", "Uit je daylist",

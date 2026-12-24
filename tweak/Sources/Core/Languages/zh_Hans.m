@@ -1885,6 +1885,7 @@ const char *const SGLanguage_zh_Hans[] = {
     "You asked for what is popular", "你想听热门歌曲",
     "Songs you played the most lately", "你最近播放最多的歌",
     "Songs you used to play a lot", "你以前常听的歌",
+    "You have no Liked Songs yet", "你还没有“已点赞的歌曲”",
     "From your Liked Songs", "来自你“已点赞的歌曲”",
     "Liked Songs", "已点赞的歌曲",
     "From your daylist", "来自你的 daylist",

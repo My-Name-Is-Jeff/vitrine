@@ -1886,6 +1886,7 @@ const char *const SGLanguage_ru[] = {
     "You asked for what is popular", "Вы просили популярное",
     "Songs you played the most lately", "То, что вы чаще всего слушали в последнее время",
     "Songs you used to play a lot", "Треки, которые вы раньше часто слушали",
+    "You have no Liked Songs yet", "У вас пока нет «Любимых треков»",
     "From your Liked Songs", "Из ваших «Любимых треков»",
     "Liked Songs", "Любимые треки",
     "From your daylist", "Из вашего daylist",

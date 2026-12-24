@@ -1885,6 +1885,7 @@ const char *const SGLanguage_ja[] = {
     "You asked for what is popular", "リクエスト：人気の曲",
     "Songs you played the most lately", "最近よく聴いた曲",
     "Songs you used to play a lot", "前によく聴いていた曲",
+    "You have no Liked Songs yet", "「お気に入りの曲」はまだありません",
     "From your Liked Songs", "「お気に入りの曲」から",
     "Liked Songs", "お気に入りの曲",
     "From your daylist", "あなたのdaylistから",
