@@ -127,9 +127,10 @@ come late, out of order, or not at all.
   The menu's own button over the ⋯ is `harness/system-menu`'s.
 - `title` is the title's and the artist's type (`PlayerTitle.x`) over a mock of Encore's marquee label, which writes a new
   text in a font of its own only when it is asked for its height or laid out. It checks SF 20 semibold and regular with
-  the labels as wide as that type, again after a new song, the artist's color over black and over a red cover, 17 and
+  the labels as wide as that type, again after a new song, a higher
+  line for Thai marks, the artist's color over black and over a red cover, 17 and
   15 pt beside the lyrics' cover, with a badge and right to left, and full size again after. The log ends with
-  `title checks: n of 11 right -- PASS` or `FAIL`.
+  `title checks: n of 12 right -- PASS` or `FAIL`.
 
 - `seek` is the tap around the progress bar (`PlayerControls.x`): a mock slider with Spotify's identifier and
   the two times beside it. It checks that a tap counts below the bar and up to 12 pt past its ends, not on the

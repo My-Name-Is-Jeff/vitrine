@@ -6,6 +6,7 @@
 // label's text again, in Spotify's type, only when it is asked for its height or laid out after a new song or a new text
 // size (SpotifyShared 9.1.90, UUID 2E074234, 0x1E9A60). Its height, its frames, its glide and its fade are then all
 // measured from that label. So the type is put on the label right after it is written, and Spotify measures the rest.
+#import <CoreText/CoreText.h>
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Theme/AppLook.h"
@@ -13,6 +14,7 @@
 
 // The two sizes beside the small cover, as shares of the ones under the large one.
 static const CGFloat kSmallTitle = 17.0 / 20, kSmallArtist = 15.0 / 20;
+static const CGFloat kMostOver = 6;   // the most a line grows by at each side
 
 static NSString *const kTitleName = @"now-playing-title-label", *const kArtistName = @"now-playing-subtitle-label";
 static __weak UIView *sg_artist;   // the artist's marquee last laid out
@@ -51,11 +53,18 @@ static BOOL dress(UILabel *label, BOOL artist) {
     if (color) [dressed addAttribute:NSForegroundColorAttributeName value:color range:all];
     // Made for Spotify's font.
     for (NSAttributedStringKey key in @[NSKernAttributeName, NSTrackingAttributeName, NSBaselineOffsetAttributeName]) [dressed removeAttribute:key range:all];
-    NSMutableParagraphStyle *lines = [has[NSParagraphStyleAttributeName] mutableCopy];
-    if (lines) {
-        lines.minimumLineHeight = lines.maximumLineHeight = lines.lineHeightMultiple = lines.lineSpacing = 0;
-        [dressed addAttribute:NSParagraphStyleAttributeName value:lines range:all];
+    NSMutableParagraphStyle *lines = [has[NSParagraphStyleAttributeName] mutableCopy] ?: [NSMutableParagraphStyle new];
+    lines.minimumLineHeight = lines.maximumLineHeight = lines.lineHeightMultiple = lines.lineSpacing = 0;
+    // Thai marks and stacked accents reach out of the font's line, and the marquee cuts what does: such a line is higher.
+    CTLineRef line = CTLineCreateWithAttributedString((CFAttributedStringRef)dressed);
+    CGRect ink = CTLineGetBoundsWithOptions(line, kCTLineBoundsUseGlyphPathBounds);
+    CFRelease(line);
+    CGFloat above = MIN(kMostOver, MAX(0, ceil(CGRectGetMaxY(ink) - font.ascender))), below = MIN(kMostOver, MAX(0, ceil(font.descender - CGRectGetMinY(ink))));
+    if (above + below > 0) {
+        lines.minimumLineHeight = lines.maximumLineHeight = font.lineHeight + above + below;
+        [dressed addAttribute:NSBaselineOffsetAttributeName value:@(below) range:all];
     }
+    [dressed addAttribute:NSParagraphStyleAttributeName value:lines range:all];
     label.attributedText = dressed;
     return !typed;
 }

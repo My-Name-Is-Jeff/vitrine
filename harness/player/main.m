@@ -2148,6 +2148,14 @@ static BOOL linesSeek(SGRKaraokeView *lyrics) {
         check(@"new song", typed(title, semibold) && typed(artist, regular), [NSString stringWithFormat:@"%@; %@", told(title), told(artist)]);
         check(@"new song", fabs(CGRectGetMinY(onScreen(artist)) - CGRectGetMaxY(onScreen(title))) < 0.5, @"the artist stands right under the title");
 
+        title.text = @"ที่นี่ ผู้หญิง ปู่";
+        [title.superview setNeedsLayout];
+        [title.superview layoutIfNeeded];
+        check(@"tall script", title.bounds.size.height > 24.5 && title.bounds.size.height < 34, [NSString stringWithFormat:@"Thai marks get a line %.1f high", title.bounds.size.height]);
+        title.text = @"Ein anderes Lied";
+        [title.superview setNeedsLayout];
+        [title.superview layoutIfNeeded];
+
         SGRPlayerField().solidBlack = YES;
         [NSNotificationCenter.defaultCenter postNotificationName:SGRFieldColorChangedNotification object:SGRPlayerField()];
         CGFloat r = 0, g = 0, b = 0, a = 0;
@@ -2177,7 +2185,7 @@ static BOOL linesSeek(SGRKaraokeView *lyrics) {
     after(6, ^{
         check(@"back", CGAffineTransformIsIdentity(title.transform) && CGAffineTransformIsIdentity(artist.transform) && CGAffineTransformIsIdentity(badges.transform)
               && fabs(CGRectGetMidY(CGRectUnion(onScreen(title), onScreen(artist))) - middle) < 0.5, @"full size again, where it was");
-        NSLog(@"[harness] title checks: %lu of %lu right -- %@", (unsigned long)right, (unsigned long)checks, right == checks && checks == 11 ? @"PASS" : @"FAIL");
+        NSLog(@"[harness] title checks: %lu of %lu right -- %@", (unsigned long)right, (unsigned long)checks, right == checks && checks == 12 ? @"PASS" : @"FAIL");
     });
 }
 
