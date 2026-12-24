@@ -123,9 +123,27 @@ int main(void) {
             [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:kRest + 0.4]];
             return [sg_asked.firstObject ?: @"" copy];
         };
+        // The same with the rest as it is.
+        NSString *(^cutAgain)(void) = ^{
+            [page setValue:[NSMutableSet set] forKey:@"done"];
+            [page look];
+            [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
+            [sg_asked removeAllObjects];
+            sg_played = 1;
+            sg_ranOut = NO;
+            sg_onScreen = YES;
+            __attribute__((objc_precise_lifetime)) SGRMovingCover *cover = sg_playing;
+            sg_playing = nil;
+            [page ended];
+            sg_onScreen = NO;
+            [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:kRest + 0.4]];
+            return [sg_asked.firstObject ?: @"" copy];
+        };
         CHECK([cut(1, NO) isEqualToString:@"A"], "a cover cut short before it was seen moves again");
         CHECK(![cut(1, YES) isEqualToString:@"A"], "one whose short clip came to its end does not");
         CHECK(![cut(kSeen, NO) isEqualToString:@"A"], "and neither does one that was seen");
+        [page setValue:@(kPerRest - 1) forKey:@"shown"];
+        CHECK([cutAgain() isEqualToString:@"A"], "also the last one a rest has room for");
         sg_playing = nil;
 
         // With no answer for any, and the page still from then on.

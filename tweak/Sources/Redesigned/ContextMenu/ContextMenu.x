@@ -1521,6 +1521,8 @@ static BOOL spotifyTimerRuns(void) {
 // The rows were stored as the page came, before the pick: its one check moves to the row picked, so the next menu's submenu
 // has it there. A page with none checked, or several, is no single choice and stays as it was read.
 - (void)storePagePick:(SGRSheetRow *)picked {
+    // Its rows are stored without a check, and those of a timer that a pick just turned off not at all.
+    if ([_pageRow.identifier isEqualToString:kSleepTimerItem]) return;
     SGRSheetRow *was = nil;
     for (SGRSheetRow *row in _pageRows) {
         if (!row.checked) continue;

@@ -2187,8 +2187,8 @@ static void mirrorIn(UIView *host, CGFloat width, BOOL inside) {
             leading.image = [(menu.image ?: [UIImage systemImageNamed:@"ellipsis.circle"]) imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
             leading.frame = CGRectMake(24,19,24,24);
             label.font = [UIFont systemFontOfSize:17 weight:UIFontWeightRegular];
-            back.image = [UIImage systemImageNamed:@"chevron.right"];
-            back.transform = CGAffineTransformMakeRotation(M_PI_2);
+            back.image = [UIImage systemImageNamed:@"chevron.forward"];
+            back.transform = CGAffineTransformMakeRotation(SGRRightToLeft(self) ? -M_PI_2 : M_PI_2);
         }
         self.header = head; self.headerChevron = back;
         [self.body addSubview:head];
@@ -2256,7 +2256,7 @@ static void mirrorIn(UIView *host, CGFloat width, BOOL inside) {
     }
     self.header.alpha=1;
     self.header.transform=CGAffineTransformMakeTranslation(0,(sourceHeight-kHeader)*0.5*(1-reveal));
-    self.headerChevron.transform=CGAffineTransformMakeRotation(M_PI_2*reveal);
+    self.headerChevron.transform=CGAffineTransformMakeRotation((SGRRightToLeft(self) ? -M_PI_2 : M_PI_2)*reveal);
 }
 - (void)backTapped { if (self.back) self.back(); }
 // The outside control is no accessibility element, so VoiceOver's two-finger scrub is its way out.
