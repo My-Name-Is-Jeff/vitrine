@@ -223,7 +223,12 @@ BOOL SGModelInBackground;
     SGModelStore *store = self.store;
     for (SGModelPiece *piece in _pieces) {
         NSURLSessionTask *task = piece.task;
-        if (![task isKindOfClass:NSURLSessionDownloadTask.class] || task.state == NSURLSessionTaskStateCompleted) continue;
+        if (![task isKindOfClass:NSURLSessionDownloadTask.class]) continue;
+        if (task.state == NSURLSessionTaskStateCompleted) {
+            // Whole but not looked at yet, it is dropped, so it does not count as kept.
+            if (!task.error && sizeOf(piece.staged) != piece.file.size) piece.received = 0;
+            continue;
+        }
         NSUInteger removals = [store removalsOf:piece.model];
         [(NSURLSessionDownloadTask *)task cancelByProducingResumeData:^(NSData *data) {
             // On the main thread, where models are removed: a removal since the stop wins, as the resume data would bring
@@ -341,6 +346,7 @@ BOOL SGModelInBackground;
         return;
     }
     if (piece.error) {
+        piece.received = 0;
         [self give:piece upWithError:piece.error resumeData:nil];
         return;
     }
@@ -762,11 +768,11 @@ static NSURL *noteIn(NSURL *folder) { return [folder URLByAppendingPathComponent
 
 - (void)cancel {
     SGModelDownload *download = _running;
+    [download cancel];
     // How much of it is in, for when it carries on.
     for (NSNumber *model in [self leftOf:download]) {
         [NSUserDefaults.standardUserDefaults setInteger:(NSInteger)[download bytesOf:model.integerValue] forKey:_models[model.integerValue].pausedKey];
     }
-    [download cancel];
     [self runEnded];
     _generation++;
     [self announce];
