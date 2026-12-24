@@ -28,9 +28,12 @@ What the harness checks:
 - Podcast episodes, rows without a timestamp, and plays shorter than 30 s do not reach the log. The one exception
   is a row the mod's export marks `vitrine_counted`: the recorder counts a play under 30 s when it is at least
   half of the track, which a track under a minute allows, and such a play is read back.
-- Two plays are the same play when the title and artist match, whatever the letter case, and the end times are
-  at most 90 s apart. So a play the log already holds is not added again, a play present in both export shapes is
-  added once, and importing the same files a second time adds nothing.
+- Two plays are the same play when the song matches (title and artist whatever the letter case, or a URI that came with
+  both names) and so does the time: the same end and time listened to in two files of one shape, the same but for the
+  end's seconds in Spotify's two shapes, and ends at most 90 s apart for a play the recorder wrote. Each play stands for
+  one play only. So a 40 s song heard four times in a row is four plays, whichever of the files say so, and the same
+  files again, two exports that overlap, both shapes at once and the mod's own export add nothing twice. Two equal rows
+  of the basic export in two files count as one play: nothing in them tells a short repeat from an overlap.
 - A log written to disk loads as the same plays.
 - A line cut inside a letter costs that line alone, and the play recorded next is kept.
 - The time between two reports of the player counts as at most the track once through at its speed.

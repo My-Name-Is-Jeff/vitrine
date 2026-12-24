@@ -847,7 +847,8 @@ Shared:
                   it plays through PlayerState's observer and written to a text log in Application Support once it ran 30 s
                   or half the track (ListeningStats.x; the time between two reports of the player counts as at most the track
                   once through, as Spotify can be suspended while another device plays), Spotify's data export read in, either shape, loose or zipped, plays
-                  already there skipped (SGPlayLog.m), and a page of the top tracks, artists and albums of a week, a month,
+                  already there skipped one for one, so quick repeats of a song stay (SGPlayLog.m; merge's comment in SGPlayLog.h
+                  says what makes two plays the same), and a page of the top tracks, artists and albums of a week, a month,
                   a year and all time (ListeningStatsPage.m). The plays are not in the settings backup, so the page's Export
                   listening history shares them as a Streaming_History_Audio file of Spotify's extended streaming history
                   shape, oldest first (SGExtendedHistoryJSON, built off the main thread; a play the recorder counted

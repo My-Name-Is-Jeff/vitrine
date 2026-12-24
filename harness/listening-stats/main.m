@@ -69,12 +69,36 @@ static void waitFor(BOOL *done, void (^meanwhile)(void)) {
     }
 }
 
-static NSUInteger merged(SGPlayLog *log, NSArray<SGPlay *> *plays) {
+static NSUInteger mergedFiles(SGPlayLog *log, NSArray<NSArray<SGPlay *> *> *files) {
     __block NSUInteger count = 0;
     __block BOOL done = NO;
-    [log merge:plays then:^(NSUInteger added) { count = added; done = YES; }];
+    [log merge:files then:^(NSUInteger added) { count = added; done = YES; }];
     waitFor(&done, nil);
     return count;
+}
+
+static NSUInteger merged(SGPlayLog *log, NSArray<SGPlay *> *plays) {
+    return mergedFiles(log, @[plays]);
+}
+
+// Song R by Artist R, 40 s a time: each row's end in seconds, in one of Spotify's files.
+static NSArray<SGPlay *> *quick(BOOL extended, NSArray<NSNumber *> *ends) {
+    NSMutableArray *rows = [NSMutableArray array];
+    for (NSNumber *end in ends) [rows addObject:extended ? extendedRow(end.longLongValue, 40000, @"Song R", @"Artist R", @"Album R")
+                                                         : basicRow(end.longLongValue, 40000, @"Song R", @"Artist R")];
+    return SGPlaysFromExport(json(rows));
+}
+
+// The same song as the recorder writes it down: a second or so off in what was heard.
+static SGPlay *heard(int64_t end) {
+    SGPlay *p = play(end, 41300, @"Song R", @"Artist R", @"Album R");
+    p.uri = @"spotify:track:Song R";
+    return p;
+}
+
+static SGPlayLog *freshLog(NSString *dir) {
+    static int number;
+    return [[SGPlayLog alloc] initWithPath:[dir stringByAppendingPathComponent:[NSString stringWithFormat:@"quick-%d.tsv", number++]]];
 }
 
 // Whether the log, both as it is kept and as its file reads back, has `count` plays and each of `recorded` once.
@@ -198,6 +222,71 @@ int main(void) {
         CHECK(brief.count == 1 && brief.firstObject.ms == 26000, "export: a counted play under 30 s is read back");
         CHECK(SGExtendedHistoryJSON(@[]).length == 2 && SGPlaysFromExport(SGExtendedHistoryJSON(@[])).count == 0, "export: an empty log is an empty file");
 
+        // A 40 s song heard again and again: each play is one, whichever files say so and however often they are read.
+        int64_t t = now - 5 * day + 7;
+        NSArray *four = @[@(t), @(t + 41), @(t + 83), @(t + 125)];
+        SGPlayLog *q = freshLog(dir);
+        CHECK(merged(q, quick(YES, four)) == 4, "quick repeats: all 4 of an extended file are kept");
+        CHECK(merged(q, quick(YES, four)) == 0 && merged(q, quick(NO, four)) == 0, "quick repeats: that file again, and the basic one of the same plays, add nothing");
+        q = freshLog(dir);
+        CHECK(merged(q, quick(NO, four)) == 4 && merged(q, quick(NO, four)) == 0, "quick repeats: all 4 of a basic file are kept, two of them in one minute, and none again");
+        CHECK(merged(q, quick(YES, four)) == 0, "quick repeats: the extended file of the same plays adds nothing to the basic one's");
+        q = freshLog(dir);
+        CHECK(mergedFiles(q, @[quick(YES, four), quick(NO, four)]) == 4, "quick repeats: both shapes picked at once are 4 plays");
+
+        // The recorder's own, 3 s late and one of them 60 s early (paused, then skipped), and the first not recorded.
+        for (NSNumber *extendedShape in @[@YES, @NO]) {
+            const char *shape = extendedShape.boolValue ? "extended" : "basic";
+            q = freshLog(dir);
+            for (NSNumber *end in @[@(t + 44), @(t + 86), @(t + 65 + 63)]) [q record:heard(end.longLongValue)];
+            CHECK(merged(q, quick(extendedShape.boolValue, four)) == 1, "quick repeats: 3 recorded and 4 in the %s file make 4", shape);
+            CHECK(merged(q, quick(extendedShape.boolValue, four)) == 0, "quick repeats: and the %s file again adds nothing", shape);
+            CHECK(merged(q, quick(!extendedShape.boolValue, four)) == 0, "quick repeats: nor does the other shape after the %s one", shape);
+        }
+        // Each recorded play 25 s before Spotify's end of it: nearer to the play before than to its own.
+        q = freshLog(dir);
+        for (NSNumber *end in four) [q record:heard(end.longLongValue - 25)];
+        CHECK(merged(q, quick(YES, four)) == 0 && merged(q, quick(NO, four)) == 0, "quick repeats: recorded 25 s off, all 4 are still known");
+
+        // Two exports that overlap, at once and one after the other; and a song played across the end of one file.
+        NSArray *early = @[four[0], four[1], four[2]], *late = @[four[1], four[2], four[3]];
+        for (NSNumber *extendedShape in @[@YES, @NO]) {
+            const char *shape = extendedShape.boolValue ? "extended" : "basic";
+            NSArray *a = quick(extendedShape.boolValue, early), *b = quick(extendedShape.boolValue, late);
+            CHECK(mergedFiles(freshLog(dir), @[a, b]) == 4, "overlap: two %s exports picked at once are 4 plays", shape);
+            q = freshLog(dir);
+            CHECK(merged(q, a) == 3 && merged(q, b) == 1 && merged(q, a) == 0, "overlap: and one after the other (%s)", shape);
+            q = freshLog(dir);
+            [q record:heard(t + 1)];
+            CHECK(mergedFiles(q, @[quick(extendedShape.boolValue, @[four[0]]), quick(extendedShape.boolValue, @[four[2]])]) == 1,
+                  "overlap: a repeat in the next %s file is not taken for the recorded play before it", shape);
+        }
+        // The mod's own export, of a log with all three sources in it, into another log that has Spotify's.
+        q = freshLog(dir);
+        [q record:heard(t + 1)];
+        merged(q, quick(YES, @[four[1]]));
+        merged(q, quick(NO, four));
+        NSArray<SGPlay *> *own = SGPlaysFromExport(SGExtendedHistoryJSON(playsOf(q)));
+        CHECK(own.count == 4 && merged(q, own) == 0, "own export: 4 plays of three sources, and none new to their log: %lu", (unsigned long)own.count);
+        q = freshLog(dir);
+        CHECK(mergedFiles(q, @[quick(YES, four), own]) == 4 && merged(q, own) == 0, "own export: picked with Spotify's, the plays of both are 4");
+
+        // A row written twice in one file is one play.
+        CHECK(merged(freshLog(dir), quick(YES, @[four[0], four[0]])) == 1, "an extended row written twice is one play");
+        // The recorder names the track's artist, Spotify's export the album's; the URI says they are one song.
+        q = freshLog(dir);
+        SGPlay *guest = heard(t);
+        guest.artist = @"Artist R, Guest";
+        [q record:guest];
+        CHECK(merged(q, quick(YES, @[@(t + 2)])) == 0 && merged(q, quick(NO, @[@(t + 2)])) == 1, "a song named another way is known by its URI, and not without one");
+        q = freshLog(dir);
+        [q record:guest];
+        CHECK(mergedFiles(q, @[quick(YES, @[@(t + 2)]), quick(NO, @[@(t + 2)])]) == 0, "and the basic file too, with the extended one beside it");
+        // A song recorded once and heard 100 s later again.
+        q = freshLog(dir);
+        [q record:heard(t)];
+        CHECK(merged(q, quick(YES, @[@(t + 100)])) == 1, "a play past the 90 s is another one");
+
         // Periods from the fixed now. Week: Song A x2, Song B, Song F, Tab here. Month adds Song C, year
         // Song D, all time the old Song A.
         SGStats *week = SGStatsSince(plays, now - 7 * day, 10), *month = SGStatsSince(plays, now - 30 * day, 10);
@@ -281,7 +370,7 @@ int main(void) {
         done = NO;
         __block NSUInteger mergedIn = 0;
         start = [NSDate date];
-        [busy merge:later then:^(NSUInteger count) { mergedIn = count; done = YES; }];
+        [busy merge:@[later] then:^(NSUInteger count) { mergedIn = count; done = YES; }];
         held = MAX(held, since(start));
         waitFor(&done, ^{ songEnds(busy); });
         CHECK(mergedIn == 100000 && recording.count > during + 1 && hasOnce(busy, bigPath, 200000 + recording.count, recording),
