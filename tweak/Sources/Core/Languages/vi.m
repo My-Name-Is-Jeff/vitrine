@@ -2530,5 +2530,9 @@ const char *const SGLanguage_vi[] = {
     "Hi {name}, I'm Vitrine, your DJ. Glad you're here.", "Chào {name}, tôi là Vitrine, DJ của bạn. Rất vui vì bạn đã đến.",
     "Hello {name}, this is Vitrine, your DJ. Nice of you to stop by.", "Xin chào {name}, đây là Vitrine, DJ của bạn. Cảm ơn bạn đã ghé qua.",
     "Vitrine here, your DJ. Great to have you along, {name}.", "Vitrine đây, DJ của bạn. Thật tuyệt khi có bạn cùng nghe, {name}.",
+    "Make this the last set", "Đặt đây là set cuối",
+    "This is the last set", "Đây là set cuối",
+    "The DJ stops after it", "DJ sẽ dừng sau set này",
+    "The DJ goes on", "DJ tiếp tục",
     0,
 };

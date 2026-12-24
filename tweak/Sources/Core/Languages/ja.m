@@ -2530,5 +2530,9 @@ const char *const SGLanguage_ja[] = {
     "Hi {name}, I'm Vitrine, your DJ. Glad you're here.", "どうも、{name}さん。DJのVitrineです。会えてうれしいです。",
     "Hello {name}, this is Vitrine, your DJ. Nice of you to stop by.", "こんにちは、{name}さん。こちらはあなたのDJ、Vitrineです。来てくれてありがとう。",
     "Vitrine here, your DJ. Great to have you along, {name}.", "あなたのDJ、Vitrineです。{name}さん、一緒に楽しみましょう。",
+    "Make this the last set", "このセットで最後にする",
+    "This is the last set", "これが最後のセットです",
+    "The DJ stops after it", "このセットが終わるとDJは止まります",
+    "The DJ goes on", "DJを続けます",
     0,
 };

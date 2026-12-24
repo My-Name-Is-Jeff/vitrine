@@ -308,6 +308,7 @@ static SGDJQueueNow *nowOf(Read *read) {
     }];
 }
 - (void)replace:(NSArray<NSString *> *)uris done:(void (^)(BOOL))done { [self.keeper add:[self songs:uris of:self.core.context] to:self.core.context replacing:YES done:done]; }
+- (void)take:(NSArray<NSString *> *)uris done:(void (^)(BOOL))done { [self.keeper take:[NSSet setWithArray:uris] outOf:self.core.context done:done]; }
 - (void)stateChanged { [self.keeper plays:self.core.context]; }
 - (void)queueChanged { [self.keeper queueIs:nowOf([self.core reading])]; }
 - (void)edited:(NSArray<NSArray<NSString *> *> *)songs revision:(NSString *)revision { [self.keeper listenerSet:songs revision:revision]; }
@@ -392,6 +393,29 @@ static void putsInPlace(void) {
     [core album];
     [core run:20];
     is(shown(core), @"n w x y z", @"and they are back when the session is over");
+}
+
+// The set that was put in the queue is taken out again, since the one that plays is to be the last.
+static void takesOut(void) {
+    id<DJ> dj = nil;
+    Core *core = withDJ([NSMutableDictionary dictionary], &dj);
+    [core skip];
+    [core skip];
+    [core run:5];
+    [core queue:@"r2"];   // the listener's own copy of one of its songs
+    [core run:3];
+    [dj set:@[@"r1", @"r2", @"r3"]];
+    [core run:12];
+    is(shown(core), @"r2 - - - - - w x y z", @"a set is in the queue");
+    __block int answers = 0;
+    __block BOOL out = NO;
+    [(Device *)dj take:@[@"r1", @"r2", @"r3"] done:^(BOOL gone) { answers++; out = gone; }];
+    [core run:20];
+    is(shown(core), @"r2 - - w x y z", @"and is taken out, but none of the set before and none of the listener's");
+    is([NSString stringWithFormat:@"%d %d", answers, out], @"1 1", @"it is said once that it is out");
+    for (int i = 0; i < 5; i++) [core skip];
+    [core run:20];
+    is(shown(core), @"y z", @"after the last set the listener's queue plays");
 }
 
 // Spotify is closed with one song queued by hand after the start, the only one that it keeps.
@@ -1082,6 +1106,7 @@ static void cases(void) {
     [core run:40];
     is([[[shown(core) componentsSeparatedByString:@" "] sortedArrayUsingSelector:@selector(compare:)] componentsJoinedByString:@" "], @"w w x y z", @"also when one was queued during the session and moved behind the other");
     putsInPlace();
+    takesOut();
     restarts();
     keeps();
     taps();

@@ -2530,5 +2530,9 @@ const char *const SGLanguage_nl[] = {
     "Hi {name}, I'm Vitrine, your DJ. Glad you're here.", "Hoi {name}, ik ben Vitrine, je DJ. Leuk dat je er bent.",
     "Hello {name}, this is Vitrine, your DJ. Nice of you to stop by.", "Hallo {name}, dit is Vitrine, je DJ. Leuk dat je langskomt.",
     "Vitrine here, your DJ. Great to have you along, {name}.", "Vitrine hier, je DJ. Fijn dat je erbij bent, {name}.",
+    "Make this the last set", "Maak dit de laatste set",
+    "This is the last set", "Dit is de laatste set",
+    "The DJ stops after it", "Daarna stopt de DJ",
+    "The DJ goes on", "De DJ gaat door",
     0,
 };

@@ -2530,5 +2530,9 @@ const char *const SGLanguage_zh_Hans[] = {
     "Hi {name}, I'm Vitrine, your DJ. Glad you're here.", "你好，{name}，我是 Vitrine，你的 DJ。你来了真好。",
     "Hello {name}, this is Vitrine, your DJ. Nice of you to stop by.", "{name}，你好，这里是你的 DJ Vitrine。谢谢你来听。",
     "Vitrine here, your DJ. Great to have you along, {name}.", "这里是 Vitrine，你的 DJ。有你一起听真好，{name}。",
+    "Make this the last set", "把这组歌设为最后一组",
+    "This is the last set", "这是最后一组歌",
+    "The DJ stops after it", "放完后 DJ 就会停下",
+    "The DJ goes on", "DJ 继续播放",
     0,
 };

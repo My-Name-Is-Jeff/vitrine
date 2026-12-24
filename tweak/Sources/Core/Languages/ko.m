@@ -2530,5 +2530,9 @@ const char *const SGLanguage_ko[] = {
     "Hi {name}, I'm Vitrine, your DJ. Glad you're here.", "반가워요, {name}님. 저는 당신의 DJ, Vitrine이에요. 함께해서 기뻐요.",
     "Hello {name}, this is Vitrine, your DJ. Nice of you to stop by.", "어서 오세요, {name}님. 당신의 DJ, Vitrine이에요. 들러 주셔서 고마워요.",
     "Vitrine here, your DJ. Great to have you along, {name}.", "당신의 DJ, Vitrine이에요. 함께해서 정말 좋아요, {name}님.",
+    "Make this the last set", "이 세트를 마지막으로 하기",
+    "This is the last set", "마지막 세트입니다",
+    "The DJ stops after it", "이 세트가 끝나면 DJ가 멈춥니다",
+    "The DJ goes on", "DJ가 계속합니다",
     0,
 };

@@ -2530,5 +2530,9 @@ const char *const SGLanguage_pt_BR[] = {
     "Hi {name}, I'm Vitrine, your DJ. Glad you're here.", "Oi, {name}, eu sou o Vitrine, seu DJ. Fico feliz por você estar aqui.",
     "Hello {name}, this is Vitrine, your DJ. Nice of you to stop by.", "Olá, {name}, quem fala é o Vitrine, seu DJ. Que bom que você passou por aqui.",
     "Vitrine here, your DJ. Great to have you along, {name}.", "Aqui é o Vitrine, seu DJ. Que bom ter você comigo, {name}.",
+    "Make this the last set", "Fazer deste o último set",
+    "This is the last set", "Este é o último set",
+    "The DJ stops after it", "O DJ para depois dele",
+    "The DJ goes on", "O DJ continua",
     0,
 };

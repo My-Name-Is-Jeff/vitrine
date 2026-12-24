@@ -2531,5 +2531,9 @@ const char *const SGLanguage_ru[] = {
     "Hi {name}, I'm Vitrine, your DJ. Glad you're here.", "Приветствую, {name}, я Vitrine, твой диджей. Рад, что ты здесь.",
     "Hello {name}, this is Vitrine, your DJ. Nice of you to stop by.", "Здравствуй, {name}, говорит Vitrine, твой диджей. Приятно, что ты заглядываешь.",
     "Vitrine here, your DJ. Great to have you along, {name}.", "Vitrine на связи, твой диджей. Здорово, что ты со мной, {name}.",
+    "Make this the last set", "Сделать этот сет последним",
+    "This is the last set", "Это последний сет",
+    "The DJ stops after it", "После него диджей остановится",
+    "The DJ goes on", "Диджей продолжает",
     0,
 };
