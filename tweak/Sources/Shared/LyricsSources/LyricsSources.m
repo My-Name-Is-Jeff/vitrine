@@ -153,7 +153,7 @@ static void sendForReply(NSURLRequest *request, void (^done)(NSData *body, NSHTT
     [[NSURLSession.sharedSession dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
         NSHTTPURLResponse *reply = [response isKindOfClass:NSHTTPURLResponse.class] ? (NSHTTPURLResponse *)response : nil;
         SGLyricsNoteReply(response, error);
-        if (error || reply.statusCode >= 400) SGLog(@"lyrics: %@ answered %ld, error %@", url.host, (long)reply.statusCode, error);
+        if (error || reply.statusCode >= 400) SGLog(@"lyrics: %@ answered %ld, error %@", url.host, (long)reply.statusCode, SGErrorCode(error));
         if ((reply.statusCode >= 400 && reply.statusCode != 404) || (reply.statusCode == 200 && !data.length)) SGLyricsNoteRefusal(sourceAt(url.host));
         done(data, reply);
     }] resume];
