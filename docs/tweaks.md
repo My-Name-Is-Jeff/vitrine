@@ -976,6 +976,8 @@ Redesigned:
                   anchored transition with Legacy Glass enabled. Both read Spotify's hidden sheet for row titles,
                   glyphs, enabled states and actions. The player's menu opens immediately and fills More from
                   cached rows until the sheet has loaded. Entity menus open after Spotify supplies their sheet.
+                  A pick finds its row in the sheet again by title and identifier, and shows Spotify's sheet if the row is
+                  gone. A menu says that its options did not load when the sheet has no rows after 4 s.
                   Close dismisses the hidden sheet, and picks that open a Spotify sheet keep that presentation.
     Player/       the redesigned full screen player (Player.h lists its files); its more button opens the system
                   menu (ContextMenu/), Spotify's rows and then Speed, Pitch & Reverb, which opens the sliders and
