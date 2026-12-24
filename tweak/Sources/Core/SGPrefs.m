@@ -180,7 +180,7 @@ BOOL SGPrefsKeyIsInstallState(NSString *key) {
             // marked and not sent yet.
             @"spotifyglass.sponsorblock.userID", @"spotifyglass.sponsorblock.drafts",
             // Whether the Home feeds Spotify saved here have their previews.
-            @"spotifyglass.redesign.home.savedWithoutPreviews",
+            @"spotifyglass.home.savedWithoutPreviews",
             // What the update check last fetched and told, the signing warning, the tour and the other notes this
             // install has shown. The update check's two choices (its notice and betas) are settings and travel.
             @"spotifyglass.update.checked", @"spotifyglass.update.releases", @"spotifyglass.update.told", @"spotifyglass.signing.", @"spotifyglass.onboarding.", @"spotifyglass.whatsnew.seen",

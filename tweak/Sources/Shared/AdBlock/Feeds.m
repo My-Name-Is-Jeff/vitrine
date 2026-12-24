@@ -43,7 +43,7 @@ static BOOL adSection(NSData *section) {
 }
 
 NSData *SGStripFeed(NSURL *url, NSData *body, BOOL ads) {
-    BOOL home = SGRHomeHidesFeedSections(url);
+    BOOL home = SGHomeHidesFeedSections(url);
     if (!ads && !home) return nil;
     NSMutableArray<SGPBField *> *fields = SGPBParse(body);
     SGPBField *container = fields.firstObject;
@@ -56,7 +56,7 @@ NSData *SGStripFeed(NSURL *url, NSData *body, BOOL ads) {
         if (section.number != 1 || section.wire != 2) return nil;
         seen++;
         if (ads && adSection(section.payload)) stopped++;
-        else if (home && SGRHomeHidesFeedSection(section.payload)) hidden++;
+        else if (home && SGHomeHidesFeedSection(section.payload)) hidden++;
         else [kept addObject:section];
     }
     if (ads) SGAdBlockAddCounts(@"Feed sections", seen, stopped);
