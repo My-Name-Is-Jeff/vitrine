@@ -177,12 +177,18 @@ static CGRect movedEdges(CGRect trim, NSUInteger edges, CGFloat dx, CGFloat dy) 
                 if (!view) return;
                 CGFloat by = i % 2 ? outward : -outward;
                 view.trim = movedEdges(view.trim, 1 << i, by, by);
+                [view placeEdges];
                 if (view.changed) view.changed(view.trim);
             };
             [edges addObject:edge];
         }
         _edges = edges;
     }
+    [self placeEdges];
+    return _edges;
+}
+
+- (void)placeEdges {
     CGRect shown = [self shown];
     CGFloat cut[] = {CGRectGetMinX(_trim), 1 - CGRectGetMaxX(_trim), CGRectGetMinY(_trim), 1 - CGRectGetMaxY(_trim)};
     for (NSUInteger i = 0; i < 4; i++) {
@@ -192,7 +198,6 @@ static CGRect movedEdges(CGRect trim, NSUInteger edges, CGFloat dx, CGFloat dy) 
         _edges[i].accessibilityFrameInContainerSpace = frame;
         _edges[i].accessibilityValue = [NSString stringWithFormat:SGL(@"%.0f%% cut off"), cut[i] * 100];
     }
-    return _edges;
 }
 
 @end

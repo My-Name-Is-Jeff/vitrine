@@ -2285,6 +2285,7 @@ const char *const SGLanguage_ja[] = {
     "Right edge", "右端",
     "Show the whole picture", "画像全体を表示",
     "Size", "サイズ",
+    "The logo could not be saved.", "ロゴを保存できませんでした。",
     "This file could not be read as a picture. Pick another one.", "このファイルは画像として読み込めませんでした。別のファイルを選んでください。",
     "This picture is too large, or moves for too long. Pick a smaller or a shorter one.", "この画像は大きすぎるか、動きが長すぎます。より小さいか短いものを選んでください。",
     "Top edge", "上端",

@@ -208,7 +208,15 @@ static void checkReplaced(void) {
     SGRLogoFiles *place = files(@"place"), *moving = files(@"gif"), *still = files(@"clear");
     expect([moving moveTo:place] && place.isMoving && !moving.isMoving, @"a moving logo goes into place");
     expect([still moveTo:place] && !place.isMoving && SGRLogoMake(place, SGRLogoPlainLook, nil), @"a still one after it leaves no frames behind");
-    expect(![files(@"nothing") moveTo:place] && !SGRLogoMake(place, SGRLogoPlainLook, nil), @"a move that fails is told, with no half of a logo left");
+    expect(![files(@"nothing") moveTo:place] && SGRLogoMake(place, SGRLogoPlainLook, nil), @"a move that fails is told, with the logo there was still there");
+    SGRLogoFiles *fast = files(@"fast");
+    SGRLogo *shown = SGRLogoMake(fast, SGRLogoPlainLook, nil);
+    CGImageRef frame = [shown.frames newFrame:1];
+    [files(@"zero") moveTo:fast];
+    expect(frame && ![shown.frames newFrame:1], @"a logo on another page does not draw the frames of the one that took its place");
+    CGImageRelease(frame);
+    [fast discard];
+    expect(!SGRLogoMake(fast, SGRLogoPlainLook, nil) && !fast.isMoving, @"a removed logo is gone at once");
 }
 
 int main(void) {

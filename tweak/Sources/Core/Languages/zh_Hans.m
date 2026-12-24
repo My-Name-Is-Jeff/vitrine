@@ -2285,6 +2285,7 @@ const char *const SGLanguage_zh_Hans[] = {
     "Right edge", "右边缘",
     "Show the whole picture", "显示整张图片",
     "Size", "大小",
+    "The logo could not be saved.", "无法保存标志。",
     "This file could not be read as a picture. Pick another one.", "无法将此文件读取为图片。请选择其他文件。",
     "This picture is too large, or moves for too long. Pick a smaller or a shorter one.", "这张图片太大或动画时间太长。请选择更小或更短的图片。",
     "Top edge", "上边缘",

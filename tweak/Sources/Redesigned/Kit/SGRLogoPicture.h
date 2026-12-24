@@ -30,8 +30,11 @@ SGRLogoLook SGRLogoLookFrom(NSDictionary *stored);
 - (instancetype)initWithFolder:(NSURL *)folder name:(NSString *)name;
 @property (nonatomic, readonly) NSURL *picture, *whole, *moving;
 @property (nonatomic, readonly) BOOL hasWhole, isMoving;
++ (instancetype)temporary;   // in tmp/VitrineLogo, of a name of their own
 - (void)remove;
-// These files in place of `other`'s, which go. NO, with `other` without a logo, when they could not be moved.
+- (void)removeLater;   // off this thread: a moving logo is hundreds of files
+- (void)discard;       // the logo gone at once, its files soon after
+// These files in place of `other`'s, which go. NO, with `other` as it was, when they could not be moved.
 - (BOOL)moveTo:(SGRLogoFiles *)other;
 @end
 
@@ -48,7 +51,7 @@ SGRLogoFault SGRLogoImport(NSURL *picked, SGRLogoFiles *files, BOOL (^stopped)(v
 // The frames of a moving logo, drawn in its look. Nothing of them is held.
 @interface SGRLogoFrames : NSObject
 @property (nonatomic, readonly) NSArray<NSNumber *> *delays;   // of each frame, in seconds
-- (CGImageRef)newFrame:(NSUInteger)index CF_RETURNS_RETAINED;   // NULL when it cannot be read
+- (CGImageRef)newFrame:(NSUInteger)index CF_RETURNS_RETAINED;   // NULL when it cannot be read or another logo has taken its place
 @end
 
 // A logo as the header draws it.

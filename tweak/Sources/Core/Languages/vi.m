@@ -2285,6 +2285,7 @@ const char *const SGLanguage_vi[] = {
     "Right edge", "Cạnh phải",
     "Show the whole picture", "Hiện toàn bộ ảnh",
     "Size", "Kích thước",
+    "The logo could not be saved.", "Không thể lưu logo.",
     "This file could not be read as a picture. Pick another one.", "Không thể đọc tệp này dưới dạng ảnh. Hãy chọn tệp khác.",
     "This picture is too large, or moves for too long. Pick a smaller or a shorter one.", "Ảnh này quá lớn hoặc chuyển động quá lâu. Hãy chọn ảnh nhỏ hơn hoặc ngắn hơn.",
     "Top edge", "Cạnh trên",

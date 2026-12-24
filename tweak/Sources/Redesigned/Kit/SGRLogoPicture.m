@@ -1,4 +1,5 @@
 #import <ImageIO/ImageIO.h>
+#import <sys/stat.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <Vision/Vision.h>
 #import "Core/SGCore.h"
@@ -84,18 +85,44 @@ SGRLogoLook SGRLogoLookFrom(NSDictionary *stored) {
     for (NSURL *url in @[_picture, _whole, _moving]) [NSFileManager.defaultManager removeItemAtURL:url error:nil];
 }
 
-// The picture last: it alone says that there is a logo, so one cut short leaves none rather than half of two.
-- (BOOL)moveTo:(SGRLogoFiles *)other {
+// The picture last: it alone says that there is a logo, so a move cut short leaves none rather than half of two.
+- (BOOL)carryTo:(SGRLogoFiles *)other {
     NSFileManager *files = NSFileManager.defaultManager;
     NSError *failure = nil;
     BOOL moved = [files createDirectoryAtURL:other.picture.URLByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:&failure];
-    if (moved) [other remove];
     if (moved && self.hasWhole) moved = [files moveItemAtURL:_whole toURL:other.whole error:&failure];
     if (moved && self.isMoving) moved = [files moveItemAtURL:_moving toURL:other.moving error:&failure];
     if (moved) moved = [files moveItemAtURL:_picture toURL:other.picture error:&failure];
-    if (moved) return YES;
-    SGLog(@"redesign logo: not stored: %@ %ld", failure.domain, (long)failure.code);
-    return NO;
+    if (!moved) SGLog(@"redesign logo: not moved: %@ %ld", failure.domain, (long)failure.code);
+    return moved;
+}
+
+// Files of a name nobody else has, in the temporary folder.
++ (instancetype)temporary {
+    NSURL *folder = [NSURL fileURLWithPath:NSTemporaryDirectory() isDirectory:YES];
+    return [[self alloc] initWithFolder:[folder URLByAppendingPathComponent:@"VitrineLogo" isDirectory:YES] name:NSUUID.UUID.UUIDString];
+}
+
+- (void)removeLater {
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ [self remove]; });
+}
+
+- (BOOL)moveTo:(SGRLogoFiles *)other {
+    SGRLogoFiles *old = [SGRLogoFiles temporary];
+    if ([NSFileManager.defaultManager fileExistsAtPath:other.picture.path] && ![other carryTo:old]) return NO;
+    BOOL moved = [self carryTo:other];
+    if (!moved) {
+        [other remove];
+        [old carryTo:other];
+    }
+    [old removeLater];
+    return moved;
+}
+
+- (void)discard {
+    SGRLogoFiles *old = [SGRLogoFiles temporary];
+    if ([self carryTo:old]) [old removeLater];
+    else [self remove];
 }
 
 @end
@@ -353,6 +380,12 @@ SGRLogoFault SGRLogoImport(NSURL *picked, SGRLogoFiles *files, BOOL (^stopped)(v
     NSURL *_folder;
     CGRect _trim;
     UIColor *_color;
+    ino_t _own;   // the folder's, which one put in its place later does not have
+}
+
+static ino_t inodeOf(NSURL *folder) {
+    struct stat found;
+    return stat(folder.fileSystemRepresentation, &found) ? 0 : found.st_ino;
 }
 
 - (instancetype)initWithFolder:(NSURL *)folder delays:(NSArray<NSNumber *> *)delays trim:(CGRect)trim color:(UIColor *)color {
@@ -361,10 +394,12 @@ SGRLogoFault SGRLogoImport(NSURL *picked, SGRLogoFiles *files, BOOL (^stopped)(v
     _delays = delays;
     _trim = trim;
     _color = color;
+    _own = inodeOf(folder);
     return self;
 }
 
 - (CGImageRef)newFrame:(NSUInteger)index {
+    if (inodeOf(_folder) != _own) return NULL;
     CGImageRef whole = newPictureAt(frameURL(_folder, index));
     if (!whole) return NULL;
     CGImageRef frame = newDrawn(whole, _trim, _color, kFrameSide);
@@ -396,6 +431,10 @@ SGRLogo *SGRLogoMake(SGRLogoFiles *files, SGRLogoLook look, UIColor *accent) {
     NSDictionary *info = [NSDictionary dictionaryWithContentsOfURL:infoURL(files.moving) error:nil];
     CGImageRef picture = newPictureAt(!info && look.background && files.hasWhole ? files.whole : files.picture);
     if (!picture) return nil;
+    // Decoded once, for the scan and the drawing.
+    CGImageRef decoded = newDrawn(picture, CGRectMake(0, 0, 1, 1), nil, kKeptSide);
+    CGImageRelease(picture);
+    picture = decoded;
     BOOL clear = NO;
     CGRect box;
     if (info) {

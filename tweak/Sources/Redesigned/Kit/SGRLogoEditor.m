@@ -16,11 +16,41 @@ static NSString *const kFit = @"fit";
 #pragma mark - a page of the sheet
 
 // As tall as its rows, which the sheet and the popover follow; translucent cards, as the sheet's glass is the background.
+@class SGRLogoEditor;
 @interface SGRLogoPage : SGModPage
 @property (nonatomic, readonly) CGFloat fitted;   // 0 until the rows are laid out
 @end
 
+@interface SGRLogoPage ()
+@property (nonatomic, readonly) SGRLogoEditor *editor;   // the sheet's first page
+@end
+
+@interface SGRLogoEditor : SGRLogoPage
+@property (nonatomic, weak) SGRHeaderInfo *info;
+@property (nonatomic, copy) void (^closed)(SGRLogoLook look, BOOL keep);   // nil once it has run
+@property (nonatomic) SGRLogoLook look;
+@property (nonatomic, strong) SGRLogoFiles *files;
+@property (nonatomic, copy) NSString *fault;   // why there are none, told once the sheet is up
+- (void)showHeader;
+- (void)end:(BOOL)keep;
+@end
+
 @implementation SGRLogoPage
+
+- (SGRLogoEditor *)editor {
+    return (SGRLogoEditor *)self.navigationController.viewControllers.firstObject;
+}
+
+// The sheet lies over Spotify's bars.
+- (void)updateSettingsInsets {
+}
+
+// Taken down by something else than its buttons (a link that opens another page): the same as closed.
+- (void)viewDidDisappear:(BOOL)animated {
+    [super viewDidDisappear:animated];
+    UINavigationController *nav = self.navigationController;
+    if (nav.isBeingDismissed || (nav && !nav.presentingViewController)) [self.editor end:NO];
+}
 
 - (void)viewDidLoad {
     [super viewDidLoad];
@@ -46,6 +76,8 @@ static NSString *const kFit = @"fit";
     UISheetPresentationController *sheet = self.navigationController.modalPresentationStyle == UIModalPresentationPopover ? nil
         : self.navigationController.sheetPresentationController;
     [sheet animateChanges:^{ [sheet invalidateDetents]; }];
+    // Once the sheet is where the change takes it.
+    dispatch_async(dispatch_get_main_queue(), ^{ [self.editor showHeader]; });
 }
 
 - (void)tableView:(UITableView *)table willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)path {
@@ -99,20 +131,13 @@ static UIImage *swatch(NSInteger index, CGSize size) {
 
 #pragma mark - the editor
 
-@interface SGRLogoEditor : SGRLogoPage
-@property (nonatomic, weak) SGRHeaderInfo *info;
-@property (nonatomic, copy) void (^closed)(SGRLogoLook look, BOOL keep);
-@property (nonatomic) SGRLogoLook look;
-@property (nonatomic, strong) SGRLogoFiles *files;
-@property (nonatomic, copy) NSString *fault;   // why there are none, told once the sheet is up
-@end
-
 @implementation SGRLogoEditor {
     SGRLogo *_logo;             // as last drawn
     BOOL _drawing, _again;
     __weak SGRLogoTrimView *_trimView;
     BOOL _up;                   // the sheet has come up: before that nothing can dismiss it
-    CGFloat _scrolled;          // how far the page was moved up for its logo to be seen over the sheet
+    BOOL _scrolled;             // the page was moved up for its logo to be seen over the sheet
+    CGFloat _from;              // from there
 }
 
 - (void)viewDidLoad {
@@ -132,6 +157,7 @@ static UIImage *swatch(NSInteger index, CGSize size) {
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
     _up = YES;
+    [self showHeader];
     [self tellFault];
 }
 
@@ -224,12 +250,11 @@ static UIImage *swatch(NSInteger index, CGSize size) {
     // The size and the place may have moved on since.
     logo.size = self.look.size;
     logo.place = self.look.place;
-    BOOL first = !_logo;
     _logo = logo;
-    SGRShowLogo(self.info, logo);
+    SGRDrawLogo(self.info, logo);
     _trimView.trim = logo.trim;
     [self refreshVisibility];
-    if (first) [self showHeader];
+    [self showHeader];
 }
 
 - (void)setColor:(NSInteger)color {
@@ -267,16 +292,24 @@ static UIImage *swatch(NSInteger index, CGSize size) {
     });
 }
 
+// The slider of the place runs from left to right in every language, as the place does.
+- (void)tableView:(UITableView *)table willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)path {
+    [super tableView:table willDisplayCell:cell forRowAtIndexPath:path];
+    UISlider *slider = (UISlider *)SGFirstView(cell, ^BOOL(UIView *view) { return [view isKindOfClass:UISlider.class]; });
+    slider.semanticContentAttribute = slider.minimumValue < 0 ? UISemanticContentAttributeForceLeftToRight : UISemanticContentAttributeUnspecified;
+}
+
 // On a small phone the sheet comes up over the logo: the page goes up by as much.
 - (void)showHeader {
     UIView *logo = self.info.titleView;
     UIView *sheet = self.navigationController.view;
-    if (!logo.window || self.navigationController.modalPresentationStyle == UIModalPresentationPopover) return;
+    if (!_up || !_logo || !self.closed || !logo.window || !sheet.window || self.navigationController.modalPresentationStyle == UIModalPresentationPopover) return;
     [logo.superview.superview layoutIfNeeded];
     CGFloat over = CGRectGetMaxY([logo convertRect:logo.bounds toView:nil]) + 16 - CGRectGetMinY([sheet convertRect:sheet.bounds toView:nil]);
     UIScrollView *list = [self list];
     if (over <= 0 || !list) return;
-    _scrolled = over;
+    if (!_scrolled) _from = list.contentOffset.y;
+    _scrolled = YES;
     [list setContentOffset:CGPointMake(list.contentOffset.x, list.contentOffset.y + over) animated:!SGRReduceMotion()];
 }
 
@@ -338,15 +371,19 @@ static UIImage *swatch(NSInteger index, CGSize size) {
 }
 
 - (void)close:(BOOL)keep then:(void (^)(void))gone {
+    if (!self.closed) return;
+    [self.navigationController.presentingViewController dismissViewControllerAnimated:YES completion:gone];
+    [self end:keep];
+}
+
+- (void)end:(BOOL)keep {
     void (^closed)(SGRLogoLook, BOOL) = self.closed;
     if (!closed) return;
     self.closed = nil;
-    UIScrollView *list = _scrolled > 0 ? [self list] : nil;
-    if (list && !list.isDragging && !list.isDecelerating) {
-        CGFloat top = -list.adjustedContentInset.top;
-        [list setContentOffset:CGPointMake(list.contentOffset.x, MAX(top, list.contentOffset.y - _scrolled)) animated:!SGRReduceMotion()];
+    UIScrollView *list = _scrolled ? [self list] : nil;
+    if (list.contentOffset.y > _from && !list.isDragging && !list.isDecelerating) {
+        [list setContentOffset:CGPointMake(list.contentOffset.x, _from) animated:!SGRReduceMotion()];
     }
-    [self.navigationController.presentingViewController dismissViewControllerAnimated:YES completion:gone];
     closed(self.look, keep);
 }
 

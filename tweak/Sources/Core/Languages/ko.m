@@ -2285,6 +2285,7 @@ const char *const SGLanguage_ko[] = {
     "Right edge", "오른쪽 가장자리",
     "Show the whole picture", "전체 사진 보기",
     "Size", "크기",
+    "The logo could not be saved.", "로고를 저장할 수 없습니다.",
     "This file could not be read as a picture. Pick another one.", "이 파일을 사진으로 읽을 수 없습니다. 다른 파일을 선택하세요.",
     "This picture is too large, or moves for too long. Pick a smaller or a shorter one.", "이 사진은 너무 크거나 움직이는 시간이 너무 깁니다. 더 작거나 짧은 것을 선택하세요.",
     "Top edge", "위쪽 가장자리",

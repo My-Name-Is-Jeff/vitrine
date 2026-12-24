@@ -2286,6 +2286,7 @@ const char *const SGLanguage_ru[] = {
     "Right edge", "Правый край",
     "Show the whole picture", "Показать всё изображение",
     "Size", "Размер",
+    "The logo could not be saved.", "Не удалось сохранить логотип.",
     "This file could not be read as a picture. Pick another one.", "Не удалось прочитать этот файл как изображение. Выберите другой.",
     "This picture is too large, or moves for too long. Pick a smaller or a shorter one.", "Это изображение слишком большое или движется слишком долго. Выберите меньшее или более короткое.",
     "Top edge", "Верхний край",

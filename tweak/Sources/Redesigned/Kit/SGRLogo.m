@@ -58,7 +58,14 @@ void SGRLoadLogo(NSString *itemID, void (^done)(SGRLogo *logo)) {
     });
 }
 
+// The header the editor draws in, where an answer the page still waited for (Apple Music's logo) would take its place.
+static __weak SGRHeaderInfo *sg_edited;
+
 void SGRShowLogo(SGRHeaderInfo *info, SGRLogo *logo) {
+    if (info != sg_edited) SGRDrawLogo(info, logo);
+}
+
+void SGRDrawLogo(SGRHeaderInfo *info, SGRLogo *logo) {
     if (!info) return;
     if (!logo) {
         // The image view is made for a first logo; without one there is nothing to stop.
@@ -73,31 +80,48 @@ void SGRShowLogo(SGRHeaderInfo *info, SGRLogo *logo) {
 
 #pragma mark - picking
 
-// The one editor there is at a time, and what a pick on its way is for: a later pick, or its editor closed, drops it.
-static __weak UIViewController *sg_editor;
+static __weak UIViewController *sg_editor;   // the one there is at a time
+static NSUInteger sg_asked;                  // counts the picks and edits: a pick Photos is still fetching is dropped by a later one
 
 static void edit(NSString *itemID, SGRHeaderInfo *info, SGRLogoFiles *files, SGRLogoLook look, void (^closed)(SGRLogoLook, BOOL)) {
-    sg_editor = SGRPresentLogoEditor(info, files, look, closed);
+    sg_asked++;
+    sg_edited = info;
+    sg_editor = SGRPresentLogoEditor(info, files, look, ^(SGRLogoLook kept, BOOL keep) {
+        sg_edited = nil;
+        closed(kept, keep);
+    });
+}
+
+static UIAlertController *notice(NSString *message) {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Picture not used") message:message preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:SGL(@"OK") style:UIAlertActionStyleCancel handler:nil]];
+    SGPresentDark(alert);
+    return alert;
 }
 
 // Reads the picked file into files of its own, in the temporary folder, with the editor already up and waiting for them.
 // The logo there is stays until the editor's checkmark.
 static void take(NSURL *picked, NSString *itemID, SGRHeaderInfo *info, void (^changed)(void)) {
-    NSURL *folder = [[NSURL fileURLWithPath:NSTemporaryDirectory() isDirectory:YES] URLByAppendingPathComponent:@"VitrineLogo" isDirectory:YES];
-    SGRLogoFiles *files = [[SGRLogoFiles alloc] initWithFolder:folder name:NSUUID.UUID.UUIDString];
+    SGRLogoFiles *files = [SGRLogoFiles temporary];
+    static BOOL swept;
+    BOOL sweep = !swept;   // what a launch that ended with the editor open left
+    swept = YES;
     __block BOOL closed = NO;   // main thread; read off it between frames, where a late answer costs one frame
     edit(itemID, info, nil, SGRLogoPlainLook, ^(SGRLogoLook look, BOOL keep) {
         closed = YES;
-        if (keep && [files moveTo:filesOf(itemID)]) setLook(itemID, SGRLogoLookStored(look));
-        dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ [files remove]; });
+        BOOL kept = keep && [files moveTo:filesOf(itemID)];
+        if (kept) setLook(itemID, SGRLogoLookStored(look));
+        else [files removeLater];
+        if (keep && !kept) SGPresentAfterMenu(notice(SGL(@"The logo could not be saved.")));
         changed();
     });
     __weak UIViewController *editor = sg_editor;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        if (sweep) [NSFileManager.defaultManager removeItemAtURL:files.picture.URLByDeletingLastPathComponent error:nil];
         SGRLogoFault fault = SGRLogoImport(picked, files, ^BOOL { return closed; });
         [NSFileManager.defaultManager removeItemAtURL:picked error:nil];
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (closed) return [files remove];
+            if (closed) return [files removeLater];
             SGRLogoEditorTake(editor, fault ? nil : files, fault == SGRLogoFaultTooLarge
                 ? SGL(@"This picture is too large, or moves for too long. Pick a smaller or a shorter one.")
                 : SGL(@"This file could not be read as a picture. Pick another one."));
@@ -129,7 +153,7 @@ static void take(NSURL *picked, NSString *itemID, SGRHeaderInfo *info, void (^ch
         if (!file || ![NSFileManager.defaultManager copyItemAtURL:file toURL:own error:nil]) {
             SGLog(@"redesign logo: pick not read: %@ %ld", error.domain, (long)error.code);
             dispatch_async(dispatch_get_main_queue(), ^{
-                SGShowNotice(nil, SGL(@"Picture not used"), SGL(@"This file could not be read as a picture. Pick another one."));
+                SGPresentAfterMenu(notice(SGL(@"This file could not be read as a picture. Pick another one.")));
             });
             return;
         }
@@ -144,6 +168,7 @@ static void take(NSURL *picked, NSString *itemID, SGRHeaderInfo *info, void (^ch
 @end
 
 static void pick(BOOL fromFiles, void (^picked)(NSURL *file)) {
+    sg_asked++;
     static SGRLogoPicker *delegate;
     if (!delegate) delegate = [SGRLogoPicker new];
     delegate.picked = picked;
@@ -168,7 +193,14 @@ static void pick(BOOL fromFiles, void (^picked)(NSURL *file)) {
 UIMenu *SGRLogoMenu(NSString *itemID, SGRHeaderInfo *info, void (^changed)(void)) {
     if (sg_editor) return nil;
     __weak SGRHeaderInfo *weakInfo = info;
-    void (^picked)(NSURL *) = ^(NSURL *file) { take(file, itemID, weakInfo, changed); };
+    // Photos can take its time over a picture from iCloud: by then the page may be gone, or the user on to something else.
+    void (^(^wanted)(void))(NSURL *) = ^{
+        NSUInteger asked = sg_asked + 1;
+        return ^(NSURL *file) {
+            if (asked == sg_asked && !sg_editor && weakInfo.window) take(file, itemID, weakInfo, changed);
+            else [NSFileManager.defaultManager removeItemAtURL:file error:nil];
+        };
+    };
     NSMutableArray<UIMenuElement *> *actions = [NSMutableArray array];
     BOOL has = SGRHasLogo(itemID);
     if (has) {
@@ -180,12 +212,12 @@ UIMenu *SGRLogoMenu(NSString *itemID, SGRHeaderInfo *info, void (^changed)(void)
         }]];
     }
     [actions addObject:[UIAction actionWithTitle:SGL(@"Choose logo") image:[UIImage systemImageNamed:@"photo"] identifier:nil
-                                         handler:^(UIAction *action) { pick(NO, picked); }]];
+                                         handler:^(UIAction *action) { pick(NO, wanted()); }]];
     [actions addObject:[UIAction actionWithTitle:SGL(@"Choose logo from Files") image:[UIImage systemImageNamed:@"folder"] identifier:nil
-                                         handler:^(UIAction *action) { pick(YES, picked); }]];
+                                         handler:^(UIAction *action) { pick(YES, wanted()); }]];
     if (has) {
         UIAction *remove = [UIAction actionWithTitle:SGL(@"Remove logo") image:[UIImage systemImageNamed:@"trash"] identifier:nil handler:^(UIAction *action) {
-            [filesOf(itemID) remove];
+            [filesOf(itemID) discard];
             setLook(itemID, nil);
             changed();
         }];

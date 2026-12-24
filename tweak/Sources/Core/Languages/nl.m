@@ -2285,6 +2285,7 @@ const char *const SGLanguage_nl[] = {
     "Right edge", "Rechterrand",
     "Show the whole picture", "Hele afbeelding tonen",
     "Size", "Grootte",
+    "The logo could not be saved.", "Het logo kon niet worden bewaard.",
     "This file could not be read as a picture. Pick another one.", "Dit bestand kon niet als afbeelding worden gelezen. Kies een ander.",
     "This picture is too large, or moves for too long. Pick a smaller or a shorter one.", "Deze afbeelding is te groot of beweegt te lang. Kies een kleinere of kortere.",
     "Top edge", "Bovenrand",

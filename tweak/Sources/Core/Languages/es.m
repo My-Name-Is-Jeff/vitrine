@@ -2285,6 +2285,7 @@ const char *const SGLanguage_es[] = {
     "Right edge", "Borde derecho",
     "Show the whole picture", "Mostrar la imagen completa",
     "Size", "Tamaño",
+    "The logo could not be saved.", "No se pudo guardar el logo.",
     "This file could not be read as a picture. Pick another one.", "Este archivo no se pudo leer como imagen. Elige otro.",
     "This picture is too large, or moves for too long. Pick a smaller or a shorter one.", "Esta imagen es demasiado grande o se mueve durante demasiado tiempo. Elige una más pequeña o más corta.",
     "Top edge", "Borde superior",
