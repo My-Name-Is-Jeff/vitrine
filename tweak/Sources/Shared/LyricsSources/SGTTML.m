@@ -89,6 +89,7 @@ static NSInteger msOfClock(NSString *clock) {
 - (void)addUntimed:(NSString *)text;
 - (void)settleTo:(NSInteger)to;
 - (NSString *)text;
+- (BOOL)says;
 @end
 
 @implementation SGTTMLContainer {
@@ -170,12 +171,18 @@ static BOOL blankAt(NSString *text, NSUInteger i) {
     line.words = _words;
     return SGKaraokeLineText(line);
 }
+
+// Whether there is a word in it, and not only the brackets around another container.
+- (BOOL)says {
+    return [self.text rangeOfCharacterFromSet:NSCharacterSet.alphanumericCharacterSet].location != NSNotFound;
+}
 @end
 
 // A translation's or a pronunciation's text for one line, as read from the head.
 @interface SGTTMLText : NSObject
 @property (nonatomic, copy) NSArray<SGKaraokeWord *> *words, *backingWords;   // the timed spans
 @property (nonatomic, copy) NSString *plain;                                  // every character
+@property (nonatomic) BOOL backingOnly;                                       // it has the backing's words and none of the line's
 @end
 
 @implementation SGTTMLText
@@ -410,6 +417,12 @@ static SGKaraokeLine *estimated(NSString *text, NSInteger start, NSInteger end) 
     if (line && !backing) {
         BOOL own = _backing.begins >= 0;
         backing = estimated(_backing.text, own ? _backing.begins : _lineStart, own ? _backing.ends : _lineEnd);
+    } else if (!line && backing && !main.says) {
+        // Backing vocals with no line over them are the line, and what is said of them is said of it.
+        line = backing;
+        backing = nil;
+        _aside.translation = _aside.translation ?: _aside.backingTranslation;
+        _aside.pronunciation = _aside.pronunciation ?: _aside.backingPronunciation;
     }
     // A document timed only by the line has no spans.
     if (!line) line = estimated(backing ? main.text : [_plain stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet], _lineStart, _lineEnd);
@@ -450,6 +463,7 @@ static SGKaraokeLine *estimated(NSString *text, NSInteger start, NSInteger end) 
     SGTTMLContainer *main = _stack.firstObject;
     text.words = [self lineFrom:main to:-1].words;
     text.backingWords = [self lineFrom:_backing to:-1].words;
+    text.backingOnly = text.backingWords.count && !text.words.count && !main.says;
     text.plain = spacedOut(_plain);
     byLanguage[_language][_key] = text;
 }
@@ -533,7 +547,9 @@ static void addHead(SGTTMLReader *reader) {
         setTranslation(line, translations[key].plain);
         SGTTMLText *pronunciation = pronunciations[key];
         if (!pronunciation) return;
-        line.pronunciation = SGLyricsPronunciation(pronunciation.words, pronunciation.plain, line);
+        // The backing's alone belongs to the line only where the line is its backing.
+        if (!pronunciation.backingOnly) line.pronunciation = SGLyricsPronunciation(pronunciation.words, pronunciation.plain, line);
+        else if (!line.backing) line.pronunciation = SGLyricsPronunciation(pronunciation.backingWords, nil, line);
         if (line.backing && pronunciation.backingWords.count) line.backing.pronunciation = SGLyricsPronunciation(pronunciation.backingWords, nil, line.backing);
     }];
 }

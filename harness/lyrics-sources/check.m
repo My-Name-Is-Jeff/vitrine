@@ -346,9 +346,31 @@ static void checkUntimed(void) {
     CHECK(line.backing.start == 3000);
 }
 
+static void checkBackingOnly(void) {
+    // Backing vocals alone are the line, once, with what is said of them.
+    SGKaraokeLine *line = lineOf(@"<span ttm:role=\"x-bg\">" SPAN("2.0", "3.0", "(ooh)") "<span ttm:role=\"x-translation\" xml:lang=\"de\">uh</span></span>");
+    CHECK([SGKaraokeLineText(line) isEqualToString:@"(ooh)"] && !line.backing && line.words[0].start == 2000 && [line.translation isEqualToString:@"uh"]);
+    // Brackets around the backing are no line.
+    line = lineOf(@"(<span ttm:role=\"x-bg\">" SPAN("2.0", "3.0", "ooh") "</span>)");
+    CHECK([SGKaraokeLineText(line) isEqualToString:@"ooh"] && !line.backing);
+    // A pronunciation of the backing alone stays under the backing, and is the line's where the line is its backing.
+    NSString *(^said)(NSString *) = ^(NSString *before) {
+        return [NSString stringWithFormat:@"<tt><head><transliterations><transliteration xml:lang=\"ja-Latn\"><text for=\"L1\"><span ttm:role=\"x-bg\">" SPAN("2.0", "3.0", "zenbu")
+            "</span></text></transliteration></transliterations></head><body><p begin=\"1.0\" end=\"5.0\" itunes:key=\"L1\">%@<span ttm:role=\"x-bg\">" SPAN("2.0", "3.0", "全部") "</span></p></body></tt>", before];
+    };
+    line = SGTTMLLines(said(@SPAN("1.0", "2.0", "red"))).firstObject;
+    CHECK(!line.pronunciation && [SGKaraokeLineText(line.backing.pronunciation) isEqualToString:@"zenbu"]);
+    line = SGTTMLLines(said(@"")).firstObject;
+    CHECK(!line.backing && [SGKaraokeLineText(line.pronunciation) isEqualToString:@"zenbu"]);
+    // Under words without times, each is there once.
+    line = lineOf(@"red boat <span ttm:role=\"x-bg\">" SPAN("2.0", "3.0", "(ooh)") "</span>");
+    CHECK([SGKaraokeLineText(line) isEqualToString:@"red boat"] && [SGKaraokeLineText(line.backing) isEqualToString:@"(ooh)"]);
+}
+
 int main(int argc, char **argv) {
     @autoreleasepool {
         checkUntimed();
+        checkBackingOnly();
         checkChoruses();
         // Thai, Lao, Khmer and Burmese, long lines with no space, and Thai among Latin and brackets.
         checkSplit(@"ฉันรักเธอมากกว่าสิ่งใดในโลกนี้และจะอยู่เคียงข้างเธอตลอดไป", YES);
