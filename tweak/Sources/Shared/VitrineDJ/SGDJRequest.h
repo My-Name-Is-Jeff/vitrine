@@ -23,8 +23,8 @@
 @end
 // English only; words in another language are looked for as they are.
 SGDJRequest *SGDJRead(NSString *text);
-// The same for a listener who uses `languages` ("es-MX", "en-US"): the first of them that knows how the request is put reads it,
-// else English does (SGDJPhrases.m).
+// The same for a listener who uses `languages` ("es-MX", "en-US"): the first of them that knows how the request is put reads it
+// (SGDJPhrases.m), and English when none does.
 SGDJRequest *SGDJReadIn(NSString *text, NSArray<NSString *> *languages);
 
 // One thing of a search answer.

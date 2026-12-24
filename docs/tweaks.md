@@ -1840,8 +1840,8 @@ request change no source's score. The words are never logged.
     asked for, those to leave out, and up to three searches. This is used when the words alone fit nothing well ("I got promoted
     today"). The model makes up names, so a name counts only when the listener wrote it.
   - The filler, and words such as "without", "something new" and "calmer", are also known in Spanish, Portuguese, French, German, Italian and Japanese (`SGDJReadIn`, the tables in `SGDJPhrases.m`).
-    The DJ reads a request in the app's language and those in the iPhone's language list, in their order, and then in English. It does not guess a language that is not in the list. In any other language all the words go to the search.
-    What the music is stays as it was written: "reggaetón sin Bad Bunny" searches for "reggaetón", and "más tranquilo" for "tranquilo". A name that begins like such a request ("Sin Bandera") plays when Spotify has a song, album or artist called exactly that.
+    The DJ reads a request in the app's language and those in the iPhone's language list, in their order, English in its own place, or last when it is not among them. It does not guess a language that is not in the list. In any other language all the words go to the search.
+    What the music is stays as it was written: "reggaetón sin Bad Bunny" searches for "reggaetón", and "más tranquilo" for "tranquilo". A name that begins like such a request ("Sin Bandera", "pon Sin Bandera") plays when Spotify has a song, album or artist called exactly that.
     Japanese has no spaces, so a playlist fits when its name has each part of the words. No native speaker has checked the tables yet. `harness/vitrine-dj/phrases.m` has the sample requests.
 - **An AI service** gets the words of the request and nothing about the listener. It names 15 songs, and Spotify's search finds
   them; a song that does not exist is left out. When the service does not answer, a banner says why and nothing changes.
