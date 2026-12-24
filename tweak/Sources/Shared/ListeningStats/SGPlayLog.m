@@ -5,12 +5,6 @@
 @implementation SGPlay
 @end
 
-@implementation SGStatEntry
-@end
-
-@implementation SGStats
-@end
-
 BOOL SGPlayCounts(double listened, double duration) {
     return listened * 1000 >= SGPlayMinimumMs || (duration > 0 && listened >= duration / 2);
 }
@@ -518,47 +512,3 @@ static NSMutableArray<SGPlay *> *playsAt(NSString *path) {
 }
 
 @end
-
-#pragma mark - stats
-
-static NSArray<SGStatEntry *> *topOf(NSDictionary<NSString *, SGStatEntry *> *entries, NSUInteger top) {
-    NSArray<SGStatEntry *> *sorted = [entries.allValues sortedArrayUsingComparator:^NSComparisonResult(SGStatEntry *a, SGStatEntry *b) {
-        if (a.plays != b.plays) return a.plays > b.plays ? NSOrderedAscending : NSOrderedDescending;
-        if (a.ms != b.ms) return a.ms > b.ms ? NSOrderedAscending : NSOrderedDescending;
-        return [a.name localizedCaseInsensitiveCompare:b.name];
-    }];
-    return [sorted subarrayWithRange:NSMakeRange(0, MIN(top, sorted.count))];
-}
-
-static void count(NSMutableDictionary<NSString *, SGStatEntry *> *entries, NSString *key, NSString *name, NSString *detail, SGPlay *play) {
-    SGStatEntry *entry = entries[key];
-    if (!entry) {
-        entry = [SGStatEntry new];
-        entry.name = name;
-        entry.detail = detail;
-        entries[key] = entry;
-    }
-    entry.plays++;
-    entry.ms += play.ms;
-}
-
-// Tracks go by title and artist rather than URI: the basic export has no URIs, and a track's URI can
-// differ between its single and its album.
-SGStats *SGStatsSince(NSArray<SGPlay *> *plays, int64_t since, NSUInteger top) {
-    NSMutableDictionary<NSString *, SGStatEntry *> *tracks = [NSMutableDictionary dictionary], *artists = [NSMutableDictionary dictionary],
-                                                   *albums = [NSMutableDictionary dictionary];
-    SGStats *stats = [SGStats new];
-    for (SGPlay *play in plays) {
-        if (play.end < since) continue;
-        stats.plays++;
-        stats.ms += play.ms;
-        NSString *artist = play.artist.lowercaseString;
-        count(tracks, keyOf(play), play.title, play.artist, play);
-        count(artists, artist, play.artist, nil, play);
-        if (play.album.length) count(albums, [NSString stringWithFormat:@"%@\x1f%@", play.album.lowercaseString, artist], play.album, play.artist, play);
-    }
-    stats.tracks = topOf(tracks, top);
-    stats.artists = topOf(artists, top);
-    stats.albums = topOf(albums, top);
-    return stats;
-}
