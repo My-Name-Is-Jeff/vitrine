@@ -142,6 +142,11 @@ static dispatch_queue_t sg_storeQueue;
                 return;
             }
             self->_retryAt = CFAbsoluteTimeGetCurrent() + kRetrySeconds;
+            // A seek or a pause cut the try short: it says nothing about the file.
+            if (SGPlayerSourceEpoch() != epoch) {
+                SGLog(@"lossless: no anchor, the source changed (%@)", error);
+                return;
+            }
             if (++self->_failures >= kTries) {
                 self->_failures = 0;
                 self->_gaveUpEpoch = SGPlayerSourceEpoch();
