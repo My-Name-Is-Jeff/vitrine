@@ -243,11 +243,11 @@ UIImageView *SGRCreatorPicture(UIView *root) {
     _title.font = SGRFont(UIFontTextStyleTitle2, UIFontWeightBold, UIContentSizeCategoryExtraLarge);
     _title.textColor = SGRPrimary();
     _creator.font = SGRFont(UIFontTextStyleBody, UIFontWeightRegular, UIContentSizeCategoryExtraLarge);
-    _creator.textColor = SGRSecondary();
+    _creator.textColor = SGRPageSecondary();
     _length.font = SGRFont(UIFontTextStyleFootnote, UIFontWeightRegular, UIContentSizeCategoryExtraLarge);
-    _length.textColor = SGRTertiary();
+    _length.textColor = SGRPageSecondary();
     _about.font = SGRFont(UIFontTextStyleFootnote, UIFontWeightRegular, UIContentSizeCategoryExtraLarge);
-    _about.textColor = SGRSecondary();
+    _about.textColor = SGRPageSecondary();
     [self sgr_drawAbout];
 }
 
@@ -257,7 +257,7 @@ UIImageView *SGRCreatorPicture(UIView *root) {
         return;
     }
     NSMutableAttributedString *text = [[NSMutableAttributedString alloc] initWithString:_aboutText
-        attributes:@{NSFontAttributeName: _about.font, NSForegroundColorAttributeName: SGRSecondary()}];
+        attributes:@{NSFontAttributeName: _about.font, NSForegroundColorAttributeName: SGRPageSecondary()}];
     // The space before it does not break, so the word is never alone in a line of its own.
     [text appendAttributedString:[[NSAttributedString alloc] initWithString:[@"\u00a0" stringByAppendingString:SGL(@"More")]
         attributes:@{NSFontAttributeName: SGRFont(UIFontTextStyleFootnote, UIFontWeightSemibold, UIContentSizeCategoryExtraLarge), NSForegroundColorAttributeName: SGRPrimary()}]];
@@ -350,6 +350,15 @@ UIImageView *SGRCreatorPicture(UIView *root) {
     UIView *hit = [super hitTest:point withEvent:event];
     if (hit == self || hit == _creator) return [self sgr_creatorHit:point] ?: [self sgr_nameHit:point];
     return hit;
+}
+
+- (NSString *)titleText {
+    return _title.text;
+}
+
+- (CGFloat)titleBottomIn:(UIView *)view {
+    UIView *shown = self.titleView;
+    return CGRectIsEmpty(shown.frame) ? NAN : CGRectGetMaxY([self convertRect:shown.frame toView:view]);
 }
 
 - (void)fadeUnderBarOf:(UIView *)page {
@@ -672,10 +681,12 @@ UIImageView *SGRCreatorPicture(UIView *root) {
     CGFloat controlsWidth = MAX(0, shown.count * (side + kRowSpacing) - kRowSpacing);
     CGFloat rowWidth = MAX(0, width - 2 * inset);
     CGFloat playWidth = MIN(MAX(kPlayWidth, [_play sgr_width]), MAX(0, rowWidth - side - kRowSpacing));
+    // As much of its extra width as the row lacks goes, before a button would.
+    if (_fillsRow) playWidth = MAX(MIN(playWidth, rowWidth - controlsWidth - kRowSpacing), MIN(playWidth, [_play sgr_width]));
     BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     // Beside the cover Play follows the others rather than standing at the far end of the page.
     CGFloat from = inset;
-    if (_leading) {
+    if (_leading && !_fillsRow) {
         rowWidth = MIN(rowWidth, controlsWidth + kRowSpacing + playWidth);
         from = [self sgr_startOf:rowWidth in:width];
     }
@@ -707,6 +718,12 @@ UIImageView *SGRCreatorPicture(UIView *root) {
     _leading = leading;
     _title.textAlignment = _length.textAlignment = leading ? NSTextAlignmentNatural : NSTextAlignmentCenter;
     _measuredWidth = -1;
+    [self setNeedsLayout];
+}
+
+- (void)setFillsRow:(BOOL)fills {
+    if (_fillsRow == fills) return;
+    _fillsRow = fills;
     [self setNeedsLayout];
 }
 
@@ -821,6 +838,13 @@ UIImageView *SGRCreatorPicture(UIView *root) {
         _play.frame = play;
         _shuffle.frame = CGRectMake(CGRectGetMinX(play) - kRowSpacing - side, y, side, side);
         _trailing.frame = CGRectMake(CGRectGetMaxX(play) + kRowSpacing, y, side, side);
+        if (_fillsRow) {
+            BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+            CGFloat next = _shuffle.hidden ? 0 : side + kRowSpacing;
+            _play.frame = CGRectMake(rtl ? 0 : width - playWidth, y, playWidth, side);
+            _shuffle.frame = CGRectMake(rtl ? width - side : 0, y, side, side);
+            _trailing.frame = CGRectMake(rtl ? width - side - next : next, y, side, side);
+        }
     }
     y += side;
     }
