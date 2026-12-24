@@ -1678,6 +1678,9 @@ request change no source's score. The words are never logged.
   - "More upbeat" is added to the request before it, or used alone when nothing fits both. "More like this" plays the radio of
     the current song.
   - "No Drake" leaves an artist out until the next request. Only artists can be left out.
+  - "Queue Hello", "add Hello to the queue" and "play Hello next" put the song at the end of the listener's own queue, as Spotify's Add to queue does, and what plays goes on.
+    An album is queued whole, and of an artist, a mood or anything else five songs are. The DJ keeps to what it was asked for before. With nothing playing the words start the DJ as others do.
+    These always use Spotify's search, also when an AI service picks the songs for other requests.
   - On iOS 26 and an iPhone with Apple Intelligence, Apple's on-device model reads the request while the search runs. It gives the artists and songs
     asked for, those to leave out, and up to three searches. This is used when the words alone fit nothing well ("I got promoted
     today", "reggaeton sin Bad Bunny", where "sin" is Spanish for "without"). The model makes up names, so a name counts only when the listener wrote it.
