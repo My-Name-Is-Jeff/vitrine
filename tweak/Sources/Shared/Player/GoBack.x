@@ -20,6 +20,8 @@ static SGPlaceKeeper *sKeeper;
 static SPTPlayerState *sLast, *sBefore;   // the last two reports: the song a change cut off is in the first of them
 static SGFollowing *sFollowing;
 static SGPlace *sCutOff;                  // what a tap ends, until the player says so
+static BOOL sCutOffInOrder;               // whether that was an album played in order
+static SGMoment *sAtLaunch;               // what Spotify came back with, until something else plays
 static NSData *sCommand;                  // the play command that has not been answered yet
 static CFTimeInterval sTapped;
 static SGPlace *sOffered;                 // what the notice goes back to
@@ -82,6 +84,9 @@ static BOOL inJam(void) {
 
 // On another device too: it is the same listener. Not in a Jam, where others choose.
 static void keep(SGMoment *moment) {
+    // Asked here and not at launch, where the account is not known yet.
+    if (sAtLaunch && [SGAlbumPlaceIn(places(), SGAccount(), sAtLaunch.context, NSDate.date.timeIntervalSince1970)[@"track"] isEqualToString:sAtLaunch.track])
+        sFollowing.inOrder = YES;
     if (!sFollowing.inOrder || inJam()) return;
     NSDictionary *before = places(), *after = SGAlbumPlacesLeft(before, SGAccount(), moment, NSDate.date.timeIntervalSince1970);
     if (after == before || [after isEqualToDictionary:before]) return;
@@ -94,14 +99,14 @@ SGPlace *SGAlbumPlace(NSString *album) {
     return kept ? [SGPlace placeInContext:album track:kept[@"track"] title:kept[@"title"] seconds:[kept[@"seconds"] doubleValue]] : nil;
 }
 
-static BOOL isKept(NSString *album) { return SGAlbumPlaceIn(places(), SGAccount(), album, NSDate.date.timeIntervalSince1970) != nil; }
-
-// An album that was followed goes on being followed.
-void SGContinueAlbum(SGPlace *place) {
+// `inOrder`: the album was played in order and goes on being followed.
+static void goTo(SGPlace *place, BOOL inOrder) {
     if (!SGPlayPlace(place)) return;
     sOurs = place.context;
-    sContinues = isKept(place.context) ? place.context : nil;
+    sContinues = inOrder ? place.context : nil;
 }
+
+void SGContinueAlbum(SGPlace *place) { goTo(place, YES); }
 
 NSString *SGPlaceLine(SGPlace *place) {
     return [NSString stringWithFormat:@"%@, %@", place.title, SGPlaceTime(place.seconds)];
@@ -135,7 +140,7 @@ static void offer(SGPlace *place) {
     sOffered = place;
     [SGAlbumQueueNotice showTitle:offerTitle(place) detail:SGPlaceLine(place) spoken:SGPlaceSpoken(place) symbol:@"arrow.uturn.backward" action:^{
         sOffered = nil;
-        SGContinueAlbum(place);
+        goTo(place, sCutOffInOrder);
     }];
 }
 
@@ -163,7 +168,10 @@ static void commanded(NSData *command) {
     if (SGOffersGoBack()) sCutOff = sOffered;
     else {
         SGMoment *now = momentOf(state);
-        if (now.fromContext && SGWasSettled(now, [sFollowing settledAt:sTapped])) sCutOff = [SGPlace placeIn:state];
+        if (now.fromContext && SGWasSettled(now, [sFollowing settledAt:sTapped])) {
+            sCutOff = [SGPlace placeIn:state];
+            sCutOffInOrder = sFollowing.inOrder;
+        }
     }
 }
 
@@ -171,6 +179,7 @@ static void commanded(NSData *command) {
 // that one, and the command keeps waiting for its own.
 static void answered(SPTPlayerState *state, SGMoment *after, CFTimeInterval now, BOOL moved) {
     SGPlace *place = sCutOff;
+    if (place && [after.track hasPrefix:@"spotify:ad:"]) sTapped = now + after.duration;   // the tapped song comes after it
     BOOL named = names(sCommand, state.track);
     if (place && named && now - sTapped < kAnswer && ![place.context isEqualToString:after.context]
         && SGIsStrayTap(after, !names(sCommand, nextOf(state)), state.playOrigin.featureIdentifier) && !playsElsewhere()) {
@@ -198,8 +207,11 @@ static void answered(SPTPlayerState *state, SGMoment *after, CFTimeInterval now,
     BOOL moved = ![before.context isEqualToString:after.context];
     if (moved || (before.playing && !after.playing && [before.track isEqualToString:after.track])) keep(before);
     [sFollowing went:before to:after at:now];
-    if (moved && ([after.context isEqualToString:sContinues] || (!before && isKept(after.context)))) sFollowing.inOrder = YES;
-    if ([after.context isEqualToString:sContinues]) sContinues = nil;
+    if (moved) sAtLaunch = before.context ? nil : after;
+    if ([after.context isEqualToString:sContinues]) {
+        sFollowing.inOrder = YES;
+        sContinues = nil;
+    }
     BOOL next = moved || ![before.track isEqualToString:after.track];
     if (next && !moved) keep(after);
     if (next) answered(state, after, now, moved);
@@ -214,6 +226,7 @@ static void answered(SPTPlayerState *state, SGMoment *after, CFTimeInterval now,
     withdraw();
     sLast = sBefore = nil;
     sContinues = nil;
+    sAtLaunch = nil;
     sFollowing = [SGFollowing new];
 }
 

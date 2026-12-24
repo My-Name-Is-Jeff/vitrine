@@ -37,7 +37,7 @@ BOOL SGWasSettled(SGMoment *now, double settled) {
 }
 
 BOOL SGIsStrayTap(SGMoment *after, BOOL oneSong, NSString *feature) {
-    return oneSong && [after.track hasPrefix:@"spotify:track:"] && ![after.context hasPrefix:@"spotify:track:"] && ![feature hasPrefix:@"search"] && ![after.context hasPrefix:@"spotify:search"]
+    return oneSong && ![after.track hasPrefix:@"spotify:episode:"] && ![after.track hasPrefix:@"spotify:ad:"] && ![after.context hasPrefix:@"spotify:track:"] && ![feature hasPrefix:@"search"] && ![after.context hasPrefix:@"spotify:search"]
         && ![after.context hasPrefix:@"spotify:internal:"];
 }
 
