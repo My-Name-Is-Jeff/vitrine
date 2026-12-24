@@ -34,6 +34,8 @@ UIControl *SGRHeaderDownloadControl(UIView *header);
 // Beside the cover on a phone on its side (SGRSideways.h) rather than under it: every line and the row of buttons start at
 // the leading edge, with no inset of their own.
 @property (nonatomic) BOOL leading;
+// With `leading`: the row of buttons is as wide as the text, Play at its far end and the others together at the near one.
+@property (nonatomic) BOOL fillsRow;
 // There the page's bar shows the name while the lines are still under it, so each line goes as it reaches the middle of the
 // bar. Called as the page scrolls; nil brings every line back.
 - (void)fadeUnderBarOf:(UIView *)page;
@@ -103,6 +105,13 @@ UIControl *SGRHeaderDownloadControl(UIView *header);
 // of the picture in its place, NAN before the first layout.
 @property (nonatomic, readonly) NSString *titleText;
 - (CGFloat)titleBottomIn:(UIView *)view;
+// How large it is drawn, 1 as the header would have it, and up to titleImageMostScale, which is 1 where a cover leaves no
+// room; and where in the room beside it, -1 all the way left to 1 all the way right, but for one beside a cover (leading).
+@property (nonatomic) CGFloat titleImageScale, titleImagePlace;
+@property (nonatomic, readonly) CGFloat titleImageMostScale;
+@property (nonatomic, copy) void (^titleImageScaled)(void);   // for a page whose own picture ends at this view's top
+@property (nonatomic, readonly) UIImageView *titleImageView;   // what draws it
+@property (nonatomic, readonly) UIView *titleView;             // the name, or the picture in its place
 // A long press of the name, or of the picture in its place, shows this menu; nil from the block, or no block, leaves
 // the touch to the page. Set once, before the first touch.
 @property (nonatomic, copy) UIMenu *(^titleMenu)(void);

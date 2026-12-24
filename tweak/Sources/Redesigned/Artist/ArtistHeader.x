@@ -145,8 +145,8 @@ static NSString *trimmed(NSString *text) {
 static char kLogoNameKey, kPlayWatchKey, kLogoTokenKey;
 
 // The artist's own logo (Kit/SGRLogo.h) in place of the name, else Apple Music's logo for the artist, where Apple Music
-// has one. Asked once per name (a pick or a removal clears the memory); the catalog remembers Apple's
-// answer for the launch. Of the answers that come back only the newest is shown.
+// has one. Asked once per name (a pick or a removal clears the memory); the catalog keeps Apple's
+// answer. Of the answers that come back only the newest is shown.
 static NSString *artistIDOf(UIView *header);
 
 static void showLogo(SGRHeaderInfo *info, NSString *name, UIView *header) {
@@ -161,19 +161,19 @@ static void showLogo(SGRHeaderInfo *info, NSString *name, UIView *header) {
     id token = [NSObject new];
     objc_setAssociatedObject(info, &kLogoTokenKey, token, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     __weak SGRHeaderInfo *weakInfo = info;
-    void (^show)(UIImage *, NSString *) = ^(UIImage *logo, NSString *whose) {
+    void (^show)(SGRLogo *, NSString *) = ^(SGRLogo *logo, NSString *whose) {
         SGRHeaderInfo *shown = weakInfo;
         if (!shown || objc_getAssociatedObject(shown, &kLogoTokenKey) != token) return;
-        [shown showTitleImage:logo];
+        SGRShowLogo(shown, logo);
         if (logo) SGLog(@"redesign artist: %@ logo for %@", whose, name);
     };
     void (^apple)(void) = ^{
         CGFloat pixels = UIScreen.mainScreen.bounds.size.width * UIScreen.mainScreen.scale;
-        SGMotionArtistLogo(name, pixels, ^(UIImage *logo) { show(logo, @"Apple Music's"); });
+        SGMotionArtistLogo(name, pixels, ^(UIImage *logo) { show(logo ? [SGRLogo logoWithImage:logo] : nil, @"Apple Music's"); });
     };
     if (!artistID || !SGRHasLogo(artistID)) return apple();
     // A file that cannot be read leaves Apple's logo.
-    SGRLoadLogo(artistID, ^(UIImage *own) { if (own) show(own, @"the own"); else apple(); });
+    SGRLoadLogo(artistID, ^(SGRLogo *own) { if (own) show(own, @"the own"); else apple(); });
 }
 
 static NSString *firstText(UIView *root) {
@@ -434,6 +434,7 @@ static void applyHeader(UIView *header, BOOL full) {
         watch.info = info;
         objc_setAssociatedObject(info, &kPlayWatchKey, watch, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         SGAddPlayerStateObserver(watch);
+        info.titleImageScaled = ^{ [weakHeader setNeedsLayout]; };
         // A long press of the name or the logo: choose an own logo, or remove it. Only where the logos are on.
         info.titleMenu = ^UIMenu *{
             NSString *artistID = weakHeader ? artistIDOf(weakHeader) : nil;
@@ -442,7 +443,7 @@ static void applyHeader(UIView *header, BOOL full) {
                 objc_setAssociatedObject(weakInfo, &kLogoNameKey, nil, OBJC_ASSOCIATION_COPY_NONATOMIC);
                 if (weakHeader) applyHeader(weakHeader, YES);
             };
-            return SGRLogoMenu(artistID, changed);
+            return SGRLogoMenu(artistID, weakInfo, changed);
         };
         info.trailingOffSymbol = @"person.badge.plus";
         info.trailingOnSymbol = @"person.fill.checkmark";
@@ -459,7 +460,7 @@ static void applyHeader(UIView *header, BOOL full) {
     });
     BOOL sideways = SGRSideways(container);
     info.leading = sideways;
-    setFrame(info, sideways ? SGRSidewaysHeaderIn(container).text : container.bounds);
+    setFrame(info, SGRHeaderRoom(container));
 
     UIView *title = SGRFindByIdentifier(header, @"Encore.AdaptiveTitle", &kTitleKey);
     UIView *listeners = SGRFindByIdentifier(header, @"Components.Header.UI.Metadata", &kMetaKey);
@@ -497,7 +498,7 @@ static void applyHeader(UIView *header, BOOL full) {
         rest = container.bounds.size.height;
         objc_setAssociatedObject(container, &kContainerHeightKey, @(rest), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    CGFloat bottom = rest - SGRHeaderInfoBottom - [info contentHeightForWidth:container.bounds.size.width] + SGRHeaderInfoTitleRise;
+    CGFloat bottom = rest - SGRHeaderInfoBottom - [info contentHeightForWidth:SGRHeaderRoom(container).size.width] + SGRHeaderInfoTitleRise;
     applyHero(container, artwork, bottom, SGRSidewaysCoverIn(container));
     // The cover beside the text goes with it.
     hero = objc_getAssociatedObject(container, &kHeroKey);
