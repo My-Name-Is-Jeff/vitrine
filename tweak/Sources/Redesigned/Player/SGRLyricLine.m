@@ -313,9 +313,14 @@ static CAKeyframeAnimation *blinks(NSArray<NSValue *> *parts) {
     _builtWidth = self.bounds.size.width;
     [_run removeFromSuperview];
     _run = nil;
+    [self dropDots];
+    // A turn of the device lays the row out inside its own animation, which would move the new words into place.
+    [UIView performWithoutAnimation:^{ [self follow]; }];
+}
+
+- (void)dropDots {
     [_dots.superview removeFromSuperview];
     _dots = nil;
-    [self follow];
 }
 
 - (void)readLines {
@@ -353,6 +358,7 @@ static CAKeyframeAnimation *blinks(NSArray<NSValue *> *parts) {
         [_run removeFromSuperview];   // the song has moved on: no fade from a line of before
         _run = nil;
     }
+    if (_away && (line || _dotsTo != moment.restTo)) [self dropDots];
     _away = NO;
     [self show:line];
     [_run showMs:position speed:speed];
@@ -396,12 +402,19 @@ static CAKeyframeAnimation *blinks(NSArray<NSValue *> *parts) {
         holder.userInteractionEnabled = NO;
         _dots = [[SGKaraokeBreakView alloc] initWithFont:[SGRLyricLineView font]];
         _dots.frame = holder.bounds;
-        _dots.right = _dots.rightToLeft = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+        _dots.right = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+        for (SGKaraokeLine *line in _lines) {
+            if (line.start != moment.restTo) continue;
+            _dots.rightToLeft = SGKaraokeReadsRightToLeft(SGKaraokeLineText(line));   // they fill the way it reads
+            break;
+        }
         [_dots playFrom:moment.restFrom to:moment.restTo];
         _dotsTo = moment.restTo;
         [holder addSubview:_dots];
         [self addSubview:holder];
         [_dots layoutIfNeeded];
+        holder.alpha = 0;   // their own coming in is over by the time the line before them goes
+        [UIView animateWithDuration:kSwap animations:^{ holder.alpha = 1; }];
     }
     // They count in their view's own time, which goes at the song's speed.
     if (speed > 0 && _dots.layer.speed != (float)speed) _dots.layer.speed = (float)speed;
