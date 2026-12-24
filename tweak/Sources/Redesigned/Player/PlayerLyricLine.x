@@ -8,8 +8,8 @@
 // song that has timed lyrics, never for a line: nothing moves as lines come and go. The line is a view of the stack's that
 // it does not arrange, tied to the duration unit.
 //
-// The preview sits under the cover in its cell, as Lyrics_NPVContainerKit.LyricsContainerView or, on 9.2.10 (tree of
-// 2026-12-23), Lyrics_NPVElementsKitImpl.LyricsElementWrapperView: hidden, and the cover takes its room back.
+// The preview sits under the cover in its cell: hidden, and the cover takes its room back. Spotify picks its class, on
+// either version: Lyrics_NPVContainerKit.LyricsContainerView or Lyrics_NPVElementsKitImpl.LyricsElementWrapperView.
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Theme/PlayerSkin.h"
@@ -223,28 +223,6 @@ static void unitLaidOut(UIViewController *unit, BOOL info) {
 
 #pragma mark - Spotify's preview
 
-// 9.1.90's.
-%hook _TtC22Lyrics_NPVContainerKit19LyricsContainerView
-- (void)setHidden:(BOOL)hidden {
-    %orig(YES);
-}
-- (void)didMoveToWindow {
-    %orig;
-    ((UIView *)self).hidden = YES;
-}
-%end
-
-// 9.2.10's.
-%hook _TtC25Lyrics_NPVElementsKitImpl24LyricsElementWrapperView
-- (void)setHidden:(BOOL)hidden {
-    %orig(YES);
-}
-- (void)didMoveToWindow {
-    %orig;
-    ((UIView *)self).hidden = YES;
-}
-%end
-
 static Class tiltClass(void) {
     static Class tilt;
     if (!tilt) tilt = NSClassFromString(@"_TtC35CreativeWorkCommons_CoverArtTiltKit16CoverArtTiltView");
@@ -265,6 +243,14 @@ static void fillRoom(UIView *tilt) {
     [tilt setNeedsLayout];
 }
 
+// The preview and the cover are laid out by the same view, which gives the cover a new place, and no new size, as the
+// preview grows.
+static void fillBeside(UIView *preview) {
+    for (UIView *view in preview.superview.subviews) {
+        if ([view isKindOfClass:tiltClass()]) fillRoom(view);
+    }
+}
+
 static BOOL inCoverCell(UIView *tilt) {
     static Class cell;
     if (!cell) cell = NSClassFromString(@"_TtC28NowPlaying_ContentLayersImpl16CoverArtCellImpl");
@@ -273,6 +259,36 @@ static BOOL inCoverCell(UIView *tilt) {
     }
     return NO;
 }
+
+// The older one.
+%hook _TtC22Lyrics_NPVContainerKit19LyricsContainerView
+- (void)setHidden:(BOOL)hidden {
+    %orig(YES);
+}
+- (void)didMoveToWindow {
+    %orig;
+    ((UIView *)self).hidden = YES;
+}
+- (void)layoutSubviews {
+    %orig;
+    fillBeside((UIView *)self);
+}
+%end
+
+// The one 9.1.90 and 9.2.10 showed.
+%hook _TtC25Lyrics_NPVElementsKitImpl24LyricsElementWrapperView
+- (void)setHidden:(BOOL)hidden {
+    %orig(YES);
+}
+- (void)didMoveToWindow {
+    %orig;
+    ((UIView *)self).hidden = YES;
+}
+- (void)layoutSubviews {
+    %orig;
+    fillBeside((UIView *)self);
+}
+%end
 
 %hook _TtC28NowPlaying_ContentLayersImpl16CoverArtCellImpl
 - (void)layoutSubviews {
