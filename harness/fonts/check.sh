@@ -21,10 +21,10 @@ xcrun clang -fobjc-arc -O0 -g -Wall -Werror -Wno-deprecated-declarations -target
 MAC=/System/Library/Fonts/Supplemental
 result=0
 build/check || result=1
-# launch <family> <regular face> <bold face> <files>
+# launch <family> <regular face> <bold face> <files> [digits]
 launch() {
     echo "$1 ($2)"
-    CFFIXED_USER_HOME=$HOME_DIR build/check "$2" "$3" -spotifyglass.font 5 -spotifyglass.font.files "$4" -spotifyglass.font.name "$1" 2> build/log || { cat build/log; result=1; }
+    CFFIXED_USER_HOME=$HOME_DIR build/check "$2" "$3" -spotifyglass.font 5 -spotifyglass.font.files "$4" -spotifyglass.font.name "$1" ${5:-} 2> build/log || { cat build/log; result=1; }
 }
 # family <family> <PostScript name before the style>: two files, regular and bold
 family() {
@@ -41,6 +41,9 @@ family ".Hidden" .Hidden
 # One style, under the name of a face iOS has: bold comes out regular, and never iOS's own bold.
 python3 named.py "$MAC/Comic Sans MS.ttf" "$FONTS/arial.ttf" "My Arial" Regular ArialMT
 launch "My Arial" ArialMT ArialMT '("arial.ttf")'
+# New York, whose digits can be of one width, under a name of Spotify's: made again for them, it keeps them.
+python3 named.py /System/Library/Fonts/NewYork.ttf "$FONTS/digits.ttf" "Spotify Mix UI" Regular SpotifyMixUI-Regular
+launch "Spotify Mix UI" any any '("digits.ttf")' digits
 # No name inside at all: Core Text makes one up.
 python3 named.py "$MAC/Comic Sans MS.ttf" "$FONTS/nameless.ttf" "" "" ""
 launch nameless any any '("nameless.ttf")'

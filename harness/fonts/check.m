@@ -28,6 +28,7 @@ int main(void) {
         if (args.count == 1) {
             nearest(@"Helvetica Neue", nil, UIFontWeightRegular, @"HelveticaNeue");
             nearest(@"Helvetica Neue", nil, UIFontWeightBold, @"HelveticaNeue-Bold");   // not HelveticaNeue-CondensedBold
+            nearest(@"Helvetica Neue", nil, UIFontWeightHeavy, @"HelveticaNeue-Bold");   // nor its CondensedBlack, nearer in weight
             nearest(@"Helvetica Neue", nil, UIFontWeightLight, @"HelveticaNeue-Light");
             nearest(@"Georgia", nil, UIFontWeightRegular, @"Georgia");   // not Georgia-Italic
             nearest(@"Georgia", nil, UIFontWeightSemibold, @"Georgia-Bold");
@@ -40,7 +41,11 @@ int main(void) {
         expect(@"by name, bold", [UIFont fontWithName:@"SpotifyMixUI-Bold" size:17], bold, 0);
         UIFontDescriptor *asked = [UIFontDescriptor fontDescriptorWithFontAttributes:@{UIFontDescriptorFamilyAttribute: @"Spotify Mix UI",
             UIFontDescriptorTraitsAttribute: @{UIFontWeightTrait: @(UIFontWeightBold)}}];
+        if ([regular isEqualToString:@"Skia-Regular"]) expect(@"by name, extra bold", [UIFont fontWithName:@"SpotifyMixUITitle-Extrabold" size:17], @"Skia-Regular_Bold", 0);   // not Black-Condensed
         expect(@"by family, bold", [UIFont fontWithDescriptor:asked size:17], bold, 0);
+        asked = [UIFontDescriptor fontDescriptorWithFontAttributes:@{UIFontDescriptorNameAttribute: @"SpotifyMixUI-Regular",
+            UIFontDescriptorTraitsAttribute: @{UIFontWeightTrait: @(UIFontWeightBold)}}];
+        expect(@"by name with a weight", [UIFont fontWithDescriptor:asked size:17], bold, 0);
         UIFont *system = [UIFont systemFontOfSize:20 weight:UIFontWeightRegular];
         expect(@"the system font", system, regular, 20);
         expect(@"the system font, bold", [UIFont boldSystemFontOfSize:20], bold, 20);
@@ -48,7 +53,12 @@ int main(void) {
         expect(@"another size", [system fontWithSize:30], regular, 30);
         UIFontDescriptor *digits = [system.fontDescriptor fontDescriptorByAddingAttributes:@{UIFontDescriptorFeatureSettingsAttribute:
             @[@{UIFontFeatureTypeIdentifierKey: @(kNumberSpacingType), UIFontFeatureSelectorIdentifierKey: @(kMonospacedNumbersSelector)}]}];
-        expect(@"other digits", [UIFont fontWithDescriptor:digits size:20], regular, 20);
+        UIFont *even = [UIFont fontWithDescriptor:digits size:20];
+        expect(@"other digits", even, regular, 20);
+        if ([args containsObject:@"digits"] && fabs([@"1" sizeWithAttributes:@{NSFontAttributeName: even}].width - [@"8" sizeWithAttributes:@{NSFontAttributeName: even}].width) > 0.01) {
+            failed = 1;
+            printf("  FAILED the digits are not of one width\n");
+        }
         expect(@"Dynamic Type", [[UIFontMetrics defaultMetrics] scaledFontForFont:system], regular, 0);
     }
     return failed;

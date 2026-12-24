@@ -72,10 +72,11 @@ UIFontDescriptor *SGFontFaceNearest(NSArray<UIFontDescriptor *> *faces, UIFontWe
     double least = INFINITY;
     for (UIFontDescriptor *face in faces) {
         NSDictionary *traits = [face objectForKey:UIFontDescriptorTraitsAttribute];
-        // In this order: upright, neither condensed nor extended, near in weight. A variable font's plain face varies no
-        // axis, so it wins among faces of one weight.
-        double off = 1000 * ([traits[UIFontSlantTrait] doubleValue] != 0) + 100 * fabs([traits[UIFontWidthTrait] doubleValue])
-            + fabs([traits[UIFontWeightTrait] doubleValue] - weight) + 0.001 * [[face objectForKey:(__bridge NSString *)kCTFontVariationAttribute] count];
+        NSDictionary *axes = [face objectForKey:(__bridge NSString *)kCTFontVariationAttribute];
+        // In this order: upright, neither condensed nor extended (a variable font says so only by its 'wdth' axis), near in
+        // weight. A variable font's plain face varies no axis, so it wins among faces of one weight.
+        double off = 1000 * ([traits[UIFontSlantTrait] doubleValue] != 0) + 100 * (fabs([traits[UIFontWidthTrait] doubleValue]) + (axes[@(0x77647468)] != nil))
+            + fabs([traits[UIFontWeightTrait] doubleValue] - weight) + 0.001 * axes.count;
         if (off >= least) continue;
         least = off;
         nearest = face;

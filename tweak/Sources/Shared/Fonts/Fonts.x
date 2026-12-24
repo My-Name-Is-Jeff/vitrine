@@ -132,9 +132,10 @@ static CGFloat fitScale(UIFontWeight weight) {
 + (UIFont *)fontWithDescriptor:(UIFontDescriptor *)descriptor size:(CGFloat)size {
     NSDictionary *attributes = descriptor.fontAttributes;
     NSString *name = attributes[UIFontDescriptorNameAttribute] ?: attributes[UIFontDescriptorFamilyAttribute];
-    // An imported face with a name of Spotify's is made again here for another size or other digits, and stays as it is.
-    if (!spotifys(name) || [sg_namesakes containsObject:name]) return %orig;
+    if (!spotifys(name)) return %orig;
     NSNumber *weight = weightAsked(attributes);
+    // An imported face with a name of Spotify's is made again here for another size or other digits, and stays as it is.
+    if (!weight && [sg_namesakes containsObject:name]) return %orig;
     CGFloat asked = size > 0 ? size : descriptor.pointSize;
     NSString *key = [NSString stringWithFormat:@"%@ %a %@", name, asked, weight];
     UIFont *font = [sg_made objectForKey:key];
