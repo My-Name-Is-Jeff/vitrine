@@ -14,16 +14,20 @@ public final class SGDJWriting: NSObject {
         return false
     }
 
-    // `done` runs on the main queue, with nil when the model declined. What comes back stops the model.
-    @objc public static func write(_ asked: String, done: @escaping (String?) -> Void) -> () -> Void {
+    // `done` runs on the main queue, with nil and an error when the model gave nothing. What comes back stops the model.
+    @objc public static func write(_ asked: String, done: @escaping (String?, Error?) -> Void) -> () -> Void {
         guard #available(iOS 26.0, *) else {
-            done(nil)
+            done(nil, nil)
             return {}
         }
         let task = Task {
             let session = LanguageModelSession(model: SystemLanguageModel(useCase: .general, guardrails: .permissiveContentTransformations))
-            let text = try? await session.respond(to: asked, options: GenerationOptions(sampling: .random(probabilityThreshold: 0.9), temperature: 1, maximumResponseTokens: 120)).content
-            await MainActor.run { done(text) }
+            do {
+                let text = try await session.respond(to: asked, options: GenerationOptions(sampling: .random(probabilityThreshold: 0.9), temperature: 1, maximumResponseTokens: 120)).content
+                await MainActor.run { done(text, nil) }
+            } catch {
+                await MainActor.run { done(nil, error) }
+            }
         }
         return { task.cancel() }
     }

@@ -13,7 +13,7 @@
 #import "VitrineDJ.h"
 
 @interface SGDJWriting : NSObject   // SGDJWriting.swift
-+ (dispatch_block_t)write:(NSString *)asked done:(void (^)(NSString *text))done;
++ (dispatch_block_t)write:(NSString *)asked done:(void (^)(NSString *text, NSError *error))done;
 @end
 
 enum { kTrackName = 2, kTrackArtist = 4, kArtistName = 2 };
@@ -157,7 +157,10 @@ static void reword(SGDJSet *set, NSString *line, NSDictionary<NSString *, NSStri
     };
     set.hurry = ^{ once(nil, @"the set plays before an AI answered"); };
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kLatest * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ once(nil, @"an AI took too long"); });
-    if ([writer isEqualToString:SGDJWordsApple]) stop = [NSClassFromString(@"SGDJWriting") write:asked done:answered];
+    if ([writer isEqualToString:SGDJWordsApple]) stop = [NSClassFromString(@"SGDJWriting") write:asked done:^(NSString *text, NSError *error) {
+        if (error) SGLog(@"vitrine dj: Apple Intelligence: %@", SGErrorCode(error));
+        answered(text);
+    }];
     else SGAIAskForList(writer, asked, 1, @"introductions", ^(NSArray<NSString *> *list, NSString *problem) { answered(list.firstObject); });
 }
 

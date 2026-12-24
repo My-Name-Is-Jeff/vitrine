@@ -48,10 +48,10 @@ struct Harness {
         SGHarnessPosts = 0
         do {
             _ = try await SGDJIntent().perform()
-            let first = SGHarnessLastAction ?? ""
+            let first = SGHarnessLastAction
             check(SGHarnessPosts == 40 && first.hasPrefix("dj:") && !first.contains(" "), "the DJ is waited for (\(SGHarnessPosts) posts)")
             _ = try await SGDJRequestIntent("calm piano").perform()
-            let second = SGHarnessLastAction ?? ""
+            let second = SGHarnessLastAction
             check(second.hasSuffix(" calm piano") && second.prefix(39) != first.prefix(39), "a request goes along, with an id of its own")
         } catch {
             check(false, "the DJ threw \(error)")
