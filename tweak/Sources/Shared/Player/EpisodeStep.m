@@ -73,6 +73,12 @@ void SGEpisodeTimerEnded(void) {
     else sTimerEnded = now();
 }
 
+void SGEpisodeTimerKept(NSDictionary *place) {
+    if (sPause[@"timer"]) return;   // a later one's
+    if (!sPause) keep(@{@"episode": place[@"episode"], @"at": @(now())});
+    endedBy(place);
+}
+
 #pragma mark - pause and play
 
 void SGEpisodeSeeked(void) {

@@ -20,6 +20,8 @@ void SGEpisodeTimerSet(SPTPlayerState *state);
 void SGEpisodeTimerEnded(void);
 // A seek was sent to the player.
 void SGEpisodeSeeked(void);
+// The offer to go back to `place` could not be made while a song plays: the next episode that starts makes it.
+void SGEpisodeTimerKept(NSDictionary *place);
 
 // EpisodeOffer.x's: whether another device plays, and the offer to go back to `place`, a dictionary with the "episode",
 // the "seconds" and the "context" to start it in.

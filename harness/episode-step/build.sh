@@ -12,3 +12,8 @@ xcrun clang -fobjc-arc -O1 -Wall -Werror -I stub -I ../sleep-timer/stub -I $SRC 
     $SRC/Shared/SponsorBlock/SGSponsorBlockSkipper.m -o build/episode-step
 build/episode-step
 build/episode-step restarted
+# The offer, beside the notice of a stray tap.
+"${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal $SRC/Shared/Player/EpisodeOffer.x > build/EpisodeOffer.m
+xcrun clang -fobjc-arc -O1 -Wall -Werror -I offer -I stub -I $SRC -I $SRC/Shared/Player \
+    -framework Foundation offer/main.m build/EpisodeOffer.m $SRC/Shared/Player/SGFollowing.m -o build/offer
+build/offer

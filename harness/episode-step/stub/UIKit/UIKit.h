@@ -13,3 +13,18 @@ typedef NS_ENUM(NSInteger, UIImpactFeedbackStyle) { UIImpactFeedbackStyleLight, 
 - (instancetype)initWithStyle:(UIImpactFeedbackStyle)style;
 - (void)impactOccurred;
 @end
+// EpisodeOffer.x's.
+@interface UIView : NSObject
+@end
+@interface UIWindow : UIView
+@end
+extern NSNotificationName const UISceneDidActivateNotification;
+typedef NS_ENUM(NSInteger, UISceneActivationState) { UISceneActivationStateForegroundActive, UISceneActivationStateBackground = 2 };
+@interface UIScene : NSObject
+@property (nonatomic, readonly) UISceneActivationState activationState;
+@end
+@interface UIWindowScene : UIScene
+@end
+@interface UIApplication (Scenes)
+@property (nonatomic, readonly) NSSet<UIScene *> *connectedScenes;
+@end

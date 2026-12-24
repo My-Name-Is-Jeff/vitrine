@@ -30,7 +30,7 @@
 }
 
 static BOOL startsAgain(NSString *context) {
-    for (NSString *kind in @[@"album", @"playlist", @"artist", @"show", @"collection"])
+    for (NSString *kind in @[@"album", @"playlist", @"artist", @"show", @"collection", @"list"])
         if ([context hasPrefix:[NSString stringWithFormat:@"spotify:%@:", kind]]) return YES;
     return [context hasPrefix:@"spotify:user:"] && [context containsString:@":collection"];   // Liked Songs
 }

@@ -600,6 +600,16 @@ Shared:
                   (PlayerGestures.x) returns before Spotify's, as it does while Double tap the player is on. Spotify's own flag
                   (cover_art_tilt_enabled) is left alone: with it off the cover is built without CoverArtTiltView,
                   and every hook on that view (the redesign's rounding and shadow, the hold to 2x) has nothing to reach.
+                  Going back after a stray tap (GoBack.x): a tapped song of another album or playlist ends what played, and a
+                  notice (SGAlbumQueueNotice with an action) goes back to the song and second for 6 s. It needs 30 s of
+                  listening since the last choice, and stays away for Play buttons, episodes, songs from a search, the DJ, a Jam,
+                  another device and an ad. An album left part way is kept there too (SGAlbumPlaces.h: on this iPhone, for
+                  each account by SGAccount.x's hash, 100 albums, six weeks, never exported), and its page offers to go on:
+                  a line under the redesign's header buttons (Redesigned/Album/AlbumContinue.m), a notice in the native look
+                  (Native/Album/AlbumContinue.x). The rules are SGFollowing.m, tested on the Mac by harness/go-back/.
+                  Every play command passes SPTEsperantoCosmosTransport's callSingle: with the method Play (a playlist's rows
+                  reach no method of the player), and one that names the song which then plays is a tapped row.
+                  SGPlayPlace (SGPlace.h) starts a context at a song and second, for any caller.
                   The sleep timer (SleepTimer.m, set from the Live Activity, PlayerMenu.m's Sleep Timer menu, or
                   PodcastSleepTimerSheet.x's End of chapter row on Spotify's sleep timer sheet) pauses Spotify at a time,
                   at the end of the track, at the end of the podcast chapter (PodcastChapters.m reads DisplaySegments,
@@ -649,7 +659,9 @@ Shared:
                   When a sleep timer, the mod's or Spotify's, ended an episode, the next play offers the way back to
                   where the timer was set (EpisodeOffer.x, the notice of SGAlbumQueueNotice with an action): by a seek, or
                   with SGPlayPlace once another episode plays. With Spotify out of sight it waits ten minutes for it to come
-                  to the front. Tested on the Mac by harness/episode-step/.
+                  to the front. It waits while the notice of a stray tap is up, comes back when another notice took its
+                  place, and with a song playing by then it is kept for the next episode. Tested on the Mac by
+                  harness/episode-step/.
     AudioEffects/ the audio effects on Spotify's sound (AudioEffects.h has the keys and the page's calls): a render
                   notify on the music's RemoteIO unit (SGPlayerMusicOutput, Shared/Player) runs each finished buffer through the mod's own engine, re-blocked to 1024 frames one block late,
                   in place (AudioEffects.x, SGDSPEngine.m), then hands it, mixed to mono, to one reader that only

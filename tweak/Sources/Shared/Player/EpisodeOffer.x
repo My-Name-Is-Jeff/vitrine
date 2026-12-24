@@ -4,7 +4,8 @@
 #import "Core/SGCore.h"
 #import "Shared/AlbumQueue/AlbumQueue.h"
 #import "EpisodeStep.h"
-#import "SGPlace.h"
+#import "SGAlbumPlaces.h"
+#import "SGFollowing.h"
 
 static const double kWaits = 600;
 
@@ -17,18 +18,13 @@ BOOL SGPlaysElsewhere(void) {
     return [connect respondsToSelector:@selector(isPlayingRemotely)] && ((BOOL (*)(id, SEL))objc_msgSend)(connect, @selector(isPlayingRemotely));
 }
 
-static NSString *timeOf(double seconds) {
-    long s = seconds;
-    return s >= 3600 ? [NSString stringWithFormat:@"%ld:%02ld:%02ld", s / 3600, s / 60 % 60, s % 60] : [NSString stringWithFormat:@"%ld:%02ld", s / 60, s % 60];
-}
-
 static void goTo(NSDictionary *place) {
     double seconds = [place[@"seconds"] doubleValue];
     if ([SGURIString(SGPlayerState().track.URI) isEqualToString:place[@"episode"]]) [(id<SPTPlayer>)SGPlayer() seekTo:seconds];
     else {
         SGPlace *to = [SGPlace placeInContext:place[@"context"] track:place[@"episode"] title:nil seconds:seconds];
         [to setValue:@(SGPlayerState().options.shufflingContext) forKey:@"shuffled"];   // as it is
-        SGPlayPlace(to);
+        SGGoToPlace(to);
     }
 }
 
@@ -38,14 +34,27 @@ static BOOL inFront(void) {
     return NO;
 }
 
+// Once more, unless a song plays by now.
+static void offerAgain(NSDictionary *place) {
+    if ([SGURIString(SGPlayerState().track.URI) hasPrefix:@"spotify:episode:"]) SGOfferTimerPlace(place);
+    else SGEpisodeTimerKept(place);
+}
+
 void SGOfferTimerPlace(NSDictionary *place) {
     if (!inFront()) {
         sWaiting = place;
         sWaitsUntil = CFAbsoluteTimeGetCurrent() + kWaits;
         return;
     }
-    NSString *title = [NSString stringWithFormat:SGL(@"Go back to %@"), timeOf([place[@"seconds"] doubleValue])];
-    [SGAlbumQueueNotice showTitle:title detail:SGL(@"Where you set the timer") spoken:nil symbol:@"arrow.uturn.backward" action:^{ goTo(place); }];
+    // The way back after a stray tap has only its few seconds, and this can wait for them.
+    if ([SGAlbumQueueNotice whenOfferLeaves:^(NSString *title) { offerAgain(place); }]) return;
+    double seconds = [place[@"seconds"] doubleValue];
+    NSString *title = [NSString stringWithFormat:SGL(@"Go back to %@"), SGPlaceTime(seconds)], *detail = SGL(@"Where you set the timer");
+    NSString *label = [NSString stringWithFormat:@"%@, %@", [NSString stringWithFormat:SGL(@"Go back to %@"), SGSpokenTime(seconds)], detail];
+    [SGAlbumQueueNotice showTitle:title detail:detail label:label symbol:@"arrow.uturn.backward" action:^{ goTo(place); }];
+    [SGAlbumQueueNotice whenOfferLeaves:^(NSString *last) {
+        if (![last isEqualToString:title]) offerAgain(place);   // another notice took its place
+    }];
 }
 
 %hook SPTEsperantoPlayer
@@ -71,8 +80,6 @@ void SGOfferTimerPlace(NSDictionary *place) {
         if (!sWaiting || ![note.object isKindOfClass:UIWindowScene.class]) return;
         NSDictionary *place = sWaiting;
         sWaiting = nil;
-        // Still an episode, and playing on: a song since then says the listener has moved on.
-        SPTPlayerState *state = SGPlayerState();
-        if (CFAbsoluteTimeGetCurrent() < sWaitsUntil && [SGURIString(state.track.URI) hasPrefix:@"spotify:episode:"]) SGOfferTimerPlace(place);
+        if (CFAbsoluteTimeGetCurrent() < sWaitsUntil) offerAgain(place);
     }];
 }
