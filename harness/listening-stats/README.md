@@ -7,12 +7,12 @@ The log, the import, the export and the top lists are all `tweak/Sources/Shared/
 needs only Foundation, so this harness (`main.m`) builds that file on a Mac and runs it without a phone. It does
 not build on Linux. Run it from the repository's root after a change to `SGPlayLog.m`:
 
-    cd harness/listening-stats && ./build.sh && build/listening-stats
+    harness/listening-stats/build.sh
 
 `build.sh` needs Xcode's command line tools. The test plays and the results expected from them are written out in
 `main.m`, so no export from Spotify is needed, and a
 new check goes there as one more `CHECK(condition, "what it shows")` line. The harness writes its test files and
-the log into `listening-stats-harness` under the system's temporary directory, and empties that folder at the
+the log into `build/files`, and empties that folder at the
 start of each run. It prints `ok` or `FAIL` for each check, then one line of timings, then `all passed` or the
 number that failed, and exits non-zero if any failed.
 

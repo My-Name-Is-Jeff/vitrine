@@ -79,6 +79,9 @@ one() {
     name=$(echo "$script" | tr '/' '-')
     export HARNESS_BROKEN="$HARNESS_WORK/$name.broken"
     log="$HARNESS_WORK/$name.log"
+    # A home of its own, so what a check saves never reaches the one of whoever runs it.
+    export CFFIXED_USER_HOME="$HARNESS_WORK/home/$name"
+    mkdir -p "$CFFIXED_USER_HOME"
     case "$script" in *.py) with=python3 ;; *) with=sh ;; esac
     # A harness stuck on a window or a server that does not answer ends after six minutes, with all it started.
     (cd "$(dirname "$script")" && PATH="$HARNESS_WORK/bin:$PATH" perl -e '

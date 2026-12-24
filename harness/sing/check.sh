@@ -1,5 +1,5 @@
 #!/bin/sh
-# Every check of the harness that needs no model, side by side: they mostly wait on the clock, about a minute in all.
+# Every check of the harness that needs no model, side by side: they mostly wait on the clock, under a minute in all.
 # It builds what it runs.
 set -e
 cd "$(dirname "$0")"
