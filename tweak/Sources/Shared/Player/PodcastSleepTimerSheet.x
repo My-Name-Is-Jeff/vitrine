@@ -19,7 +19,7 @@
 #import "Shared/Player/SleepTimer.h"
 
 static const CGFloat kDefaultRowHeight = 50.0;
-static char kRowKey, kScrollKey, kAddedInsetKey, kObserverKey, kScheduledRetryKey;
+static char kRowKey, kScrollKey, kAddedInsetKey, kObserverKey;
 static char kBasePreferredSizeKey, kExtraHeightKey, kPreferredAddedKey;
 static char kAddedHeightKey, kLastSetHeightKey, kInUpdateKey, kLayoutPassCountKey;
 
@@ -551,16 +551,6 @@ static void updateChapterRow(UIViewController *vc, BOOL allowLayout) {
         if (row && !row.hidden) row.hidden = YES;
         setScrollExtraInset(scroll, 0.0);
         setExtraHeight(vc, kDefaultRowHeight, YES);
-        if (!objc_getAssociatedObject(vc, &kScheduledRetryKey)) {
-            objc_setAssociatedObject(vc, &kScheduledRetryKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-            __weak UIViewController *weakVC = vc;
-            dispatch_async(dispatch_get_main_queue(), ^{
-                UIViewController *strongVC = weakVC;
-                if (!strongVC) return;
-                objc_setAssociatedObject(strongVC, &kScheduledRetryKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-                updateChapterRow(strongVC, YES);
-            });
-        }
         objc_setAssociatedObject(vc, &kInUpdateKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         return;
     }
