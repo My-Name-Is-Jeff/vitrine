@@ -144,7 +144,7 @@ static NSNotificationName const kLiveLyricsRowsChanged = @"Vitrine.LiveLyricsRow
 @end
 @implementation SGRLiveLyricsWatcher
 - (void)playerStateDidChange:(SPTPlayerState *)state {
-    NSString *track = SGKaraokePlayingTrack();
+    NSString *track = SGKaraokeTrackIn(state);
     if (track == self.track || [track isEqualToString:self.track]) return;
     self.track = track;
     [NSNotificationCenter.defaultCenter postNotificationName:kLiveLyricsRowsChanged object:nil];
@@ -160,7 +160,7 @@ static void watchLiveLyrics(void) {
         SGAddPlayerStateObserver(watcher);
         // posted on main: Shared/LyricsSources/LyricsPick.m posts it from a dispatch_async to the main queue.
         offers = [NSNotificationCenter.defaultCenter addObserverForName:SGLyricsOffersDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
-            if ([note.object isEqual:SGKaraokePlayingTrack()])
+            if ([note.object isEqual:SGKaraokeTrackIn(SGPlayerState())])
                 [NSNotificationCenter.defaultCenter postNotificationName:kLiveLyricsRowsChanged object:nil];
         }];
         (void)offers;
@@ -214,7 +214,8 @@ static const CGFloat kSourcePanelWidth = 300, kSourcePanelMaxHeight = 440;
     UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, kSourcePanelWidth, CGRectGetMaxY(title.frame) + 6)];
     [header addSubview:title];
     self.tableView.tableHeaderView = header;
-    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(offersChanged:) name:SGLyricsOffersDidChangeNotification object:nil];
+    watchLiveLyrics();
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(rowsChanged) name:kLiveLyricsRowsChanged object:nil];
     if (_track.length) SGLyricsAskOffers(_track);
     [self rebuild];
 }
@@ -230,8 +231,14 @@ static const CGFloat kSourcePanelWidth = 300, kSourcePanelMaxHeight = 440;
     SGPlayerStylePanel(self.view);
 }
 
-- (void)offersChanged:(NSNotification *)note {
-    if ([note.object isEqual:_track]) [self rebuild];
+// An answer for the song playing, or the next song, whose sources the panel then lists.
+- (void)rowsChanged {
+    NSString *track = SGKaraokeTrackIn(SGPlayerState());
+    if (track != _track && ![track isEqualToString:_track]) {
+        _track = [track copy];
+        if (track.length) SGLyricsAskOffers(track);
+    }
+    [self rebuild];
 }
 
 // Automatic, checked while nothing is picked and naming what the order chose, then the sources in the order:
@@ -343,6 +350,10 @@ static UIMenu *lyricsTimingItem(UIView *more, UIContextMenuInteraction *hold) {
     void (^change)(NSInteger) = ^(NSInteger ms) {
         if (![track isEqualToString:SGKaraokePlayingTrack()]) return;
         SGLyricsSetTrackOffsetMs(track, ms);
+        if (!held && SGBelowiOS26()) {
+            SGRSystemMenuRefresh(weakMore);
+            return;
+        }
         UIContextMenuInteraction *shown = held ? weakHold : SGRSystemMenuFront(weakMore).contextMenuInteraction;
         [shown updateVisibleMenuWithBlock:^UIMenu *(UIMenu *visible) {
             return [visible.identifier isEqualToString:kTimingMenu] ? lyricsTimingItem(weakMore, weakHold) ?: visible : visible;
@@ -377,7 +388,7 @@ static UIMenuElement *downloadItem(void) {
             if (state == SGPixieTrackDownloaded || state == SGPixieTrackDownloading) {
                 BOOL done = state == SGPixieTrackDownloaded;
                 UIAction *shown = [UIAction actionWithTitle:done ? SGL(@"Downloaded") : SGL(@"Downloading…")
-                                                      image:symbol(done ? @"arrow.down.circle.fill" : @"arrow.down.circle.dotted")
+                                                      image:symbol(done ? @"arrow.down.circle.fill" : @"arrow.down.circle")
                                                  identifier:nil handler:^(__unused UIAction *action) {}];
                 shown.attributes = UIMenuElementAttributesDisabled;
                 completion(@[shown]);

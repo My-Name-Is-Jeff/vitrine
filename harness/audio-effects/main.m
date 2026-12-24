@@ -20,6 +20,7 @@
 //     build/audio-effects <song> <out dir>
 //     ./build.sh thread && build/audio-effects-thread <song> <out dir> stress     (and address)
 #import <Foundation/Foundation.h>
+#import <malloc/malloc.h>
 #import <Accelerate/Accelerate.h>
 #import <AudioToolbox/AudioToolbox.h>
 #import <mach/mach_time.h>
@@ -745,6 +746,10 @@ static void checkLiveprog(void) {
     CHECK(ok && l < -120 && fabs(r - 20 * log10(0.5)) < 0.01, "a script swapping the channels: left %.0f dB, right %.2f dB", l, r);
     freeAudio(left);
 
+    ok = SGDSPEngineSetLiveprog(engine, true, "\xEF\xBB\xBF@sample\nspl0 *= 0.4;\nspl1 *= 0.4;\n", error, sizeof error);
+    double marked = stepGain(engine, 1000, 0.5, kRate, NULL);
+    CHECK(ok && fabs(marked - 20 * log10(0.4)) < 0.01, "a byte order mark before a first line's @sample: %+.3f dB", marked);
+
     const char *gain = "desc: gain\n// a comment\nslider1:-6<-24,24,0.1>Gain (dB)\n\n@init\ng = 10^(slider1/20);\n@sample\nspl0 *= g;\nspl1 *= g;\n";
     ok = SGDSPEngineSetLiveprog(engine, true, gain, error, sizeof error);
     double measured = stepGain(engine, 1000, 0.5, kRate, NULL);
@@ -1331,6 +1336,41 @@ static void checkRate(Audio song) {
     SGDSPEngineFree(engine);
 }
 
+static void checkDrop(Audio song) {
+    printf("\neffects dropped (the master switch going off)\n");
+    SGDSPEngine *engine = SGDSPEngineCreate(kRate);
+    allOff(engine);
+    size_t before = mstats().bytes_used;
+    allOn(engine);
+    Audio a = copyAudio(song);
+    a.frames = (size_t)kRate;
+    run(engine, a, kPattern1024);
+    freeAudio(a);
+    // One on its way out as well: its fade is never heard.
+    SGDSPEngineSetReverb(engine, false, 0, 0);
+    size_t held = mstats().bytes_used;
+    SGDSPEngineDropEffects(engine);
+    size_t after = mstats().bytes_used;
+    // A sanitizer has a malloc of its own, which this count does not see into.
+#if !__has_feature(address_sanitizer) && !__has_feature(thread_sanitizer)
+    CHECK(held > before + 100000 && after < before + 20000, "%zu KB held by the effects, %zd KB left after the drop", (held - before) / 1024,
+          ((ssize_t)after - (ssize_t)before) / 1024);
+#else
+    (void)before, (void)held, (void)after;
+#endif
+    SGDSPEngineSetOutput(engine, 0, -0.1, 60);
+    SGDSPEngineRestart(engine);
+    Audio quiet = copyAudio(song), out = copyAudio(song);
+    quiet.frames = out.frames = (size_t)kRate * 2;
+    run(engine, out, kPatternMixed);
+    float largest;
+    size_t differ = delayedDifferences(quiet, out, &largest);
+    CHECK(differ == 0, "the output is then the input one block later (%zu differ)", differ);
+    freeAudio(quiet);
+    freeAudio(out);
+    SGDSPEngineFree(engine);
+}
+
 static void checkCost(Audio song) {
     printf("\ncost per 1024-frame block at 48 kHz (21.33 ms of sound), 20 s of the song\n");
     SGDSPEngine *engine = SGDSPEngineCreate(kRate);
@@ -1386,6 +1426,7 @@ static void *hammer(void *context) {
         } else {
             setEffect(h->engine, (Effect)(i % kEffectCount), (i / kEffectCount) % 2 == 0);
             if (i % 7 == 0) SGDSPEngineSetOutput(h->engine, (i % 7) - 3.0, -0.1 - (i % 5), 30 + i % 100);
+            if (i % 31 == 0) SGDSPEngineDropEffects(h->engine);
         }
         h->longestMS = fmax(h->longestMS, ticksToMS(mach_absolute_time() - start));
         i++;
@@ -1474,6 +1515,7 @@ int main(int argc, const char *argv[]) {
             checkConvolver(song);
             checkStress(song, true);
             checkRate(song);
+            checkDrop(song);
             checkBroken();
             checkLiveprog();
         } else {
@@ -1496,6 +1538,7 @@ int main(int argc, const char *argv[]) {
             checkCrossfades();
             checkAllOn(song);
             checkRate(song);
+            checkDrop(song);
             checkBroken();
             checkStress(song, false);
             checkCost(song);
