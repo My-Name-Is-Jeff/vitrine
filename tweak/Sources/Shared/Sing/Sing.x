@@ -753,12 +753,13 @@ static void apply(void) {
     static BOOL letGo;
     BOOL unneeded = on && !modelNeeded();
     if (!on) SGSingLoaderRelease();
-    else if (sg_stopped || sg_refused) on = NO;
     else if (held) SGSingLoaderPurge(@"the iPhone is too hot (thermal state serious or above)");
+    else if (sg_stopped || sg_refused) {}
     else if (rest) { if (toRest) SGSingLoaderRelease(); }
     else if (unneeded) { if (!letGo) SGSingLoaderRelease(); }
     else if (sg_active && !standIn()) wantModel();
     letGo = unneeded;
+    if (sg_stopped || sg_refused) on = NO;
     if (!engine) return;
     SGSingEngineSetSeparator(engine, separatorNow());
     holdBudget(engine);
