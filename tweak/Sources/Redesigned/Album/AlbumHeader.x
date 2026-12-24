@@ -949,7 +949,7 @@ static UIScrollView *listAbove(UIView *header) {
 // rests 14pt down with the find row in view (9.2.10, 2026-12-24). 0 before the page has its insets.
 static CGFloat aboveHeader(UIScrollView *list, UIView *page) {
     CGFloat top = list.contentInset.top;
-    if (SGRAlbumIsShow(page)) return round(top > kShowFindPull ? top - kShowFindPull : top);
+    if (SGRAlbumIsShow(page)) return round(top > kDrawnFindPull ? top - kDrawnFindPull : top);
     return SGRAlbumIsLocalFiles(page) ? round(list.safeAreaInsets.top - kDrawnFindPull) : 0;
 }
 
@@ -1681,5 +1681,25 @@ static void applyPage(UIView *page) {
         @"_TtC28CreativeWorkPlatform_PageKit24CreativeWorkTemplateView",
         @"_TtC28EncoreConsumerMobile_BaseKit14PlayButtonView",
         @"_TtC28EncoreConsumerMobile_BaseKit19HeaderNavigationBar",
+// An iPhone Duo turned gives the page another rest, and Spotify leaves the list where it was: upright the find row was under
+// the clock and the title over the cover (9.2.10, 2026-12-24). A podcast's list that was at its rest goes to the new one. Spotify
+// puts the old place back at every step of the turn and once more at its end, so this comes after that.
+%hook _TtC28CreativeWorkPlatform_TabsKit27PCFFTabLayoutViewController
+- (void)viewWillTransitionToSize:(CGSize)size withTransitionCoordinator:(id<UIViewControllerTransitionCoordinator>)coordinator {
+    static char kListKey;
+    UIView *page = SGRAlbumPageOf(((UIViewController *)self).view);
+    UIScrollView *list = SGRAlbumIsShow(page) ? (UIScrollView *)SGRFindByIdentifier(page, @"PCFFTabLayoutViewController.overlayScrollView", &kListKey) : nil;
+    CGFloat y = list.contentOffset.y;
+    BOOL rested = list && fabs(y + aboveHeader(list, page)) < 1;
+    %orig;
+    if (!rested) return;
+    [coordinator animateAlongsideTransition:nil completion:^(id<UIViewControllerTransitionCoordinatorContext> context) {
+        if (list.contentOffset.y != y) return;
+        [list setContentOffset:CGPointMake(list.contentOffset.x, -aboveHeader(list, page)) animated:!UIAccessibilityIsReduceMotionEnabled()];
+    }];
+}
+%end
+
     ]);
 }
+        @"_TtC28CreativeWorkPlatform_TabsKit27PCFFTabLayoutViewController",
