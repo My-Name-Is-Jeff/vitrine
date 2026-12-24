@@ -34,6 +34,8 @@ NSArray<SGModRow *> *SGOnDeviceTranslatorRows(void);
 
 NSString *SGLyricsBatchPromptTemplate(void);
 NSUInteger SGLyricsBatchSize(void);
+// The most songs to send in one request: the setting's, or fewer when the provider's reply would be cut. NSUIntegerMax for all.
+NSUInteger SGLyricsBatchRequestSize(void);
 BOOL SGLyricsBatchSkipSaved(void);
 
 // Who made a translation: an AI provider's id with its model, or one of the two on the iPhone. A translation
@@ -136,9 +138,12 @@ SGTranslationSource *SGLyricsSyncSavedTranslation(NSString *track, NSString *lan
 // Activity): the file is read once for each array of lines, and again only after a saved file was written or
 // deleted or the language changed, never while a save is on its way to disk. Main thread; elsewhere it does nothing.
 void SGLyricsSyncSavedTranslationOnce(NSString *track, NSArray<SGKaraokeLine *> *lines);
-SGTranslationSource *SGLyricsSaveTranslation(NSString *track, NSString *language, NSArray<SGKaraokeLine *> *lines, SGTranslationSource *source);
-// Posts SGLyricsTranslationsDidChangeNotification once every save asked so far is on disk, where its observers read.
-void SGLyricsTranslationsSaved(void);
+// `saved`, which may be nil, is told on main whether the file was written; it is not called when nil came back, with no
+// translation in the lines.
+SGTranslationSource *SGLyricsSaveTranslation(NSString *track, NSString *language, NSArray<SGKaraokeLine *> *lines, SGTranslationSource *source,
+                                             void (^saved)(BOOL written));
+// Once every save asked so far is on disk and its `saved` was called. On main.
+void SGLyricsWhenTranslationsSaved(void (^done)(void));
 // Deletes the oldest files of a folder until the rest take at most `most` bytes; gives the bytes left.
 long long SGLyricsKeepNewestFiles(NSURL *directory, long long most);
 BOOL SGLyricsHasSavedTranslation(NSString *track, NSString *language);

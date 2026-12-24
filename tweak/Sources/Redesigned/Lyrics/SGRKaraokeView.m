@@ -1279,7 +1279,7 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
     translator(asked, track, language, ^(NSArray<NSString *> *soFar, NSString *error) {
         NSArray<SGKaraokeLine *> *lines = SGKaraokeOnlyWordsDiffer(asked, self->_lines) ? self->_lines : asked;
         [self takeTranslations:soFar into:lines];
-        [self saved:SGLyricsSaveTranslation(track, language, lines, source) for:lines in:language];
+        [self save:lines of:track in:language from:source];
     }, ^(NSArray<NSString *> *translations, NSString *error) {
         NSArray<SGKaraokeLine *> *lines = SGKaraokeOnlyWordsDiffer(asked, self->_lines) ? self->_lines : asked;
         if (self->_translating == lines) self->_translating = nil;
@@ -1287,7 +1287,7 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
         // asking again sends only them.
         if (translations) {
             [self takeTranslations:translations into:lines];
-            [self saved:SGLyricsSaveTranslation(track, language, lines, source) for:lines in:language];
+            [self save:lines of:track in:language from:source];
             if (lines == self->_lines) self->_untranslated = anyUntranslated(lines);
         }
         [self offerExtras];
@@ -1341,12 +1341,15 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
     [self offerExtras];
 }
 
-// The menu names who made the song's translation as soon as it is saved, if the song is still the one shown.
-- (void)saved:(SGTranslationSource *)source for:(NSArray<SGKaraokeLine *> *)lines in:(NSString *)language {
-    if (!source || lines != _lines) return;
-    _saved = source;
-    _savedLanguage = language;
-    [self offerExtras];
+// The menu names who made the song's translation as soon as it is on disk, if the song is still the one shown.
+- (void)save:(NSArray<SGKaraokeLine *> *)lines of:(NSString *)track in:(NSString *)language from:(SGTranslationSource *)source {
+    __block SGTranslationSource *dated = nil;
+    dated = SGLyricsSaveTranslation(track, language, lines, source, ^(BOOL written) {
+        if (!written || lines != self->_lines) return;
+        self->_saved = dated;
+        self->_savedLanguage = language;
+        [self offerExtras];
+    });
 }
 
 // The saved translations deleted, or Translate any song switched: the song is synced again and redrawn.
@@ -1540,13 +1543,24 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
 // below, lit; the stack moves on to it once the line at the anchor is sung out.
 - (void)placeLinesAnimated:(BOOL)animated {
     [self stir];
-    if (_browsing || !_tops.count) return;
+    if (!_tops.count) return;
+    if (_browsing) {
+        // The stack stands still, but it may be another one: the text's size or a translation changed its height.
+        [self placeCreditAnimated:NO];
+        [self leaveRoom];
+        return;
+    }
     memcpy(_open, _cued, sizeof(_open));
     _openCount = _cuedCount;
     _focusTop = _tops[(NSUInteger)MAX(_focus, 0)].doubleValue + [self roomBefore:MAX(_focus, 0)];
     [self placeShownLinesAnimated:animated];
-    // Room to scroll until the first line or the last one reaches the anchor.
-    CGFloat lastTop = _tops.lastObject.doubleValue + [self roomBefore:(NSInteger)_tops.count - 1] + (_openBreak >= 0 ? [self breakRoom] : 0);
+    [self leaveRoom];
+}
+
+// Room to scroll until the first line or the last one reaches the anchor.
+- (void)leaveRoom {
+    NSInteger openBreak = _browsing ? _browseBreak : _openBreak;
+    CGFloat lastTop = _tops.lastObject.doubleValue + [self roomBefore:(NSInteger)_tops.count - 1] + (openBreak >= 0 ? [self breakRoom] : 0);
     _scroll.contentInset = UIEdgeInsetsMake(_focusTop, 0, MAX(0, lastTop - _focusTop), 0);
 }
 
