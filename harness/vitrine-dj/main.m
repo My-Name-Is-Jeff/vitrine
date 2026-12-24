@@ -2,6 +2,7 @@
 #import "Shared/AdBlock/Protobuf.h"
 #import "queue.h"
 #import "match.h"
+#import "order.h"
 #import "talk.h"
 #import "memory.h"
 #import "learn.h"
@@ -693,6 +694,7 @@ int main(int argc, const char **argv) {
         sFailed += DJMemoryChecks();
         sFailed += DJLearnChecks();
         sFailed += DJMatchChecks();
+        sFailed += DJOrderChecks();
         sFailed += DJQueueChecks();
         printf(sFailed ? "%d FAILED\n" : "all passed\n", sFailed);
     }
