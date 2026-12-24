@@ -927,7 +927,8 @@ Redesigned:
                   playlist put the cover beside the title and the buttons (SGRHeaderInfo's `leading`), since upright the
                   cover alone is taller than a phone on its side. A list at its top stays there through a turn, and a
                   scrolled playlist goes back to the song that was in the middle. The places are kept from before
-                  the player opens too, since the app can turn twice under it. The sideways header follows a design by
+                  the player opens too, since the app can turn twice under it. What a header measured of itself is dropped as a phone
+                  turns back upright and as an iPad's page changes width (SGRForgetSideways). The sideways header follows a design by
                   the GitHub user michaelmelita1, from pull request 199
                   Below iOS 26 every UIAlertController (alert or action sheet) comes up as Telegram's alert, a glass
                   card with 35pt corners and capsule buttons (SGRAlertScreen.m, swapped in at presentViewController by
@@ -1277,7 +1278,8 @@ Redesigned:
                   order, a gear that opens Spotify's settings page for the show, a Follow capsule that reads Follow
                   or Following (Spotify's own text), and a bell for new-episode notifications, drawn filled while
                   they are on. Its cover is always the square the Library's Local Files has, whatever Appearance's Cover
-                  choice says, because podcast artwork carries the name up to its edges; Spotify loads it small, so the large one is asked for by the
+                  choice says, because podcast artwork carries the name up to its edges. The square is 80pt in from each side and 287pt at
+                  most (SGRSquareCoverSide), so on an iPad the title and Follow stay on the first screen; Spotify loads it small, so the large one is asked for by the
                   show's URI (SGSpotifyShowCover). ShowPage.x draws the page's tabs as a segmented control, tints the
                   trailer's card, and lays out an episode's row: the plays and the date over the title, the length on
                   a play button at the leading edge, the other buttons at the trailing edge, and the row shorter by
