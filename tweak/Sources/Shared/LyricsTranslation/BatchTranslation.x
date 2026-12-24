@@ -472,9 +472,8 @@ void SGBatchTranslateURI(NSString *uri, SGBatchTranslationEngine engine, UIWindo
                             line.translationMade = YES;
                         }
                     }
-                    SGLyricsSaveTranslation(song.trackID, targetLang, song.lines, source);
                     [savedTrackIDs addObject:song.trackID];
-                    completed++;
+                    if (SGLyricsSaveTranslation(song.trackID, targetLang, song.lines, source)) completed++;
                 };
 
                 __block NSString *lastError = nil;

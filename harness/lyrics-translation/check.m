@@ -325,6 +325,7 @@ int main(int argc, const char *argv[]) {
         [NSFileManager.defaultManager removeItemAtURL:kept10 error:nil];
 
         // A batch's answer: by the model's key, and by place when the key is no text.
+        CHECK([SGAITextsIn(SGAIBatchSongsIn(@"{\"a\":[\"x\",null]}")[@"a"]) isEqualToArray:(@[@"x", @""])]);   // not "<null>"
         CHECK([SGAIBatchSongsIn(@"{\"songs\":{\"a\":[\"x\"]}}") isEqualToDictionary:(@{@"a": @[@"x"]})]);
         CHECK([SGAIBatchSongsIn(@"[{\"id\":7,\"lines\":[\"x\"]},{\"id\":null,\"lines\":[\"y\"]},{\"id\":\"b\",\"lines\":[\"z\"]}]")
                isEqualToDictionary:(@{@"0": @[@"x"], @"1": @[@"y"], @"b": @[@"z"]})]);
