@@ -836,7 +836,7 @@ BOOL SGStageReadLoudness(float loudness[SGStageParts]) {
 
 float SGSingLevel(void) {
     NSNumber *stored = [NSUserDefaults.standardUserDefaults objectForKey:SGKeySingLevel];
-    return stored ? fmaxf(0, fminf(stored.floatValue, 2)) : kDefaultLevel;
+    return [stored isKindOfClass:NSNumber.class] ? fmaxf(0, fminf(stored.floatValue, 2)) : kDefaultLevel;
 }
 
 void SGSetSingLevel(float level) {

@@ -195,7 +195,7 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
         _sampler = [_device newSamplerStateWithDescriptor:sampler];
         if (!_sampler) _problem = @"Could not allocate a sampler.";
     }
-    SGLog(@"shader port: compiled %@, %lu bytes, %lu members, %lu textures", shader.identifier,
+    SGLog(@"shader port: compiled %@, %lu bytes, %lu members, %lu textures", SGShaderPortLogName(shader),
           (unsigned long)_uniforms.length, (unsigned long)_structure.members.count, (unsigned long)_textures.count);
     return self;
 }

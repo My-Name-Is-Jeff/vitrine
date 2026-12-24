@@ -66,7 +66,7 @@ BOOL SGPixieSavedLines(NSString *trackID, void (^done)(NSArray<SGKaraokeLine *> 
 }
 static BOOL savingOn(void) {
     id value = [NSUserDefaults.standardUserDefaults objectForKey:kSavingKey];
-    return value ? [value boolValue] : YES;
+    return [value isKindOfClass:NSNumber.class] ? [value boolValue] : YES;
 }
 // Main queue: the tracks still to ask for, in order, and whether one is being asked for now.
 static NSMutableOrderedSet<NSString *> *sg_pending;

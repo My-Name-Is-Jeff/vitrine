@@ -52,6 +52,11 @@ To keep Spotify from stopping, and shaders from going away:
   screen leaves it or iOS warns about memory.
 - `SGShaderPortEngine.m`: a shader is marked as broken at its second GPU error in a launch. Upstream does it at the first.
 
+To keep the names of the user's files out of the log, which Share diagnostics hands on:
+
+- `SGShaderPortStore.m`, `SGShaderPort.h`: `SGShaderPortLogName` and `SGShaderPortLogProblem`, used by the log lines of
+  `SGShaderPortClip.m`, `SGShaderPortEngine.m`, `SGPortRenderer.m`, `SGPortCards.m` and the companion's `LockScreen.m`.
+
 `harness/clover-pack/build.sh` tests the pack import on the Mac.
 
 `build.sh` differs from upstream's in two ways. It uses Rust's prebuilt iOS standard library, so it needs neither

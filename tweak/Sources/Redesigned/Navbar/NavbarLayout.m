@@ -17,7 +17,7 @@ static NSString *const kNavbarStock = @"spotifyglass.redesign.navbar.stock";
 static NSString *const kNavbarSplit = @"spotifyglass.redesign.navbar.apart";
 static NSString *const kNavbarSplitWas = @"spotifyglass.redesign.navbar.split";
 
-// An imported settings file is stored as it is, so what a list holds is checked here.
+// A stored list can come from a settings file made by hand, so what it holds is checked here.
 static NSArray *listOfKind(NSString *key, Class kind) {
     NSArray *list = [NSUserDefaults.standardUserDefaults arrayForKey:key];
     for (id item in list) if (![item isKindOfClass:kind]) return @[];

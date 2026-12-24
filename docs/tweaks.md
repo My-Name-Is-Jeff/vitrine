@@ -611,8 +611,11 @@ Shared:
                   headphone's GraphicEQ file put into the Graphic EQ (AutoEq.m), None taking it off; a pick turns the
                   master switch on. A pick can be kept per output (spotifyglass.audioOutputs, by the port's UID): on
                   every AVAudioSessionRouteChangeNotification to another output (AudioEffects.x), a remembered output
-                  gets its correction or None, and any other output takes off a correction that came on for one; a
-                  pick made with nothing remembered and a curve of the user's own stay, and the master switch is
+                  gets its correction or None, and on any other output a correction that came on for one goes. The
+                  user's own Graphic EQ (text, headphone and switch) that such a correction replaced is kept in
+                  spotifyglass.audioOutputs.own, over launches too, and comes back when the correction goes; text written
+                  over the correction is the user's and stays. A launch on the output of last time changes nothing.
+                  A pick made with nothing remembered and a curve of the user's own stay, and the master switch is
                   never touched. Checked on the Mac by `harness/audio-effects/build.sh route`. A balance, -100 to 100,
                   is kept the same way for each output (spotifyglass.audioBalance, {UID: percent}, no entry for
                   centre; the slider is off until an output is known): SGDSPEngineSetBalance turns the far side down
@@ -1371,7 +1374,10 @@ nothing there, except the keys that belong to the install rather than to its use
 sessions a service handed this install, counters, timestamps, caches and the record of what it has already
 shown. `SGPrefsKeyIsInstallState` (Core/SGPrefs.h) is the one list of them, by prefix. They stay out of an
 export, are kept as they are through an import, and are left out of the diagnostics (Diagnostics.x). A new
-key of that kind goes in that list.
+key of that kind goes in that list. An import checks each value (App/About/ImportShape.m): one of the wrong type is
+skipped, since a hook that finds a list where its switch belongs crashes Spotify at launch. A new key that holds a
+list or a dictionary needs its shape in that file, or an import leaves it out. A stored file name is
+checked with `SGIsFileName` (Core/SGFileName.h) before it is joined to its folder, so no import reaches outside it.
 
 A hook reads its switch when it runs (`SGEnabled`, `SGHidden`, `SGFlag` from Core/SGPrefs.h), so a
 change shows after Spotify restarts; the tab editor on the Navbar page is the exception and applies as soon as the bar lays

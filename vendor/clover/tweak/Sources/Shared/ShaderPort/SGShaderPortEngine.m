@@ -198,7 +198,7 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
 
 - (void)fail:(NSString *)message {
     _shader.problem = message ?: @"Metal failed to render this shader.";
-    SGLog(@"shader port: %@ failed: %@", _shader.identifier, _shader.problem);
+    SGLog(@"shader port: %@ failed: %@", SGShaderPortLogName(_shader), SGShaderPortLogProblem(_shader.problem));
     [self updateMotion];
     [self.superview setNeedsLayout];
     [self removeFromSuperview];
@@ -726,7 +726,7 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     [self audio:&frame at:now];
     id<CAMetalDrawable> drawable = [metal nextDrawable];
     if (!drawable) {
-        if (!_noDrawable) SGLog(@"shader port: %@ has no drawable", _shader.identifier);
+        if (!_noDrawable) SGLog(@"shader port: %@ has no drawable", SGShaderPortLogName(_shader));
         _noDrawable = YES;
         return;
     }
@@ -779,7 +779,7 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
                 }
 #endif
                 if (reveal && view && view->_link && view.window) view.replacesCover = YES;
-                if (first) SGLog(@"shader port: first frame %@ on %@", weak.shader.identifier, NSStringFromClass(weak.superview.class));
+                if (first) SGLog(@"shader port: first frame %@ on %@", SGShaderPortLogName(weak.shader), NSStringFromClass(weak.superview.class));
             });
         }
     }];
@@ -850,7 +850,7 @@ void SGShaderPortAttach(UIView *host, SGShaderPortSpot spot, BOOL onTop) {
         view = pick ? [[SGShaderPortView alloc] initWithShader:pick] : nil;
         objc_setAssociatedObject(host, &kViewKey, view, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         if (view) {
-            SGLog(@"shader port: attaching %@ to %@", pick.identifier, NSStringFromClass(host.class));
+            SGLog(@"shader port: attaching %@ to %@", SGShaderPortLogName(pick), NSStringFromClass(host.class));
             // The visualizer can bring itself to the front every layout. Avoid a reorder loop.
             if (onTop) view.layer.zPosition = 1;
             if (onTop) [host addSubview:view];
