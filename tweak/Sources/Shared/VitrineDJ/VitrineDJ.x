@@ -1176,7 +1176,7 @@ static void look(SGDJReading *reading, SGDJHearing *hearing, NSString *said, NSU
         hearing.searched = heard;
         dispatch_group_leave(group);
     });
-    // Left out in another language than English, which SGDJRead does not know: "reggaeton sin Bad Bunny".
+    // Left out in a language that SGDJReadIn does not know: "reggaeton bez Bad Bunny".
     NSString *without = hearing.request.without ? nil : SGDJNameSaid(reading.avoid, said), *named = SGDJNameSaid(reading.names, said);
     if (without) {
         dispatch_group_enter(group);
@@ -1456,7 +1456,8 @@ void SGVitrineDJStart(NSString *said) {
         return;
     }
     said = [said stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-    SGDJRequest *request = SGDJRead(said ?: @"");
+    NSArray<NSString *> *languages = [@[SGLanguageInUse()] arrayByAddingObjectsFromArray:NSLocale.preferredLanguages];
+    SGDJRequest *request = SGDJReadIn(said ?: @"", languages);
     if (!request.without && !nightEnds() && SGDJAsksForSeason(said, SGDJSeasonAt(unixNow(), NSTimeZone.localTimeZone))) SGDJKeepOwn(@{@"holiday": @(unixNow())});
     if (request.queue && SGPlayerState().track) { queueUp(request, said); return; }
     request.title = request.orTitle ?: request.title;   // with nothing to come after, it plays

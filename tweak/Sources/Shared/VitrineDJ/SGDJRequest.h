@@ -16,12 +16,16 @@
 @property (nonatomic) BOOL queue;                // "queue Hello", "play Hello next": after what plays, which goes on
 @property (nonatomic) BOOL again;                // the song that plays, in the queue: "queue this song"
 @property (nonatomic, copy) NSString *orTitle;   // with "next" at its end, that can be a title's: "play thank u, next"
+@property (nonatomic) BOOL mood;                 // the words are a mood, in a language other than English; SGDJBest knows the English ones
 @property (nonatomic) BOOL change;               // "more upbeat": goes with what was asked before
 @property (nonatomic) BOOL liked;                // the listener's own Liked Songs
 @property (nonatomic, strong) NSNumber *kind;    // the listener asked for one of the DJ's own kinds (SGDJKind): "something new"
 @end
 // English only; words in another language are looked for as they are.
 SGDJRequest *SGDJRead(NSString *text);
+// The same for a listener who uses `languages` ("es-MX", "en-US"): the first of them that knows how the request is put reads it,
+// else English does (SGDJPhrases.m).
+SGDJRequest *SGDJReadIn(NSString *text, NSArray<NSString *> *languages);
 
 // One thing of a search answer.
 @interface SGDJFound : NSObject
@@ -69,7 +73,7 @@ NSArray<NSString *> *SGDJFollowing(SGDJChoice *choice, NSArray<NSString *> *set)
 NSString *SGDJNameSaid(NSArray<NSString *> *names, NSString *said);
 // `found`, but of several songs called `title` the first by an artist that the listener `plays` is in the place of the first one.
 NSArray<SGDJFound *> *SGDJPlayedFirst(NSArray<SGDJFound *> *found, NSString *title, BOOL (^plays)(SGDJFound *song));
-// The song or album called `title` among the first few found, nil for none.
+// The song, album or artist called `title` among the first few found, nil for none.
 SGDJChoice *SGDJTitled(NSString *title, NSArray<SGDJFound *> *found);
 // What to put in the queue for a request that says so. A name on its own is a song's before anything else's: "queue Hello".
 SGDJChoice *SGDJBestToQueue(SGDJHearing *hearing);

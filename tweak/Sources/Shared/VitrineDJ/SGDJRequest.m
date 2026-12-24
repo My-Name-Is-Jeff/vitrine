@@ -25,7 +25,8 @@ static NSSet<NSString *> *emptyWords(void) {
         words = setOf(@"a an the of for to by and or but my me i im we us you your it its is are be that this some any in on with from at as so just "
                       @"music song songs track tracks tune tunes playlist playlists mix stuff something anything artist artists band bands singer "
                       @"album albums hits throwback throwbacks good best great really very like want wanna need hear listen play please put get lets help sounds sound feel vibe vibes "
-                      @"musica musicas canciones cancion para de la el los las un una con que musique chansons chanson pour du des le les musik lieder fur per canzoni");
+                      @"musica musicas canciones cancion para de la el los las un una con que musique chansons chanson pour du des le les musik lieder fur per canzoni "
+                      @"anos annees anni jahre aus den degli dei dos");   // of a decade: "canciones de los años 80"
     });
     return words;
 }
@@ -59,9 +60,13 @@ static NSArray<NSString *> *telling(NSString *text) {
     return left.count ? left : words;
 }
 
-// drive and driving, rain and rainy, 90s and 1990s read as one word.
+// drive and driving, rain and rainy, 90s, 1990s, "los 90" and "90er" read as one word.
 static NSString *stem(NSString *word) {
-    if (word.length == 5 && [word hasSuffix:@"0s"] && ([word hasPrefix:@"19"] || [word hasPrefix:@"20"]) && ![word hasPrefix:@"200"]) return [word substringFromIndex:2];
+    static NSRegularExpression *decade;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ decade = [NSRegularExpression regularExpressionWithPattern:@"^(?:19|20(?!0))?([0-9]0)(?:s|er|ern)?$" options:0 error:nil]; });
+    NSTextCheckingResult *years = [decade firstMatchInString:word options:0 range:NSMakeRange(0, word.length)];
+    if (years) return [word substringWithRange:[years rangeAtIndex:1]];
     for (NSString *end in @[@"ing", @"es", @"s", @"e", @"y"]) if (word.length >= end.length + 3 && [word hasSuffix:end]) return [word substringToIndex:word.length - end.length];
     return word;
 }
@@ -77,11 +82,27 @@ static NSSet<NSString *> *stemsOf(NSString *text) {
     return stems;
 }
 
+// Whether a word is Japanese or Chinese, which have no spaces: it can be several, "90年代の邦ロック".
+static BOOL unspaced(NSString *word) { return [word rangeOfString:@"[\\u3040-\\u30ff\\u3400-\\u9fff]" options:NSRegularExpressionSearch].length > 0; }
+
+// Whether `text` has each part of such a word. The parts are between の and the like, or change from one script to another.
+static BOOL holdsAll(NSString *text, NSString *word) {
+    NSString *folded = SGLyricsFoldedText(text);
+    if ([folded containsString:word]) return YES;
+    static NSRegularExpression *parts;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ parts = [NSRegularExpression regularExpressionWithPattern:@"[\\u30a0-\\u30ff]+|[0-9]*[\\u3400-\\u9fff]+|[a-z0-9]+" options:0 error:nil]; });
+    NSArray<NSTextCheckingResult *> *found = [parts matchesInString:word options:0 range:NSMakeRange(0, word.length)];
+    for (NSTextCheckingResult *part in found) if (![folded containsString:[word substringWithRange:part.range]]) return NO;
+    return found.count > 0;
+}
+
 // The part of the request's words that `text` is about, 0 to 1.
 static double fit(NSArray<NSString *> *words, NSString *text) {
     NSSet *stems = stemsOf(text);
     NSUInteger hits = 0;
     for (NSUInteger i = 0; i < words.count; i++) {
+        if (unspaced(words[i])) { hits += holdsAll(text, words[i]); continue; }
         if ([stems containsObject:stem(words[i])] || (i && [stems containsObject:stem([words[i - 1] stringByAppendingString:words[i]])]) ||
             (i + 1 < words.count && [stems containsObject:stem([words[i] stringByAppendingString:words[i + 1]])])) hits++;
     }
@@ -354,7 +375,10 @@ NSArray<SGDJFound *> *SGDJPlayedFirst(NSArray<SGDJFound *> *found, NSString *tit
 }
 
 SGDJChoice *SGDJTitled(NSString *title, NSArray<SGDJFound *> *found) {
-    for (SGDJFound *one in top(found)) if (isWork(one) && [bare(SGLyricsBareTitle(one.name)) isEqualToString:bare(title)]) return workChoice(one, NO);
+    for (SGDJFound *one in top(found)) {
+        if (isWork(one) && [bare(SGLyricsBareTitle(one.name)) isEqualToString:bare(title)]) return workChoice(one, NO);
+        if (isA(one, @"artist") && [bare(one.name) isEqualToString:bare(title)]) return artistChoice(one, NO);   // "No Doubt", "Sin Bandera"
+    }
     return nil;
 }
 
@@ -363,7 +387,7 @@ static SGDJChoice *choose(SGDJRequest *request, NSArray<SGDJFound *> *found, NSA
     NSString *text = request.words;
     if (!text.length) return nil;
     BOOL like = request.like;
-    if (!request.artist && !request.album && !like && all(telling(text), moodWords())) return playlistChoice(text, found, mixes, 0.5);
+    if (!request.artist && !request.album && !like && (request.mood || all(telling(text), moodWords()))) return playlistChoice(text, found, mixes, 0.5);
 
     // "Work by Rihanna": the title before "by", the artist after it.
     NSString *title = after(@"^(.+?) by .+$", text), *by = after(@"^.+? by (.+)$", text);
@@ -415,7 +439,7 @@ NSString *SGDJNameSaid(NSArray<NSString *> *names, NSString *said) {
 
 SGDJChoice *SGDJBestToQueue(SGDJHearing *hearing) {
     SGDJRequest *request = hearing.request;
-    if (!request.like && !request.artist && !request.album && !all(telling(request.words), moodWords())) {
+    if (!request.like && !request.artist && !request.album && !request.mood && !all(telling(request.words), moodWords())) {
         SGDJFound *named;   // the first of the name
         for (SGDJFound *one in top(hearing.found)) {
             if (isA(one, @"playlist") || ![bare(SGLyricsBareTitle(one.name)) isEqualToString:bare(request.words)]) continue;
