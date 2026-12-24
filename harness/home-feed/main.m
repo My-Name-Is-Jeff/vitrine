@@ -71,6 +71,25 @@ int main(void) {
         same(@"a preview is not counted as an ad", counted == 1 ? mixed : nil, mixed);
         same(@"bytes that are no feed", SGStripFeed(home, [@"{\"a\":1}" dataUsingEncoding:NSUTF8StringEncoding], NO), nil);
         same(@"an empty reply", SGStripFeed(home, NSData.data, NO), nil);
+        // Titles name no ad; identifiers do. An item is its component's id, its URI and its title.
+        SGPBField *(^item)(NSString *, NSString *, NSString *) = ^(NSString *component, NSString *uri, NSString *title) {
+            return SGPBBytes(1, SGPBSerialize(@[SGPBBytes(1, SGPBSerialize(@[SGPBString(1, @"spotify:section:x")])),
+                SGPBBytes(3, SGPBSerialize(@[SGPBString(4, component), SGPBString(5, uri), SGPBString(6, title)]))]));
+        };
+        NSString *shelfCard = @"home-shelf-card-of-a-standard-size", *uri = @"spotify:album:4eLPsYPBmXABThSJ821sqY";
+        SGPBField *marquee = item(shelfCard, uri, @"Marquee Moon"), *offer = item(shelfCard, uri, @"Premium Offer Card");
+        SGPBField *longTitle = item(shelfCard, uri, @"Promoted to Heaven, Sponsored by the Devil");
+        same(@"an album named Marquee Moon stays", SGStripFeed(home, feed(@[marquee, shelf]), YES), nil);
+        same(@"a playlist named Premium Offer Card stays", SGStripFeed(home, feed(@[offer, shelf]), YES), nil);
+        same(@"a long title stays", SGStripFeed(home, feed(@[longTitle, shelf]), YES), nil);
+        same(@"an ad's component goes, whatever its title", SGStripFeed(home, feed(@[item(@"marquee-card", uri, @"New Music For You"), shelf]), YES), feed(@[shelf]));
+        same(@"a promotion's component goes", SGStripFeed(home, feed(@[item(@"premium-offer-card", uri, @"Go Further"), shelf]), YES), feed(@[shelf]));
+        // Tags 4 to 6 and lengths past 31 are printable bytes: this item's three strings make one run with spaces in it.
+        same(@"an ad's long id beside a long title goes", SGStripFeed(home, feed(@[item(@"home-sponsored-shelf-of-a-standard-size", uri,
+             @"New Music For You, Picked by Our Editors"), shelf]), YES), feed(@[shelf]));
+        same(@"a message Any names by type goes", SGStripFeed(home, feed(@[item(@"type.googleapis.com/spotify.home.MarqueeSection", uri, @"Hello There"), shelf]), YES),
+             feed(@[shelf]));
+        same(@"an ad's address inside other text goes", SGStripFeed(home, feed(@[item(shelfCard, uri, @"{\"to\": \"spotify:ad:1\"}"), shelf]), YES), feed(@[shelf]));
         previews = YES;
         same(@"previews switched on stay", SGStripFeed(home, mixed, NO), nil);
         same(@"and ads still go", SGStripFeed(home, feed(@[video, ad]), YES), feed(@[video]));
