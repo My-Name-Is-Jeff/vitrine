@@ -47,7 +47,7 @@ jobs:
   # written here: it compiles every user of the table, and only the All flags page would show nothing.
   build:
     if: github.event_name == 'pull_request'
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     env:
       THEOS: ${{ github.workspace }}/theos
     steps:
