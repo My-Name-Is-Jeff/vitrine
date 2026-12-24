@@ -141,7 +141,9 @@ Shared:
                   runtime signatures match. Checked by harness/radio-modes/; its README records device evidence.
     SponsorBlock/ skipping sponsored segments and filler in podcasts via the community API (sponsor.ajay.app),
                   observed through PlayerState.x and skipped via SPTPlayer/SGKaraokeSeek, with an undo toast
-                  (SGSponsorBlockToast.m) and category settings. Ported from EeveeSpotify Reincarnated (GPL-3.0).
+                  (SGSponsorBlockToast.m) and category settings. The server is asked once an episode and launch. Its answer is saved
+                  (SGCatalogStore.h, 30 days, per server and categories): the next play skips by it until the server has
+                  answered, and when it cannot be reached, so an episode started online skips offline too. Ported from EeveeSpotify Reincarnated (GPL-3.0).
                   Submit and vote (`spotifyglass.sponsorblock.contribute`, off) adds a SponsorBlock sheet to the
                   player's ⋯ menu for episodes and a vote button to the banner (SGSponsorBlockEditor.m): mark
                   start and end, check each edge, confirm, send. Marking is off while an ad or another episode
