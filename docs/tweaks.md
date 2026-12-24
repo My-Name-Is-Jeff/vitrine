@@ -994,7 +994,15 @@ Redesigned:
                   it, SGRHardTopEdge), AMOLED black (always on, SGRAmoled.x) and its own accent color (SGRAccent.x, stored
                   apart from the native look's). The playlist, album and artist pages take their field's color from the
                   cover's main color (checked on the Mac by harness/palette/), and come in whole: a black veil over the
-                  page until the cover has been read, at most SGRFieldHoldLimit (1 s), then faded away (SGRField.h)
+                  page until the cover has been read, at most SGRFieldHoldLimit (1 s), then faded away (SGRField.h).
+                  Those pages keep the color to the last song: a luminance of 0.08 at the top of the screen and 0.05 at its
+                  foot (0.04 at the top with Increase Contrast), and never black, a black cover's being a dark gray
+                  (SGRPageColorFor). Text under a title is SGRPageSecondary there, for 4.5:1. The player keeps its own limit
+                  From iOS 26 on their name shows in the bar by where the page's own title is, over 24pt and the same way
+                  down and up, on a shade in the page's color (SGRBarTitle.h, checked on the Mac by harness/bar-title/).
+                  Spotify's own name there is one of two: a label in HeaderNavigationBar (album), masked, and the
+                  navigation item's title (playlist, artist), which an empty title view stands in for
+                  (SGRBarTitleItem.x gives it back when Spotify 9.2.10 takes it away)
                   The whole app turns sideways with a phone when Landscape app on the Appearance page is on
                   (`spotifyglass.redesign.landscape`, off by default, read at launch; with it off nothing is hooked, and an
                   iPad, whose Spotify turns by itself, does not show the row). iOS asks two objects which way the app may
@@ -2264,6 +2272,12 @@ radius at 1.25 px a step on the 128 px cover), Saturation (0-250 %) and Brightne
 light that the luminance ceiling for the player's text, 0.07 or 0.04 with Increase Contrast, still caps); the
 card and the player follow each step at once through SGRFluidSettingsDidChangeNotification, the last three by
 blurring the cover again off the main thread, and Animated and Visualizer's Fluid with them,
+Lyrics line (on by default, next launch, PlayerLyricLine.x and SGRLyricLine.m: the line being sung between the artist and
+the progress bar, upright and sideways, from the lyrics page's lines and clock. A song with timed lyrics gets the room for
+its whole length, so nothing moves as lines come and go; Spotify's own preview under the cover is gone and the cover has
+its size back. The lyrics page's three dots stand there through a break of 7 s or more before a line, nothing after the
+last one. A mask over a line drawn once is moved by Core Animation on a clock laid against the song's, so nothing of
+the mod's runs between two lines; LyricLineTiming.m has when and how far, checked by harness/lyric-line/),
 Streaming quality (off by default, PlayerQuality.x: Low, Normal, High, Very High or Lossless between the two times, from `-[SPTPlaybackQuality bitrateLevelToString:]` of the player state; nothing for other values, on the AI DJ's player, or while Lossless files is on; harness/player-quality/),
 Show choruses (on by default, PlayerChorus.h lists its files: each chorus still ahead as a soft lighter stretch in the progress bar, and "Chorus" with two chevrons between the times, which goes to the next one and is gone once the last has begun; portrait, landscape, the AI DJ's player and the player styles; only for a song whose loaded lyrics name their parts, as Apple Music's TTML does (SGLyricsChoruses in Shared/Lyrics/LyricsChorus.m, kept with the lines as `c`), so nothing is asked for or guessed, and lyrics saved before this have none until they are fetched again; a light tap as the scrubber passes a chorus's start; the native look has none of it),
 and Mini player: Apple Music style (the tab bar's minimize on scroll), Device button (the now playing bar keeps
