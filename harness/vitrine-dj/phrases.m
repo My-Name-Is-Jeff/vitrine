@@ -97,12 +97,37 @@ int DJPhraseChecks(void) {
                                        @[@"fr", @"Non, je ne regrette rien d'Édith Piaf", @"Non, je ne regrette rien", @"Édith Piaf"], @[@"de", @"spiel Ohne dich von Rammstein", @"Ohne dich", @"Rammstein"], @[@"it", @"metti Senza una donna di Zucchero", @"Senza una donna", @"Zucchero"], @[@"ja", @"YOASOBIの夜に駆けるをかけて", @"夜に駆ける", @"YOASOBI"]]) {
         NSArray *found = @[act(one[3]), work(@"Another", one[3]), work(one[2], @"Someone Else"), work(one[2], one[3])];
         SGDJHearing *all = heard(one[1], @[one[0], @"en"], found);
-        SGDJChoice *titled = SGDJTitled(all.request.title, found) ?: SGDJBest(all, nil);
+        SGDJChoice *titled = (all.request.title ? SGDJTitled(all.request.title, found) : nil) ?: SGDJBest(all, nil);
         CHECK(titled.heard == SGDJHeardSong && [titled.name isEqualToString:one[2]], "a song with its artist after it is found in %s", one[0].UTF8String);
     }
     CHECK([SGDJBest(heard(@"あいみょんのマリーゴールドが聴きたい", @[@"ja"], @[act(@"あいみょん"), work(@"マリーゴールド", @"あいみょん")]), nil).name isEqualToString:@"マリーゴールド"], "and among what is found for the words");
     for (NSArray<NSString *> *one in @[@[@"es", @"canciones de Shakira y Karol G"], @[@"it", @"canzoni di Shakira e Karol G"], @[@"de", @"Songs von Shakira und Karol G"], @[@"fr", @"chansons de Shakira et Karol G"], @[@"ja", @"ShakiraとKarol Gの曲"]])
         CHECK(SGDJBest(heard(one[1], @[one[0]], @[act(@"Shakira"), act(@"Karol G")]), nil).sources.count == 2, "two artists are both played in %s", one[0].UTF8String);
+    // Titles and artists that begin like a request, as VitrineDJ.x looks for them.
+    SGDJChoice *(^plays)(NSString *, NSArray *, NSArray *) = ^SGDJChoice *(NSString *ask, NSArray *languages, NSArray *found) {
+        SGDJHearing *h = heard(ask, languages, found);
+        NSString *title = h.request.orTitle ?: h.request.title;
+        SGDJChoice *titled = title ? SGDJTitled(title, found) : nil;
+        return titled ?: h.request.without ? titled : h.request.queue ? SGDJBestToQueue(h) : SGDJBest(h, nil);
+    };
+    for (NSArray<NSString *> *one in @[@[@"A Thousand Miles", @"Vanessa Carlton"], @[@"A Sky Full of Stars", @"Coldplay"], @[@"Some Nights", @"fun."], @[@"More Than a Feeling", @"Boston"], @[@"Not Like Us", @"Kendrick Lamar"], @[@"Without Me", @"Eminem"], @[@"No Scrubs", @"TLC"], @[@"Like a Prayer", @"Madonna"],
+                                       @[@"Let's Dance", @"David Bowie"], @[@"Start Me Up", @"The Rolling Stones"], @[@"Right Now", @"Van Halen"], @[@"Play That Funky Music", @"Wild Cherry"], @[@"Play No Games", @"Big Sean"], @[@"Hello", @"Adele"]]) {
+        NSArray *found = @[list([one[0] stringByAppendingString:@" Radio Hits"]), act(@"Somebody"), work(one[0], one[1])];
+        NSMutableArray *missed = [NSMutableArray array];
+        for (NSString *form in @[@"%@", @"play %@", @"queue %@", @"please play %@", @"play %@ please", @"%@ by @", @"play %@ by @"]) {
+            NSString *ask = [[form stringByReplacingOccurrencesOfString:@"%@" withString:one[0]] stringByReplacingOccurrencesOfString:@"@" withString:one[1]];
+            if (![plays(ask, @[@"en"], found).name isEqualToString:one[0]]) [missed addObject:ask];
+        }
+        CHECK(!missed.count, "\"%s\" is found by its title (%s)", one[0].UTF8String, [missed componentsJoinedByString:@", "].UTF8String);
+    }
+    for (NSString *ask in @[@"No Doubt", @"play No Doubt", @"songs by No Doubt", @"play something by No Doubt", @"some music by No Doubt", @"songs like No Doubt"])
+        CHECK([plays(ask, @[@"en"], @[act(@"Doubt"), act(@"No Doubt")]).name isEqualToString:@"No Doubt"], "\"%s\" is about the artist", ask.UTF8String);
+    for (NSString *ask in @[@"no Drake", @"play no Drake", @"hip hop but no Drake", @"songs by Rihanna without Drake", @"songs like Rihanna but no Drake"])
+        CHECK([SGDJRead(ask).without isEqualToString:@"Drake"], "\"%s\" leaves Drake out", ask.UTF8String);
+    CHECK([plays(@"play jazz", @[@"en"], @[work(@"Jazz", @"Somebody"), list(@"Jazz Classics")]).sources isEqual:@[@"spotify:playlist:Jazz Classics"]], "a mood after \"play\" stays one");
+    for (NSArray<NSString *> *one in @[@[@"es", @"canciones de Sin Bandera", @"Sin Bandera"], @[@"es", @"pon algo de Nada Surf", @"Nada Surf"], @[@"pt", @"músicas do Sem Limites", @"Sem Limites"], @[@"fr", @"chansons de Sans Pression", @"Sans Pression"], @[@"de", @"Songs von Ohne Alles", @"Ohne Alles"], @[@"it", @"canzoni dei Senza Nome", @"Senza Nome"], @[@"ja", @"なしの曲をかけて", @"なし"],
+                                       @[@"es", @"pon Algo Contigo", @"Algo Contigo"], @[@"es", @"pon Más Que Nada", @"Más Que Nada"], @[@"es", @"Una Lady Como Tú", @"Una Lady Como Tú"], @[@"pt", @"toca Mais Uma Vez", @"Mais Uma Vez"], @[@"fr", @"mets Comme d'habitude", @"Comme d'habitude"], @[@"fr", @"mets Un peu plus près des étoiles", @"Un peu plus près des étoiles"], @[@"de", @"spiel Wie schön du bist", @"Wie schön du bist"], @[@"de", @"spiel Ein Kompliment", @"Ein Kompliment"], @[@"it", @"metti Una vita in vacanza", @"Una vita in vacanza"], @[@"it", @"metti Come mai", @"Come mai"], @[@"ja", @"もっと強くをかけて", @"もっと強く"]])
+        CHECK([plays(one[1], @[one[0], @"en"], @[act(@"Somebody"), act(one[2]), work(one[2], @"Somebody")]).name isEqualToString:one[2]], "\"%s\" is a name", one[1].UTF8String);
     CHECK([SGDJReadIn(@"Djavan, por favor", @[@"pt"]).words isEqualToString:@"Djavan"] && [SGDJReadIn(@"Oi Djavan", @[@"pt", @"en"]).words hasSuffix:@"Djavan"] && [SGDJReadIn(@"Hey Django", @[@"en"]).words isEqualToString:@"Hey Django"], "a name that begins with \"dj\" is whole");
     for (NSArray<NSString *> *one in @[@[@"Eazy E and Ice Cube", @"Eazy-E", @"Ice Cube"], @[@"Rodrigo y Gabriela and Gipsy Kings", @"Rodrigo y Gabriela", @"Gipsy Kings"]])
         CHECK(SGDJBest(heard(one[0], @[@"en"], @[act(one[1]), act(one[2])]), nil).sources.count == 2, "\"%s\" is two artists", one[0].UTF8String);

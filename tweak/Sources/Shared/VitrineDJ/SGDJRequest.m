@@ -195,11 +195,23 @@ SGDJRequest *SGDJRead(NSString *text) {
     NSString *whole = queued ?: text;   // "queue thank u, next" ends as a title does
     if (queued) text = after(@"^(.+?)" THEN @"+$", queued) ?: queued;
     if (queued && after(@"^(?:this|that)(?: (?:song|one|track))?(?: again)?$", text)) { request.again = YES; return request; }
+    // What comes after "play" can be a title with a word that is taken off here: "play Start Me Up".
+    NSString *played = after(@"^(?:(?:" TALK @"),? )*(?:play|put on|throw on|hear|listen to) (.+?)(?:,? (?:please|for me))?$", text);
     for (NSString *rest; (rest = after(@"^(?:hey |ok(?:ay)? )?(?:dj|please|(?:can|could|will|would) you|i(?:'d| would) (?:like|love)(?: to)?|i (?:want|wanna|need)(?: to)?|let'?s|hear|listen to|"
                                        @"give me|get me|play(?: me)?|put on|throw on|start|switch to|change (?:it )?to|make it|how about|what about)(?:,|\\b)\\s+", text)); ) text = rest;
     text = after(@"^(.+?),? (?:please|for me|now)$", text) ?: text;
 
-    if (![text isEqualToString:whole]) request.title = whole;
+    if (![text isEqualToString:whole]) request.title = [played isEqualToString:text] ? whole : played ?: whole;
+    NSString *title = played ?: whole;
+    // "Songs by No Doubt" leaves nobody out.
+    NSString *named = after(@"^(?:" SOME @" )*(?:by|from|like|similar to) ((?:no|not|without|less|minus) (?!.*\\b(?:no|not|without|except|less|minus)\\b).+)$", text);
+    if (named) {
+        request.like = after(@"^(?:" SOME @" )*(like|similar to) ", text) != nil;
+        request.artist = !request.like;
+        request.words = named;
+        request.title = title;
+        return request;
+    }
     text = [text stringByReplacingOccurrencesOfString:@"\\b(?:with(?:out| no)|no) (?:any )?(?:lyrics|words|vocals|singing)\\b" withString:@"instrumental" options:NSRegularExpressionSearch | NSCaseInsensitiveSearch range:NSMakeRange(0, text.length)];
 
     // Left out: "hip hop but no Drake", "no Drake".
@@ -207,7 +219,7 @@ SGDJRequest *SGDJRead(NSString *text) {
     NSString *without = after(@"\\b(?:no|not|without|except(?: for)?|less|minus)(?: more| any)?(?: (?:songs|music|anything|stuff))?(?: (?:by|from))? (.+)$", text);
     if (without.length) {
         request.without = without;
-        request.title = whole;
+        request.title = title;
         text = after(@"^(.*?),?(?: ?\\b(?:but|and|with|just))? ?\\b(?:no|not|without|except(?: for)?|less|minus)(?: more| any)? ", [text stringByAppendingString:@" "]) ?: text;
         if (!all(wordsIn(text), emptyWords()) && text.length) request.words = text;
         if (!request.words) return request;
@@ -245,7 +257,7 @@ SGDJRequest *SGDJRead(NSString *text) {
     NSString *by = after(@"^(?:" SOME @" )*(?:songs?|music|tracks?|something|anything|stuff|hits|more) (?:by|from) (?!the (?:\\d|movie|film|show))(.+)$", text);
     if (like.length) {
         request.like = YES;
-        request.title = whole;
+        request.title = title;
         text = after(@"^(.+?),? but .+$", like) ?: like;
         if (after(@"^(?:this|that)(?: (?:song|one|track|artist))?$", text)) { request.playing = YES; request.title = nil; return request; }
     } else if (by.length) {
@@ -253,6 +265,7 @@ SGDJRequest *SGDJRead(NSString *text) {
         text = by;
     } else if (after(@"^(?:some|a|more) ", text).length) {
         text = after(@"^(?:some|a|more) ", text);
+        request.title = title;   // "A Thousand Miles"
     }
     NSString *album = after(@"^(?:the )?album (.+)$", text);
     request.album = album != nil;
@@ -410,9 +423,10 @@ static BOOL credited(NSString *text, SGDJFound *work) {
 }
 
 SGDJChoice *SGDJTitled(NSString *title, NSArray<SGDJFound *> *found) {
-    for (SGDJFound *one in top(found)) {
-        if (isWork(one) && credited(title, one)) return workChoice(one, NO);
-        if (isWork(one) && [bare(SGLyricsBareTitle(one.name)) isEqualToString:bare(title)]) return workChoice(one, NO);
+    // The "play" that was taken off can be the title's: "Play No Games".
+    for (NSString *full in @[title, [@"play " stringByAppendingString:title]]) for (SGDJFound *one in top(found)) {
+        if (isWork(one) && credited(full, one)) return workChoice(one, NO);
+        if (isWork(one) && [bare(SGLyricsBareTitle(one.name)) isEqualToString:bare(full)]) return workChoice(one, NO);
         if (isA(one, @"artist") && [bare(one.name) isEqualToString:bare(title)]) return artistChoice(one, NO);   // "No Doubt", "Sin Bandera"
     }
     return nil;
