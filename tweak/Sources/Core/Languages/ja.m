@@ -2266,5 +2266,8 @@ const char *const SGLanguage_ja[] = {
     "Songs only", "曲のみ",
     "Stopped", "停止しました",
     "Failed", "失敗しました",
+    "Move earlier", "前へ移動",
+    "Move later", "後ろへ移動",
+    "To move a pinned item in Your Library, hold it until it lifts, then drag right away. The order stays on this device.", "ライブラリで固定した項目を移動するには、長押しして浮き上がったらすぐにドラッグします。並び順はこのデバイスにだけ保存されます。",
     0,
 };

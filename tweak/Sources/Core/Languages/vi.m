@@ -2266,5 +2266,8 @@ const char *const SGLanguage_vi[] = {
     "Songs only", "Chỉ bài hát",
     "Stopped", "Đã dừng",
     "Failed", "Không thành công",
+    "Move earlier", "Chuyển lên trước",
+    "Move later", "Chuyển ra sau",
+    "To move a pinned item in Your Library, hold it until it lifts, then drag right away. The order stays on this device.", "Để di chuyển một mục đã ghim trong Thư viện, giữ mục đó đến khi nó nhấc lên rồi kéo ngay. Thứ tự chỉ lưu trên thiết bị này.",
     0,
 };

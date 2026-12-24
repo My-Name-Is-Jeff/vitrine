@@ -2266,5 +2266,8 @@ const char *const SGLanguage_es[] = {
     "Songs only", "Solo canciones",
     "Stopped", "Detenido",
     "Failed", "Error",
+    "Move earlier", "Mover hacia el principio",
+    "Move later", "Mover hacia el final",
+    "To move a pinned item in Your Library, hold it until it lifts, then drag right away. The order stays on this device.", "Para mover un elemento fijado en Tu biblioteca, mantenlo pulsado hasta que se levante y arrástralo enseguida. El orden se queda en este dispositivo.",
     0,
 };

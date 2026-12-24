@@ -2266,5 +2266,8 @@ const char *const SGLanguage_de[] = {
     "Songs only", "Nur Songs",
     "Stopped", "Gestoppt",
     "Failed", "Fehlgeschlagen",
+    "Move earlier", "Nach vorne verschieben",
+    "Move later", "Nach hinten verschieben",
+    "To move a pinned item in Your Library, hold it until it lifts, then drag right away. The order stays on this device.", "Um ein angeheftetes Element in deiner Bibliothek zu verschieben, halte es gedrückt, bis es sich abhebt, und ziehe es dann sofort. Die Reihenfolge bleibt auf diesem Gerät.",
     0,
 };

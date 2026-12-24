@@ -2267,5 +2267,8 @@ const char *const SGLanguage_ru[] = {
     "Songs only", "Только треки",
     "Stopped", "Остановлено",
     "Failed", "Ошибка",
+    "Move earlier", "Переместить ближе к началу",
+    "Move later", "Переместить ближе к концу",
+    "To move a pinned item in Your Library, hold it until it lifts, then drag right away. The order stays on this device.", "Чтобы переместить закреплённый элемент в медиатеке, удерживайте его, пока он не приподнимется, и сразу перетащите. Порядок хранится на этом устройстве.",
     0,
 };

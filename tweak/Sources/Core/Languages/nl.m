@@ -2266,5 +2266,8 @@ const char *const SGLanguage_nl[] = {
     "Songs only", "Alleen nummers",
     "Stopped", "Gestopt",
     "Failed", "Mislukt",
+    "Move earlier", "Naar voren verplaatsen",
+    "Move later", "Naar achteren verplaatsen",
+    "To move a pinned item in Your Library, hold it until it lifts, then drag right away. The order stays on this device.", "Om een vastgemaakt item in Je bibliotheek te verplaatsen, houd je het ingedrukt tot het loskomt en sleep je het meteen. De volgorde blijft op dit apparaat.",
     0,
 };
