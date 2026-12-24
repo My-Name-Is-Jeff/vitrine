@@ -223,6 +223,12 @@ static void answered(SPTPlayerState *state, SGMoment *after, CFTimeInterval now,
 }
 
 - (void)accountChanged {
+    // The first account of a launch is the one whose song Spotify came back with: nothing of another's to forget.
+    static BOOL known;
+    if (!known) {
+        known = YES;
+        return;
+    }
     withdraw();
     sLast = sBefore = nil;
     sContinues = nil;

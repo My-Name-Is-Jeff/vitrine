@@ -12,7 +12,9 @@ static void take(NSString *account) {
     dispatch_async(dispatch_get_main_queue(), ^{
         NSString *before = sAccount;
         sAccount = account;
-        if (before && ![before isEqualToString:account]) [NSNotificationCenter.defaultCenter postNotificationName:SGAccountChanged object:nil];
+        if (before == account || [before isEqualToString:account]) return;
+        SGLog(account ? @"account: Spotify said which one is signed in" : @"account: signed out");
+        [NSNotificationCenter.defaultCenter postNotificationName:SGAccountChanged object:nil];
     });
 }
 
