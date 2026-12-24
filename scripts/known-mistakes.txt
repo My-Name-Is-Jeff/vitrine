@@ -10,7 +10,6 @@ english Redesigned/Album/AlbumHeader.x Choose picture | Choose picture | Choose 
 english Redesigned/ContextMenu/ContextMenu.x Loading options… | More | More | Back | Spotify's options did not load | Create
 english Redesigned/ContextMenu/ContextMenuNative26.x More | More | Back | Spotify's options did not load
 english Redesigned/ContextMenu/SGRDropdownButtons.x Menu
-english Redesigned/Home/HomeHeader.x Devices | Show all · %@ | Show all
 english Redesigned/Kit/SGRActionRow.m Back
 english Redesigned/Lyrics/SGRKaraokeView.m Meaning from the artist | Translating | Hide Pronunciation | Show Pronunciation | Hide Translation | Show Translation | Date unknown | Delete This Translation | Translated by | Cancel | Open Settings | Open Settings | Dismiss
 english Redesigned/Lyrics/SGRSingButton.m Turns the vocals down | Cancel | Vocals
