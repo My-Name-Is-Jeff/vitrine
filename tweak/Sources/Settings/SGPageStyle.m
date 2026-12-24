@@ -284,7 +284,7 @@ UIImage *SGTileImage(NSString *symbol) {
 }
 
 UIImageView *SGChevronView(void) {
-    UIImageView *view = SGSymbolView(@"chevron.right", 13, UIImageSymbolWeightSemibold, 16);
+    UIImageView *view = SGSymbolView(@"chevron.forward", 13, UIImageSymbolWeightSemibold, 16);
     // The dark appearance's tertiary label, whatever appearance the view inherits.
     view.tintColor = [UIColor colorWithRed:0xEB / 255.0 green:0xEB / 255.0 blue:0xF5 / 255.0 alpha:UIAccessibilityDarkerSystemColorsEnabled() ? 0.55 : 0.3];
     return view;

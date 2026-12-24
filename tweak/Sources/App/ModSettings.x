@@ -584,7 +584,12 @@ static void placeRow(UICollectionView *list, SGModSettingsRow *row) {
     row.hidden = !row.drawer && list.contentSize.height <= 0;
     CGFloat height = row.height;
     CGFloat foot = row.drawer ? 0 : settingsRowFoot(list, row, height);
-    row.frame = CGRectMake(0, foot - height, list.bounds.size.width, height);
+    // Right to left, UIKit turns the list over sideways and each cell back. The row is no cell, and turns itself back.
+    UIView *page = list.superview;
+    BOOL over = [list convertPoint:CGPointMake(1, 0) toView:page].x < [list convertPoint:CGPointZero toView:page].x;
+    row.transform = CGAffineTransformMakeScale(over ? -1 : 1, 1);
+    row.bounds = CGRectMake(0, 0, list.bounds.size.width, height);
+    row.center = CGPointMake(list.bounds.size.width / 2, foot - height / 2);
 
     UIEdgeInsets inset = list.contentInset;
     NSValue *applied = objc_getAssociatedObject(list, &kInsetKey);
