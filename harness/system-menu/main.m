@@ -107,10 +107,11 @@ void SGRPlayerMenuSetBackground(NSInteger kind) { sg_background = kind; SGPlayer
 static NSString *const kEpisode = @"spotify:episode:harness";
 static BOOL chapterRun(void) { return is(@"chapters") || is(@"nochapters"); }
 @interface SGHarnessTrack : NSObject
-@property (nonatomic, readonly) NSString *URI;
+@property (nonatomic, readonly) NSString *URI, *trackTitle;
 @end
 @implementation SGHarnessTrack
 - (NSString *)URI { return kEpisode; }
+- (NSString *)trackTitle { return nil; }
 @end
 @interface SGHarnessState : NSObject
 @property (nonatomic, readonly) SGHarnessTrack *track;
