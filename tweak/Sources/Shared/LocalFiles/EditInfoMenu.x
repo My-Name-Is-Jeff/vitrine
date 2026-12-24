@@ -270,6 +270,7 @@ static NSString *trimmed(NSString *text) {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Not an image" message:@"Pick a JPEG, PNG or HEIC file."
                                                             preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+    SGPresentDark(alert);
     [self presentViewController:alert animated:YES completion:nil];
 }
 
@@ -299,6 +300,7 @@ static NSString *trimmed(NSString *text) {
     }]];
     [sheet addAction:[UIAlertAction actionWithTitle:@"Keep editing" style:UIAlertActionStyleCancel handler:nil]];
     sheet.popoverPresentationController.barButtonItem = self.navigationItem.leftBarButtonItem;
+    SGPresentDark(sheet);
     [self presentViewController:sheet animated:YES completion:nil];
 }
 

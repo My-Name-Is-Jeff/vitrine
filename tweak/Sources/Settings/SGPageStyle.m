@@ -402,6 +402,7 @@ BOOL SGIsAlertController(UIViewController *controller) {
 @end
 
 void SGPresentAfterMenu(UIViewController *controller) {
+    SGPresentDark(controller);
     __block int tries = 0;
     __block void (^present)(void);
     present = ^{
@@ -429,7 +430,6 @@ void SGPresentPopover(UIViewController *panel, UIView *from) {
     popover.permittedArrowDirections = sideways ? UIPopoverArrowDirectionLeft | UIPopoverArrowDirectionRight
                                                 : UIPopoverArrowDirectionUp | UIPopoverArrowDirectionDown;
     popover.delegate = style;
-    SGPresentDark(panel);
     SGPresentAfterMenu(panel);
 }
 
@@ -455,7 +455,12 @@ void SGOfferRestart(NSString *message) {
 void SGShowNotice(UIViewController *owner, NSString *title, NSString *message) {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:SGL(@"OK") style:UIAlertActionStyleCancel handler:nil]];
-    SGPresentDark(alert);
     UIViewController *presenter = owner ?: SGTopController();
+    // A picker that has just handed over its pick is still on the owner, which UIKit then presents nothing over.
+    if (presenter.presentedViewController) {
+        SGPresentAfterMenu(alert);
+        return;
+    }
+    SGPresentDark(alert);
     [presenter presentViewController:alert animated:YES completion:nil];
 }

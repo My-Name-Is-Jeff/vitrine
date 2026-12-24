@@ -2,7 +2,8 @@
 # Fails on the AGENTS.md traps a script can see in the source, so they are caught before a build rather
 # than on a phone: an observer that waits for the main queue on a notification other threads post (Spotify
 # hangs at launch), a repeating timer with no tolerance, alloc/init through objc_msgSend left to ARC
-# (over-release), and a display link capped at 60 Hz (it drags the player's 120 Hz transitions down with it).
+# (over-release), a display link capped at 60 Hz (it drags the player's 120 Hz transitions down with it), and one of
+# the mod's own screens presented without SGPresentDark (its glass goes light in light mode).
 # A legitimate exception carries a comment on the line before the statement, in the form each message gives,
 # saying why. Diagnostics/ is left out: its code runs only in builds made for debugging. Run from
 # tweak/Makefile before every build.
@@ -16,6 +17,9 @@ files() {
 }
 
 hits=$(files -exec awk '
+    # 5 below does not read Shared/Sing yet: SGSingCard.m has one line to change while feat/sing-cache is open.
+    # Take this out with it.
+    BEGIN { later = "^Shared/Sing/" }
     function out(line, message) { printf "%s:%d: %s\n", file, line, message }
     function allowed(before, form) { return before ~ ("^[ \t]*//[ \t]*" form) }
     # The arguments of the call that starts at the first "(" after "at" in text, split at its top-level commas.
@@ -61,7 +65,8 @@ hits=$(files -exec awk '
         if (file != "") { flushTimers(0); flushAllocs(0) }
         for (i in initsel) delete initsel[i]
         file = FILENAME; sub(/^\.\//, "", file)
-        prev = ""; observing = 0; timing = 0; leeway = 0
+        prev = ""; observing = 0; timing = 0; leeway = 0; signing = 0; signature = ""
+        split("", dark); split("", system_)
     }
     {
         code = $0
@@ -147,6 +152,38 @@ hits=$(files -exec awk '
         if (index(code, "CFBridgingRelease")) for (i in aline) delete aline[i]
         flushAllocs(/^}/ ? 0 : 1)
         if (/^}/) for (i in initsel) delete initsel[i]
+    }
+
+    # The signature of the function a line is in: a controller or an error handed to it is named there.
+    /^[-+A-Za-z_]/ && !signing { signing = 1; signature = "" }
+    signing {
+        signature = signature " " code
+        if (code ~ /[{;][ \t]*$/) signing = 0
+    }
+
+    # 5. A sheet or an alert takes the system appearance unless SGPresentDark sets its presentation too. A controller
+    # that came in as an argument is its caller\047s to set, and the system\047s own pickers and share sheet are left as they are.
+    match(code, /SGPresentDark\([A-Za-z_][A-Za-z0-9_]*\)/) { dark[substr(code, RSTART + 14, RLENGTH - 15)] = 1 }
+    code ~ /(UIDocumentPicker|UIImagePicker|PHPicker|UIActivity)[A-Za-z]*Controller[ \t]*\*[ \t]*[A-Za-z_]/ {
+        name = code
+        sub(/^.*(UIDocumentPicker|UIImagePicker|PHPicker|UIActivity)[A-Za-z]*Controller[ \t]*\*[ \t]*/, "", name)
+        sub(/[^A-Za-z0-9_].*/, "", name)
+        system_[name] = 1
+    }
+    code ~ /^[ \t]*[A-Za-z_][A-Za-z0-9_]*[ \t]*=[ \t]*[A-Za-z_][A-Za-z0-9_]*;/ {
+        name = code; gsub(/[ \t;]/, "", name); split(name, part, "=")
+        if (part[2] in system_) system_[part[1]] = 1
+    }
+    !signing && match(code, /[ \t]presentViewController:[ \t]*[^ \t]+/) {
+        name = substr(code, RSTART, RLENGTH)
+        sub(/^.*:[ \t]*/, "", name)
+        if (file !~ later && !(name in dark) && !(name in system_) && signature !~ ("[^A-Za-z0-9_]" name "[^A-Za-z0-9_]"))
+            out(FNR, "a screen of the mod goes light in light mode: call SGPresentDark(" \
+                (name ~ /^[A-Za-z_][A-Za-z0-9_]*$/ ? name : "...") ") (Core/SGGlass.h) before it is presented")
+    }
+
+    {
+        if (/^}/) { split("", dark); split("", system_) }
         prev = $0
     }
     END { flushTimers(0); flushAllocs(0) }
@@ -199,4 +236,4 @@ if [ -n "$hits" ]; then
     echo "$hits" >&2
     exit 1
 fi
-echo "traps: no main-queue observer of another thread's notification, untolerated repeating timer, alloc/init left to ARC or 60 Hz display link"
+echo "traps: no main-queue observer of another thread's notification, untolerated repeating timer, alloc/init left to ARC, 60 Hz display link or screen presented without SGPresentDark"
