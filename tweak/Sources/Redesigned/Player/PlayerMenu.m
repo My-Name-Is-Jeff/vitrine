@@ -530,6 +530,47 @@ static NSString *sleepTimerSummary(SGSleepTimerMode mode, SPTSleepTimer *native,
     return SGL(@"Off");
 }
 
+static UIAction *endOfChapterAction(void) {
+    UIAction *action = [UIAction actionWithTitle:SGL(@"End of Chapter") image:symbol(@"bookmark") identifier:nil
+                                         handler:^(__unused UIAction *picked) {
+        clearSpotifyNativeSleepTimerIfAny();
+        SGSetSleepTimer(SGSleepTimerEndOfChapter, 0);
+    }];
+    if (SGSleepTimerCurrentMode() == SGSleepTimerEndOfChapter) action.state = UIMenuElementStateOn;
+    return action;
+}
+
+// How long the submenu waits for Spotify to say whether the episode has chapters.
+static const NSTimeInterval kChaptersWait = 5;
+
+// End of Chapter for an episode whose chapters were asked for as this menu opened: the menu's loading row until the
+// answer, then the row, or none.
+static UIMenuElement *awaitedEndOfChapter(NSString *episode) {
+    return [UIDeferredMenuElement elementWithUncachedProvider:^(void (^completion)(NSArray<UIMenuElement *> *)) {
+        __block id loaded;
+        __block BOOL answered = NO;
+        void (^answer)(void) = ^{
+            if (answered) return;
+            answered = YES;
+            if (loaded) [NSNotificationCenter.defaultCenter removeObserver:loaded];
+            loaded = nil;
+            SPTPlayerState *state = activePlayerState();
+            BOOL playing = [SGURIString(state.track.URI) isEqualToString:episode];
+            completion(playing && SGPodcastChapterAt(state, positionMsForState(state)) ? @[endOfChapterAction()] : @[]);
+        };
+        if (SGPodcastChaptersForURI(episode) || SGPodcastChaptersFailedForURI(episode)) {
+            answer();
+            return;
+        }
+        // Posted on the main thread.
+        loaded = [NSNotificationCenter.defaultCenter addObserverForName:SGPodcastChaptersDidLoadNotification object:nil queue:nil
+                                                             usingBlock:^(NSNotification *note) {
+            if ([note.object isEqual:episode]) answer();
+        }];
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kChaptersWait * NSEC_PER_SEC)), dispatch_get_main_queue(), answer);
+    }];
+}
+
 static UIMenu *sleepTimerMenu(void) {
     SGSleepTimerMode modMode = SGSleepTimerCurrentMode();
     SPTPlayerState *state = activePlayerState();
@@ -576,17 +617,9 @@ static UIMenu *sleepTimerMenu(void) {
     if (isEpisode) {
         if (!SGPodcastChaptersForURI(trackURI)) SGPodcastChaptersPrefetch(trackURI);
         if (SGPodcastChapterAt(state, positionMsForState(state)) || (modMode == SGSleepTimerEndOfChapter && !SGPodcastChaptersFailedForURI(trackURI))) {
-            UIAction *endChapter = [UIAction actionWithTitle:SGL(@"End of Chapter")
-                                                       image:symbol(@"bookmark")
-                                                  identifier:nil
-                                                     handler:^(__unused UIAction *action) {
-                clearSpotifyNativeSleepTimerIfAny();
-                SGSetSleepTimer(SGSleepTimerEndOfChapter, 0);
-            }];
-            if (modMode == SGSleepTimerEndOfChapter) {
-                endChapter.state = UIMenuElementStateOn;
-            }
-            [endChildren addObject:endChapter];
+            [endChildren addObject:endOfChapterAction()];
+        } else if (!SGPodcastChaptersForURI(trackURI) && !SGPodcastChaptersFailedForURI(trackURI)) {
+            [endChildren addObject:awaitedEndOfChapter(trackURI)];
         }
     }
 
