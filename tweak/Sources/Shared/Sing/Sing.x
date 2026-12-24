@@ -1419,6 +1419,11 @@ static void logKept(SGSingEngineStats stats) {
 static void forgetSongs(void) {
     sg_songs = [NSMutableDictionary dictionary];
     sg_opening = [NSMutableSet set];
+    // What is kept next begins a stretch of its own: the engine carries a playing's stretch on by its serial, and it was in the
+    // file of before.
+    sg_before.serial = ++sg_serials;
+    sg_playing.serial = ++sg_serials;
+    sg_following.serial = ++sg_serials;
 }
 
 // Tells the engine which songs play and where in them, and opens what is kept of them. Main thread.
