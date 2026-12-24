@@ -1356,7 +1356,8 @@ Redesigned:
                   Animated covers on Home and Search (Kit/SGRRestingCovers.h, off until switched on, its row on the Albums
                   page) moves the albums' covers, one at a time and once through, when Home has been still for a second:
                   at most two a rest, the largest first, none it has shown again before the app has been in the
-                  background, looked up over Wi-Fi only. What album a card shows is read from Spotify's model of it
+                  background, looked up over Wi-Fi only; an album with no answer goes behind the others
+                  (harness/resting-covers/). What album a card shows is read from Spotify's model of it
                   (HomeCardAlbum.swift)
     Search/       the Browse page decluttered to its category cards (an allow list of the list's cells: the watch feed
                   carousels and promos collapse, and the cards move up by the spacing they leave), the header the way Home
