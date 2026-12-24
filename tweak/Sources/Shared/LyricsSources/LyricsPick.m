@@ -170,6 +170,8 @@ void SGLyricsChooseSource(NSString *trackID, NSString *key) {
     sg_chosen[trackID] = key;
     SGLog(@"lyrics: %@ picked for %@, %lu lines", key, trackID, (unsigned long)lyrics.karaokeLines.count);
     SGLyricsKeepChosen(trackID, lyrics);
+    // A pick is not saved, and after a restart the file would still say that no source has the song.
+    SGLyricsCacheDropNone(trackID);
     SGLyricsShow(trackID, lyrics.provider, lyrics.karaokeLines);
     SGLyricsFillWords(trackID, lyrics, SGLyricsQueryFor(trackID), nil);
 }
