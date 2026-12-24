@@ -56,8 +56,10 @@
 #import <AudioToolbox/AudioToolbox.h>
 #import <AVFoundation/AVFoundation.h>
 #import <CoreML/CoreML.h>
+#import <libproc.h>
 #import <pthread.h>
 #import <stdatomic.h>
+#import <sys/resource.h>
 #import "Shared/Sing/SGSingLoader.h"
 #import "Shared/Sing/SGSingSeparator.h"
 #import "Shared/Sing/SGSingEngine.h"
@@ -2251,13 +2253,84 @@ static int runAgain(NSString *songPath, NSString *dir) {
     return sg_failures ? 1 : 0;
 }
 
+#pragma mark - what it costs
+
+typedef struct { double windows, switches, cpu; } Cost;   // a minute's model runs, the process's thread switches a second and its CPU time in ms a second
+
+static void spent(uint64_t *switches, double *cpu) {
+    struct proc_taskinfo info = {0};
+    proc_pidinfo(getpid(), PROC_PIDTASKINFO, 0, &info, sizeof info);
+    struct rusage usage;
+    getrusage(RUSAGE_SELF, &usage);
+    *switches = (uint64_t)info.pti_csw;
+    *cpu = usage.ru_utime.tv_sec + usage.ru_stime.tv_sec + (usage.ru_utime.tv_usec + usage.ru_stime.tv_usec) / 1e6;
+}
+
+// `seconds` of `song` through the engine after 8 s for the lead to fill, as `script` has it. No separator for the engine off.
+static Cost costOf(Audio song, SGSingSeparator *separator, double seconds, void (^script)(SGSingEngine *engine, double at)) {
+    SGSingEngine *engine = SGSingEngineCreate();
+    SGSingEngineSetSeparator(engine, separator);
+    SGSingEngineSetLevel(engine, 0);
+    SGSingEngineSetOn(engine, separator != nil);
+    Source source = {song, 0};
+    __block uint64_t switches = 0;
+    __block double cpu = 0;
+    __block unsigned long long windows = 0;
+    __block bool began = false;
+    play(engine, song, &source, 1024, 8 + seconds, ^(double at) {
+        if (script) script(engine, at);
+        if (at < 8 || began) return;
+        began = true;
+        windows = SGSingEngineReadStats(engine).windows;
+        spent(&switches, &cpu);
+    });
+    uint64_t switchesNow;
+    double cpuNow;
+    spent(&switchesNow, &cpuNow);
+    Cost cost = {(SGSingEngineReadStats(engine).windows - windows) * 60 / seconds, (switchesNow - switches) / seconds, (cpuNow - cpu) * 1000 / seconds};
+    SGSingEngineDestroy(engine);
+    return cost;
+}
+
+// The worker sleeps until the sound for its next window is in: looking for it a hundred times a second woke the processor
+// as often, all the time Karaoke was on.
+static void checkWakes(void) {
+    Audio song = melody(30, kSGSingRate, 7);
+    double least = INFINITY, windows = 0;
+    // A busy Mac switches threads of its own accord: the least of three.
+    for (int i = 0; i < 3 && !(least < 60); i++) {
+        Cost off = costOf(song, nil, 7, nil), on = costOf(song, bandSeparator(false), 7, nil);
+        least = fmin(least, on.switches - off.switches);
+        windows = on.windows;
+    }
+    CHECK(windows > 25 && least < 60, "separating, the threads switch %.0f times a second more than with the engine off (%.0f model runs a minute)", least, windows);
+}
+
+// `sing cost`: the model runs a minute, and what the engine takes beside them, with a stand-in that takes no time as the model.
+static void printCosts(void) {
+    Audio song = melody(60, kSGSingRate, 7), silence = makeAudio(song.frames);
+    double seconds = 21;   // twelve windows
+    Cost off = costOf(song, nil, seconds, nil);
+    void (^print)(const char *, Cost) = ^(const char *name, Cost cost) {
+        printf("%-44s %5.1f model runs a minute, %6.1f thread switches and %6.2f ms of CPU a second more than off\n", name, cost.windows, cost.switches - off.switches, cost.cpu - off.cpu);
+    };
+    printf("off, the render alone: %.1f thread switches and %.2f ms of CPU a second\n", off.switches, off.cpu);
+    print("a song", costOf(song, bandSeparator(false), seconds, nil));
+    print("a song, the drums and the bass too", costOf(song, bandSeparator(true), seconds, nil));
+    print("silence", costOf(silence, bandSeparator(false), seconds, nil));
+    print("a break, rested through", costOf(song, bandSeparator(false), seconds, ^(SGSingEngine *engine, double at) { SGSingEngineSetBreak(engine, 0.01, 60 - at); }));
+    print("the vocals as sung (held)", costOf(song, bandSeparator(false), seconds, ^(SGSingEngine *engine, double at) { SGSingEngineSetPaused(engine, at > 6); }));
+    print("held from the start, no lead", costOf(song, bandSeparator(false), seconds, ^(SGSingEngine *engine, double at) { SGSingEngineSetPaused(engine, true); }));
+    print("switched off, the lead still held", costOf(song, bandSeparator(false), seconds, ^(SGSingEngine *engine, double at) { if (at > 6) SGSingEngineSetOn(engine, false); }));
+}
+
 static const struct { const char *name; void (*run)(void); } sg_modelless[] = {
     {"hold", checkHold}, {"cap", checkCap}, {"rate", checkRate}, {"starved", checkStarved}, {"boundary", checkBoundary},
     {"placing", checkSpatial}, {"front", checkFront}, {"instruments", checkInstruments44}, {"instruments48", checkInstruments48}, {"stage", checkStage44}, {"stage48", checkStage48}, {"start", checkStarts}, {"break", checkBreak},
     {"behind", checkFallingBehind}, {"heat", checkHeat}, {"nan", checkNaN}, {"loading", checkFasterCopyLoading}, {"loadfails", checkFasterCopyFailing},
     {"faults", checkNeuralFaults}, {"models", checkCombined}, {"combined", checkCombined44}, {"combined48", checkCombined48}, {"both", checkCombinedBehind},
     {"stft", checkSTFT},
-    {"store", checkStore}, {"kept", checkKept}, {"kept-seek", checkKeptSeek}, {"kept-next", checkKeptNext}, {"kept-48", checkKept48}, {"kept-quiet", checkKeptQuiet}, {"kept-races", checkKeptRaces},
+    {"store", checkStore}, {"kept", checkKept}, {"kept-seek", checkKeptSeek}, {"kept-next", checkKeptNext}, {"kept-48", checkKept48}, {"kept-quiet", checkKeptQuiet}, {"kept-races", checkKeptRaces}, {"wakes", checkWakes},
 };
 enum { kModelless = sizeof sg_modelless / sizeof *sg_modelless };
 
@@ -2273,6 +2346,10 @@ int main(int argc, char **argv) {
             else if (all || !strcmp(argv[1], sg_modelless[i].name)) sg_modelless[i].run(), ran++;
         }
         if (names) return 0;
+        if (argc == 2 && !strcmp(argv[1], "cost")) {
+            printCosts();
+            return 0;
+        }
         if (ran) {
             printf("%s\n", sg_failures ? "FAILED" : "all passed");
             return sg_failures ? 1 : 0;
