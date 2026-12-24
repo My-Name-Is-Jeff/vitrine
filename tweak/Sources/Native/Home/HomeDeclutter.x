@@ -67,16 +67,53 @@ static NSString *hiddenKeyFor(UICollectionViewCell *cell) {
 }
 %end
 
+static __weak UIView *sg_pills;
+
+// A pill can carry a moving picture (Wrapped's, each December), which Rive draws 60 times a second under a hidden view
+// too.
+@protocol SGRivePlayer
+- (void)pause;
+@end
+@protocol SGRivePicture
+- (id<SGRivePlayer>)playerDelegate;
+- (void)setPaused:(BOOL)paused;   // MTKView's own ticks
+@end
+
+static void restPills(void) {
+    if (!sg_pills.hidden) return;
+    Class picture = NSClassFromString(@"RiveRuntime.RiveView");
+    SGForEachView(sg_pills, ^(UIView *v) {
+        if (![v isKindOfClass:picture]) return;
+        [((id<SGRivePicture>)v).playerDelegate pause];
+        [(id<SGRivePicture>)v setPaused:YES];
+    });
+}
+
 %hook _TtC14Home_PillUIKit14PillScrollView
 - (void)didMoveToWindow {
     %orig;
-    if (SGHidden(SGHideHomePills)) ((UIView *)self).hidden = YES;
+    if (!SGHidden(SGHideHomePills)) return;
+    sg_pills = (UIView *)self;
+    sg_pills.hidden = YES;
+    restPills();
 }
+%end
+
+// 9.1.90 has no Rive.
+%group SGHomeMovingPills
+%hook _TtC11RiveRuntime13RiveViewModel
+- (void)playerWithPlayedWithModel:(id)model {
+    %orig;
+    // Rive reports a start from inside it.
+    dispatch_async(dispatch_get_main_queue(), ^{ restPills(); });
+}
+%end
 %end
 
 %ctor {
     if (!SGNativeUI()) return;
     %init;
+    if (objc_getClass("_TtC11RiveRuntime13RiveViewModel")) %init(SGHomeMovingPills);
     SGRequireClasses(@[
         @"_TtC12Element_List18CollectionViewCell",
         @"_TtC14Home_PillUIKit14PillScrollView",
