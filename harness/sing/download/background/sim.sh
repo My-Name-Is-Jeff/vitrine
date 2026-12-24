@@ -36,8 +36,8 @@ cat "$LOG"; cat "$OUT/requests"
 failed=0
 check() { if eval "$2"; then echo "PASS $1"; else echo "FAIL $1"; failed=1; fi; }
 check "iOS starts the app in the background with news of the download" 'grep -A9 "left at" "$LOG" | grep -q "launched in the background"'
-check "it is told once the first model is in and the second one's request is made" 'grep -q "done: one in, two missing, downloading" "$LOG"'
-check "and again once both are in" 'grep -q "done: one in, two in, nothing running" "$LOG"'
+check "it is told once, with both models in" '[ "$(grep -c "told iOS" "$LOG")" -eq 1 ]'
+check "and nothing left running" 'grep -q "done: one in, two in, nothing running" "$LOG"'
 check "each file is asked for once" '[ "$(cut -d" " -f1 "$OUT/requests" | sort | uniq -d | wc -l)" -eq 0 ] && [ "$(wc -l < "$OUT/requests")" -eq 3 ]'
 check "another session's events are answered" 'grep -q "another session" "$LOG"'
 [ $failed = 0 ] && echo "all passed" || { echo FAILED; exit 1; }

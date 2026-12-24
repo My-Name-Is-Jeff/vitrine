@@ -39,8 +39,8 @@ begin "closed, and opened again while the file comes in"
 run leave 0.3 0; sleep 1; run open 0.3; sleep 0.3
 asked one/weights/big 1
 
-begin "closed, and started by iOS as each model is in"
-run leave 0.3; sleep 7; run events 1; sleep 3; run open 0
+begin "closed, and started by iOS once both models are in"
+run leave 0.3; sleep 9; run events 1; sleep 0.3
 asked one/weights/big 1; asked two/big 1
 
 begin "opened by the listener after the file is in, iOS not having started the app"

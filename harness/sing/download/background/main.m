@@ -64,29 +64,25 @@ int main(int argc, char **argv) {
             runUntil(^BOOL { return !store().downloading; }, 90);
             CHECK(store().url && !store().error, @"and it comes in, checked (%@)", store().error ?: @"no error");
             CHECK(!exists(@"downloading.plist"), @"with nothing left to pick up");
+            CHECK(!store().overCellular, @"and the leave to use cellular, given in another launch, over with it");
         } else if ([mode isEqualToString:@"events"]) {
-            // Started by iOS as the first model's request is done, and the second model's then.
+            // Started by iOS once both models are in.
             NSString *identifier = [NSString stringWithFormat:@"%@.vitrine.Background.any", NSBundle.mainBundle.bundleIdentifier];
             CHECK(!SGModelBackgroundEvents(@"com.spotify.something", ^{}), @"another session's events are not taken");
             __block int told = 0;
-            __block BOOL firstIn = NO, secondAsked = NO;
+            __block BOOL bothIn = NO;
             CHECK(SGModelBackgroundEvents(identifier, ^{
                 told++;
-                firstIn = exists(@"one/weights/big");
-                secondAsked = store().downloading || exists(@"two/big");
+                bothIn = exists(@"one/weights/big") && exists(@"two/big") && !store().downloading;
             }), @"the store's own are");
-            // iOS says so once every end is told; macOS does not, so it is said here, as the second model's request is made.
-            runUntil(^BOOL { return number ? exists(@"one/weights/big") : NO; }, number ? 30 : 1);
+            // iOS says so once every end is told; macOS does not, so it is said here.
+            runUntil(^BOOL { return number && !store().downloading; }, number ? 30 : 1);
             NSURLSession *session = [[store() sessionOverCellular:YES] session];
             [(id<NSURLSessionDelegate>)session.delegate URLSessionDidFinishEventsForBackgroundURLSession:session];
             runUntil(^BOOL { return told > 0; }, 5);
             CHECK(told == 1, @"iOS is told once that they are handled (%d)", told);
-            if (number) CHECK(firstIn && secondAsked, @"with the first model in place and the second one's request made");
+            if (number) CHECK(bothIn && store().urls.count == 2, @"with both models in place (%@)", store().error ?: @"no error");
             else CHECK(!store().downloading, @"with no download to pick up");
-            if (number) {
-                [defaults synchronize];
-                _exit(failures);
-            }
         } else if ([mode isEqualToString:@"stop"]) {
             SGModelCarryOn();
             runUntil(^BOOL { return store().progress >= number; }, 60);
@@ -101,7 +97,7 @@ int main(int argc, char **argv) {
             runUntil(^BOOL { return !store().downloading; }, 90);
             CHECK(store().url && !store().error, @"and carries on when asked (%@)", store().error ?: @"no error");
         } else if ([mode isEqualToString:@"between"]) {
-            // Closed with the first model just in place and the second not asked for.
+            // Closed with the first model in place, and the second one's request gone.
             NSFileManager *files = NSFileManager.defaultManager;
             NSURL *one = [store().folder URLByAppendingPathComponent:@"one"];
             [files createDirectoryAtURL:[one URLByAppendingPathComponent:@"weights"] withIntermediateDirectories:YES attributes:nil error:nil];
@@ -110,7 +106,7 @@ int main(int argc, char **argv) {
                 [files createFileAtPath:path contents:nil attributes:nil];
                 truncate(path.fileSystemRepresentation, [file[1] longLongValue]);
             }
-            [@{@"model": @"one", @"cellular": @YES} writeToURL:[store().folder URLByAppendingPathComponent:@"downloading.plist"] error:nil];
+            [@{@"models": @[@"one", @"two"], @"cellular": @YES} writeToURL:[store().folder URLByAppendingPathComponent:@"downloading.plist"] error:nil];
             store().chosen = 2;
             SGModelCarryOn();
             runUntil(^BOOL { return !store().downloading; }, 30);

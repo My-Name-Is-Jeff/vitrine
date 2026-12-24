@@ -483,7 +483,7 @@ Every mode starts on the full model: the defaults outlive the
     download/build.sh && CFFIXED_USER_HOME="$(mktemp -d)" build/download drops
 
 Those runs keep the requests in the process. In the tweak iOS runs them, so that a download goes on while Spotify is suspended
-or closed, and two more checks cover that, against a server of their own on this Mac (`download/background/server.py`, no network):
+or iOS has closed it, and two more checks cover that, against a server of their own on this Mac (`download/background/server.py`, no network):
 
     download/background/check.sh
     THEOS=$HOME/theos download/background/sim.sh <udid of a booted simulator>
@@ -491,8 +491,8 @@ or closed, and two more checks cover that, against a server of their own on this
 `check.sh` runs a Mac app launch after launch: left partway and opened again (its progress goes on from what came in meanwhile,
 and the file is asked for once), opened after the file is in, started for a session's events, paused after a relaunch and
 carried on from there, closed between Combined's two models, and with another model chosen in between. `sim.sh` builds
-`SGModelBackground.x` onto an app delegate with the name of Spotify's and lets iOS start the app: in the background as each
-model is in, with iOS told each time only after the next one's request is made. Neither suspends an app the way an iPhone
+`SGModelBackground.x` onto an app delegate with the name of Spotify's and lets iOS start the app: in the background once both
+models are in, with iOS told after they are in place. Neither suspends an app the way an iPhone
 does. A connection that breaks does not end such a download: iOS asks for the rest itself, a little later each time (measured on
 macOS 27, five breaks in 36 s), so the four breaks of `drops` count only where the downloads are the app's own (LiveContainer).
 

@@ -1,6 +1,6 @@
 // The same download with iOS doing its part: SGModelBackground.x as the tweak builds it, on an app delegate with the name of
 // Spotify's and no method of its own for background sessions. Launched with `leave <repo> <how much>`, it starts both models
-// and ends by _exit partway. iOS then starts it in the background as each model is in. What happens goes to
+// and ends by _exit partway. iOS then starts it in the background once both are in. What happens goes to
 // Documents/log.txt, which sim.sh reads.
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
