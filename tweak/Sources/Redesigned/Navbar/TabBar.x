@@ -71,50 +71,6 @@ static void syncBar(UIView *stockBar);
 
 #pragma mark - reading Spotify's items
 
-static id wrappedIcon(UIView *view, Ivar ivar);
-
-// The SPTEncoreIcon an icon view shows. Encore keeps it in an ivar with no getter, on 9.1.78 and later as a Swift
-// Encore.Icon. The capsule bar learns those glyphs from Spotify's live views instead (TabBarLegacy.x).
-static id encoreIconOf(UIView *view) {
-    Ivar ivar = class_getInstanceVariable(view.class, "icon");
-    const char *type = ivar ? ivar_getTypeEncoding(ivar) : NULL;
-    if (type && type[0] == '@') return object_getIvar(view, ivar);
-    return ivar && !SGRLegacyTabBarOn() ? wrappedIcon(view, ivar) : nil;
-}
-
-// An SPTEncoreIcon's name, which is what tells two icons apart: Spotify may hand a view a new instance of the
-// same glyph. Nil for an icon that does not say.
-static NSString *iconName(id icon) {
-    id name = [icon respondsToSelector:@selector(name)] ? [icon name] : nil;
-    return [name isKindOfClass:NSString.class] ? name : nil;
-}
-
-// The filled variant of a tab's SPTEncoreIcon (-active, which fillBar's log prints), when it has one. A filled
-// icon has none: its -active is itself, or the same glyph again.
-static id activeVariantOf(id icon) {
-    SEL selector = NSSelectorFromString(@"active");
-    if (!icon || ![icon respondsToSelector:selector]) return nil;
-    id variant = ((id (*)(id, SEL))objc_msgSend)(icon, selector);
-    if (variant == icon || ![variant isKindOfClass:[icon class]]) return nil;
-    NSString *name = iconName(icon);
-    return name && [name isEqualToString:iconName(variant)] ? nil : variant;
-}
-
-// A tab of the mod's own that wears an SF Symbol hands UIKit the symbol itself, with no size of its own, so the
-// bar sizes it the way UIKit sizes every app's tab symbols, the Music app's included. One object per name, so
-// setGlyphs sees the same image again and leaves the item alone.
-static UIImage *symbolGlyph(NSString *name) {
-    if (!name.length) return nil;
-    static NSCache<NSString *, UIImage *> *cache;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{ cache = [NSCache new]; });
-    UIImage *image = [cache objectForKey:name];
-    if (image) return image;
-    image = [SGSymbolImageWithConfig(name, nil) imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
-    if (image) [cache setObject:image forKey:name];
-    return image;
-}
-
 // Apple-style icons: the SF Symbols that stand in for Spotify's Encore glyphs, by glyph name. The second name is
 // the selected tab's filled symbol, where the symbol has one. A glyph that is not here stays Spotify's.
 static NSDictionary<NSString *, NSArray<NSString *> *> *appleTable(void) {
@@ -132,40 +88,83 @@ static NSDictionary<NSString *, NSArray<NSString *> *> *appleTable(void) {
     return table;
 }
 
-// The SPTEncoreIcon of one of the table's glyphs, for a view that keeps its icon as a Swift Encore.Icon, which has no
-// name Objective-C can ask for. It is told by identity: +[SPTEncoreIcon home] and the rest wrap the same Encore.Icon
-// objects, one per glyph. The item's accessibility identifier is no use for this: Spotify builds it from the
-// localized title. Nil for a glyph that is not in the table.
-static id wrappedIcon(UIView *view, Ivar ivar) {
-    Class wrapperClass = NSClassFromString(@"SPTEncoreIcon");
-    ptrdiff_t held = ivar_getOffset(ivar);
-    if (!wrapperClass || held < 0 || (size_t)held + sizeof(void *) > class_getInstanceSize(view.class)) return nil;
-    void *shown = *(void **)((uint8_t *)(__bridge void *)view + held);
-    if (!shown) return nil;
+static char kGlyphNameKey;   // on an SPTEncoreIcon of the table: its name there (iconName)
+
+// The Swift Encore.Icon a view or an SPTEncoreIcon keeps in its ivar "icon".
+static void *encoreIconKept(id object) {
+    Ivar ivar = class_getInstanceVariable(object_getClass(object), "icon");
+    ptrdiff_t offset = ivar ? ivar_getOffset(ivar) : -1;
+    if (offset < 0 || (size_t)offset + sizeof(void *) > class_getInstanceSize(object_getClass(object))) return NULL;
+    return *(void **)((uint8_t *)(__bridge void *)object + offset);
+}
+
+// The SPTEncoreIcon of one of the table's glyphs, by the Encore.Icon it wraps, which has no name Objective-C can ask
+// for: +[SPTEncoreIcon home] and the rest wrap the same Encore.Icon objects, one per glyph. The item's accessibility
+// identifier is no use for this: Spotify builds it from the localized title. Nil for a glyph that is not in the table.
+static id wrappedIcon(void *shown) {
     // Read once, as the bar asks on every pass. The wrappers are kept, so no other object gets these addresses.
     static NSMutableDictionary<NSValue *, id> *wrappers;
     if (!wrappers) {
         wrappers = [NSMutableDictionary dictionary];
-        unsigned int count = 0;
-        Ivar *ivars = class_copyIvarList(wrapperClass, &count);
-        size_t wrapperSize = class_getInstanceSize(wrapperClass);
+        Class wrapperClass = NSClassFromString(@"SPTEncoreIcon");
         for (NSString *glyph in appleTable()) {
             for (NSString *variant in @[glyph, [glyph stringByAppendingString:@"Active"]]) {
                 SEL selector = NSSelectorFromString(variant);
                 if (![wrapperClass respondsToSelector:selector]) continue;
                 id wrapper = ((id (*)(id, SEL))objc_msgSend)(wrapperClass, selector);
-                if (![wrapper isKindOfClass:wrapperClass]) continue;
-                for (unsigned int i = 0; i < count; i++) {
-                    ptrdiff_t offset = ivar_getOffset(ivars[i]);
-                    if (offset < 0 || (size_t)offset + sizeof(void *) > wrapperSize) continue;
-                    void *kept = *(void **)((uint8_t *)(__bridge void *)wrapper + offset);
-                    if (kept) wrappers[[NSValue valueWithPointer:kept]] = wrapper;
-                }
+                void *kept = [wrapper isKindOfClass:wrapperClass] ? encoreIconKept(wrapper) : NULL;
+                if (!kept) continue;
+                objc_setAssociatedObject(wrapper, &kGlyphNameKey, variant, OBJC_ASSOCIATION_COPY_NONATOMIC);
+                wrappers[[NSValue valueWithPointer:kept]] = wrapper;
             }
         }
-        free(ivars);
     }
-    return wrappers[[NSValue valueWithPointer:shown]];
+    return shown ? wrappers[[NSValue valueWithPointer:shown]] : nil;
+}
+
+// The SPTEncoreIcon an icon view shows. Encore keeps it in an ivar with no getter, on 9.1.78 and later as a Swift
+// Encore.Icon. The capsule bar learns those glyphs from Spotify's live views instead (TabBarLegacy.x).
+static id encoreIconOf(UIView *view) {
+    Ivar ivar = class_getInstanceVariable(view.class, "icon");
+    const char *type = ivar ? ivar_getTypeEncoding(ivar) : NULL;
+    if (type && type[0] == '@') return object_getIvar(view, ivar);
+    return ivar && !SGRLegacyTabBarOn() ? wrappedIcon(encoreIconKept(view)) : nil;
+}
+
+// An SPTEncoreIcon's name, which is what tells two icons apart: Spotify may hand a view a new instance of the
+// same glyph. Nil for an icon that is not known by name.
+static NSString *iconName(id icon) {
+    // 9.1.90 writes "Plus" for +plus, so the table's own name goes first.
+    id name = icon ? objc_getAssociatedObject(icon, &kGlyphNameKey) : nil;
+    if (!name && [icon respondsToSelector:@selector(name)]) name = [icon name];
+    return [name isKindOfClass:NSString.class] ? name : nil;
+}
+
+// The filled variant of a tab's SPTEncoreIcon (-active, which fillBar's log prints), when it has one. A filled
+// icon has none: its -active is itself, or the same glyph again.
+static id activeVariantOf(id icon) {
+    SEL selector = NSSelectorFromString(@"active");
+    if (!icon || ![icon respondsToSelector:selector]) return nil;
+    id variant = ((id (*)(id, SEL))objc_msgSend)(icon, selector);
+    if (variant == icon || ![variant isKindOfClass:[icon class]]) return nil;
+    variant = wrappedIcon(encoreIconKept(variant)) ?: variant;
+    NSString *name = iconName(icon);
+    return name && [name isEqualToString:iconName(variant)] ? nil : variant;
+}
+
+// A tab of the mod's own that wears an SF Symbol hands UIKit the symbol itself, with no size of its own, so the
+// bar sizes it the way UIKit sizes every app's tab symbols, the Music app's included. One object per name, so
+// setGlyphs sees the same image again and leaves the item alone.
+static UIImage *symbolGlyph(NSString *name) {
+    if (!name.length) return nil;
+    static NSCache<NSString *, UIImage *> *cache;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ cache = [NSCache new]; });
+    UIImage *image = [cache objectForKey:name];
+    if (image) return image;
+    image = [SGSymbolImageWithConfig(name, nil) imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+    if (image) [cache setObject:image forKey:name];
+    return image;
 }
 
 // Only for a tab of Spotify's own, whose item carries an identifier that starts "TabBar.Item." in every language:
