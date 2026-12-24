@@ -382,7 +382,7 @@ static void checkScripts(void) {
     CHECK([translationIn(@"zh-Hant", @[@"zh-CN", @"zh-TW"]) isEqualToString:@"zh-TW"]);
     CHECK([translationIn(@"zh-Hans", @[@"zh-HK", @"zh-SG"]) isEqualToString:@"zh-SG"]);
     CHECK([translationIn(@"zh-Hant-TW", @[@"zh-Hans", @"zh-Hant"]) isEqualToString:@"zh-Hant"]);
-    CHECK(!translationIn(@"zh-Hant", @[@"zh-Hans"]) && !translationIn(@"zh-Hans", @[@"zh-Hant"]));
+    CHECK([translationIn(@"zh-Hant", @[@"zh-Hans"]) isEqualToString:@"zh-Hans"] && !translationIn(@"zh-Hant", @[@"en"]));
     CHECK([translationIn(@"en", @[@"de", @"en-US"]) isEqualToString:@"en-US"]);
 }
 

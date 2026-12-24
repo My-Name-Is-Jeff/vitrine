@@ -479,7 +479,7 @@ static BOOL traditional(NSString *language) {
 }
 
 // The translation the Lyrics page asks for: the one in that language, whichever the region ("en"
-// takes "en-US") but in the script asked for where the language is Chinese, and none in any other; with no
+// takes "en-US") and for Chinese the script asked for before the other one, and none in any other; with no
 // language asked for, the first the document has.
 static NSString *translationLanguage(NSArray<NSString *> *languages) {
     NSString *wanted = SGLyricsTranslationLanguage();
@@ -488,11 +488,13 @@ static NSString *translationLanguage(NSArray<NSString *> *languages) {
     for (NSString *language in languages) {
         if ([language caseInsensitiveCompare:wanted] == NSOrderedSame) return language;
     }
+    NSString *otherScript = nil;
     for (NSString *language in languages) {
-        if ([[language componentsSeparatedByString:@"-"].firstObject.lowercaseString isEqualToString:base]
-            && (![base isEqualToString:@"zh"] || traditional(language) == traditional(wanted))) return language;
+        if (![[language componentsSeparatedByString:@"-"].firstObject.lowercaseString isEqualToString:base]) continue;
+        if (![base isEqualToString:@"zh"] || traditional(language) == traditional(wanted)) return language;
+        otherScript = otherScript ?: language;
     }
-    return nil;
+    return otherScript;
 }
 
 // A pronunciation in the Latin alphabet over any other ("ja-Latn" before "ja-Hira").
