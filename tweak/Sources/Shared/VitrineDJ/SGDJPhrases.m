@@ -49,7 +49,7 @@ static NSDictionary<NSString *, NSDictionary *> *tables(void) {
         },
         @"pt": @{
             @"strip": @[@"(?:ei|oi|por favor|voce pode|pode|poderia|da pra|eu quero|quero|queria|eu gostaria de|gostaria de|vamos),? (.+)",
-                        @"(?:me )?(?:toca(?:r)?|toque|coloca(?:r)?|coloque|bota(?:r)?|bote|poe|reproduz(?:ir|a)?|ouvir|escutar)(?: ai| pra mim| para mim| agora)?(?: (?:a musica|o album|o disco)(?! d[aeo]s? )| (?-i:o|a|os|as)(?! que | de ))? (.+)", @"(.+?),? (?:por favor|agora|sem parar)"],
+                        @"(?:me )?(?:toca(?:r)?|toque|coloca(?:r)?|coloque|bota(?:r)?|bote|poe|reproduz(?:ir|a)?|ouvir|escutar)(?: ai(?! se )| pra mim| para mim| agora)?(?: (?:a musica|o album|o disco)(?! d[aeo]s? )| (?-i:o|a|os|as)(?! que | de ))? (.+)", @"(.+?),? (?:por favor|agora|sem parar)"],
             @"queue": @[@"(?:coloca|coloque|bota|bote|poe|adiciona|adicione) (.+?) (?:na|a) (?:minha )?fila", @"(?:coloca|coloque|bota|bote|poe|adiciona|adicione) (?:na|a) (?:minha )?fila (.+)",
                         @"(?:toca|toque|coloca|coloque) (.+?) (?:em seguida|a seguir|depois(?: dess[ae](?: musica)?)?)", @"(?:toca|toque|coloca|coloque) (?:em seguida|a seguir) (.+)"],
             @"without": @"(?:(.*?)(?<! d[eoa]s?)(?<! como),? )?(?:mas |e |com )?(?:sem|menos|exceto|tirando|nada de|nao (?:quero|toca|toque|coloca|coloque)(?: mais)?(?: ouvir| escutar)?)(?: mais)?(?: (?:musicas?|nada) (?:de|do|da))? (?:o |a )?(.+)",

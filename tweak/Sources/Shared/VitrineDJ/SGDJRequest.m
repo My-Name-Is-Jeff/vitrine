@@ -196,7 +196,7 @@ SGDJRequest *SGDJRead(NSString *text) {
     if (queued) text = after(@"^(.+?)" THEN @"+$", queued) ?: queued;
     if (queued && after(@"^(?:this|that)(?: (?:song|one|track))?(?: again)?$", text)) { request.again = YES; return request; }
     // What comes after "play" can be a title with a word that is taken off here: "play Start Me Up".
-    NSString *played = after(@"^(?:(?:" TALK @"),? )*(?:play|put on|throw on|hear|listen to) (.+?)(?:,? (?:please|for me))?$", text);
+    NSString *played = after(@"^(?:(?:" TALK @"),? )*play (.+?)(?:,? (?:please|for me))?$", text);
     for (NSString *rest; (rest = after(@"^(?:hey |ok(?:ay)? )?(?:dj|please|(?:can|could|will|would) you|i(?:'d| would) (?:like|love)(?: to)?|i (?:want|wanna|need)(?: to)?|let'?s|hear|listen to|"
                                        @"give me|get me|play(?: me)?|put on|throw on|start|switch to|change (?:it )?to|make it|how about|what about)(?:,|\\b)\\s+", text)); ) text = rest;
     text = after(@"^(.+?),? (?:please|for me|now)$", text) ?: text;
@@ -265,7 +265,7 @@ SGDJRequest *SGDJRead(NSString *text) {
         text = by;
     } else if (after(@"^(?:some|a|more) ", text).length) {
         text = after(@"^(?:some|a|more) ", text);
-        request.title = title;   // "A Thousand Miles"
+        if (!all(telling(text), moodWords())) request.title = title;   // "A Thousand Miles", but not "a love song"
     }
     NSString *album = after(@"^(?:the )?album (.+)$", text);
     request.album = album != nil;
@@ -409,8 +409,8 @@ NSArray<SGDJFound *> *SGDJPlayedFirst(NSArray<SGDJFound *> *found, NSString *tit
 }
 
 // A work with its artist: "Ohne dich von Rammstein", "Ohne dich Rammstein", "米津玄師のLemon".
-static BOOL credited(NSString *text, SGDJFound *work) {
-    NSString *all = SGLyricsFoldedText(text), *name = SGLyricsFoldedText(SGLyricsBareTitle(work.name));
+static BOOL credited(NSString *text, NSString *title, SGDJFound *work) {
+    NSString *all = SGLyricsFoldedText(text), *name = SGLyricsFoldedText(title);
     if (!name.length) return NO;
     for (NSString *artist in work.artists) {
         NSString *by = SGLyricsFoldedText(artist);
@@ -423,10 +423,13 @@ static BOOL credited(NSString *text, SGDJFound *work) {
 }
 
 SGDJChoice *SGDJTitled(NSString *title, NSArray<SGDJFound *> *found) {
-    // The "play" that was taken off can be the title's: "Play No Games".
-    for (NSString *full in @[title, [@"play " stringByAppendingString:title]]) for (SGDJFound *one in top(found)) {
-        if (isWork(one) && credited(full, one)) return workChoice(one, NO);
-        if (isWork(one) && [bare(SGLyricsBareTitle(one.name)) isEqualToString:bare(full)]) return workChoice(one, NO);
+    // Verbs that a title can begin with, in both: "Play No Games" is asked for as "No Games", and "put on Start Me Up" is no title.
+    NSString *less = after(@"^(?:put on|throw on|hear|listen to) (.+)$", title);
+    if (less && all(telling(less), moodWords())) less = nil;
+    for (SGDJFound *one in top(found)) {
+        NSString *name = isWork(one) ? SGLyricsBareTitle(one.name) : nil, *rest = name ? after(@"^(?:play|pon|toca|mets|joue|spiel|metti|suona) (.+)$", name) : nil;
+        if (name && (credited(title, name, one) || (rest && credited(title, rest, one)) || (less && credited(less, name, one)))) return workChoice(one, NO);
+        if (name && ([bare(name) isEqualToString:bare(title)] || (rest && [bare(rest) isEqualToString:bare(title)]) || (less && [bare(name) isEqualToString:bare(less)]))) return workChoice(one, NO);
         if (isA(one, @"artist") && [bare(one.name) isEqualToString:bare(title)]) return artistChoice(one, NO);   // "No Doubt", "Sin Bandera"
     }
     return nil;
@@ -446,7 +449,7 @@ static SGDJChoice *choose(SGDJRequest *request, NSArray<SGDJFound *> *found, NSA
         for (NSString *artist in work.artists) if (near(by, artist)) return workChoice(work, like);
     }
 
-    for (SGDJFound *work in top(found)) if (isWork(work) && credited(text, work)) return workChoice(work, like);
+    for (SGDJFound *work in top(found)) if (isWork(work) && credited(text, SGLyricsBareTitle(work.name), work)) return workChoice(work, like);
     SGDJFound *artist = SGDJArtistNamed(text, found);
     if (artist && !request.album && ([bare(artist.name) isEqualToString:bare(text)] || request.artist || artist == found.firstObject)) return artistChoice(artist, like);
     NSMutableArray<SGDJFound *> *several = [NSMutableArray array];
