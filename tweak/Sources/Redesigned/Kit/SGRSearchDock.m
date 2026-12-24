@@ -15,7 +15,8 @@ static __weak SGRSearchDock *sg_libraryDock;
 
 CGFloat SGRSearchKeyboardOverlap(UIWindow *window, CGRect keyboard) {
     if (CGRectIsEmpty(keyboard) || CGRectGetMaxY(keyboard) < CGRectGetMaxY(window.bounds) - 1 ||
-        CGRectGetWidth(keyboard) < CGRectGetWidth(window.bounds) / 2) return 0;
+        CGRectGetWidth(keyboard) < CGRectGetWidth(window.bounds) / 2 ||
+        CGRectGetMinY(keyboard) <= window.safeAreaInsets.top) return 0;
     return MAX(0, CGRectGetMaxY(window.bounds) - window.safeAreaInsets.bottom - CGRectGetMinY(keyboard));
 }
 

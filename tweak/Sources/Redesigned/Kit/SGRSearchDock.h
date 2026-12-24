@@ -4,7 +4,7 @@ void SGRSearchDockInstall(void);
 
 // For every field docked at the bottom, this class's and Search's own (Search/SearchHeader.x).
 // How far the keyboard, given in the window's coordinates, reaches over its safe area. A floating or split one takes no
-// room from the bottom, so it counts as none.
+// room from the bottom, so it counts as none, and so does one that covers the whole of a small window.
 CGFloat SGRSearchKeyboardOverlap(UIWindow *window, CGRect keyboard);
 // Where the field rests without the keyboard: the tab bar's slot now, else the last one known, else where it would be.
 CGRect SGRSearchParkedSlot(UIWindow *window, CGRect last);
