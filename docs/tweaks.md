@@ -1944,19 +1944,19 @@ NSTimer with no tolerance set within 15 lines or a repeating dispatch timer with
 through objc_msgSend without a `void *(*)` cast and `CFBridgingRelease`, a display link capped at 60 Hz, a
 controller presented without `SGPresentDark` earlier in the same function (the system's pickers and share sheet are left
 alone, and a controller that came in as an argument is its caller's to set), and an `SGLog` line that prints an `NSError`, or a file's
-name in Lossless, LocalFiles, Fonts or AudioEffects. Those last two do not read Shared/Sing yet. For the first four, a
+name in Lossless, LocalFiles, Fonts or AudioEffects. Those last two do not read Shared/Sing yet. A
 line that is right as it is says why in a comment on the line before, in the form the message gives:
-`// posted on main: <who posts it>`, `// timer: exact (<why>)`, `// alloc: <why>` or
-`// display link: 60 Hz (<why>)`.
+`// posted on main: <who posts it>`, `// timer: exact (<why>)`, `// alloc: <why>`, `// display link: 60 Hz (<why>)`,
+`// appearance: <why not dark>` or `// logged: <why it is safe>`.
 
 On every pull request and push to main, .github/workflows/checks.yml runs `make check` on Linux.
 Of the C tests in scripts/tests/, accent-presets.c checks the accent color constants in SGPrefs.h, dsp-filters.c holds the Graphic EQ,
 DDC and equalizer math of SGDSPFilters.m to what SGDSPFilters.h promises, with scripts/tests/shim standing in for
 Accelerate, and translation-language-codes.c checks SGTranslationCodes.h. A pull request is also built on a Mac
 as release.yml builds main, with an empty flag table in place of the one read from Spotify, with the
-lock screen add-on, and runs the Foundation test of SGLRU and `scripts/check-harnesses.sh --build-only`: a harness that no longer
-compiles or links fails the pull request, and one that builds and then fails there is a warning, since the runner has no GPU.
-`make check-harnesses` on a Mac fails for both. release.yml, checks.yml and build-ipa.yml check out Theos at one pinned commit, bumped in all three on purpose.
+lock screen add-on, and runs the Foundation test of SGLRU. A job beside it runs `scripts/check-harnesses.sh --build-only`:
+a harness that no longer compiles or links fails the pull request, and one that builds and then fails is only named, since
+most are arm64 programs and the runner is an Intel Mac. `make check-harnesses` on a Mac fails for both. release.yml, checks.yml and build-ipa.yml check out Theos at one pinned commit, bumped in all three on purpose.
 
 ## Diagnostics
 

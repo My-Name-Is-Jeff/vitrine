@@ -1,7 +1,7 @@
 # scripts/check.sh (`make check`) on every pull request: the checks the tweak's Makefile runs before every build, and
 # the C tests under scripts/tests. None of them needs Theos or a Mac, so a contributor learns of a layer or
-# language-table problem before the release build does. A pull request is also built on a Mac the way release.yml builds main, so a
-# change that does not compile is caught before it is merged, and so is a harness that no longer builds.
+# language-table problem before the release build does. A pull request is also built on a Mac the way release.yml builds
+# main, so a change that does not compile is caught before it is merged, and so is a harness that no longer builds.
 name: Checks
 
 on:
@@ -83,7 +83,28 @@ jobs:
       - name: Checks on a Mac
         run: make check
 
-      # A compile or link that fails fails the job. The runner has no GPU and other timing, so a harness that
-      # builds and then fails is a warning here, and a failure in `make check-harnesses` on a developer's Mac.
+  # Every harness compiled, beside the build so neither waits for the other. A compile or link that fails fails the
+  # job. Most harnesses are arm64 programs, which this Intel Mac does not run, so a run that fails is only named here;
+  # `make check-harnesses` on a developer's Mac fails for it.
+  harnesses:
+    if: github.event_name == 'pull_request'
+    runs-on: macos-26-intel
+    timeout-minutes: 45
+    env:
+      THEOS: ${{ github.workspace }}/theos
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
+        with:
+          xcode-version: latest-stable
+
+      - uses: actions/checkout@v5
+        with:
+          repository: theos/theos
+          ref: cdc3404953920f96877a4701ed083f64616d7d4c
+          path: theos
+          submodules: recursive
+
       - name: Harnesses build
         run: ./scripts/check-harnesses.sh --build-only

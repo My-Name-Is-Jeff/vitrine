@@ -4,7 +4,7 @@
 #   scripts/check-harnesses.sh                 all of them
 #   scripts/check-harnesses.sh prefs lyrics    those folders of harness/
 #   scripts/check-harnesses.sh --build-only    only a compile or link that fails counts; a harness that builds and then
-#                                              fails is a warning (CI, whose Mac has no GPU and other timing)
+#                                              fails is only named (CI, whose Intel Mac runs no arm64 program)
 # The log of each goes to build/<script>.log beside it.
 set -u
 cd "$(dirname "$0")/.." || exit 1
@@ -14,7 +14,14 @@ if [ "${1:-}" = --build-only ]; then HARNESS_BUILD_ONLY=1; shift; fi
 
 HARNESS_WORK=$(mktemp -d "${TMPDIR:-/tmp}/vitrine-harnesses.XXXXXX") || exit 1
 export HARNESS_WORK
-trap 'rm -rf "$HARNESS_WORK"' EXIT
+# harness/launch compiles the flag table `make flags` makes. A checkout without one gets an empty one for the run, taken
+# away after, so no build picks it up.
+flags=tweak/Sources/Shared/Flags/SGFlagList.m
+if [ -f $flags ]; then trap 'rm -rf "$HARNESS_WORK"' EXIT
+else
+    trap 'rm -rf "$HARNESS_WORK" $flags' EXIT
+    printf '#import "Flags.h"\nconst SGFlagDef SGFlagTable[] = {{"", SGFlagUnknown, 0, 0, 0}};\nconst NSUInteger SGFlagCount = 0;\n' > $flags
+fi
 
 # The scripts call these to compile. Ahead of the real ones on PATH, they note a compile or link that fails.
 mkdir "$HARNESS_WORK/bin"
@@ -37,8 +44,17 @@ one() {
     name=$(echo "$script" | tr '/' '-')
     export HARNESS_BROKEN="$HARNESS_WORK/$name.broken"
     log="$HARNESS_WORK/$name.log"
-    # A harness stuck on a window or a server that does not answer ends after six minutes.
-    (cd "$(dirname "$script")" && PATH="$HARNESS_WORK/bin:$PATH" perl -e 'alarm shift; exec @ARGV' 360 \
+    # A harness stuck on a window or a server that does not answer ends after six minutes, with all it started.
+    (cd "$(dirname "$script")" && PATH="$HARNESS_WORK/bin:$PATH" perl -e '
+        my $most = shift;
+        my $child = fork;
+        if (!$child) { setpgrp; exec @ARGV; exit 127 }
+        my $end = sub { kill "KILL", -$child; exit $_[0] };
+        $SIG{ALRM} = sub { print "ended after $most s\n"; $end->(142) };
+        $SIG{INT} = $SIG{TERM} = sub { $end->(130) };
+        alarm $most;
+        waitpid $child, 0;
+        exit($? & 127 ? 128 + ($? & 127) : $? >> 8)' 360 \
         sh "$(basename "$script")") > "$log" 2>&1 < /dev/null
     code=$?
     mkdir -p "$(dirname "$script")/build"
@@ -47,7 +63,7 @@ one() {
     if [ -s "$HARNESS_BROKEN" ]; then
         echo "BROKEN  $script does not build. Add the new source file or a stand-in for its functions to the script:"
     elif [ "$HARNESS_BUILD_ONLY" = 1 ]; then
-        echo "::warning file=$script::builds, then exits with $code"
+        echo "built   $script (its run ends with $code here)"
         return
     else
         echo "FAILED  $script exits with $code:"
