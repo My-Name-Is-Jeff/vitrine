@@ -359,8 +359,12 @@ SGRLogoFault SGRLogoImport(NSURL *picked, SGRLogoFiles *files, BOOL (^stopped)(v
     if (!source) return SGRLogoFaultUnreadable;
     NSDictionary *properties = CFBridgingRelease(CGImageSourceCopyPropertiesAtIndex(source, 0, NULL));
     double pixels = [properties[(id)kCGImagePropertyPixelWidth] doubleValue] * [properties[(id)kCGImagePropertyPixelHeight] doubleValue];
+    if (pixels == 0) {   // ImageIO gives no frame of a GIF as large as this, only the size it says it has
+        NSDictionary *gif = ((NSDictionary *)CFBridgingRelease(CGImageSourceCopyProperties(source, NULL)))[(id)kCGImagePropertyGIFDictionary];
+        pixels = [gif[(id)kCGImagePropertyGIFCanvasPixelWidth] doubleValue] * [gif[(id)kCGImagePropertyGIFCanvasPixelHeight] doubleValue];
+    }
     size_t count = CGImageSourceGetCount(source);
-    BOOL moves = count > 1 && delayAt(source, 0) > 0;
+    BOOL moves = count > 1 && (!properties.count || delayAt(source, 0) > 0);
     NSNumber *size = nil;
     [picked getResourceValue:&size forKey:NSURLFileSizeKey error:nil];
     BOOL large = moves ? pixels > kMostFramePixels || pixels * count > kMostMovingPixels || size.unsignedLongLongValue > kMostMovingBytes

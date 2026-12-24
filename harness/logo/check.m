@@ -194,6 +194,8 @@ static void checkRefused(void) {
     NSDictionary *apng = @{(id)kCGImagePropertyPNGDictionary: @{(id)kCGImagePropertyAPNGUnclampedDelayTime: @0.1}};
     CGImageRef other = newPicture(6000, 4000, nil, UIColor.blackColor, CGRectMake(50, 50, 10, 10));
     expect(SGRLogoImport(made(@"big.png", UTTypePNG, @[(__bridge id)big, (__bridge id)other], apng), files(@"big"), never) == SGRLogoFaultTooLarge, @"frames of 24 megapixels are refused");
+    NSURL *gif24 = made(@"big.gif", UTTypeGIF, @[(__bridge id)big, (__bridge id)other], @{(id)kCGImagePropertyGIFDictionary: @{(id)kCGImagePropertyGIFUnclampedDelayTime: @0.1}});
+    expect(SGRLogoImport(gif24, files(@"big"), never) == SGRLogoFaultTooLarge, @"and those of a GIF too, which ImageIO does not even give");
     CGImageRelease(big);
     CGImageRelease(other);
     __block int asked = 0;
