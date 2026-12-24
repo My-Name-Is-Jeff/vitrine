@@ -24,6 +24,7 @@ static SGModRow *legacyGlassRow(void) {
     SGModRow *row = SGStatActionRow(@"Legacy Liquid Glass", nil, ^NSString *{ return @"Unavailable"; }, ^{
         UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Legacy Liquid Glass") message:reason preferredStyle:UIAlertControllerStyleAlert];
         [alert addAction:[UIAlertAction actionWithTitle:SGL(@"OK") style:UIAlertActionStyleCancel handler:nil]];
+        SGPresentDark(alert);
         [SGTopController() presentViewController:alert animated:YES completion:nil];
     });
     return SGWithSymbol(row, @"cube.transparent");
@@ -72,5 +73,5 @@ SGModSection *SGRGlassSection(void) {
         SGWithSymbol(style, @"circle.lefthalf.filled"),
         SGWithSymbol(SGOptionRow(@"Tint glass", @"A light tint of the accent color", SGRKeyGlassTint), @"drop"),
         SGWithSymbol(SGOptionRow(@"Glass reacts to touch", @"The skip and Add to Queue notices swell and shimmer under a finger", SGRKeyGlassTouch), @"hand.tap"),
-    ], @"Clear lets more of the page through. It can make text harder to read. The tab bar keeps the system's glass.");
+    ], @"Clear lets more of the page through. It can make text harder to read. The tab bar keeps the system's glass. Its color is on the Tab bar page.");
 }
