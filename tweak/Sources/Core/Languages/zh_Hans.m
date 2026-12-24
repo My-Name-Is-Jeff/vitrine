@@ -348,6 +348,10 @@ const char *const SGLanguage_zh_Hans[] = {
     "Color", "颜色",
     "Color behind Top picks", "“精选推荐”后面的颜色",
     "Color the device button", "为设备按钮着色",
+    "Chorus", "副歌",
+    "Next chorus", "下一段副歌",
+    "Show choruses", "显示副歌",
+    "Marks each chorus on the progress bar and adds a button that goes to the next one, only for songs whose lyrics name the chorus.", "在进度条上标出每段副歌，并添加一个跳到下一段副歌的按钮。仅适用于歌词中标明了副歌的歌曲。",
     "Colors", "配色",
     "Colors: Spotify puts the cover's color behind Spotify's green, Artwork takes the green from the cover too, and Plain is white on the lock screen's own background. The card also shows on a paired Apple Watch, in its Smart Stack, from iOS 18, and in CarPlay from iOS 26, as a smaller card of the line or the track. A tap there opens Spotify on the iPhone.", "配色：“Spotify”把封面的颜色放在 Spotify 绿色后面，“封面图”让绿色也取自封面，“纯色”是锁定屏幕自带背景上的白色。卡片也会显示在已配对的 Apple Watch 智能叠放中（iOS 18 起），以及 CarPlay 中（iOS 26 起），形式是显示该行或曲目的较小卡片。在那里轻点会在 iPhone 上打开 Spotify。",
     "Comments card", "评论卡片",
@@ -2274,5 +2278,7 @@ const char *const SGLanguage_zh_Hans[] = {
     "Songs only", "仅限歌曲",
     "Stopped", "已停止",
     "Failed", "失败",
+    "Safari links", "Safari 链接",
+    "Opens Spotify links you tap in Safari here instead of on the web page.\n\n1. In the Settings app, open Safari (under Apps on iOS 18 and later), then Extensions, then Vitrine.\n2. Turn on Allow Extension.\n3. Under Permissions, set open.spotify.com to Allow.\n\nSafari asks before it opens Spotify. Tap Cancel to stay on the web page.", "在 Safari 中轻点的 Spotify 链接会在这里打开，而不是在网页上打开。\n\n1. 在“设置”App 中打开 Safari（iOS 18 及更高版本在“App”中），再依次打开“扩展”和“Vitrine”。\n2. 打开“允许扩展”。\n3. 在“权限”中将 open.spotify.com 设为“允许”。\n\nSafari 在打开 Spotify 前会询问。轻点“取消”可留在网页。",
     0,
 };
