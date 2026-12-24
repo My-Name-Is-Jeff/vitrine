@@ -7,7 +7,8 @@
 //
 //     PlayerField.x      the switch's flags and rows, the field in the background plane, the cover it reads
 //     PlayerArtwork.x    the cover's corners, shadow and paused shrink; the lyric preview as Spotify's setting has it
-//     PlayerHeader.x     glass behind the close and more buttons
+//     PlayerHeader.x     the grabber in place of the down arrow, and the ⋯ at the end of the title row
+//     PlayerTitle.x      the title and the artist in the Music app's type
 //     PlayerControls.x   previous, play and next as bare glyphs, shuffle and repeat hidden on request, monospaced times
 //     PlayerQuality.x    the streaming quality between the times, off until switched on
 //     PlayerChorus.h     a mark over the progress bar for each chorus, and the button to the next one between the times
@@ -196,8 +197,8 @@ BOOL SGRPlayerFollowsCover(void);
 void SGRPlayerSetCoverAccent(UIColor *cover);
 void SGRPlayerPaintCover(UIView *stack);
 
-// Shuffle and repeat left out of the controls (PlayerControls.x), each on its own switch under Hide on the player, the
-// way the Music app keeps them off its main controls. Off until switched on, read at launch. The buttons go by alpha
+// Shuffle and repeat left out of the controls (PlayerControls.x), each by its own switch under On the player, the
+// way the Music app keeps them off its main controls. Shown until switched off, read at launch. The buttons go by alpha
 // and keep their slots. With one gone, previous, play and next stay where they are, centered; with both gone,
 // previous and next move out a quarter of the row either side of play, as the Music app spaces them (issue #162).
 #define SGRKeyPlayerHideShuffle @"spotifyglass.redesign.player.hideShuffle"
@@ -315,7 +316,7 @@ NSArray<SGModRow *> *SGRPlayerCoverRows(void (^changed)(void));
 // The redesign's Player page: a card of the player over the background chosen and the control that picks
 // it, the background's rows and the Mini player section under it, then `more`, the sections either look
 // shares (App/Pages.m).
-UIViewController *SGRPlayerSettingsPage(NSArray *more);
+UIViewController *SGRPlayerSettingsPage(NSArray *beforeControls, id onPlayer, NSArray *more);
 
 // Alpha 0, no touches, hidden from accessibility, set again on every call: for Spotify's Swift views,
 // which SGRSuppress cannot keep (PlayerControls.x).
@@ -356,9 +357,18 @@ CGFloat SGRSeekShareAt(UISlider *slider, CGPoint point);
 void SGRSeekTapForget(void);
 
 // The more button's menu opens as the system menu with the player's own items (PlayerMenu.m). Called from
-// PlayerHeader.x with Spotify's more button on every pass; watching it again changes nothing.
+// PlayerHeader.x with Spotify's more button and the title row's on every pass; watching one again changes nothing.
 void SGRPlayerMenuWatch(UIView *button);
 // A hold on the footer's lyrics button brings up the song's Lyrics Source and Lyrics timing (PlayerMenu.m).
 void SGRPlayerLyricsMenuWatch(UIView *button);
 // The same for the AI DJ's player, whose sheet has rows of its own.
 void SGRDJPlayerMenuWatch(UIView *button);
+// The information unit's pass: puts the ⋯ at the end of its title row (PlayerHeader.x).
+void SGRPlayerTitleRowLaidOut(UIViewController *unit);
+
+// The title's and the artist's type and the artist's color over `field`, no larger than `largest` (PlayerTitle.x).
+UIFont *SGRPlayerTitleFont(UIContentSizeCategory largest);
+UIFont *SGRPlayerArtistFont(UIContentSizeCategory largest);
+UIColor *SGRPlayerArtistColor(SGRArtworkField *field);
+// The title, given by its label, with the artist and the badges under it: small, as beside the lyrics' cover, or full size.
+void SGRPlayerPlaceTitle(UIView *title, BOOL small);
