@@ -220,6 +220,28 @@ def repeats(source):
             'and it ends when the song pauses, the view leaves its window or Spotify leaves the front')
 
 
+# --- account
+def account(sources):
+    """What the mod keeps of one account's listening is kept with SGAccount(), or the next account is shown it."""
+    prefs = next(s for s in sources if s.name == 'Core/SGPrefs.m')
+    listed = re.search(r'\baccounts = @\[(.*?)\];', prefs.text, re.S)
+    if not listed:
+        sys.exit('check-mistakes: cannot find the accounts list in SGPrefsKeyIsInstallState (Core/SGPrefs.m)')
+    named = [(at, m.group(1)) for m in re.finditer(r'@"([^"]+)"', listed.group(1)) for at in [listed.start(1) + m.start()]]
+    # The macro or constant that holds each key.
+    holds = re.compile(r'(\w+)\s*=?\s*@"(' + '|'.join(re.escape(key) for _, key in named) + ')[^"]*"')
+    held = {(key, name, s) for s in sources if s is not prefs and any(key in s.text for _, key in named)
+            for name, key in holds.findall(s.text)}
+    for at, key in named:
+        # A name from a header is used everywhere, one from a source file only there.
+        users = [s for s in sources if any(where is s or where.name.endswith('.h') and name in s.text and re.search(rf'\b{name}\b', s.code)
+                                           for of, name, where in held if of == key) and not s.name.endswith('.h')]
+        if not any(re.search('[aA]ccount', s.code) for s in users):
+            yield prefs, at, key, (
+                f'"{key}" is one account\'s, and no code that uses it knows which one is signed in: keep SGAccount() '
+                '(Shared/Player/SGAccount.h) with it and drop it when that differs, as Shared/Player/GoBack.x does')
+
+
 def main():
     if len(sys.argv) not in (2, 3) or sys.argv[2:] not in ([], ['--fixed']):
         sys.exit(__doc__)
@@ -237,6 +259,7 @@ def main():
     translated = set(re.findall(r'^\s*"((?:[^"\\]|\\.)*)", "', table, re.M))
     found = [('english', s, *case) for s in sources for case in english(s, translated)]
     found += [(rule.__name__, s, *case) for rule in (weak, direction, repeats) for s in sources for case in rule(s)]
+    found += [('account', *case) for case in account(sources)]
 
     errors, today = [], datetime.date.today().isoformat()
     for rule, source, at, case, message in found:

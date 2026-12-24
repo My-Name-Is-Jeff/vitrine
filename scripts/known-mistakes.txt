@@ -67,3 +67,5 @@ repeats Shared/Sing/SGStageView.m _readings
 repeats Shared/Sing/Sing.x sg_watch
 repeats Shared/SponsorBlock/SGSponsorBlockEditor.m _timer
 repeats Shared/VitrineDJ/VitrineDJ.x _looks
+
+account Core/SGPrefs.m spotifyglass.djqueue.session | spotifyglass.redesign.home.shelvesSeen | spotifyglass.stats.others.asked
