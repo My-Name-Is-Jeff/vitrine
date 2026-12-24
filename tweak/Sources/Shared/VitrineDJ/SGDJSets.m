@@ -112,6 +112,12 @@ NSUInteger SGDJKnownSongs(SGDJSource *mix, NSArray<SGDJSource *> *sources) {
     return songs;
 }
 
+double SGDJFitting(NSArray<SGDJSource *> *sources) {
+    double fit = 0, others = 0;
+    for (SGDJSource *source in sources) if (source.kind == SGDJKindMix && !source.spent && !source.missed) *(source.fits ? &fit : &others) += source.share;
+    return fit > 0 && others > fit ? log2(others / fit) : 0;
+}
+
 void SGDJJudge(SGDJSource *mix, NSMutableArray<SGDJSource *> *sources, BOOL complete, NSUInteger looks) {
     BOOL some = NO;
     for (SGDJSource *source in sources) if (source.kind == SGDJKindFamiliar) {

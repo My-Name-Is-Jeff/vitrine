@@ -6,6 +6,7 @@
 //  - Later sets are written into the queue as songs of the context. -updateWithContext: answers yes and adds nothing.
 //    The core keeps them as it keeps hand-queued songs, in whatever is played next, so they are taken out there.
 // Both of Spotify's messages (SGDJMessages.h) pass SPTEsperantoCosmosTransport, the core's one door for them.
+#import <AVFoundation/AVFoundation.h>
 #import "Core/SGCore.h"
 #import "Core/SGLanguage.h"
 #import "Headers/SPTPlayer.h"
@@ -26,6 +27,7 @@
 #import "SGDJOrder.h"
 #import "SGDJMatches.h"
 #import "SGDJMessages.h"
+#import "SGDJMoment.h"
 #import "SGDJRequest.h"
 #import "SGDJLearning.h"
 #import "SGDJLines.h"
@@ -314,7 +316,48 @@ static NSDictionary<NSString *, NSNumber *> *weights(void) {
         for (NSArray<NSString *> *song in source.traits) lean += [taste leanTo:song at:at];
         if (taste) weights[source.uri] = @([weights[source.uri] doubleValue] + MIN(1.6, MAX(-1.6, lean / source.traits.count)));
     }
+    double fitting = sKind ? 0 : SGDJFitting(sSources);
+    if (fitting) for (SGDJSource *source in sSources) if (source.fits) weights[source.uri] = @([weights[source.uri] doubleValue] + fitting);
     return weights;
+}
+
+#pragma mark - The moment
+
+enum { kMoodsAtOnce = 4, kMoodsMost = 300 };
+// The names of the mood and activity lists by address, which only a list itself says. They are kept, as it takes a request each.
+static NSDictionary<NSString *, NSString *> *moods(void) { return SGDJKept()[@"moods"] ?: @{}; }
+
+// Marks the lists that go with the hour, the day or the car, and leaves out of this set those that do not. What the listener wants more of stays.
+static void markMoment(void) {
+    BOOL car = [SGDJOutput() isEqualToString:AVAudioSessionPortCarAudio];
+    NSDictionary<NSString *, NSString *> *names = moods();
+    NSUInteger fit = 0, not = 0;
+    for (SGDJSource *source in sSources) if (source.about == SGDJAboutMood) {
+        NSInteger fits = SGDJFitsMoment(source.name ?: names[source.uri], unixNow(), NSTimeZone.localTimeZone, car);
+        source.fits = fits > 0;
+        if (fits < 0 && !source.leaning) source.missed = YES;
+        fit += fits > 0;
+        not += fits < 0;
+    }
+    SGLog(@"vitrine dj: %lu mood lists fit now and %lu do not", (unsigned long)fit, (unsigned long)not);
+}
+
+// Reads some of the names that are not known yet, once the set that is picked has its songs.
+static void learnMoods(void) {
+    NSMutableDictionary<NSString *, NSString *> *names = [NSMutableDictionary dictionaryWithDictionary:moods()];
+    NSMutableArray<SGDJSource *> *unknown = [NSMutableArray array];
+    for (SGDJSource *source in sSources) if (source.about == SGDJAboutMood && !names[source.uri]) {
+        if (source.name) names[source.uri] = source.name;
+        else if (unknown.count < kMoodsAtOnce) [unknown addObject:source];
+    }
+    void (^keep)(void) = ^{ if (![names isEqual:moods()]) SGDJKeep(@{@"moods": names.count > kMoodsMost ? NSNull.null : names}); };
+    if (!unknown.count) { keep(); return; }
+    each(unknown, ^(SGDJSource *source, void (^answer)(id)) {
+        SGSpotifyJSON([@"context-resolve/v1/" stringByAppendingString:source.uri], ^(id json, NSInteger status) {
+            if (json) names[source.uri] = SGDJNameIn(json) ?: @"";
+            answer(nil);
+        });
+    }, ^(NSArray *none) { keep(); });
 }
 
 typedef void (^SetDone)(NSArray<NSString *> *songs, SGDJSource *source);   // nil for no songs
@@ -780,6 +823,8 @@ static void newSet(SetDone done) {
         NSString *without = SGLyricsFoldedText(sWithout);
         for (SGDJSource *source in sSources) source.missed = without.length && source.seedName && [SGLyricsFoldedText(source.seedName) isEqualToString:without];
         SGDJSteer(sSources, SGDJOwn()[@"taps"], [sShow.sets valueForKey:@"began"], nightEnds() > 0, unixNow());
+        markMoment();
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ learnMoods(); });
         if (sShow.searching) tasters(done);
         else nextSet(0, done);
     }));

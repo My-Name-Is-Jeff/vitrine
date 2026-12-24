@@ -5,6 +5,7 @@
 #import "Shared/VitrineDJ/SGDJOrder.h"
 #import "Core/SGPrefs.h"
 #import "learn.h"
+#import "Shared/VitrineDJ/SGDJMoment.h"
 
 static int sFailed;
 #define CHECK(ok, ...) do { BOOL ok_ = (ok); if (!ok_) sFailed++; printf("%s  ", ok_ ? "ok  " : "FAIL"); printf(__VA_ARGS__); printf("\n"); } while (0)
@@ -33,8 +34,10 @@ static SGDJNote *played(double at, NSString *by, double heard) {
     one.sourceName = @"P";
     return one;
 }
+static NSTimeZone *sZone;
 static SGDJTaste *tasteOf(NSArray<SGDJNote *> *notes) {
     SGDJTaste *taste = [[SGDJTaste alloc] initWithTold:nil forgot:nil];
+    taste.zone = sZone;
     for (SGDJNote *one in notes) [taste take:one];
     return taste;
 }
@@ -405,7 +408,51 @@ static void sounds(void) {
     CHECK([SGDJLeaned(@[@"a", @"b"], NO, 7, ^(NSString *song) { return 0.0; }, ^{ return 0.0; }) isEqual:(@[@"a", @"b"])], "too few songs all come");
 }
 
+// In New York on a day of January 2027, whose 16th is a Saturday.
+static double on(NSInteger day, NSInteger hour) {
+    NSDateComponents *date = [NSDateComponents new];
+    date.year = 2027; date.month = 1; date.day = day; date.hour = hour; date.timeZone = sZone;
+    return [[NSCalendar calendarWithIdentifier:NSCalendarIdentifierGregorian] dateFromComponents:date].timeIntervalSince1970;
+}
+
+static void moment(void) {
+    printf("The moment:\n");
+    sZone = [NSTimeZone timeZoneWithName:@"America/New_York"];
+    CHECK(!SGDJIsLate(on(16, 21), sZone) && SGDJIsLate(on(16, 22), sZone) && SGDJIsLate(on(17, 0), sZone) && SGDJIsLate(on(17, 4), sZone) && !SGDJIsLate(on(17, 5), sZone) && !SGDJIsLate(on(17, 12), sZone), "late is from ten to five, where the listener is");
+    CHECK(SGDJFitsMoment(@"Peaceful Morning Mix", on(16, 8), sZone, NO) == 1 && SGDJFitsMoment(@"Peaceful Morning Mix", on(16, 20), sZone, NO) == -1 && SGDJFitsMoment(@"Wake Up Mix", on(16, 23), sZone, NO) == -1, "a morning list is for the morning");
+    CHECK(SGDJFitsMoment(@"Evening Mix", on(16, 19), sZone, NO) == 1 && SGDJFitsMoment(@"Late Night Mix", on(17, 1), sZone, NO) == 1 && SGDJFitsMoment(@"Late Night Mix", on(17, 9), sZone, NO) == -1 && SGDJFitsMoment(@"Sleep Mix", on(17, 14), sZone, NO) == -1, "so are those for the evening, the night and sleep");
+    CHECK(SGDJFitsMoment(@"Saturday Mix", on(16, 14), sZone, NO) == 1 && SGDJFitsMoment(@"Saturday Mix", on(17, 2), sZone, NO) == 1 && SGDJFitsMoment(@"Saturday Mix", on(17, 14), sZone, NO) == -1 && SGDJFitsMoment(@"Saturday Night Mix", on(16, 14), sZone, NO) == -1, "a Saturday goes on until its night is over");
+    CHECK(SGDJFitsMoment(@"Weekend Mix", on(15, 14), sZone, NO) == -1 && SGDJFitsMoment(@"Weekend Mix", on(15, 18), sZone, NO) == 1 && SGDJFitsMoment(@"Weekend Mix", on(18, 2), sZone, NO) == 1 && SGDJFitsMoment(@"Weekend Mix", on(18, 9), sZone, NO) == -1, "and the weekend from Friday evening to Sunday night");
+    CHECK(SGDJFitsMoment(@"Road Trip Mix", on(16, 14), sZone, YES) == 1 && !SGDJFitsMoment(@"Road Trip Mix", on(16, 14), sZone, NO) && SGDJFitsMoment(@"Morning Commute Mix", on(16, 20), sZone, YES) == -1, "a road trip is for the car, and plays elsewhere too");
+    CHECK(!SGDJFitsMoment(@"Cooking Mix", on(16, 3), sZone, YES) && !SGDJFitsMoment(@"Mornington Crescent", on(16, 20), sZone, NO) && !SGDJFitsMoment(@"Mix für den Morgen", on(16, 20), sZone, NO) && !SGDJFitsMoment(nil, on(16, 3), sZone, NO), "other names say nothing");
+
+    NSArray *calm = @[@"sound:Pop", @"sound:calm"], *lively = @[@"sound:Pop", @"sound:energetic"];
+    double day = on(16, 15), night = on(16, 23);
+    double (^apart)(SGDJTaste *, double) = ^(SGDJTaste *taste, double at) { return [taste leanTo:calm at:at] - [taste leanTo:lively at:at]; };
+    CHECK(!apart(tasteOf(@[]), day) && ![tasteOf(@[]) leansAt:day] && apart(tasteOf(@[]), night) > 0.4 && apart(tasteOf(@[]), night) < 1 && [tasteOf(@[]) leansAt:night] && ![tasteOf(@[]) leanTo:@[@"sound:Pop"] at:night], "late, calm songs are a little likelier: %.2f", apart(tasteOf(@[]), night));
+    // Plays of the last 20 days at `hour`: those with `kept` to their end, the others left after 60 s.
+    SGDJTaste *(^after)(NSInteger, NSArray *) = ^(NSInteger hour, NSArray *kept) {
+        NSMutableArray<SGDJNote *> *notes = [NSMutableArray array];
+        for (int i = 0; i < 40; i++) {
+            NSArray *of = i % 2 ? calm : lively;
+            SGDJNote *one = played(on(16, hour) - (20 - i / 2) * kDay + i % 2 * 300, i % 2 ? @"c" : @"l", of == kept ? 200 : 60);
+            one.traits = of;
+            [notes addObject:one];
+        }
+        return tasteOf(notes);
+    };
+    SGDJTaste *owl = after(23, lively), *early = after(15, lively), *quiet = after(23, calm);
+    CHECK(apart(owl, night) < -0.5, "one whose late plays are lively keeps them: %.2f", apart(owl, night));
+    CHECK(apart(early, night) < 0 && apart(early, night) > apart(early, day), "one who likes lively songs by day still gets them late, a little less: %.2f and %.2f", apart(early, day), apart(early, night));
+    CHECK(apart(quiet, night) > apart(tasteOf(@[]), night), "and one who wants it calm gets it calmer");
+    BOOL shown = NO;
+    for (NSString *subject in [owl weightsAt:night]) shown |= [subject hasPrefix:@"late:"];
+    for (SGDJThought *thought in [owl thoughtsAt:night]) shown |= [thought.subject hasPrefix:@"late:"];
+    CHECK(!shown, "the hour's own scores are on no page and weigh no list");
+}
+
 int DJLearnChecks(void) {
+    sZone = [NSTimeZone timeZoneWithName:@"UTC"];
     history();
     ends();
     habits();
@@ -415,5 +462,6 @@ int DJLearnChecks(void) {
     unlike();
     accounts();
     sounds();
+    moment();
     return sFailed;
 }
