@@ -80,6 +80,7 @@ UIViewController *SGAdsSettingsPage(void) {
             sponsorBlockPage,
         ], @"Skips segments submitted to sponsor.ajay.app. Changes take effect immediately."),
         SGTrimSilenceSection(),
+        SGEpisodeStepSection(),
         SGNotedSection(@"Premium", @[
             SGWithSymbol(fakePremium, @"crown"),
         ], @"Free accounts only."),
