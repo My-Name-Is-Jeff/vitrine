@@ -219,7 +219,7 @@ static void answered(SPTPlayerState *state, SGMoment *after, CFTimeInterval now,
 
 @end
 
-// Every play command passes here on its way to the core (seen on 9.1.90: SPTEsperantoPlayer's for ContextPlayer, and a
+// Every play command passes here on its way to the core (seen on 9.1.90 and 9.2.10: SPTEsperantoPlayer's for ContextPlayer, and a
 // playlist's own for PlaylistPlayService, which reaches no method of the player). The core answers after the block has
 // run, as the main queue takes them in order.
 %hook SPTEsperantoCosmosTransport

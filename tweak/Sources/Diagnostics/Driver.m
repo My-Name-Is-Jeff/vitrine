@@ -23,7 +23,6 @@
 #import "Core/SGCore.h"
 #import "Diagnostics.h"
 #import "Headers/SPTPlayer.h"
-NSDictionary *SGPlaceProbe(NSDictionary *p);
 #import <dlfcn.h>
 #import <mach/mach_time.h>
 #import <objc/message.h>
@@ -1010,11 +1009,6 @@ static NSDictionary<NSString *, SGCommand> *commands(void) {
                 return onMain(^id {
                     SGRPlayerShowLandscape(on);
                     return @{@"landscape" : @(on)};
-                });
-            },
-            @"place" : ^NSDictionary *(NSDictionary *p) {
-                return onMain(^id {
-                    return SGPlaceProbe(p);
                 });
             },
             @"play" : ^NSDictionary *(NSDictionary *p) {
