@@ -145,16 +145,27 @@ static void checkAsides(void) {
         @[@"The old ferry leaves the harbor again tonight", @300, @"The old ferry leaves the/harbor again tonight"],
         @[@"A short one", @300, @"A short one"],
         @[@"古い船は今夜もまた静かな港を出て行く", @300, @"古い船は今夜もまた/静かな港を出て行く"],
-        @[@"오래된 배가 오늘 밤에도 다시 항구를 떠나네", @250, @"오래된 배가 오늘/밤에도 다시 항구를/떠나네"],
+        @[@"오래된 배가 오늘 밤에도 다시 항구를 떠나네", @250, @"오래된 배가 오늘 밤에도/다시 항구를 떠나네"],
     ]) {
         SGKaraokeLine *sung = line(@"la la");
         sung.translation = c[0];
         SGKaraokeLineView *view = viewOf(sung, [c[1] doubleValue], styleOf(34, NO, YES, NO));
         NSString *read = asideRows(view, @"_translation", [c[1] doubleValue]);
         printf("translation: %s\n", read.UTF8String);
-        NSArray<NSString *> *rows = [read componentsSeparatedByString:@"/"];
-        for (NSString *row in rows) CHECK(rows.count == 1 || row.length > 3, "\"%s\" has a row of next to nothing", read.UTF8String);
+        CHECK([read isEqualToString:c[2]], "\"%s\", not \"%s\"", read.UTF8String, [c[2] UTF8String]);
         CHECK([view.accessibilityValue isEqualToString:c[0]], "VoiceOver reads \"%s\"", view.accessibilityValue.UTF8String);
+    }
+    // A label breaks after a hyphen, which can save a row: the text never takes more rows than it takes there.
+    NSString *hyphens = @"The well-known half-forgotten long-lost never-ending evening";
+    for (CGFloat width = 150; width < 420; width += 5) {
+        SGKaraokeLine *sung = line(@"la la");
+        sung.translation = hyphens;
+        UILabel *label = [viewOf(sung, width, styleOf(34, NO, YES, NO)) valueForKey:@"_translation"], *plain = [UILabel new];
+        plain.font = label.font;
+        plain.numberOfLines = 0;
+        plain.text = hyphens;
+        CGSize most = CGSizeMake(width, CGFLOAT_MAX);
+        CHECK([label sizeThatFits:most].height <= [plain sizeThatFits:most].height, "hyphens at %.0f take a row more", width);
     }
     SGKaraokeLine *arabic = line(@"la la");
     arabic.translation = @"Spotify أغنية جديدة عن البحر والليل الطويل في المدينة";

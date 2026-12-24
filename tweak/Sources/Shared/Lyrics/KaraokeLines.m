@@ -885,6 +885,13 @@ static CGFloat layPair(NSArray<SGKaraokeWord *> **leadRun, UIFont *leadFont, NSA
     return bottom;
 }
 
+// A text set as a block, wrapping as a label does, from `top`.
+static CGRect blockFrame(NSString *text, UIFont *font, CGFloat width, CGFloat top) {
+    CGRect bounds = [text boundingRectWithSize:CGSizeMake(width, CGFLOAT_MAX) options:NSStringDrawingUsesLineFragmentOrigin
+                                    attributes:@{NSFontAttributeName: font} context:nil];
+    return CGRectMake(0, top, width, ceil(bounds.size.height));
+}
+
 // A text in the rows breakRows gives it, a line separator between them, which keeps it one paragraph and so in one direction.
 // The text as it is when it fits on a row, or has rows of its own or a word wider than one: a label wraps it then.
 static NSString *inRows(NSString *text, UIFont *font, CGFloat width) {
@@ -923,14 +930,9 @@ static NSString *inRows(NSString *text, UIFont *font, CGFloat width) {
         }
     }
     free(places);
+    // A label can also break inside a word, after a hyphen, and is left to where that saves a row.
+    if (rows && blockFrame(rows, font, width, 0).size.height > blockFrame(text, font, width, 0).size.height) return text;
     return rows ?: text;
-}
-
-// A text set as a block, wrapping as a label does, from `top`.
-static CGRect blockFrame(NSString *text, UIFont *font, CGFloat width, CGFloat top) {
-    CGRect bounds = [text boundingRectWithSize:CGSizeMake(width, CGFLOAT_MAX) options:NSStringDrawingUsesLineFragmentOrigin
-                                    attributes:@{NSFontAttributeName: font} context:nil];
-    return CGRectMake(0, top, width, ceil(bounds.size.height));
 }
 
 // The texts a line has, in the style's order, the lyrics and their pronunciation set as a pair where

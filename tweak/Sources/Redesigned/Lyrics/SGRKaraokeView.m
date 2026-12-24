@@ -197,15 +197,16 @@ static BOOL hasWords(SGKaraokeLine *line) {
 }
 
 // The lines' move; under Reduce Motion one block for all of them, without the stagger or the overshoot.
-static void moveLines(NSTimeInterval delay, void (^place)(void)) {
+static void moveLines(NSTimeInterval delay, void (^place)(void), void (^done)(void)) {
     if (SGRReduceMotion()) {
         [UIView animateWithDuration:kReducedMove delay:0 usingSpringWithDamping:1 initialSpringVelocity:0
-                            options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction animations:place completion:nil];
+                            options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction animations:place completion:^(BOOL finished) { if (done) done(); }];
         return;
     }
     UISpringTimingParameters *spring = [[UISpringTimingParameters alloc] initWithMass:1 stiffness:kMoveStiffness damping:kMoveDamping initialVelocity:CGVectorMake(0, 0)];
     UIViewPropertyAnimator *move = [[UIViewPropertyAnimator alloc] initWithDuration:0 timingParameters:spring];   // the spring's own length
     [move addAnimations:place];
+    if (done) [move addCompletion:^(UIViewAnimatingPosition at) { done(); }];
     [move startAnimationAfterDelay:delay];
 }
 
@@ -222,6 +223,7 @@ static void moveLines(NSTimeInterval delay, void (^place)(void)) {
 @implementation SGRKaraokeView {
     UIScrollView *_scroll;
     BOOL _browsing;
+    BOOL _homing;           // the page springing back from there, over the lines before the sung one
     // The anchor and the open break as they were when the page was taken by hand, which the stack keeps to
     // until it follows the song again (topOfLine:). Only setAnchor: moves the first meanwhile.
     CGFloat _browseAnchor;
@@ -353,6 +355,7 @@ static void moveLines(NSTimeInterval delay, void (^place)(void)) {
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(translationsChanged) name:SGLyricsTranslationsDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(sourceChosen:) name:SGLyricsSourceChosenNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(lookChanged) name:SGRLyricsLookDidChangeNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(voiceOverChanged) name:UIAccessibilityVoiceOverStatusDidChangeNotification object:nil];
     // A locked phone leaves the card in its window, so the link has to be put down by the app going
     // away rather than by the view going: see scheduleLink.
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(scheduleLink) name:UIApplicationDidBecomeActiveNotification object:nil];
@@ -667,11 +670,20 @@ static void moveLines(NSTimeInterval delay, void (^place)(void)) {
     [self followSongSoon];
 }
 
+// Back to the sung line. The lines before it stay in sight until the page has passed over them.
+- (void)scrollHome {
+    _homing = YES;
+    moveLines(0, ^{ self->_scroll.contentOffset = CGPointZero; }, ^{
+        self->_homing = NO;
+        [self placeLinesAnimated:YES];
+    });
+}
+
 - (void)followSong {
     [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(followSong) object:nil];
     if (!_browsing) return;
     _browsing = NO;
-    moveLines(0, ^{ self->_scroll.contentOffset = CGPointZero; });
+    [self scrollHome];
     [self placeLinesAnimated:YES];
 }
 
@@ -685,7 +697,7 @@ static void moveLines(NSTimeInterval delay, void (^place)(void)) {
     [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(followSong) object:nil];
     if (_browsing) {
         _browsing = NO;
-        moveLines(0, ^{ self->_scroll.contentOffset = CGPointZero; });
+        [self scrollHome];
     }
     if (!_tops) return;
     NSUInteger arrangement = _arrangement;
@@ -806,6 +818,11 @@ static void moveLines(NSTimeInterval delay, void (^place)(void)) {
     if (uncovered) [self tellPiP];
     if (SGRCoveredByWindow(self) == (_link == nil)) return;
     [self scheduleLink];
+}
+
+// It reads the earlier lines that have left as well (placeLine:at:animated:).
+- (void)voiceOverChanged {
+    [self placeLinesAnimated:NO];
 }
 
 - (void)playerTransitionChanged:(NSNotification *)note {
@@ -1466,7 +1483,7 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
     // An earlier line that no longer fits above the sung one goes as a whole, rather than row by row under the edge. A
     // quarter of a row is let over it, which is the empty top of the row. It is back for scrolling by hand (standStill), and
     // stays for VoiceOver, which reads up through the lines.
-    BOOL left = !_browsing && index < _focus && CGRectGetMinY(frame) < -_font.lineHeight / 4 && !UIAccessibilityIsVoiceOverRunning();
+    BOOL left = !_browsing && !_homing && index < _focus && CGRectGetMinY(frame) < -_font.lineHeight / 4 && !UIAccessibilityIsVoiceOverRunning();
     // The backing row comes or goes in the same move, and the center is the middle of the height it leaves.
     void (^place)(void) = ^{
         view.backingShown = open;
@@ -1481,7 +1498,7 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
         place();
         return;
     }
-    moveLines(below <= 0 ? 0 : MIN(kMoveStaggerMost, below * kMoveStagger), place);
+    moveLines(below <= 0 ? 0 : MIN(kMoveStaggerMost, below * kMoveStagger), place, nil);
 }
 
 // The sung line rests at the anchor and the rest stack around it; lines below it follow a beat
@@ -1522,7 +1539,7 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
         _credit.frame = frame;
         return;
     }
-    moveLines(kMoveStaggerMost, ^{ self->_credit.frame = frame; });
+    moveLines(kMoveStaggerMost, ^{ self->_credit.frame = frame; }, nil);
 }
 
 // The dots, at the anchor for as long as a break is open, against the edge the line after it is on.
