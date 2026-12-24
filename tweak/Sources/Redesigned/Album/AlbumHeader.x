@@ -521,6 +521,7 @@ static void *kReadyContext = &kReadyContext;
 // under it until the first frame is decoded, and only then does the clip fade in: a fade started at once was
 // spent on a layer with nothing in it, and the clip cut in after it.
 - (void)showMotion:(NSURL *)file {
+    SGMotionHold(self, file);
     AVPlayerItem *item = [AVPlayerItem playerItemWithURL:file];
     _player = [AVQueuePlayer new];
     _player.muted = YES;
@@ -1447,9 +1448,9 @@ static void applyHeader(UIView *header, UIView *page) {
         // Low enough to start where the name does: a taller one rises (SGRHeaderInfo), over the square cover.
         if (!hero.fullBleedUpright) info.titleImageMaxHeight = 36;
         __weak SGRHeaderInfo *weakInfo = info;
-        void (^show)(void) = ^{ SGRLoadLogo(albumID, ^(UIImage *logo) { [weakInfo showTitleImage:logo]; }); };
+        void (^show)(void) = ^{ SGRLoadLogo(albumID, ^(SGRLogo *logo) { SGRShowLogo(weakInfo, logo); }); };
         // A long press of the name or the logo, as on an artist's page.
-        info.titleMenu = ^UIMenu *{ return SGRLogoMenu(albumID, show); };
+        info.titleMenu = ^UIMenu *{ return SGRLogoMenu(albumID, weakInfo, show); };
         if (SGRHasLogo(albumID)) show();
     }
     __weak UIView *weakHeader = header, *weakPage = page;
