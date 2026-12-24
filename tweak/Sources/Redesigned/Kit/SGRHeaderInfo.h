@@ -99,6 +99,10 @@ UIControl *SGRHeaderDownloadControl(UIView *header);
 - (void)showTitleImage:(UIImage *)image;
 // The tallest that picture gets, 64 until set; less where a cover ends right above it. Set before the first picture.
 @property (nonatomic) CGFloat titleImageMaxHeight;
+// For the name in the bar over the page (SGRBarTitle.h): what the title says, and the lower edge in `view` of the title or
+// of the picture in its place, NAN before the first layout.
+@property (nonatomic, readonly) NSString *titleText;
+- (CGFloat)titleBottomIn:(UIView *)view;
 // A long press of the name, or of the picture in its place, shows this menu; nil from the block, or no block, leaves
 // the touch to the page. Set once, before the first touch.
 @property (nonatomic, copy) UIMenu *(^titleMenu)(void);

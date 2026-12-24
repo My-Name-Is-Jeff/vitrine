@@ -1076,6 +1076,7 @@ static void applyScrims(UIView *headerRoot) {
     static Class bar;
     if (!bar) bar = NSClassFromString(@"_TtC28EncoreConsumerMobile_BaseKit19HeaderNavigationBar");
     UIView *navigation = firstOfClass(headerRoot, bar);
+    SGRBarTitleReplace(navigation);
     for (UIView *sub in navigation.subviews) {
         if (!SGClassNamed(sub.class, @"GradientView")) continue;
         conceal(sub);
@@ -1188,6 +1189,10 @@ static void applyHeader(UIView *layout) {
     SGRHeaderInfo *info = applyInfo(block, headerRoot, headerVC);
     applyToolbar(headerRoot, headerVC);
     fadeUnderBar(info, SGRPlaylistPageOf(headerRoot));
+    UIView *page = SGRPlaylistPageOf(headerRoot);
+    // With the row of chips kept, Spotify 9.2.10 pins it under the bar.
+    SGRBarTitleFollow(page, info, isCollectionArtist(headerRoot) ? artistListOf(headerRoot)
+                                                                 : (UIScrollView *)SGRFindByIdentifier(page, SGRPlaylistListIdentifier, &kListKey), SGHidden(SGRKeyPlaylistGlassChips));
 
     // How far the page is pulled down past the top: the plane grows by that much and the block moves with it,
     // so nothing is measured then. Rest is the smallest the plane has been.
@@ -1214,7 +1219,6 @@ static void applyHeader(UIView *layout) {
         stretch = list ? SGRPlaylistLikedPull(list, 0) : 0;
         scrolled = scrolledFrom(list, 0);
     } else if (drawn) {
-        UIView *page = SGRPlaylistPageOf(headerRoot);
         list = (UIScrollView *)SGRFindByIdentifier(page, SGRPlaylistListIdentifier, &kListKey);
         UIView *bar = SGRFindByIdentifier(page, @"_topAccessoryViewContainer", &kAccessoryKey);
         SGRPlaylistLikedFit(layout, list, bar);

@@ -349,6 +349,15 @@ UIImageView *SGRCreatorPicture(UIView *root) {
     return hit;
 }
 
+- (NSString *)titleText {
+    return _title.text;
+}
+
+- (CGFloat)titleBottomIn:(UIView *)view {
+    UIView *shown = _titleImage ? _logo : _title;
+    return CGRectIsEmpty(shown.frame) ? NAN : CGRectGetMaxY([self convertRect:shown.frame toView:view]);
+}
+
 - (void)fadeUnderBarOf:(UIView *)page {
     static const CGFloat kBarMiddle = 36, kSpan = 24;
     for (UIView *sub in self.subviews) {
