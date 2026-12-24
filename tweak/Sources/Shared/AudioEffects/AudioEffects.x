@@ -482,7 +482,7 @@ static void applyEffect(SGDSPEngine *engine, NSString *effect) {
     } else {
         return;
     }
-    setError(effect, ok ? nil : @(error));
+    setErrorLogged(effect, ok ? nil : SGL(@(error)), ok ? nil : @(error));
     if (ok) SGLog(@"dsp: %@", what);
 }
 
