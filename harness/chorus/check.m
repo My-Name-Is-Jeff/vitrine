@@ -1,0 +1,159 @@
+// Checks the choruses of the redesigned player without Spotify (PlayerChorus.m): where they lie on the bar, when the
+// button to the next one is there, and where it goes, with the song, the lyrics and the seek played by this file.
+// Exits non-zero on the first wrong answer.
+#import <UIKit/UIKit.h>
+#import "Core/SGCore.h"
+#import "Redesigned/Player/PlayerChorus.h"
+#import "Shared/Haptics/Haptics.h"
+#import "Shared/Lyrics/Lyrics.h"
+#import "Shared/Player/PlayerState.h"
+
+#define CHECK(cond) do { if (!(cond)) { fprintf(stderr, "FAILED line %d: %s\n", __LINE__, #cond); exit(1); } } while (0)
+
+@interface FakeState : NSObject
+@property (nonatomic) double duration, playbackSpeed;
+@property (nonatomic) BOOL isPaused;
+@end
+@implementation FakeState
+@end
+
+static FakeState *sg_state;
+static NSString *sg_track;
+static NSArray<SGKaraokeLine *> *sg_lines;
+static NSInteger sg_position, sg_delay, sg_sought = -1, sg_seeks;
+static id<SGPlayerStateObserver> sg_observer;
+static BOOL sg_on = YES;
+
+NSNotificationName const SGKaraokeLinesKeptNotification = @"kept";
+SPTPlayerState *SGPlayerState(void) { return (SPTPlayerState *)sg_state; }
+void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer) { sg_observer = observer; }
+NSString *SGKaraokePlayingTrack(void) { return sg_track; }
+NSArray<SGKaraokeLine *> *SGKaraokeLinesForTrack(NSString *track) { return [track isEqualToString:sg_track] ? sg_lines : nil; }
+NSInteger SGKaraokePositionMs(void) { return sg_position; }
+NSInteger SGKaraokeDelayMs(void) { return sg_delay; }
+void SGKaraokeSeek(NSInteger ms) { sg_sought = ms; sg_seeks++; }
+void SGPlayFeedback(SGFeedback feedback) {}
+void SGScrubSetMarks(NSArray<NSNumber *> *marks) {}
+BOOL SGEnabled(NSString *key) { return sg_on; }
+BOOL SGHidden(NSString *key) { return NO; }
+NSString *SGL(NSString *text) { return text; }
+void SGLogRemember(NSString *line) {}
+
+static SGKaraokeLine *line(NSInteger start, NSInteger end, NSInteger chorus) {
+    SGKaraokeLine *line = SGKaraokeStaticLines(@[@"la"]).firstObject;
+    line.start = start;
+    line.end = end;
+    line.timing = SGKaraokeTimingLine;
+    line.chorus = chorus;
+    return line;
+}
+
+static void run(NSTimeInterval seconds) {
+    [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:seconds]];
+}
+
+static void report(NSInteger position) {
+    sg_position = position;
+    [sg_observer playerStateDidReport:SGPlayerState()];
+}
+
+int main(void) {
+    @autoreleasepool {
+        SGRChorusStart();
+        sg_state = [FakeState new];
+        sg_state.duration = 200;
+        sg_state.playbackSpeed = 1;
+        sg_track = @"a";
+        [sg_observer playerStateDidChange:SGPlayerState()];
+        CHECK(!SGRChorusShares() && !SGRChorusAhead());
+        SGRChorusJump();
+        CHECK(sg_seeks == 0);
+
+        // The lyrics come after the song began. 50 to 70 s, and 150 to 160 s.
+        sg_lines = @[line(10000, 14000, 0), line(50000, 70000, 1), line(80000, 90000, 0), line(150000, 160000, 2), line(170000, 171000, 0)];
+        [NSNotificationCenter.defaultCenter postNotificationName:SGKaraokeLinesKeptNotification object:@"b"];
+        CHECK(!SGRChorusShares());
+        [NSNotificationCenter.defaultCenter postNotificationName:SGKaraokeLinesKeptNotification object:@"a"];
+        CHECK(SGRChorusShares().count == 2 && SGRChorusAhead());
+        CHECK(fabs(SGRChorusShares()[0].CGPointValue.x - 0.25) < 1e-6 && fabs(SGRChorusShares()[0].CGPointValue.y - 0.35) < 1e-6);
+
+        // On a bar: in its places, never too short to see, one where two nearly touch, inside the bar at its end.
+        CHECK(SGRChorusStretches(400).count == 2 && SGRChorusStretches(400)[0].CGPointValue.x == 100 && SGRChorusStretches(400)[0].CGPointValue.y == 140);
+        CHECK(SGRChorusStretches(100)[1].CGPointValue.y - SGRChorusStretches(100)[1].CGPointValue.x == 10);
+        CHECK(SGRChorusStretches(20).count == 1 && SGRChorusStretches(20)[0].CGPointValue.y <= 20 && SGRChorusStretches(0).count == 0);
+
+        // Two quick taps before the player has said a word go one chorus each; a third goes nowhere and leaves the button.
+        SGRChorusButton *button = [SGRChorusButton new];
+        SGRChorusJump();
+        CHECK(sg_sought == 50000);
+        SGRChorusJump();
+        CHECK(sg_sought == 150000 && sg_seeks == 2);
+        SGRChorusJump();
+        CHECK(sg_seeks == 2 && SGRChorusAhead() && !button.hidden);
+        report(150200);
+        CHECK(SGRChorusAhead());
+        run(2);
+        CHECK(!SGRChorusAhead() && button.accessibilityElementsHidden == NO && !button.isAccessibilityElement);
+        run(0.7);
+        CHECK(button.hidden);
+
+        // Sought back, it is there again; also when that was within the moment after a jump.
+        report(1000);
+        CHECK(SGRChorusAhead() && !button.hidden && button.isAccessibilityElement);
+        report(100000);
+        SGRChorusJump();
+        CHECK(sg_sought == 150000);
+        report(2000);
+        run(2);
+        CHECK(SGRChorusAhead());
+        SGRChorusJump();
+        CHECK(sg_sought == 50000);
+        run(2);
+
+        // The last chorus coming by itself takes the button away, sooner at twice the speed, and not while paused.
+        sg_state.playbackSpeed = 2;
+        report(147000);   // a second of listening before the last second
+        CHECK(SGRChorusAhead());
+        sg_position = 149100;
+        run(1.5);
+        CHECK(!SGRChorusAhead());
+        sg_state.playbackSpeed = 1;
+        sg_state.isPaused = YES;
+        report(148900);
+        CHECK(SGRChorusAhead());
+        sg_position = 149100;
+        run(0.6);
+        CHECK(SGRChorusAhead());
+        sg_state.isPaused = NO;
+
+        // The lyrics' delay moves the marks and the seek alike.
+        sg_delay = 2000;
+        [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsDelayDidChangeNotification object:nil];
+        CHECK(fabs(SGRChorusShares()[0].CGPointValue.x - 0.26) < 1e-6);
+        report(0);
+        SGRChorusJump();
+        CHECK(sg_sought == 52000);
+        sg_delay = 0;
+
+        // Another song: nothing of the last one's, not even its jump.
+        sg_track = @"b";
+        sg_position = 0;
+        [sg_observer playerStateDidChange:SGPlayerState()];
+        CHECK(SGRChorusAhead());
+        SGRChorusJump();
+        CHECK(sg_sought == 50000);
+        // Lines of a longer recording: what starts past this one's end is left out.
+        sg_state.duration = 100;
+        report(0);
+        CHECK(SGRChorusShares().count == 1);
+        sg_on = NO;
+        SGRChorusRead();
+        CHECK(!SGRChorusShares() && !SGRChorusAhead());
+        sg_on = YES;
+        sg_track = nil;   // an ad, an episode
+        SGRChorusRead();
+        CHECK(!SGRChorusShares());
+        printf("chorus: all checks passed\n");
+    }
+    return 0;
+}

@@ -16,22 +16,39 @@ static NSTimer *sg_clock;
 static NSString *sg_jumpedIn;
 static NSInteger sg_jumpedTo;
 static CFTimeInterval sg_jumpedAt;
-static const CFTimeInterval kCatchUp = 1.5;
+static const CFTimeInterval kCatchUp = 1.5, kLongestWait = 15;
 static const NSInteger kReachedMs = 1000;   // as SGLyricsNextChorus counts a chorus reached
 
 NSArray<NSValue *> *SGRChorusShares(void) { return sg_shares; }
 BOOL SGRChorusAhead(void) { return sg_ahead; }
 
+static BOOL justJumped(void) {
+    return sg_jumpedIn && CACurrentMediaTime() - sg_jumpedAt < kCatchUp && [sg_jumpedIn isEqualToString:SGKaraokePlayingTrack()];
+}
+
 static NSInteger nextStart(void) {
     NSInteger at = SGKaraokePositionMs() - SGKaraokeDelayMs();
-    if (sg_jumpedIn && CACurrentMediaTime() - sg_jumpedAt < kCatchUp && [sg_jumpedIn isEqualToString:SGKaraokePlayingTrack()]) at = MAX(at, sg_jumpedTo);
+    if (justJumped()) at = MAX(at, sg_jumpedTo);
     return SGLyricsNextChorus(sg_choruses, at);
+}
+
+static void look(void);
+
+static void lookIn(NSTimeInterval seconds) {
+    sg_clock = [NSTimer scheduledTimerWithTimeInterval:seconds repeats:NO block:^(NSTimer *timer) { look(); }];
+    sg_clock.tolerance = 0.2;
 }
 
 // Whether one is ahead, asked again as the last one comes: one timer for a song that has choruses, none for any other.
 static void look(void) {
     [sg_clock invalidate];
     sg_clock = nil;
+    if (sg_shares && justJumped()) {
+        // The button stays for a second quick tap, which would otherwise land on the bar behind it, and until the
+        // player says where it is.
+        lookIn(MAX(0, kCatchUp - (CACurrentMediaTime() - sg_jumpedAt)) + 0.05);
+        return;
+    }
     BOOL ahead = sg_shares && nextStart() != NSNotFound;
     if (ahead != sg_ahead) {
         sg_ahead = ahead;
@@ -41,8 +58,8 @@ static void look(void) {
     if (!ahead || state.isPaused) return;
     double speed = state.playbackSpeed > 0 ? state.playbackSpeed : 1;
     NSInteger wait = (NSInteger)sg_choruses.lastObject.rangeValue.location - kReachedMs - (SGKaraokePositionMs() - SGKaraokeDelayMs());
-    sg_clock = [NSTimer scheduledTimerWithTimeInterval:MAX(0, wait) / 1000.0 / speed + 0.05 repeats:NO block:^(NSTimer *timer) { look(); }];
-    sg_clock.tolerance = 0.2;
+    // A speed set by hand is not reported to anyone, so a long wait is looked at again on the way.
+    lookIn(MIN(kLongestWait, MAX(0, wait) / 1000.0 / speed + 0.05));
 }
 
 void SGRChorusRead(void) {
@@ -74,7 +91,10 @@ void SGRChorusRead(void) {
 
 void SGRChorusJump(void) {
     NSInteger start = sg_shares ? nextStart() : NSNotFound;
-    if (start == NSNotFound) return;
+    if (start == NSNotFound) {
+        look();
+        return;
+    }
     sg_jumpedIn = SGKaraokePlayingTrack();
     sg_jumpedTo = start;
     sg_jumpedAt = CACurrentMediaTime();
@@ -166,7 +186,8 @@ NSArray<NSValue *> *SGRChorusStretches(CGFloat length) {
 }
 
 - (void)place {
-    self.frame = _bar;
+    self.bounds = CGRectMake(0, 0, _bar.size.width, _bar.size.height);
+    self.center = CGPointMake(CGRectGetMidX(_bar), CGRectGetMidY(_bar));
     self.layer.cornerRadius = _bar.size.height / 2;
     NSArray<NSValue *> *spans = SGRChorusStretches(_bar.size.width);
     self.hidden = !spans.count;
@@ -196,11 +217,14 @@ NSArray<NSValue *> *SGRChorusStretches(CGFloat length) {
 #pragma mark - the button
 
 static const CGFloat kChevronGap = 4, kChevronShare = 0.8, kLeastTouchWidth = 64;
+static const NSTimeInterval kLinger = 0.6;   // how long a button that has gone still takes a tap
 
 @implementation SGRChorusButton {
+    UIView *_face;   // what fades: the button itself still takes a tap meant for it as it goes
     UILabel *_word;
     UIImageView *_chevrons;
     BOOL _shown;
+    NSUInteger _turn;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -209,11 +233,13 @@ static const CGFloat kChevronGap = 4, kChevronShare = 0.8, kLeastTouchWidth = 64
     _word.text = SGL(@"Chorus");
     _chevrons = [UIImageView new];
     _chevrons.contentMode = UIViewContentModeCenter;
-    [self addSubview:_word];
-    [self addSubview:_chevrons];
+    _face = [UIView new];
+    _face.userInteractionEnabled = NO;
+    [_face addSubview:_word];
+    [_face addSubview:_chevrons];
+    [self addSubview:_face];
     _reach = UIEdgeInsetsMake(6, 12, 8, 12);
     _fits = YES;
-    self.isAccessibilityElement = YES;
     self.accessibilityTraits = UIAccessibilityTraitButton;
     self.accessibilityLabel = self.largeContentTitle = SGL(@"Next chorus");
     self.showsLargeContentViewer = YES;
@@ -222,6 +248,7 @@ static const CGFloat kChevronGap = 4, kChevronShare = 0.8, kLeastTouchWidth = 64
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(show) name:SGRChorusDidChangeNotification object:nil];
     _shown = SGRChorusAhead();
     self.hidden = !_shown;
+    self.isAccessibilityElement = _shown;
     return self;
 }
 
@@ -242,16 +269,21 @@ static const CGFloat kChevronGap = 4, kChevronShare = 0.8, kLeastTouchWidth = 64
     BOOL shown = _fits && SGRChorusAhead();
     if (shown == _shown) return;
     _shown = shown;
-    self.userInteractionEnabled = shown;
+    self.isAccessibilityElement = shown;
     if (shown && self.hidden) {
         self.hidden = NO;
-        self.alpha = 0;
+        _face.alpha = 0;
     }
+    NSUInteger turn = ++_turn;
     [UIView animateWithDuration:self.window ? 0.2 : 0 delay:0 options:UIViewAnimationOptionBeginFromCurrentState animations:^{
-        self.alpha = shown ? 1 : 0;
-    } completion:^(BOOL finished) {
-        if (!self->_shown) self.hidden = YES;
-    }];
+        self->_face.alpha = shown ? 1 : 0;
+    } completion:nil];
+    if (shown) return;
+    __weak SGRChorusButton *button = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kLinger * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        SGRChorusButton *gone = button;
+        if (gone && gone->_turn == turn) gone.hidden = YES;
+    });
 }
 
 - (void)takeLook:(UILabel *)time {
@@ -280,6 +312,7 @@ static const CGFloat kChevronGap = 4, kChevronShare = 0.8, kLeastTouchWidth = 64
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGSize size = self.bounds.size;
+    _face.frame = self.bounds;
     CGFloat chevrons = ceil(_chevrons.image.size.width), word = MAX(0, size.width - chevrons - kChevronGap);
     BOOL mirrored = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     _word.frame = CGRectMake(mirrored ? chevrons + kChevronGap : 0, 0, word, size.height);

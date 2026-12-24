@@ -49,7 +49,7 @@ CGFloat SGRChorusPlaceBetween(UIView *unit, UILabel *taken, UILabel *remaining, 
 
 BOOL SGRChorusTakes(UIView *unit, CGPoint point) {
     SGRChorusButton *button = objc_getAssociatedObject(unit, &kButtonKey);
-    return button && !button.hidden && button.userInteractionEnabled && [button pointInside:[unit convertPoint:point toView:button] withEvent:nil];
+    return button && !button.hidden && [button pointInside:[unit convertPoint:point toView:button] withEvent:nil];
 }
 
 static NSHashTable<UIView *> *sg_units;
@@ -94,6 +94,10 @@ static void placeMarks(UISlider *slider) {
         [slider addSubview:marks];
     }
     CGRect bounds = slider.bounds, track = [slider trackRectForBounds:bounds];
+    // UIKit runs a slider from the right where text does; the thumb says which way this one goes.
+    CGFloat first = CGRectGetMinX([slider thumbRectForBounds:bounds trackRect:track value:slider.minimumValue]);
+    CGFloat last = CGRectGetMinX([slider thumbRectForBounds:bounds trackRect:track value:slider.maximumValue]);
+    marks.transform = last < first ? CGAffineTransformMakeScale(-1, 1) : CGAffineTransformIdentity;
     CGFloat height = slider.highlighted ? kTrackHeld : kTrackRest;
     [marks placeOn:CGRectMake(CGRectGetMinX(track), CGRectGetMidY(bounds) - kTrackAbove - height / 2, track.size.width, height)];
 }
