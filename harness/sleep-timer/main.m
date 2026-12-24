@@ -47,7 +47,10 @@
 @property (nonatomic, readwrite) NSArray *future;
 @property (nonatomic, readwrite) NSArray *reverse;
 @end
+static NSInteger sg_positionMs = -1;
 @implementation SPTPlayerState
+- (double)position { return sg_positionMs >= 0 ? sg_positionMs / 1000.0 : _position; }
+- (double)positionAsOfTimestamp { return sg_positionMs >= 0 ? sg_positionMs / 1000.0 : _positionAsOfTimestamp; }
 @end
 
 // The player: its state, and the pauses asked of it.
@@ -76,7 +79,6 @@ id SGForcedFlagValue(NSString *key) {
 }
 
 static MockPlayer *sg_player;
-static NSInteger sg_positionMs = -1;
 static float sg_gain = 1;
 // The Fade out choice as stored, nil for none picked.
 static NSNumber *sg_fadeChoice;
