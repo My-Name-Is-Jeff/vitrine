@@ -12,6 +12,8 @@
 //
 // The folder Picked says which source the user picked for a song, with that source's lyrics in it, so they show at once
 // and offline too. A source that no longer has the song is asked once more a week later before its pick goes.
+//
+// The folder Translations has Musixmatch's community translations of a song's lines, in the last language asked for.
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
@@ -50,6 +52,7 @@ static NSURL *fileIn(NSURL *folder, NSString *trackID) {
 static NSURL *fileFor(NSString *trackID) { return fileIn(folder(), trackID); }
 
 static NSURL *pickedFolder(void) { return [folder() URLByAppendingPathComponent:@"Picked" isDirectory:YES]; }
+static NSURL *translationsFolder(void) { return [folder() URLByAppendingPathComponent:@"Translations" isDirectory:YES]; }
 
 // The plists alone: the lock screen's lyric clips were once written here too, and are not saved lyrics to count or prune.
 static NSArray<NSURL *> *files(NSURL *folder) {
@@ -346,6 +349,35 @@ void SGLyricsCacheDropPick(NSString *trackID) {
     if (file) dispatch_async(queue(), ^{ if ([NSFileManager.defaultManager removeItemAtURL:file error:nil]) changed(); });
 }
 
+void SGLyricsCacheReadTranslations(NSString *trackID, NSString *language, void (^done)(NSDictionary<NSString *, NSString *> *byLine, BOOL expired)) {
+    NSURL *file = fileIn(translationsFolder(), trackID);
+    if (!file) {
+        done(nil, NO);
+        return;
+    }
+    dispatch_async(queue(), ^{
+        NSDictionary *plist = plistIn(file), *byLine = nil;
+        if ([plist isKindOfClass:NSDictionary.class] && [trackID isEqual:plist[@"track"]] && [language isEqual:plist[@"language"]]
+            && [plist[@"byLine"] isKindOfClass:NSDictionary.class] && arrayOf([plist[@"byLine"] allValues], NSString.class)) byLine = plist[@"byLine"];
+        NSDate *asked;
+        [file getResourceValue:&asked forKey:NSURLContentModificationDateKey error:nil];
+        BOOL expired = byLine && fabs(asked.timeIntervalSinceNow) > (byLine.count ? kFresh : kFreshNone);
+        if (byLine) [file setResourceValue:[NSDate date] forKey:NSURLContentAccessDateKey error:nil];
+        dispatch_async(dispatch_get_main_queue(), ^{ done(byLine, expired); });
+    });
+}
+
+void SGLyricsCacheSaveTranslations(NSString *trackID, NSString *language, NSDictionary<NSString *, NSString *> *byLine) {
+    NSURL *file = fileIn(translationsFolder(), trackID);
+    if (!file) return;
+    NSDictionary *plist = @{@"track": trackID, @"language": language, @"byLine": byLine};
+    dispatch_async(queue(), dispatch_block_create_with_qos_class(0, QOS_CLASS_UTILITY, 0, ^{
+        writePlist(plist, file);
+        trim(translationsFolder(), kKept);
+        changed();
+    }));
+}
+
 static NSArray<NSString *> *textsOf(NSArray<SGKaraokeLine *> *lines) {
     NSMutableArray<NSString *> *texts = [NSMutableArray arrayWithCapacity:lines.count];
     for (SGKaraokeLine *line in lines) [texts addObject:SGKaraokeLineText(line)];
@@ -376,7 +408,7 @@ void SGLyricsCacheDelete(NSString *trackID) {
     sg_picksDropped++;
     dispatch_async(queue(), dispatch_block_create_with_qos_class(0, QOS_CLASS_UTILITY, 0, ^{
         [NSFileManager.defaultManager removeItemAtURL:url error:nil];
-        for (NSURL *each in trackID ? @[noneFolder(), pickedFolder()] : @[]) {
+        for (NSURL *each in trackID ? @[noneFolder(), pickedFolder(), translationsFolder()] : @[]) {
             [NSFileManager.defaultManager removeItemAtURL:fileIn(each, trackID) error:nil];
         }
         changed();
@@ -391,7 +423,7 @@ void SGLyricsCacheDropNone(NSString *trackID) {
 // The songs with lyrics are counted; the size is of every file the row deletes.
 static NSString *count(void) {
     NSArray<NSURL *> *lyrics = [files(folder()) arrayByAddingObjectsFromArray:files(pickedFolder())];
-    NSArray<NSURL *> *all = [lyrics arrayByAddingObjectsFromArray:files(noneFolder())];
+    NSArray<NSURL *> *all = [[lyrics arrayByAddingObjectsFromArray:files(noneFolder())] arrayByAddingObjectsFromArray:files(translationsFolder())];
     if (!all.count) return @"None";
     NSSet<NSString *> *songs = [NSSet setWithArray:[lyrics valueForKey:@"lastPathComponent"]];
     long long bytes = 0;

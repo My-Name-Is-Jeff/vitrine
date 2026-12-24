@@ -278,7 +278,9 @@ Shared:
                   source is on. In the redesign, with a translation language chosen, lines kept for the lyrics view with
                   no translation of their own take Musixmatch's community translations (Musixmatch.m), whichever
                   source won, Spotify's own included: matched by the line's folded text, as copies kept in place of the
-                  lines (KaraokeSource.x), which the view picks up. The walk asks one source at a time and stops at the first timed answer. A source
+                  lines (KaraokeSource.x), which the view picks up. They are saved in Lyrics/Translations for the last language asked
+                  for (500 songs, asked for again after a month, or a week when Musixmatch had none), so a song played again has them
+                  with no request; a refusal is not saved. The walk asks one source at a time and stops at the first timed answer. A source
                   still out after 2 s no longer holds the next one, which is asked beside it. The order stays the
                   priority: the answers are merged in the order asked, and one from below waits 0.5 s for a source above it
                   that is still out, or until 4 s after the walk began when that is the source picked for the track. After 20 s the walk ends with the best it has. A source still out counts as a failed

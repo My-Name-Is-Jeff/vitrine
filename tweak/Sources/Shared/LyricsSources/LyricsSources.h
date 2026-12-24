@@ -210,8 +210,8 @@ extern SGLyricsAsk SGAMLLAsk;
 void SGAMLLForget(NSString *trackID);
 extern SGLyricsAsk SGMusixmatchAsk;
 // Musixmatch's community translations of a track into `language`, by SGMusixmatchLineKey of each original
-// line, or nil when there are none. Main queue, and at once when the answer is in. Asked once per
-// track and language a launch, again only after an answer cut short.
+// line, or nil when there are none. Main queue, and at once when the answer is in. Read from the saved
+// ones first, and asked once per track and language a launch, again only after an answer cut short.
 void SGMusixmatchTranslations(NSString *trackID, NSString *language, void (^done)(NSDictionary<NSString *, NSString *> *byLine));
 NSString *SGMusixmatchLineKey(NSString *text);
 // Copies of the lines with the translations matched in, in a new array; nil when none matched.
@@ -400,5 +400,9 @@ void SGLyricsCacheSavePick(NSString *trackID, NSString *source, SGLyricsResult *
 // The picked source answered that it has no lyrics for the track. The second time, a week or more later, the pick goes.
 void SGLyricsCachePickMissed(NSString *trackID, NSString *source);
 void SGLyricsCacheDropPick(NSString *trackID);
+// Musixmatch's translations of a track's lines into `language`: nil when not saved, empty when it had none, `expired` when
+// they are due to be asked for again. A track's are deleted with its lyrics.
+void SGLyricsCacheReadTranslations(NSString *trackID, NSString *language, void (^done)(NSDictionary<NSString *, NSString *> *byLine, BOOL expired));
+void SGLyricsCacheSaveTranslations(NSString *trackID, NSString *language, NSDictionary<NSString *, NSString *> *byLine);
 // The Lyrics page's row: how many songs are saved and their size, and a tap that deletes them.
 SGModRow *SGSavedLyricsRow(void);

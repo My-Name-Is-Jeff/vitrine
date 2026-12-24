@@ -1473,6 +1473,38 @@ int main(int argc, char **argv) {
         CHECK(![NSDictionary dictionaryWithContentsOfURL:pickOf(@"p9")][@"lines"]);
         CHECK(fetch(@"p9").picked && [sg_asked containsObject:@"importedLRC:p9"]);
         sg_answers[@"importedLRC"] = nil;
+        // Musixmatch's translations are saved for the language they were asked in, "none" for a week and others for a month.
+        __block NSDictionary *byLine = nil;
+        __block BOOL old30 = NO;
+        void (^readIn)(NSString *, NSString *) = ^(NSString *track, NSString *language) {
+            __block BOOL read = NO;
+            SGLyricsCacheReadTranslations(track, language, ^(NSDictionary *found, BOOL expired) { byLine = found; old30 = expired; read = YES; });
+            pump(^BOOL { return read; });
+        };
+        SGLyricsCacheSaveTranslations(@"p5", @"de", @{@"hello": @"hallo"});
+        SGLyricsCacheSaveTranslations(@"p7", @"de", @{});
+        readIn(@"p5", @"de");
+        CHECK([byLine isEqualToDictionary:@{@"hello": @"hallo"}] && !old30);
+        readIn(@"p5", @"fr");
+        CHECK(!byLine);
+        readIn(@"p7", @"de");
+        CHECK(byLine && !byLine.count && !old30);
+        NSURL *(^translationsOf)(NSString *) = ^NSURL *(NSString *track) { return [saved URLByAppendingPathComponent:[NSString stringWithFormat:@"Translations/%@.plist", track]]; };
+        daysOld(translationsOf(@"p5"), nil, 8);
+        daysOld(translationsOf(@"p7"), nil, 8);
+        readIn(@"p7", @"de");
+        CHECK(byLine && old30);
+        readIn(@"p5", @"de");
+        CHECK(byLine.count && !old30);
+        daysOld(translationsOf(@"p5"), nil, 31);
+        readIn(@"p5", @"de");
+        CHECK(byLine.count && old30);
+        [@{@"track": @"p7", @"language": @"de", @"byLine": @{@"hello": @3}} writeToURL:translationsOf(@"p7") atomically:YES];
+        readIn(@"p7", @"de");
+        CHECK(!byLine);
+        SGLyricsFetchAgain(@"p5");
+        readIn(@"p5", @"de");
+        CHECK(!byLine);
         // Every pick goes back to Automatic when the saved lyrics are deleted.
         SGLyricsCacheDelete(nil);
         SGLyricsForgetChoices();
@@ -1485,7 +1517,7 @@ int main(int argc, char **argv) {
         CHECK(readSaved(@"fill0"));
         SGLyricsCacheSave(@"fill500", @"x", lines(YES)());
         CHECK(readSaved(@"fill500"));
-        for (NSString *apart in @[@"None", @"Picked"]) [NSFileManager.defaultManager removeItemAtURL:[saved URLByAppendingPathComponent:apart] error:nil];
+        for (NSString *apart in @[@"None", @"Picked", @"Translations"]) [NSFileManager.defaultManager removeItemAtURL:[saved URLByAppendingPathComponent:apart] error:nil];
         NSArray<NSString *> *kept = [NSFileManager.defaultManager contentsOfDirectoryAtPath:saved.path error:nil];
         CHECK(kept.count == 500 && [kept containsObject:@"fill0.plist"] && ![kept containsObject:@"fill1.plist"] && ![kept containsObject:@"c1.plist"]);
         // A local file's lyrics are not saved, nor anything that could name a path.
