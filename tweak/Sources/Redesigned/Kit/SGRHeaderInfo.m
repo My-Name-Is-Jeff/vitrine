@@ -475,6 +475,8 @@ UIImageView *SGRCreatorPicture(UIView *root) {
 }
 
 - (CGSize)sgr_sizeOf:(UILabel *)label width:(CGFloat)text {
+    // On two lines the name leaves its picture room from the start, so one that comes late changes no height.
+    if (label == _creator && label.numberOfLines != 1) text = MAX(0, text - ceil(label.font.lineHeight) - kPictureGap);
     if (label != _title || !_titleImage) return [label sizeThatFits:CGSizeMake(text, CGFLOAT_MAX)];
     CGSize image = _titleImage.size;
     if (image.width <= 0 || image.height <= 0) return CGSizeZero;
@@ -789,12 +791,13 @@ UIImageView *SGRCreatorPicture(UIView *root) {
         // picture, a line high so the line keeps its height, the two centered together. The picture leads, so it
         // is on the right in a right-to-left language.
         if (label == _creator) {
-            CGFloat picture = _picture.hidden ? 0 : height + kPictureGap;
+            CGFloat side = label.numberOfLines == 1 ? height : MIN(height, ceil(label.font.lineHeight));
+            CGFloat picture = _picture.hidden ? 0 : side + kPictureGap;
             CGFloat named = MIN(ceil(size.width), MAX(0, text - picture));
             CGFloat x = [self sgr_startOf:picture + named in:width];
             BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
-            _picture.frame = CGRectMake(rtl ? x + named + kPictureGap : x, y, height, height);
-            _picture.layer.cornerRadius = height / 2;
+            _picture.frame = CGRectMake(rtl ? x + named + kPictureGap : x, y + round((height - side) / 2), side, side);
+            _picture.layer.cornerRadius = side / 2;
             label.frame = CGRectMake(rtl ? x : x + picture, y, named, height);
         }
         if (label == _title && _titleImage) {

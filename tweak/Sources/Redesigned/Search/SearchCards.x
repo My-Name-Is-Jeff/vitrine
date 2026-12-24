@@ -179,6 +179,10 @@ static void moveTitleIn(UIView *content) {
         CGPoint origin = CGPointMake(sub.center.x - size.width / 2, sub.center.y - size.height / 2);
         CGAffineTransform moved = CGAffineTransformMakeTranslation(MAX(0, kTitleInset - origin.x), MAX(0, kTitleInset - origin.y));
         CGFloat scale = large ? titleScale(content, sub, rtl) : 1;
+        // A card used again after the text size went back.
+        for (UILabel *label in large ? @[] : sub.subviews) {
+            if ([label isKindOfClass:UILabel.class] && label.minimumScaleFactor == kLeastTitle) label.adjustsFontSizeToFitWidth = NO;
+        }
         if (scale < 1) {
             // About its top leading corner.
             CGFloat dx = size.width / 2 * (1 - scale), dy = size.height / 2 * (1 - scale);

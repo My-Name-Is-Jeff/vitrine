@@ -1838,8 +1838,7 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
         _openBreak = openBreak;
         _arrangement++;
         if (openBreak < 0) [_dots removeFromSuperview];
-        // With Reduce Motion a row is there or it is not: nothing grows, and the lines under it do not slide.
-        [self placeLinesAnimated:(glide || !jump) && !(recued && SGRReduceMotion())];
+        [self placeLinesAnimated:glide || !jump];
     } else {
         [self showLinesInSight];   // the page may be scrolling by hand, or springing back
     }

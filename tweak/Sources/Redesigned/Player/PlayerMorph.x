@@ -24,7 +24,7 @@
 //
 // Skipped on a regular width (Spotify's iPad branch), or while the bar has no
 // card (hidden, not styled yet): Spotify's own transition then runs untouched.
-// With Reduce Motion on the player dissolves in and out instead (dissolveTransition); on 9.1.78 Spotify's own runs.
+// With Reduce Motion on the player dissolves in and out instead, at any width (dissolveTransition); on 9.1.78 Spotify's own runs.
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
@@ -1150,6 +1150,8 @@ static UIView *pictureOf(UIWindow *window) {
 }
 
 static void dissolve(UIView *container, UIWindow *window, UIView *picture) {
+    static NSUInteger latest;
+    NSUInteger mine = ++latest;
     runAtSpeed(container.layer, kAtOnce);
     [window addSubview:picture];
     // The first open after a launch lays the player out for some 0.4 s in this turn, which the fade would lose.
@@ -1158,9 +1160,12 @@ static void dissolve(UIView *container, UIWindow *window, UIView *picture) {
             picture.alpha = 0;
         } completion:^(BOOL finished) {
             [picture removeFromSuperview];
+            // The container is shared: a close during the open's fade still needs its speed.
+            if (mine != latest) return;
             CALayer *layer = container.layer;
             layer.speed = 1;
             layer.beginTime = layer.timeOffset = 0;
+            SGRPlayerLyricLineUpdate();   // its clock was laid against the fast one
         }];
     });
 }
