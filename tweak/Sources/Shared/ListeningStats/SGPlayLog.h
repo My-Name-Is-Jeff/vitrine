@@ -3,8 +3,9 @@
 // (harness/listening-stats) builds it as the tweak does.
 //
 // The log is a text file of one play per line, appended to as plays end, so recording costs one write:
-//     end <tab> ms <tab> uri <tab> title <tab> artist <tab> album
-// `end` is when the play stopped, in Unix seconds, which is what both of Spotify's export shapes record.
+//     end <tab> ms <tab> uri <tab> title <tab> artist <tab> album [<tab> spotify]
+// `end` is when the play stopped, in Unix seconds, which is what both of Spotify's export shapes record. The last field is
+// only on plays read from a file of Spotify's; logs from before it have none.
 //
 // Threading: the plays belong to the log's own serial queue, which reads the file, writes it and changes the plays
 // kept from it. An SGPlayLog is told from one thread (the main one in the tweak), which waits for none of that but
@@ -16,7 +17,7 @@
 @property (nonatomic) int64_t end;   // Unix seconds, when the play stopped
 @property (nonatomic) int64_t ms;    // how long it was listened to
 @property (nonatomic, copy) NSString *uri, *title, *artist, *album;   // uri and album may be empty, never nil
-@property (nonatomic) BOOL fromSpotify;   // read from a file of Spotify's own, not of the mod's export; the log does not keep it
+@property (nonatomic) BOOL fromSpotify;   // read from a file of Spotify's own, not of the mod's export
 @end
 
 // A play counts once it has run 30 s, or half of a track shorter than a minute.
@@ -53,10 +54,10 @@ NSArray<NSData *> *SGJSONFilesInZip(NSData *zip);
 // Waits for everything asked so far: the app is about to exit.
 - (void)flush;
 // Adds the plays of `files` (what SGPlaysFromExport read from each) that the log does not have yet, and answers how many
-// that was. A play is the same song, by URI or by title and artist, and:
-//   - from two files of one shape, or from a file and the log it once came into: the same end and the same time listened to;
-//   - from Spotify's two shapes: the same time listened to, and the end cut to its minute, as the basic one writes it;
-//   - from the recorder and Spotify, whose clocks and pauses differ: ends within 90 s of each other.
+// that was. A play is the same song, by URI or by title (the artist can be the album's in one place and the track's in the other), and:
+//   - in one shape of Spotify's files, now or in an import before: the same end and the same time listened to;
+//   - otherwise, as the basic shape cuts the end to its minute and the recorder's clock and pauses are its own: ends within
+//     90 s of each other, the closest first.
 // Each play stands for one play only, so a song heard again within the 90 s stays, and a file imported again, two exports
 // that overlap or one that overlaps the recorder's plays add nothing twice. `done` runs on the main queue.
 - (void)merge:(NSArray<NSArray<SGPlay *> *> *)files then:(void (^)(NSUInteger added))done;

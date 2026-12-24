@@ -182,8 +182,8 @@ static NSString *field(NSString *text) {
 }
 
 static NSString *lineOf(SGPlay *play) {
-    return [NSString stringWithFormat:@"%lld\t%lld\t%@\t%@\t%@\t%@\n", play.end, play.ms, field(play.uri), field(play.title),
-            field(play.artist), field(play.album)];
+    return [NSString stringWithFormat:@"%lld\t%lld\t%@\t%@\t%@\t%@%@\n", play.end, play.ms, field(play.uri), field(play.title),
+            field(play.artist), field(play.album), play.fromSpotify ? @"\tspotify" : @""];
 }
 
 static NSString *keyOf(SGPlay *play) {
@@ -196,6 +196,7 @@ static NSString *keyOf(SGPlay *play) {
 typedef struct {
     int64_t end, ms;
     BOOL minute;   // the basic export's: its end is cut to the minute, and it has no URI
+    BOOL spotify;
     BOOL paired;
     NSUInteger index;
 } Candidate;
@@ -246,7 +247,7 @@ static size_t unpairedFirst(Candidate *all, size_t count) {
 }
 
 // Pairs plays by their ends alone, in the order they were heard: as many pairs as there can be, so nothing counts twice,
-// and of those the closest. Two of the basic export are never the same play here: theirs would have been equal.
+// and of those the closest. Two of one shape of Spotify's are never the same play here: theirs would have been equal.
 // Asked of plays each within kReach of the one before, so the table is a few plays wide.
 static void pairNear(Candidate *have, size_t n, Candidate *in, size_t m) {
     if (!n || !m) return;
@@ -255,7 +256,7 @@ static void pairNear(Candidate *have, size_t n, Candidate *in, size_t m) {
     // A pair is worth more than any distance can cost.
     int64_t (^worth)(size_t, size_t) = ^int64_t(size_t i, size_t j) {
         int64_t apart = llabs(have[i].end - in[j].end);
-        if (apart > kReach || (have[i].minute && in[j].minute)) return -1;
+        if (apart > kReach || (have[i].spotify && in[j].spotify && have[i].minute == in[j].minute)) return -1;
         // Anywhere in the minute the basic export names is no distance.
         if (have[i].minute != in[j].minute && minuteOf(have[i].end) == minuteOf(in[j].end)) apart = 0;
         return (1ll << 32) - apart;
@@ -301,14 +302,16 @@ static Candidate *candidatesOf(NSArray<SGPlay *> *plays) {
     Candidate *all = malloc(MAX(plays.count, 1) * sizeof *all);
     NSUInteger i = 0;
     for (SGPlay *play in plays) {
-        all[i] = (Candidate){play.end, play.ms, !play.uri.length && play.end % 60 == 0, NO, i};
+        // The basic export alone gives no URI, so its plays are known in a log from before the mark too.
+        BOOL minute = !play.uri.length && play.end % 60 == 0;
+        all[i] = (Candidate){play.end, play.ms, minute, minute || play.fromSpotify, NO, i};
         i++;
     }
     return all;
 }
 
-// Which song a play is of. Its title and artist, as the basic export has no URI; but the extended one gives the album's
-// artist where the recorder has the track's, so names that came with one URI are one song.
+// Which song a play is of, for the pairing: its title, as the basic export has no URI and both name the album's artist where
+// the recorder has the track's; titles that came with one URI are one. Two songs of one title still pair by when they were heard.
 @interface SGPlaySongs : NSObject
 - (void)learn:(SGPlay *)play;
 - (NSString *)songOf:(SGPlay *)play;
@@ -333,7 +336,7 @@ static Candidate *candidatesOf(NSArray<SGPlay *> *plays) {
 
 - (void)learn:(SGPlay *)play {
     if (!play.uri.length) return;
-    NSString *name = [self rootOf:keyOf(play)], *known = _nameOfURI[play.uri];
+    NSString *name = [self rootOf:play.title.lowercaseString], *known = _nameOfURI[play.uri];
     if (!known) {
         _nameOfURI[play.uri] = name;
         return;
@@ -342,7 +345,7 @@ static Candidate *candidatesOf(NSArray<SGPlay *> *plays) {
     if (![known isEqualToString:name]) _same[name] = known;
 }
 
-- (NSString *)songOf:(SGPlay *)play { return [self rootOf:keyOf(play)]; }
+- (NSString *)songOf:(SGPlay *)play { return [self rootOf:play.title.lowercaseString]; }
 @end
 
 // The rows of files of one shape, each play once: exports can overlap, and a play in two of them is the same row. Two equal
@@ -382,6 +385,7 @@ static NSMutableArray<SGPlay *> *playsAt(NSString *path) {
         play.title = f[3];
         play.artist = f[4];
         play.album = f[5];
+        play.fromSpotify = f.count > 6;
         [plays addObject:play];
     }
     return plays;

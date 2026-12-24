@@ -278,10 +278,24 @@ int main(void) {
         SGPlay *guest = heard(t);
         guest.artist = @"Artist R, Guest";
         [q record:guest];
-        CHECK(merged(q, quick(YES, @[@(t + 2)])) == 0 && merged(q, quick(NO, @[@(t + 2)])) == 1, "a song named another way is known by its URI, and not without one");
+        CHECK(merged(q, quick(YES, @[@(t + 2)])) == 0 && merged(q, quick(NO, @[@(t + 2)])) == 0, "a song whose artist is named another way is the same, in either shape");
         q = freshLog(dir);
-        [q record:guest];
-        CHECK(mergedFiles(q, @[quick(YES, @[@(t + 2)]), quick(NO, @[@(t + 2)])]) == 0, "and the basic file too, with the extended one beside it");
+        SGPlay *renamed = heard(t);
+        renamed.title = @"Song R - Live";
+        [q record:renamed];
+        CHECK(mergedFiles(q, @[quick(YES, @[@(t + 2)]), quick(NO, @[@(t + 2)])]) == 0, "and one whose title is, by its URI");
+        // Files of one export picked one at a time, the log closed in between: a repeat across their border is a play of its own.
+        NSString *border = [dir stringByAppendingPathComponent:@"border.tsv"];
+        for (NSNumber *extendedShape in @[@YES, @NO]) {
+            [NSFileManager.defaultManager removeItemAtPath:border error:nil];
+            NSUInteger all = 0;
+            for (NSNumber *end in @[four[0], four[2]]) {
+                SGPlayLog *opened = [[SGPlayLog alloc] initWithPath:border];
+                all += merged(opened, quick(extendedShape.boolValue, @[end]));
+                [opened flush];
+            }
+            CHECK(all == 2, "overlap: a repeat across the border of two %s files picked one at a time is kept", extendedShape.boolValue ? "extended" : "basic");
+        }
         // A song recorded once and heard 100 s later again.
         q = freshLog(dir);
         [q record:heard(t)];
