@@ -1,5 +1,6 @@
 #import "SGModelStore.h"
 #import <CommonCrypto/CommonDigest.h>
+#import <Network/Network.h>
 #import "Core/SGCore.h"
 
 static const int kRetries = 3;
@@ -67,7 +68,19 @@ static NSString *sha256Of(NSURL *url) {
     return hex;
 }
 
+BOOL SGModelInBackground;
+
 @class SGModelDownload;
+
+// The requests of a store's downloads, over Wi-Fi alone or over any network. iOS keeps a background session by its
+// identifier, and one made again while the last is being let go is refused, so each is made once and kept.
+@interface SGModelSession : NSObject <NSURLSessionDownloadDelegate>
+- (instancetype)initWithIdentifier:(NSString *)identifier overCellular:(BOOL)cellular;
+@property (nonatomic, readonly) NSURLSession *session;
+@property (nonatomic, readonly) NSOperationQueue *queue;       // the delegate's
+@property (atomic, strong) SGModelDownload *download;          // the one that hears of its requests
+@property (nonatomic, copy) void (^eventsDone)(void);          // iOS's, main thread
+@end
 
 // What the download reads and writes of its store.
 @interface SGModelStore ()
@@ -81,6 +94,7 @@ static NSString *sha256Of(NSURL *url) {
 - (NSURL *)stagingFolder:(const SGModelFiles *)model;
 - (NSURL *)resumeFile:(int)index of:(const SGModelFiles *)model;
 - (NSUInteger)removalsOf:(NSInteger)model;
+- (SGModelSession *)sessionOverCellular:(BOOL)cellular;
 - (void)ended:(SGModelDownload *)download error:(NSString *)error;
 - (void)keepPausedBytes;
 - (void)announce;
@@ -88,57 +102,91 @@ static NSString *sha256Of(NSURL *url) {
 
 #pragma mark - the download
 
-@interface SGModelDownload : NSObject <NSURLSessionDownloadDelegate>
+@interface SGModelDownload : NSObject
 @property (nonatomic, strong) SGModelStore *store;
+@property (nonatomic, strong) SGModelSession *session;
 @property (nonatomic) const SGModelFiles *model;   // the one chosen when it started, or a part of it; a switch stops it
+@property (nonatomic) BOOL carriesOn;         // from an earlier launch, whose request may still run
 @property (nonatomic) int file;               // the index of the file coming in
 @property (nonatomic) long long received;     // its bytes so far
 @property (nonatomic, copy) NSString *error;
-@property (atomic, strong) NSURLSessionDownloadTask *task;   // the one running, so a stop (on the main thread) can keep what it has
+@property (atomic, strong) NSURLSessionTask *task;   // the one running, so a stop (on the main thread) can keep what it has
+@property (atomic) BOOL cancelled;
 @end
 
 @implementation SGModelDownload {
-    NSURLSession *_session;
     BOOL _resumed;                     // it carries on from resume data
     BOOL _restart;                     // resume data the server no longer takes: the file again from the start
     int _attempts;
-    BOOL _cancelled;
     CFAbsoluteTime _reported;
 }
 
 - (void)start {
-    NSURLSessionConfiguration *configuration = NSURLSessionConfiguration.defaultSessionConfiguration;
-    configuration.timeoutIntervalForRequest = 60;
-    // Offline, a request (a retry too) waits for the network rather than failing at once; and so it does on cellular
-    // or a Low Data Mode network until the user says it may use them: a model can be 210 MB, a lot of a plan.
-    configuration.waitsForConnectivity = YES;
-    configuration.allowsExpensiveNetworkAccess = self.store.overCellular;
-    configuration.allowsConstrainedNetworkAccess = self.store.overCellular;
-    NSOperationQueue *queue = [NSOperationQueue new];
-    queue.maxConcurrentOperationCount = 1;
-    _session = [NSURLSession sessionWithConfiguration:configuration delegate:self delegateQueue:queue];
-    NSError *error;
-    [NSFileManager.defaultManager createDirectoryAtURL:[self.store stagingFolder:self.model] withIntermediateDirectories:YES attributes:nil error:&error];
-    NSURL *folder = self.store.folder;
-    [folder setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:nil];
-    [queue addOperationWithBlock:^{ [self next]; }];
-}
-
-// Stopped, the file coming in is kept as resume data for the next download; the session goes once it is written.
-- (void)cancel {
-    _cancelled = YES;
-    NSURLSession *session = _session;
-    NSURLSessionDownloadTask *task = self.task;
-    if (!task) {
-        [session invalidateAndCancel];
+    SGModelSession *session = self.session;
+    if (!self.carriesOn) {
+        session.download = self;
+        [session.queue addOperationWithBlock:^{ [self next]; }];
         return;
     }
+    // Known before the session is made: what happened to the request meanwhile is told as soon as it is.
+    [self skipFilesHere];
+    session.download = self;
+    [session.session getAllTasksWithCompletionHandler:^(NSArray<NSURLSessionTask *> *tasks) {
+        [self pickUp:tasks];
+    }];
+}
+
+// The name a file's request keeps through a relaunch.
+- (NSString *)name {
+    return self.file < self.model->count ? [NSString stringWithFormat:@"%@/%@", self.model->folder, self.model->files[self.file].path] : nil;
+}
+
+- (void)pickUp:(NSArray<NSURLSessionTask *> *)tasks {
+    if (self.cancelled) {
+        for (NSURLSessionTask *task in tasks) [task cancel];
+        return;
+    }
+    // Told of already, and gone on from.
+    if (self.task) return;
+    // A request that ended while the app was away is listed as well, with its end still to be told. One that runs comes
+    // before it: the other was stopped, and this one made after it.
+    NSURLSessionTask *found = nil;
+    for (NSURLSessionTask *task in tasks) {
+        if (![task.taskDescription isEqualToString:self.name]) [task cancel];
+        else if (!found || (found.state != NSURLSessionTaskStateRunning && task.state == NSURLSessionTaskStateRunning)) found = task;
+    }
+    if (!found) {
+        [self next];
+        return;
+    }
+    [self take:found];
+    self.received = MIN(self.task.countOfBytesReceived, self.model->files[self.file].size);
+    SGLog(@"%@: %@ went on without the app, %lld bytes are in", self.store.tag, self.name, self.received);
+    [self report];
+}
+
+- (void)take:(NSURLSessionTask *)task {
+    self.task = task;
+    // It may have been carried on from resume data, so an answer that refuses it starts the file over, as there.
+    _resumed = YES;
+}
+
+// Whether a request is this download's, and not one stopped before it or left by an earlier launch.
+- (BOOL)owns:(NSURLSessionTask *)task {
+    if (self.cancelled) return NO;
+    if (!self.task && self.carriesOn && [task.taskDescription isEqualToString:self.name]) [self take:task];
+    return self.task && self.task.taskIdentifier == task.taskIdentifier;
+}
+
+// Stopped, the file coming in is kept as resume data for the next download.
+- (void)cancel {
+    self.cancelled = YES;
+    if (![self.task isKindOfClass:NSURLSessionDownloadTask.class]) return;
     NSURL *resume = [self.store resumeFile:self.file of:self.model];
     SGModelStore *store = self.store;
     NSInteger index = [store indexOf:self.model];
     NSUInteger removals = [store removalsOf:index];
-    [task cancelByProducingResumeData:^(NSData *data) {
-        [session invalidateAndCancel];
+    [(NSURLSessionDownloadTask *)self.task cancelByProducingResumeData:^(NSData *data) {
         // On the main thread, where models are removed: a removal since the stop wins, as the resume data would bring
         // back a file of the model it removed.
         dispatch_async(dispatch_get_main_queue(), ^{
@@ -151,19 +199,28 @@ static NSString *sha256Of(NSURL *url) {
 
 - (void)download:(NSURL *)url resumeData:(NSData *)resume {
     _resumed = resume != nil;
-    NSURLSessionDownloadTask *task = resume ? [_session downloadTaskWithResumeData:resume] : [_session downloadTaskWithURL:url];
+    NSURLSession *session = self.session.session;
+    NSURLSessionDownloadTask *task = resume ? [session downloadTaskWithResumeData:resume] : [session downloadTaskWithURL:url];
+    task.taskDescription = self.name;
     self.task = task;
-    [task resume];
+    // Stopped since `next` looked: the stop saw no request, or the one before.
+    if (self.cancelled) [task cancel];
+    else [task resume];
 }
 
 - (NSURL *)fileURL {
     return [NSURL URLWithString:[NSString stringWithFormat:@"%@%@/%@", self.store.repo, self.model->folder, self.model->files[self.file].path]];
 }
 
-// The first file not already in the staging folder from an earlier try, or the move into place.
-- (void)next {
-    if (_cancelled) return;
+// To the first file not already in the staging folder from an earlier try.
+- (void)skipFilesHere {
     while (self.file < self.model->count && sizeOf([[self.store stagingFolder:self.model] URLByAppendingPathComponent:self.model->files[self.file].path]) == self.model->files[self.file].size) self.file++;
+}
+
+// The next file to come in, or the move into place.
+- (void)next {
+    if (self.cancelled) return;
+    [self skipFilesHere];
     self.received = 0;
     _attempts = 0;
     [self report];
@@ -195,7 +252,6 @@ static NSString *sha256Of(NSURL *url) {
 // `resume` is what came in of a file given up on, kept for the next download as a stop keeps it.
 - (void)endWithError:(NSString *)error resumeData:(NSData *)resume {
     NSURL *resumeFile = [self.store resumeFile:self.file of:self.model];
-    [_session finishTasksAndInvalidate];
     if (error) SGLog(@"%@: the download of %@ failed: %@", self.store.tag, self.model->folder, error);
     else SGLog(@"%@: %@ is downloaded and checked", self.store.tag, self.model->folder);
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -218,31 +274,20 @@ static NSString *sha256Of(NSURL *url) {
     _reported = now;
     dispatch_async(dispatch_get_main_queue(), ^{
         self.store.progressNow = progress;
-        self.store.waitingNow = NO;
         [self.store announce];
     });
 }
 
-- (void)URLSession:(NSURLSession *)session downloadTask:(NSURLSessionDownloadTask *)task didWriteData:(int64_t)written
- totalBytesWritten:(int64_t)totalWritten totalBytesExpectedToWrite:(int64_t)expected {
-    self.received = MIN(totalWritten, self.model->files[self.file].size);
+- (void)wrote:(long long)written {
+    self.received = MIN(written, self.model->files[self.file].size);
+    // Bytes come in, whatever the network was last said to be.
+    if (self.store.waitingNow) dispatch_async(dispatch_get_main_queue(), ^{ self.store.waitingNow = NO; });
     [self report];
-}
-
-- (void)URLSession:(NSURLSession *)session taskIsWaitingForConnectivity:(NSURLSessionTask *)task {
-    SGLog(@"%@: waiting for the network to download %@", self.store.tag, self.model->files[self.file].path);
-    dispatch_async(dispatch_get_main_queue(), ^{
-        if (self.store.running != self) return;
-        self.store.waitingNow = YES;
-        [self.store announce];
-    });
 }
 
 // The file is checked here, before the session deletes it, and kept in the staging folder if it is the one
 // pinned.
-- (void)URLSession:(NSURLSession *)session downloadTask:(NSURLSessionDownloadTask *)task didFinishDownloadingToURL:(NSURL *)location {
-    // Stopped as the file came in: keeping it would put back a staging folder a removal may have just taken away.
-    if (_cancelled) return;
+- (void)task:(NSURLSessionTask *)task cameInAt:(NSURL *)location {
     SGModelFile file = self.model->files[self.file];
     NSInteger status = [task.response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)task.response).statusCode : 0;
     BOOL answered = status == 200 || status == 206;
@@ -272,8 +317,7 @@ static NSString *sha256Of(NSURL *url) {
     }
 }
 
-- (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task didCompleteWithError:(NSError *)error {
-    if (_cancelled) return;
+- (void)endedWithError:(NSError *)error {
     if (_restart) {
         _restart = NO;
         [self download:[self fileURL] resumeData:nil];
@@ -301,6 +345,64 @@ static NSString *sha256Of(NSURL *url) {
 
 @end
 
+#pragma mark - its session
+
+@implementation SGModelSession {
+    NSURLSessionConfiguration *_configuration;
+    NSURLSession *_session;
+}
+
+- (instancetype)initWithIdentifier:(NSString *)identifier overCellular:(BOOL)cellular {
+    if (!(self = [super init])) return nil;
+    _configuration = SGModelInBackground ? [NSURLSessionConfiguration backgroundSessionConfigurationWithIdentifier:identifier]
+                                         : NSURLSessionConfiguration.defaultSessionConfiguration;
+    _configuration.timeoutIntervalForRequest = 60;
+    // Offline, a request (a retry too) waits for the network rather than failing at once, as a background one always does; and
+    // so it does on cellular or a Low Data Mode network until the user says it may use them: a model can be 210 MB, a lot of a plan.
+    _configuration.waitsForConnectivity = YES;
+    _configuration.allowsExpensiveNetworkAccess = cellular;
+    _configuration.allowsConstrainedNetworkAccess = cellular;
+    _queue = [NSOperationQueue new];
+    _queue.maxConcurrentOperationCount = 1;
+    return self;
+}
+
+// Made when first asked for: a background one tells at once what happened while the app was away, to the download it then has.
+- (NSURLSession *)session {
+    @synchronized (self) {
+        if (!_session) _session = [NSURLSession sessionWithConfiguration:_configuration delegate:self delegateQueue:_queue];
+        return _session;
+    }
+}
+
+- (void)URLSession:(NSURLSession *)session downloadTask:(NSURLSessionDownloadTask *)task didWriteData:(int64_t)written
+ totalBytesWritten:(int64_t)totalWritten totalBytesExpectedToWrite:(int64_t)expected {
+    SGModelDownload *download = self.download;
+    if ([download owns:task]) [download wrote:totalWritten];
+}
+
+// Not of a download stopped as the file came in: keeping it would put back a staging folder a removal may have just taken away.
+- (void)URLSession:(NSURLSession *)session downloadTask:(NSURLSessionDownloadTask *)task didFinishDownloadingToURL:(NSURL *)location {
+    SGModelDownload *download = self.download;
+    if ([download owns:task]) [download task:task cameInAt:location];
+}
+
+- (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task didCompleteWithError:(NSError *)error {
+    SGModelDownload *download = self.download;
+    if ([download owns:task]) [download endedWithError:error];
+}
+
+- (void)URLSessionDidFinishEventsForBackgroundURLSession:(NSURLSession *)session {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        void (^done)(void) = self.eventsDone;
+        self.eventsDone = nil;
+        if (!done) return;
+        // iOS suspends the app again on it, so after a next model's request, which the main thread has just asked the queue for.
+        [self.queue addOperationWithBlock:^{ dispatch_async(dispatch_get_main_queue(), done); }];
+    });
+}
+
+@end
 
 #pragma mark - the store
 
@@ -318,6 +420,13 @@ static NSString *sha256Of(NSURL *url) {
     NSMutableSet<NSURL *> *_devTold;
     NSUInteger _knownGeneration;
     NSInteger _knownModel;
+    NSMutableDictionary<NSNumber *, SGModelSession *> *_sessions;   // by whether they use cellular
+    nw_path_monitor_t _monitor;   // while a download runs
+}
+
+static NSURL *folderNamed(NSString *folder) {
+    NSURL *support = [NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject;
+    return [[support URLByAppendingPathComponent:@"Vitrine" isDirectory:YES] URLByAppendingPathComponent:folder isDirectory:YES];
 }
 
 - (instancetype)initWithModels:(const SGModelFiles *)models count:(NSInteger)count repo:(NSString *)repo folder:(NSString *)folder key:(NSString *)key {
@@ -326,13 +435,35 @@ static NSString *sha256Of(NSURL *url) {
     _count = count;
     _repo = [repo copy];
     _key = [key copy];
-    NSURL *support = [NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject;
-    _folder = [[support URLByAppendingPathComponent:@"Vitrine" isDirectory:YES] URLByAppendingPathComponent:folder isDirectory:YES];
+    _folder = folderNamed(folder);
     _removals = [NSMutableArray array];
     for (NSInteger i = 0; i < count; i++) [_removals addObject:@0];
     _knownModel = NSNotFound;
     _devTold = [NSMutableSet set];
+    _sessions = [NSMutableDictionary dictionary];
     return self;
+}
+
+// The app's own bundle id leads: a re-signed Spotify has another, and two installs must not name one session.
+static NSString *sessionPrefix(void) {
+    return [NSString stringWithFormat:@"%@.vitrine.", NSBundle.mainBundle.bundleIdentifier];
+}
+
+- (SGModelSession *)sessionOverCellular:(BOOL)cellular {
+    SGModelSession *session = _sessions[@(cellular)];
+    if (!session) {
+        NSString *identifier = [NSString stringWithFormat:@"%@%@.%@", sessionPrefix(), _folder.lastPathComponent, cellular ? @"any" : @"wifi"];
+        session = _sessions[@(cellular)] = [[SGModelSession alloc] initWithIdentifier:identifier overCellular:cellular];
+    }
+    return session;
+}
+
+// The running download, for the launch that picks it up: its model's folder and whether it may use cellular.
+static NSURL *noteIn(NSURL *folder) { return [folder URLByAppendingPathComponent:@"downloading.plist"]; }
+
+- (void)noteRunning {
+    if (_running) [@{@"model": _running.model->folder, @"cellular": @(_overCellular)} writeToURL:noteIn(_folder) error:nil];
+    else [NSFileManager.defaultManager removeItemAtURL:noteIn(_folder) error:nil];
 }
 
 - (NSInteger)indexOf:(const SGModelFiles *)model { return model - _models; }
@@ -376,7 +507,6 @@ static NSString *sha256Of(NSURL *url) {
 - (void)ended:(SGModelDownload *)download error:(NSString *)error {
     if (_running != download) return;
     _running = nil;
-    _waitingNow = NO;
     _error = error;
     if (!error) {
         [NSUserDefaults.standardUserDefaults removeObjectForKey:download.model->pausedKey];
@@ -386,7 +516,8 @@ static NSString *sha256Of(NSURL *url) {
     // A choice's next missing part.
     _runDone += error ? 0 : totalBytes(download.model);
     _coming = error ? nil : [_coming subarrayWithRange:NSMakeRange(1, _coming.count - 1)];
-    if (_coming.count) [self startNext];
+    if (_coming.count) [self startNext:NO];
+    else [self runEnded];
     [self announce];
 }
 
@@ -511,17 +642,79 @@ static NSString *sha256Of(NSURL *url) {
     _coming = self.missing;
     _runBytes = [self bytesOf:_coming];
     _runDone = 0;
-    [self startNext];
+    [self startNext:NO];
     [self announce];
 }
 
-- (void)startNext {
+- (void)startNext:(BOOL)carriesOn {
     _progressNow = 0;
-    _waitingNow = NO;
     _running = [SGModelDownload new];
     _running.store = self;
+    _running.session = [self sessionOverCellular:_overCellular];
     _running.model = &_models[_coming.firstObject.integerValue];
+    _running.carriesOn = carriesOn;
+    NSURL *staging = [self stagingFolder:_running.model], *folder = _folder;
+    [NSFileManager.defaultManager createDirectoryAtURL:staging withIntermediateDirectories:YES attributes:nil error:nil];
+    [folder setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:nil];
+    // Noted before its request is made, so that a launch never finds one it does not know of.
+    [self noteRunning];
+    [self watchNetwork];
     [_running start];
+}
+
+- (void)runEnded {
+    [self noteRunning];
+    if (_monitor) nw_path_monitor_cancel(_monitor);
+    _monitor = nil;
+    _waitingNow = NO;
+}
+
+// A background session does not say that it waits for a network, so the network is asked.
+- (void)watchNetwork {
+    if (_monitor) return;
+    _monitor = nw_path_monitor_create();
+    nw_path_monitor_set_queue(_monitor, dispatch_get_main_queue());
+    nw_path_monitor_t monitor = _monitor;
+    BOOL cellular = _overCellular;
+    __weak SGModelStore *weak = self;
+    nw_path_monitor_set_update_handler(_monitor, ^(nw_path_t path) {
+        SGModelStore *store = weak;
+        if (!store || store->_monitor != monitor) return;
+        BOOL waiting = nw_path_get_status(path) != nw_path_status_satisfied || (!cellular && (nw_path_is_expensive(path) || nw_path_is_constrained(path)));
+        if (waiting == store->_waitingNow) return;
+        store->_waitingNow = waiting;
+        if (waiting) SGLog(@"%@: the download waits for %@", store.tag, cellular ? @"the network" : @"a network that is not cellular or in Low Data Mode");
+        [store announce];
+    });
+    nw_path_monitor_start(_monitor);
+}
+
+- (void)carryOn {
+    if (_running) return;
+    NSDictionary *note = [NSDictionary dictionaryWithContentsOfURL:noteIn(_folder) error:nil];
+    if (!note) return;
+    BOOL cellular = [note[@"cellular"] isEqual:@YES];
+    BOOL (^noted)(NSNumber *, NSUInteger, BOOL *) = ^BOOL(NSNumber *part, NSUInteger i, BOOL *stop) { return [self->_models[part.integerValue].folder isEqual:note[@"model"]]; };
+    NSMutableArray<NSNumber *> *coming = [self.missing mutableCopy];
+    if (!coming.count || [[self partsOf:self.chosen] indexOfObjectPassingTest:noted] == NSNotFound) {
+        // Another model was chosen meanwhile, by a settings import: its request goes.
+        SGLog(@"%@: %@ is no longer wanted, so its download is dropped", self.tag, note[@"model"]);
+        [[self sessionOverCellular:cellular].session getAllTasksWithCompletionHandler:^(NSArray<NSURLSessionTask *> *tasks) {
+            for (NSURLSessionTask *task in tasks) [task cancel];
+        }];
+        [self noteRunning];
+        return;
+    }
+    // Not found when the app was closed with that model just in place, before the choice's next one.
+    NSUInteger at = [coming indexOfObjectPassingTest:noted];
+    if (at != NSNotFound) [coming exchangeObjectAtIndex:0 withObjectAtIndex:at];
+    SGLog(@"%@: picking up the download of %@", self.tag, note[@"model"]);
+    _overCellular = cellular;
+    _coming = coming;
+    _runBytes = [self bytesOf:_coming];
+    _runDone = 0;
+    [self startNext:YES];
+    [self announce];
 }
 
 - (void)downloadOverCellular {
@@ -531,7 +724,7 @@ static NSString *sha256Of(NSURL *url) {
         return;
     }
     if (_overCellular) return;
-    // The running download's session forbids cellular: it stops keeping what it has, and starts again allowed.
+    // The running download's session forbids cellular: it stops keeping what it has, and starts again in the other.
     [self cancel];
     _overCellular = YES;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{ [self download]; });
@@ -547,6 +740,7 @@ static NSString *sha256Of(NSURL *url) {
     if (download) [self keepPausedBytes];
     [download cancel];
     _running = nil;
+    [self runEnded];
     _generation++;
     [self announce];
 }
@@ -601,3 +795,41 @@ static NSString *sha256Of(NSURL *url) {
 }
 
 @end
+
+#pragma mark - across launches
+
+static NSMutableDictionary<NSString *, NSValue *> *registered(void) {
+    static NSMutableDictionary *stores;
+    if (!stores) stores = [NSMutableDictionary dictionary];
+    return stores;
+}
+
+typedef SGModelStore *(*StoreMaker)(void);
+
+void SGModelRegister(NSString *folder, StoreMaker store) {
+    registered()[folder] = [NSValue valueWithPointer:store];
+}
+
+void SGModelCarryOn(void) {
+    for (NSString *folder in registered()) {
+        if ([NSFileManager.defaultManager fileExistsAtPath:noteIn(folderNamed(folder)).path]) [((StoreMaker)registered()[folder].pointerValue)() carryOn];
+    }
+}
+
+BOOL SGModelBackgroundEvents(NSString *identifier, void (^done)(void)) {
+    if (![identifier hasPrefix:sessionPrefix()]) return NO;
+    NSString *name = [identifier substringFromIndex:sessionPrefix().length];
+    NSValue *maker = registered()[name.stringByDeletingPathExtension];
+    if (!maker) {
+        done();
+        return YES;
+    }
+    SGModelStore *store = ((StoreMaker)maker.pointerValue)();
+    SGModelSession *session = [store sessionOverCellular:[name.pathExtension isEqualToString:@"any"]];
+    SGLog(@"%@: iOS has news of the download", store.tag);
+    session.eventsDone = done;
+    [store carryOn];
+    // With nothing to pick up, the session is made all the same, to hear that it is done.
+    [session session];
+    return YES;
+}

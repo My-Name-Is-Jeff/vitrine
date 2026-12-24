@@ -11,6 +11,10 @@
 // (NSURLSession's resume data, kept beside the staging folder) for the next one to carry on from. A resumed request is
 // answered 206, with the whole file handed over all the same.
 //
+// The requests are iOS's to run (a background session, set up in SGModelBackground.x), so a download goes on while Spotify is
+// suspended or closed. What runs is written down in the store's folder: a launch, by the listener or by iOS as a file came
+// in, picks it up from there (SGModelCarryOn, SGModelBackgroundEvents).
+//
 // Threading: main thread, but for `isComplete:`; the session's delegate runs on a queue of its own and hands back to the
 // main thread.
 #import <Foundation/Foundation.h>
@@ -92,9 +96,21 @@ typedef NS_ENUM(NSInteger, SGModelState) {
 // Over cellular and Low Data Mode networks too, which it otherwise waits out; for this launch.
 - (void)downloadOverCellular;
 - (void)cancel;
+// The download that ran when Spotify was last closed, picked up again; nothing if there was none.
+- (void)carryOn;
 // The model with all its parts, or what came in of the ones missing while any is.
 - (void)remove;
 @end
+
+// Has iOS run the downloads made from now on. Without it they are the app's own and stop with it.
+extern BOOL SGModelInBackground;
+// Names the store kept in `folder`, for the two below; `store` makes it. Called before the app has launched.
+void SGModelRegister(NSString *folder, SGModelStore *(*store)(void));
+// Picks up every store's download, making only the stores that have one.
+void SGModelCarryOn(void);
+// What iOS hands the app's delegate as the requests of a session are done. NO for a session that is not a store's;
+// `done` is then the caller's to run, and otherwise runs once the next file's request is made.
+BOOL SGModelBackgroundEvents(NSString *identifier, void (^done)(void));
 
 // Deletes what of `urls` is there, adding the bytes freed to `freed`; whether there was any. Any thread.
 BOOL SGModelRemoveFiles(NSArray<NSURL *> *urls, long long *freed);
