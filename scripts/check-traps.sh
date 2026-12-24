@@ -2,8 +2,9 @@
 # Fails on the AGENTS.md traps a script can see in the source, so they are caught before a build rather
 # than on a phone: an observer that waits for the main queue on a notification other threads post (Spotify
 # hangs at launch), a repeating timer with no tolerance, alloc/init through objc_msgSend left to ARC
-# (over-release), a display link capped at 60 Hz (it drags the player's 120 Hz transitions down with it), and one of
-# the mod's own screens presented without SGPresentDark (its glass goes light in light mode).
+# (over-release), a display link capped at 60 Hz (it drags the player's 120 Hz transitions down with it), one of the
+# mod's own screens presented without SGPresentDark (its glass goes light in light mode), and a log line that names
+# the user's own files or quotes an NSError (Share diagnostics hands the log on).
 # A legitimate exception carries a comment on the line before the statement, in the form each message gives,
 # saying why. Diagnostics/ is left out: its code runs only in builds made for debugging. Run from
 # tweak/Makefile before every build.
@@ -17,8 +18,8 @@ files() {
 }
 
 hits=$(files -exec awk '
-    # 5 below does not read Shared/Sing yet: SGSingCard.m has one line to change while feat/sing-cache is open.
-    # Take this out with it.
+    # 5 and 6 below do not read Shared/Sing yet: SGSingCard.m and SGSingSeparator.m each have one line to change
+    # while feat/sing-cache is open. Take this out with them.
     BEGIN { later = "^Shared/Sing/" }
     function out(line, message) { printf "%s:%d: %s\n", file, line, message }
     function allowed(before, form) { return before ~ ("^[ \t]*//[ \t]*" form) }
@@ -65,8 +66,8 @@ hits=$(files -exec awk '
         if (file != "") { flushTimers(0); flushAllocs(0) }
         for (i in initsel) delete initsel[i]
         file = FILENAME; sub(/^\.\//, "", file)
-        prev = ""; observing = 0; timing = 0; leeway = 0; signing = 0; signature = ""
-        split("", dark); split("", system_)
+        prev = ""; observing = 0; timing = 0; leeway = 0; logging = 0; signing = 0; signature = ""
+        split("", dark); split("", system_); split("", failure)
     }
     {
         code = $0
@@ -182,8 +183,36 @@ hits=$(files -exec awk '
                 (name ~ /^[A-Za-z_][A-Za-z0-9_]*$/ ? name : "...") ") (Core/SGGlass.h) before it is presented")
     }
 
+    # 6. The log leaves the phone in Share diagnostics. An NSError printed whole, or its description, holds file
+    # names, addresses with their queries and the server\047s own words. Lossless, LocalFiles, Fonts and AudioEffects
+    # handle files the user named.
     {
-        if (/^}/) { split("", dark); split("", system_) }
+        name = code
+        while (match(name, /NSError[ \t]*\*[ \t]*(__[a-z]+[ \t]+)?[A-Za-z_][A-Za-z0-9_]*/)) {
+            found = substr(name, RSTART, RLENGTH)
+            sub(/^.*[ \t*]/, "", found)
+            failure[found] = 1
+            name = substr(name, RSTART + RLENGTH)
+        }
+    }
+    !logging && code ~ /(^|[^A-Za-z0-9_])SGLog(Long)?\(/ { logging = 1; gstart = FNR; gjoined = "" }
+    logging {
+        gjoined = gjoined " " code
+        if (code ~ /;/ || FNR - gstart > 8) {
+            logging = 0
+            sub(/^.*SGLog(Long)?\(/, "", gjoined)
+            gsub(/@"([^"\\]|\\.)*"/, "@", gjoined)
+            if (file ~ /^Shared\/(Lossless|LocalFiles|Fonts|AudioEffects)\// && gjoined ~ /lastPathComponent|\.path([^A-Za-z]|$)|absoluteString/)
+                out(gstart, "the name of a file of the user\047s in the log: log its pathExtension or a count")
+            quoted = gjoined ~ /localizedDescription|localizedFailureReason|\.userInfo/
+            # What a function of ours makes of the error is that function\047s to keep clean.
+            while (sub(/[A-Za-z_][A-Za-z0-9_]*\([^()]*\)/, "0", gjoined)) {}
+            for (name in failure) if (gjoined ~ ("[,:?][ \t]*" name "[ \t]*([,);:]|$)")) quoted = 1
+            if (quoted && file !~ later) out(gstart, "an NSError in the log can name the user\047s files, servers or tokens: log SGErrorCode(error) (Core/SGLog.h)")
+        }
+    }
+    {
+        if (/^}/) { split("", dark); split("", system_); split("", failure) }
         prev = $0
     }
     END { flushTimers(0); flushAllocs(0) }
@@ -236,4 +265,4 @@ if [ -n "$hits" ]; then
     echo "$hits" >&2
     exit 1
 fi
-echo "traps: no main-queue observer of another thread's notification, untolerated repeating timer, alloc/init left to ARC, 60 Hz display link or screen presented without SGPresentDark"
+echo "traps: no main-queue observer of another thread's notification, untolerated repeating timer, alloc/init left to ARC, 60 Hz display link, screen presented without SGPresentDark or name of the user's in the log"
