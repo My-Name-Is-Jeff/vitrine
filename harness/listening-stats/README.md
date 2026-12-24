@@ -7,12 +7,12 @@ The log, the import and the export are `tweak/Sources/Shared/ListeningStats/SGPl
 beside it. Both need only Foundation, so this harness (`main.m`) builds them on a Mac and runs them without a phone. It
 does not build on Linux. Run it from the repository's root after a change to either:
 
-    cd harness/listening-stats && ./build.sh && build/listening-stats
+    harness/listening-stats/build.sh
 
 `build.sh` needs Xcode's command line tools. The test plays and the results expected from them are written out in
 `main.m`, so no export from Spotify is needed, and a
 new check goes there as one more `CHECK(condition, "what it shows")` line. The harness writes its test files and
-the log into `listening-stats-harness` under the system's temporary directory, and empties that folder at the
+the log into `build/files`, and empties that folder at the
 start of each run. It prints `ok` or `FAIL` for each check, then one line of timings, then `all passed` or the
 number that failed, and exits non-zero if any failed.
 
@@ -72,6 +72,9 @@ adds up), the Past week and All time pages (a long title wraps), an import of an
 Importing… until the merge, a second tap on it ignored meanwhile), and `record`: a
 31 s play and one of 35 s around a 10 s pause written down (32.5 s and 36.8 s, `dispatch_after` running late), a
 5 s skip left out.
+
+`stuck` (23 s) feeds the recorder a song that only buffers, which is not written down, and one that buffers before and
+after its 7 s of sound, which counts as 7 s.
 
 `history` and `young` seed plays for the ranking chart; its page was checked in Spotify itself (9.1.90, 2026-12-23) with a
 log of three years of plays: a tap, a drag either way, the page scrolled from the chart, the swipe back from the edge, and the
