@@ -486,7 +486,7 @@ Those runs keep the requests in the process. In the tweak iOS runs them, so that
 or iOS has closed it, and two more checks cover that, against a server of their own on this Mac (`download/background/server.py`, no network):
 
     download/background/check.sh
-    THEOS=$HOME/theos download/background/sim.sh <udid of a booted simulator>
+    THEOS=$HOME/theos download/background/sim.sh <udid of a booted simulator> [own]
 
 `check.sh` runs a Mac app launch after launch: left partway and opened again (its progress goes on from what came in meanwhile,
 and the file is asked for once), opened after the file is in, started for a session's events, paused after a relaunch and

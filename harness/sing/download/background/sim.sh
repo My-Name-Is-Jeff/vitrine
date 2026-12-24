@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
-# Builds sim.m and runs it on a booted simulator, with iOS starting the app again: THEOS=~/theos ./sim.sh <udid>. It takes about
+# Builds sim.m and runs it on a booted simulator, with iOS starting the app again: THEOS=~/theos ./sim.sh <udid> [own],
+# with `own` for an app delegate that has the method already, as Spotify 9.2.10's has. It takes about
 # half a minute, puts its app on screen for the first seconds and removes it at the end.
 set -euo pipefail
 cd "$(dirname "$0")"
-U=$1 ID=com.vitrine.modelbackgroundsim
+U=$1 OWN=${2:-} ID=com.vitrine.modelbackgroundsim
 SRC=../../../../tweak/Sources OUT=../../build/background-sim
 APP=$OUT/ModelBackgroundSim.app SDK=$(xcrun --sdk iphonesimulator --show-sdk-path)
 rm -rf "$OUT"; mkdir -p "$APP"
 "$THEOS/bin/logos.pl" -c generator=internal "$SRC/Shared/ModelDownload/SGModelBackground.x" > "$OUT/SGModelBackground.m"
-xcrun -sdk iphonesimulator clang -target arm64-apple-ios17.0-simulator -fobjc-arc -g -O0 -isysroot "$SDK" -Wall -Werror -Wno-deprecated-declarations \
+xcrun -sdk iphonesimulator clang -target arm64-apple-ios17.0-simulator -fobjc-arc -g -O0 -isysroot "$SDK" ${2:+-DOWN} -Wall -Werror -Wno-deprecated-declarations \
     -I simshim -I "$SRC" -I "$SRC/Shared/ModelDownload" sim.m "$OUT/SGModelBackground.m" "$SRC/Shared/ModelDownload/SGModelStore.m" \
     -framework UIKit -framework Foundation -framework Network -o "$APP/ModelBackgroundSim"
 cat > "$APP/Info.plist" <<PLIST
@@ -43,4 +44,5 @@ check "it is told once, with both models in" '[ "$(grep -c "told iOS" "$LOG")" -
 check "and nothing left running" 'grep -q "done: one in, two in, nothing running" "$LOG"'
 check "each file is asked for once" '[ "$(cut -d" " -f1 "$OUT/requests" | sort | uniq -d | wc -l)" -eq 0 ] && [ "$(wc -l < "$OUT/requests")" -eq 3 ]'
 check "another session's events are answered" 'grep -q "another session" "$LOG"'
+check "by the app's own method, if it has one, and only them" '[ "$(grep "own method gets" "$LOG" | grep -vc com.spotify.other)" -eq 0 ] && [ "$(grep -c "own method gets com.spotify.other" "$LOG")" -eq "$([ -n "$OWN" ] && grep -c "launched" "$LOG" || echo 0)" ]'
 [ $failed = 0 ] && echo "all passed" || { echo FAILED; exit 1; }

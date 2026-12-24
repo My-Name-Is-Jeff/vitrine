@@ -1,5 +1,5 @@
 // The same download with iOS doing its part: SGModelBackground.x as the tweak builds it, on an app delegate with the name of
-// Spotify's and no method of its own for background sessions. Launched with `leave <repo> <how much>`, it starts both models
+// Spotify's and no method of its own for background sessions, as in 9.1.90, or with one (OWN), as in 9.2.10. Launched with `leave <repo> <how much>`, it starts both models
 // and ends by _exit partway. iOS then starts it in the background once both are in. What happens goes to
 // Documents/log.txt, which sim.sh reads.
 #import <UIKit/UIKit.h>
@@ -41,6 +41,12 @@ BOOL SGIsLiveContainer(void) { return NO; }
     [(id<UIApplicationDelegate>)self application:application handleEventsForBackgroundURLSession:@"com.spotify.other" completionHandler:^{ note(@"another session's events are answered"); }];
     return YES;
 }
+#ifdef OWN
+- (void)application:(UIApplication *)application handleEventsForBackgroundURLSession:(NSString *)identifier completionHandler:(void (^)(void))done {
+    note([NSString stringWithFormat:@"the app's own method gets %@", identifier]);
+    done();
+}
+#endif
 @end
 
 // UIKit ends an app built with this SDK that has no scene.

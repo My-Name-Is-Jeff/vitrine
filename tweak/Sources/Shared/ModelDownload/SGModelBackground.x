@@ -1,7 +1,7 @@
 // Lets the downloads of SGModelStore.m go on while Spotify is suspended or closed: iOS runs their requests and, as they are
 // done, starts Spotify in the background and tells the app's delegate, which is where a store picks its download up again.
-// Spotify has no such method of its own in 9.1.90, but Google's libraries in it look for one, so the events of any other
-// session go on to whatever was there.
+// Spotify's delegate has that method in 9.2.10 and not in 9.1.90, where Google's libraries may still add one, so the events
+// of any other session go on to whatever was there.
 //
 // Under LiveContainer the app iOS would start is LiveContainer, without Spotify in it, so the downloads stay the app's own.
 #import <objc/runtime.h>
