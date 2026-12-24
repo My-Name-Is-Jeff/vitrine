@@ -1,0 +1,136 @@
+// Player redesign: the title and the artist in the Music app's type: Title 3 (20 pt), semibold over regular, the artist in
+// a light tint of the player's color. Beside the lyrics' small cover they are 17 and 15 pt.
+//
+// Tree: the element PlayerLyrics.x moves holds a TrackInfoContainerView with two of Encore's marquee labels, one over the
+// other, and a stack of badges (explicit, Jam, speed) in front of the artist. A marquee holds one UILabel. It writes the
+// label's text again, in Spotify's type, only when it is asked for its height or laid out after a new song or a new text
+// size (SpotifyShared 9.1.90, UUID 2E074234, 0x1E9A60). Its height, its frames, its glide and its fade are then all
+// measured from that label. So the type is put on the label right after it is written, and Spotify measures the rest.
+#import "Core/SGCore.h"
+#import "Redesigned/Kit/SGRKit.h"
+#import "Redesigned/Theme/AppLook.h"
+#import "Player.h"
+
+// The two sizes beside the small cover, as shares of the ones under the large one.
+static const CGFloat kSmallTitle = 17.0 / 20, kSmallArtist = 15.0 / 20;
+
+static NSString *const kTitleName = @"now-playing-title-label", *const kArtistName = @"now-playing-subtitle-label";
+static __weak UIView *sg_artist;   // the artist's marquee last laid out
+
+UIFont *SGRPlayerTitleFont(UIContentSizeCategory largest) {
+    return SGRLookFont(SGRFont(UIFontTextStyleTitle3, UIFontWeightSemibold, largest));
+}
+
+UIFont *SGRPlayerArtistFont(UIContentSizeCategory largest) {
+    return SGRLookFont(SGRFont(UIFontTextStyleTitle3, UIFontWeightRegular, largest));
+}
+
+// As bright as SGRSecondary over the field, with the field's hue: over a gray or a black one it is that color.
+UIColor *SGRPlayerArtistColor(SGRArtworkField *field) {
+    CGFloat r = 0, g = 0, b = 0;
+    if (SGRIncreaseContrast() || ![field.fieldColor getRed:&r green:&g blue:&b alpha:NULL]) return SGRSecondary();
+    CGFloat white = 0.93 - (r + g + b) / 3;
+    return [UIColor colorWithRed:MIN(1, white + r) green:MIN(1, white + g) blue:MIN(1, white + b) alpha:0.7];
+}
+
+// Whether the type changed, and with it the size.
+static BOOL dress(UILabel *label, BOOL artist) {
+    NSAttributedString *text = label.attributedText;
+    if (!text.length) return NO;
+    // Up to about the size Spotify's own type grew to.
+    UIContentSizeCategory largest = UIContentSizeCategoryAccessibilityExtraLarge;
+    UIFont *font = artist ? SGRPlayerArtistFont(largest) : SGRPlayerTitleFont(largest);
+    NSDictionary<NSAttributedStringKey, id> *has = [text attributesAtIndex:0 effectiveRange:NULL];
+    UIColor *color = artist ? SGRPlayerArtistColor(SGRPlayerField()) : has[NSForegroundColorAttributeName];
+    BOOL typed = [has[NSFontAttributeName] isEqual:font];
+    if (typed && (!color || [has[NSForegroundColorAttributeName] isEqual:color])) return NO;
+
+    NSMutableAttributedString *dressed = [text mutableCopy];
+    NSRange all = NSMakeRange(0, text.length);
+    [dressed addAttribute:NSFontAttributeName value:font range:all];
+    if (color) [dressed addAttribute:NSForegroundColorAttributeName value:color range:all];
+    // Made for Spotify's font.
+    for (NSAttributedStringKey key in @[NSKernAttributeName, NSTrackingAttributeName, NSBaselineOffsetAttributeName]) [dressed removeAttribute:key range:all];
+    NSMutableParagraphStyle *lines = [has[NSParagraphStyleAttributeName] mutableCopy];
+    if (lines) {
+        lines.minimumLineHeight = lines.maximumLineHeight = lines.lineHeightMultiple = lines.lineSpacing = 0;
+        [dressed addAttribute:NSParagraphStyleAttributeName value:lines range:all];
+    }
+    label.attributedText = dressed;
+    return !typed;
+}
+
+// The marquee's label when it is one of the player's two, and which.
+static UILabel *labelOf(UIView *marquee, BOOL *artist) {
+    NSString *name = marquee.accessibilityIdentifier;
+    *artist = [name isEqualToString:kArtistName];
+    if (!*artist && ![name isEqualToString:kTitleName]) return nil;
+    for (UIView *view in marquee.subviews) if ([view isKindOfClass:UILabel.class]) return (UILabel *)view;
+    return nil;
+}
+
+void SGRPlayerPlaceTitle(UIView *title, BOOL small) {
+    UIView *info = title.superview;
+    CGRect (^placed)(UIView *) = ^CGRect(UIView *v) {
+        CGSize size = v.bounds.size;
+        return CGRectMake(v.center.x - size.width / 2, v.center.y - size.height / 2, size.width, size.height);
+    };
+    UIView *artist = nil;
+    for (UIView *view in info.subviews) if ([view.accessibilityIdentifier isEqualToString:kArtistName]) artist = view;
+    if (!artist) return;
+    CGRect over = placed(title), under = placed(artist);
+    CGFloat first = small ? kSmallTitle : 1, second = small ? kSmallArtist : 1;
+    CGFloat edge = title.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft ? CGRectGetMaxX(over) : CGRectGetMinX(over);
+    // The two lines stay one over the other, with the middle of the two where it was.
+    CGFloat height = over.size.height * first + under.size.height * second;
+    CGFloat top = CGRectGetMidY(CGRectUnion(over, under)) - height / 2, between = top + over.size.height * first;
+    for (UIView *view in info.subviews) {
+        CGAffineTransform t = CGAffineTransformIdentity;
+        if (small) {
+            // The badges go with the artist's line.
+            CGFloat scale = view == title ? first : second;
+            CGFloat y = view == title ? (top + between) / 2 : between + under.size.height * second / 2 + (view.center.y - CGRectGetMidY(under)) * second;
+            t = CGAffineTransformMakeTranslation((edge - view.center.x) * (1 - scale), y - view.center.y);
+            t = CGAffineTransformScale(t, scale, scale);
+        }
+        if (!CGAffineTransformEqualToTransform(view.transform, t)) view.transform = t;
+    }
+}
+
+%hook _TtCE14Encore_TextKitO16EncoreFoundation6Encore12MarqueeLabel
+- (CGSize)intrinsicContentSize {
+    CGSize size = %orig;
+    BOOL artist = NO;
+    UILabel *label = labelOf((UIView *)self, &artist);
+    if (!label) return size;
+    dress(label, artist);
+    size.height = label.intrinsicContentSize.height;
+    return size;
+}
+
+- (void)layoutSubviews {
+    BOOL artist = NO;
+    UILabel *label = labelOf((UIView *)self, &artist);
+    if (label) {
+        UIFont *(^font)(void) = ^UIFont *{ return label.text.length ? [label.attributedText attribute:NSFontAttributeName atIndex:0 effectiveRange:NULL] : nil; };
+        // Asked for its height, the marquee writes a new text now and not in its own pass, so that pass measures our type.
+        UIFont *before = font();
+        [(UIView *)self intrinsicContentSize];
+        if (![font() isEqual:before]) [(UIView *)self invalidateIntrinsicContentSize];
+        if (artist) sg_artist = (UIView *)self;
+    }
+    %orig;
+}
+%end
+
+%ctor {
+    if (!SGRedesignedUI()) return;
+    %init;
+    // A new cover's color, which comes after the song's name.
+    [NSNotificationCenter.defaultCenter addObserverForName:SGRFieldColorChangedNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+        BOOL artist = NO;
+        UILabel *label = note.object == SGRPlayerField() && sg_artist ? labelOf(sg_artist, &artist) : nil;
+        if (label) dress(label, artist);
+    }];
+    SGRequireClasses(@[@"_TtCE14Encore_TextKitO16EncoreFoundation6Encore12MarqueeLabel"]);
+}
