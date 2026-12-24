@@ -533,11 +533,12 @@ static void syncBarSoon(UIView *stockBar) {
         }
     }
     // One of Spotify's own takes the light back from a tab of the mod's own.
+    UIView *was = SGRNavbarLitTab();
     if (!SGClassIs(source.class, @"SGRTabItemView")) SGRNavbarForgetTab();
     // Home tapped while on Home pops Spotify's stack, which would take Mod Settings straight off it.
     if (!self.holding) {
         if (SGHidden(SGRKeyBottomSearch) && !SGRIsSearchTab(source) && !SGRLocalSearchDockActive()) sg_lastNonSearchTab = source;
-        forwardTap(source);
+        SGRNavbarPassTap(source, self.stockBar, was);
     }
     self.partner.selectedItem = nil;
     self.partner.shown = nil;

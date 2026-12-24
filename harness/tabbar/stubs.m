@@ -8,6 +8,7 @@
 #import "Redesigned/Pages/Pages.h"
 #import "Redesigned/Player/Player.h"
 #import "Shared/Gestures/TapActions.h"
+#import "Shared/Haptics/Haptics.h"
 #import "Shared/Player/PlayerEvents.h"
 #import "Shared/Player/PlayerState.h"
 
@@ -124,3 +125,12 @@ void SGPlayerBarMoved(void) {}
 
 // Kit/SGRSideways.m: the app does not turn on its side, as by default.
 BOOL SGRSideways(UIView *view) { return NO; }
+
+// The Taptic Engine: how often a tab's tap was played (the `feel` launch word). TabHaptics.m and NavbarTap.m are the tweak's.
+NSInteger sgHarnessTabTaps = 0;
+void SGPlayFeedback(SGFeedback feedback) { if (feedback == SGFeedbackTab) sgHarnessTabTaps++; }
+// A tab of the mod's own (Navbar.x), only as far as its class name.
+@interface SGRTabItemView : UIControl
+@end
+@implementation SGRTabItemView
+@end

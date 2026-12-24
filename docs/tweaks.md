@@ -777,7 +777,8 @@ Shared:
                   playing bar's controls, the scrubber's tenths and ends, the ends of the redesigned player's volume slider
                   (Redesigned/Player/PlayerVolume.m), the redesign's landscape player's play, previous, next and progress bar,
                   which carry no identifier of Spotify's and play their own (PlayerLandscape.x, PlayerScrubber.m), cover swipes, gestures and the lyrics page's tap to
-                  seek, at the strength set for them (ControlHaptics.x, SGFeedback.m); and Music Haptics, Core Haptics
+                  seek, at the strength set for them (ControlHaptics.x, SGFeedback.m), with a light one as a
+                  finger opens another tab or taps the open one to go to the top of its list (TabHaptics.m); and Music Haptics, Core Haptics
                   playing along with the song: the music's RemoteIO output unit (SGPlayerMusicOutput, Shared/Player)
                   gets a render notify, the samples, in the unit's output format (the hardware's), go through a drum
                   and bass analyzer on the render thread, one thread at a time as in AudioEffects/ (SGMusicAnalyzer.m,
@@ -2172,7 +2173,8 @@ Controls (on until switched off) and one for Music Haptics, which holds two swit
 each with an ⓘ: Music Haptics, the mod's own from the sound while Spotify is in front, and In the background
 (left out below iOS 18), the song named to iOS's own Music Haptics. The one choice of before moves to them once
 (Generated to Music Haptics, Native iOS to In the background, None to neither). Controls
-has its Strength under it, grayed out while the switch is off (10 to 100%, a tap at the new strength with each step);
+has its Strength under it, grayed out while the switch is off (10 to 100%, a tap at the new strength with each step), and
+Switching tabs, on until switched off, grayed out the same way (`spotifyglass.haptics.controls.tabs`);
 Music Haptics its Strength (20 to 200%, 100% being how it first shipped, a kick at the new strength with each step) and
 Follows, grayed out the same way, Everything (a tap on each kick and snare and a rumble under the bass), Beat (the
 taps without the rumble) or Bass (the kicks' taps and the rumble); In the background a Status row (Paused, Waiting,

@@ -5,7 +5,10 @@
 #import <objc/message.h>
 #import "Core/SGPrefs.h"
 #import "Core/SGViewTree.h"
+#import "Redesigned/Navbar/Navbar.h"
 #import "Redesigned/Navbar/TabBarColor.h"
+#import "Shared/Haptics/Haptics.h"
+#import "Shared/Navigation/TabItems.h"
 
 #pragma mark - Spotify's classes, by the names the hooks look for
 
@@ -179,14 +182,30 @@ static __weak UIView *sgJamStrip;
 @interface _TtC23NavigationUI_TabBarImpl19TabBarContainerImpl : UIViewController
 @property (nonatomic, strong) UILayoutGuide *compactGuide;
 @property (nonatomic, strong) UIView *bar;
+@property (nonatomic, strong) UIViewController *open;
 @end
 @implementation _TtC23NavigationUI_TabBarImpl19TabBarContainerImpl
 - (UILayoutGuide *)compactTabBarHeightLayoutGuide { return self.compactGuide; }
 - (UIView *)tabBarView { return self.bar; }
 - (void)setSelectedViewController:(UIViewController *)controller {}
+- (UIViewController *)selectedViewController { return self.open; }
 
-// A tap on a mock item does what Spotify's does to the bar: its label goes white and the others gray.
+// A tap on a mock item does what Spotify's does to the bar: its label goes white and the others gray. Spotify's own
+// selectedViewController is another by the time it returns, and Home tapped on Home scrolls its list to the top there and
+// then (both seen on 9.1.90). Create pops a menu and changes neither.
 + (void)tapped:(UITapGestureRecognizer *)tap {
+    if ([tap.view isKindOfClass:_TtC25CreateMenu_TabBarItemImpl24CreateMenuTabBarItemView.class]) return;
+    _TtC23NavigationUI_TabBarImpl19TabBarContainerImpl *tabs = nil;
+    for (UIResponder *r = tap.view; r && !tabs; r = r.nextResponder) if ([r isKindOfClass:self]) tabs = (id)r;
+    UIViewController *home = tabs.childViewControllers.firstObject;
+    BOOL isHome = tap.view == tap.view.superview.subviews.firstObject;
+    static UIViewController *others;
+    if (!others) others = [UIViewController new];
+    if (isHome && tabs.open == home) {
+        UITableView *list = (UITableView *)home.view;
+        [list setContentOffset:CGPointMake(0, -list.adjustedContentInset.top) animated:YES];
+    }
+    tabs.open = isHome ? home : others;
     for (UIView *item in tap.view.superview.subviews) {
         for (UIView *sub in item.subviews) {
             if ([sub isKindOfClass:UILabel.class]) ((UILabel *)sub).textColor = item == tap.view ? UIColor.whiteColor : [UIColor colorWithWhite:0xB3 / 255.0 alpha:1];
@@ -223,6 +242,7 @@ static UIView *item(Class cls, NSString *title, NSString *symbol, BOOL active) {
 
     SGHarnessPage *page = [SGHarnessPage new];
     [self addChildViewController:page];
+    self.open = page;
     page.view.translatesAutoresizingMaskIntoConstraints = NO;
     [view addSubview:page.view];
     [page didMoveToParentViewController:self];
@@ -419,6 +439,7 @@ static NSArray<UITabBar *> *systemBarsIn(UIView *root) {
 }
 
 extern __weak UIView *sgHarnessLitTab;
+extern NSInteger sgHarnessTabTaps;
 
 static UIView *stockItem(SGHarnessChrome *chrome, NSString *title) {
     for (UIView *item in SGRowIn(chrome.tabs.bar).arrangedSubviews) {
@@ -438,6 +459,16 @@ static void pick(SGHarnessChrome *chrome, NSString *title) {
             [bar.delegate tabBar:bar didSelectItem:item];
         }
     }
+}
+
+static void feel(NSString *what, NSInteger times, void (^act)(void)) {
+    NSInteger before = sgHarnessTabTaps;
+    act();
+    // A list on its way to the top is felt 0.05 s later.
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.12 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        NSInteger got = sgHarnessTabTaps - before;
+        NSLog(@"[harness] %@ %@: %ld taps", got == times ? @"  ok  " : @"FAILED", what, (long)got);
+    });
 }
 
 static void reportSelection(SGHarnessChrome *chrome, NSString *moment) {
@@ -506,21 +537,13 @@ static void checkColor(SGHarnessChrome *chrome, NSInteger rgb, NSString *moment)
         CGFloat r = 0, g = 0, b = 0;
         [tint getRed:&r green:&g blue:&b alpha:NULL];
         NSInteger got = tint ? lround(r * 255) << 16 | lround(g * 255) << 8 | lround(b * 255) : -1;
-        // What a tab that is not open is drawn in: its label's color in the appearance the bar gives it.
-        UILabel *label = nil;
-        NSMutableArray<UIView *> *walk = [NSMutableArray arrayWithObject:bar];
-        while (walk.count && !label) {
-            UIView *v = walk.firstObject;
-            [walk removeObjectAtIndex:0];
-            [walk addObjectsFromArray:v.subviews];
-            if ([v isKindOfClass:UILabel.class] && v.window && ![((UILabel *)v).text isEqualToString:bar.selectedItem.title]) label = (UILabel *)v;
-        }
-        CGFloat shade = -1;
-        [[label.textColor resolvedColorWithTraitCollection:label.traitCollection] getRed:&shade green:NULL blue:NULL alpha:NULL];
-        BOOL black = rgb >= 0 && SGRTabBarInk() == UIColor.blackColor;
-        BOOL ink = (!label || (black ? shade < 0.2 : shade > 0.8)) && (rgb < 0 || [bar.tintColor isEqual:SGRTabBarInk()]);
+        // The appearance the bar is in decides what the tabs that are not open are drawn in, whatever their labels' own
+        // textColor says; pictures (`show=`) prove that UIKit draws them so.
+        UIUserInterfaceStyle style = bar.traitCollection.userInterfaceStyle;
+        BOOL ink = rgb < 0 ? style == UIUserInterfaceStyleDark
+            : [bar.tintColor isEqual:SGRTabBarInk()] && style == (SGRTabBarInk() == UIColor.blackColor ? UIUserInterfaceStyleLight : UIUserInterfaceStyleDark);
         NSLog(@"[harness] %@ %@: glass %@, tabs %@", got == rgb && ink ? @"  ok  " : @"FAILED", moment,
-              tint ? [NSString stringWithFormat:@"#%06lX", (long)got] : @"untinted", label ? [NSString stringWithFormat:@"%.2f of white", shade] : @"not named");
+              tint ? [NSString stringWithFormat:@"#%06lX", (long)got] : @"untinted", style == UIUserInterfaceStyleLight ? @"black" : @"white");
     }
 }
 
@@ -922,6 +945,35 @@ static void after(double seconds, dispatch_block_t block) {
         after(6.0, ^{ checkColor(chrome, 0xFFE600, @"yellow, another tab"); });
         after(6.1, ^{ setColor(chrome, -1); });
         after(6.6, ^{ checkColor(chrome, -1, @"taken off again"); });
+    }
+    // `feel`: how often the tap of Vibrations > Controls plays for each thing that can happen on the bar.
+    if ([mode isEqualToString:@"feel"]) {
+        SGSetEnabled(SGKeyTabHaptics, YES);
+        UITableView *list = (UITableView *)chrome.tabs.childViewControllers.firstObject.view;
+        after(2.7, ^{ [list setContentOffset:CGPointMake(0, -list.adjustedContentInset.top) animated:NO]; });
+        after(3.2, ^{ feel(@"Home tapped again at its top", 0, ^{ pick(chrome, @"Home"); }); });
+        after(3.7, ^{ feel(@"Search opened", 1, ^{ pick(chrome, @"Search"); }); });
+        after(4.2, ^{ feel(@"Search tapped again", 0, ^{ pick(chrome, @"Search"); }); });
+        after(4.7, ^{ feel(@"Create's menu", 0, ^{ pick(chrome, @"Create"); }); });
+        after(5.2, ^{ feel(@"Home opened by the app", 0, ^{ forwardTap(stockItem(chrome, @"Home")); }); });
+        after(5.7, ^{ [list setContentOffset:CGPointMake(0, 400) animated:NO]; });
+        after(6.2, ^{ feel(@"Home tapped again, down its list", 1, ^{ pick(chrome, @"Home"); }); });
+        after(7.2, ^{
+            sgHarnessLitTab = stockItem(chrome, @"Your Library");
+            feel(@"Create's menu over a tab of the mod's own", 0, ^{ pick(chrome, @"Create"); });
+        });
+        after(7.7, ^{
+            sgHarnessLitTab = stockItem(chrome, @"Your Library");
+            feel(@"Home tapped with a tab of the mod's own open over it", 1, ^{ pick(chrome, @"Home"); });
+        });
+        UIView *own = [NSClassFromString(@"SGRTabItemView") new];
+        after(8.2, ^{ feel(@"a tab of the mod's own", 1, ^{ SGRNavbarPassTap(own, chrome.tabs.bar, nil); }); });
+        after(8.7, ^{ feel(@"the same one again", 0, ^{ SGRNavbarPassTap(own, chrome.tabs.bar, own); }); });
+        after(9.2, ^{
+            SGSetEnabled(SGKeyTabHaptics, NO);
+            feel(@"Search opened with Switching tabs off", 0, ^{ pick(chrome, @"Search"); });
+            SGSetEnabled(SGKeyTabHaptics, YES);
+        });
     }
     // `show=<rgb>`: that color (0xRRGGBB as a number) and nothing else, for a picture; with `mini`, minimized.
     for (NSString *word in args) if ([word hasPrefix:@"show="]) setColor(chrome, [word substringFromIndex:5].integerValue);
