@@ -33,6 +33,8 @@ __attribute__((constructor)) static void underneath(void) {
 
 static NSDictionary *sg_artwork;
 void SGNowPlayingSetExtras(NSString *owner, NSDictionary *extras, NSString *title) { sg_artwork = extras; }
+NSNotificationName const SGNowPlayingCoverDidChangeNotification = @"SGNowPlayingCoverDidChange";
+UIImage *SGNowPlayingCover(NSString *title, NSString **mark) { return nil; }   // no song here has a cover
 
 #pragma mark - the player
 
