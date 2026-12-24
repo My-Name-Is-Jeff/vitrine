@@ -932,6 +932,7 @@ Redesigned:
                   Below iOS 26 every UIAlertController (alert or action sheet) comes up as Telegram's alert, a glass
                   card with 35pt corners and capsule buttons (SGRAlertScreen.m, swapped in at presentViewController by
                   SGRAlertHook.x); the system's alert is never shown, its handlers and text fields are used as they are.
+                  Buttons that do not fit the screen scroll, and Cancel stays under them.
                   The page behind it is only dimmed a little (kScrimAlert, kScrimSheet), never blurred
                   Spotify's own white pop-up dialogs (Get smoother transitions, Discard changes?, Make this playlist private?,
                   Update preferred location: id=PopUp.Dialog and PopUpConfirmationDialog, each in a window of its own) are
@@ -939,7 +940,7 @@ Redesigned:
                   title, text and buttons are read once Spotify has filled them in, and a UIAlertController made of them is
                   presented over the app's window (SGRDialogPopups.x), its actions firing Spotify's own buttons. Nothing of
                   Spotify's is repainted, so there is no frame of the white dialog first; one that cannot be read in a second
-                  is shown as Spotify's and dressed
+                  is shown as Spotify's and dressed. A dialog that was answered or given up is not read again while it stays up
     Navbar/       the glass tab bar (TabBar.x) over its own composition (Navbar.x, NavbarLayout.m) and editor, the glass search field.
                   Spotify is made to leave the glass bar its height where its own bar is shorter (a phone with a home button,
                   Offline or Private Session under the bar), so the now playing bar and the pages move up with it. Under both
