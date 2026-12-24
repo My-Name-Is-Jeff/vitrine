@@ -331,6 +331,8 @@ static void styleWidePicture(UIView *art, UIView *card) {
     CGFloat width = art.bounds.size.width * scale;
     CGFloat center = [card convertPoint:art.center fromView:art.superview].x;
     CGFloat wanted = SGRIsRTL(card) ? card.bounds.size.width - kCompactArtLeading - width / 2 : kCompactArtLeading + width / 2;
+    // Spotify's own corners, which styleCardArtwork gives back without Compact.
+    if (!objc_getAssociatedObject(art, &kArtLockKey)) objc_setAssociatedObject(art, &kArtLockKey, @(art.layer.cornerRadius), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     roundView(art, kSquareArtCornerRadius / scale);
     art.clipsToBounds = YES;
     art.transform = CGAffineTransformConcat(CGAffineTransformMakeScale(scale, scale), CGAffineTransformMakeTranslation(wanted - center, 0));
@@ -1940,8 +1942,11 @@ static void styleNowPlayingBar(UIViewController *container) {
     if (card) {
         roundView(card, radius);
         if (compactGlass) card.layer.cornerCurve = kCACornerCurveCircular;
+        UIView *art = sg_cardArtwork;
         if (SGRLegacyTabBarOn()) restyleCardContent(card, duration != nil);
         else restyleSystemCardContent(card, compact ? [card convertRect:frame fromView:container.view] : CGRectNull);
+        // The text above stands by the picture the card had: a video episode's and a cover differ in width.
+        if (compact && sg_cardArtwork != art) placeTexts(bar);
     }
     if (sg_barPlayView && (compact || showsNext() || sg_barPlayGlyph)) {
         styleBarPlayButton(sg_barPlayView);
