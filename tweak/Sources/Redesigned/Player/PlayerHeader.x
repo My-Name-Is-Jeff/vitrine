@@ -29,7 +29,7 @@ static const CGFloat kTouchWidth = 160, kTouchHeight = 44;
 static const CGFloat kTouchFoot = 18;     // how far into the header row the touch reaches: to the name's text
 static const CGFloat kMoreTouch = 44, kMoreGlyph = 24;
 static const CGFloat kMoreInset = 21;    // from the row's end to the middle of the ⋯: its dots end where Spotify's add glyph did
-static const CGFloat kMoreRoom = 45;     // up to the add button's touch, which ends 2 pt before that of the ⋯; 48 pt between their middles
+static const CGFloat kMoreRoom = 45;     // up to the add button's touch, which ends 2 pt before the ⋯'s begins; 48 pt between their middles
 
 static __weak UIView *sg_header, *sg_info;
 static void (*sg_watchMenu)(UIView *);
