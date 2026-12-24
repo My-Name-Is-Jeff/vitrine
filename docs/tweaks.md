@@ -1102,6 +1102,9 @@ Redesigned:
                   In a wide window (an iPad on its side, where it stands beside the tab bar, and an iPhone Duo open on its side)
                   the card is up to 530 pt wide and has previous, next and the queue (SGRWideCardWidth, checked by
                   harness/tabbar/wide-card-check.c); upright it is Spotify's width with today's buttons
+                  As another album starts to play, its cover moves once where Apple Music has an animated one
+                  (BarMotion.m, on until switched off, on the Albums page with the album page's own), in the catalog's smallest
+                  stream (SGMotionSmallCover). The next song of the same album, the minimized row and the open player leave it still
     ContextMenu/  the player's ⋯ and the pinned ⋯ on entity pages. On iOS 26 and later, UIKit presents the menus.
                   Earlier versions use the redesign's own dropdown for button-triggered menus, including an
                   anchored transition with Legacy Glass enabled. Both read Spotify's hidden sheet for row titles,
@@ -1288,7 +1291,12 @@ Redesigned:
                   switched on, read at launch, needs the Home look, makes them clear Liquid Glass with no cover color); in FLEX builds a meter
                   of each scroll's frames and the hooks' time (Home.h lists its files). Playing song's color (off until
                   switched on, read at launch, needs the Home look) puts the playing cover's tint (Kit/SGRPlayingColour.h,
-                  read once per artwork) in that page color in place of the first card's, fading in as the cover changes
+                  read once per artwork) in that page color in place of the first card's, fading in as the cover changes.
+                  Animated covers on Home (HomeMovingCovers.m, off until switched on, its row on the Albums page) moves the
+                  albums' covers, one at a time and once through, when Home has been still for a second: at most two a rest, the
+                  largest first, none again before the app has been in the background, looked up over Wi-Fi only. What album a
+                  card shows is read from Spotify's model of it (HomeCardAlbum.swift). Search has none: a list of results is
+                  gone before a clip would come, and one that moves draws the eye from the best match
     Search/       the Browse page decluttered to its category cards (an allow list of the list's cells: the watch feed
                   carousels and promos collapse, and the cards move up by the spacing they leave), the header the way Home
                   has it without the camera, and each card as Liquid Glass tinted by its own color, read off the Box's
@@ -1679,6 +1687,13 @@ while Learn from what I play is off, or on a night that was not the listener's.
     the listener's familiar songs are of, by the words that Spotify's metadata has for a song. The list is found by its name through Spotify's search, so nothing has to be changed for the next year (`findYear` in `VitrineDJ.x`, `SGDJSeason.m`). A genre without such a list has no such sets, and no set waits for the search.
 - **Within a kind**, chance picks the source, but not evenly, and never the one of the set before if there is another. What the DJ learned makes a source
   more or less likely, and lets a kind pass some of its turns. See [What the DJ learns](#what-the-dj-learns).
+- **The moment** (`SGDJMoment.m`) changes the DJ's own picks and nothing that the listener asked for.
+  - From ten in the evening to five in the morning a calm song is a little likelier than usual and a lively one a little less, by the traits of [What the DJ learns](#what-the-dj-learns). This is a score that starts at 0.3 and learns from late plays alone, so somebody who lets lively songs play at night
+    keeps them. What was learned for all day is added to it and can be several times as much. "Forget this" and "No preference" for such a trait count for its late score too. "More like this" is not changed by the hour or by the names below.
+  - A mood or activity mix whose name goes with another hour or day stays out of the set ("Wake Up Mix" in the evening, "Saturday Mix" on a Monday). Those that go with the present hour or day get half of the turns of Mix between them, and so do driving mixes while the sound goes to CarPlay. A car on Bluetooth looks like any speaker.
+    A set of the ones that fit can be introduced as such. The words are English, as Spotify's own names for these mixes were on the accounts that were looked at; a name in another language says nothing.
+  - Only a list itself says its name. The DJ reads four unknown ones after each set, at most, and keeps the names in its memory, so the first sets know few of them. Spotify also lists other mixes from one launch to the next. A mix that fits still has to have enough artists that the listener knows, like every other. The log says `vitrine dj: 3 mood lists fit now and 9 do not`.
+  - A workout is not known, as that would take a permission.
 - **The order in a set** (`SGDJOrder.m`): small steps in tempo first, with 80 and 160 as one tempo, then from calm to lively or the other way, and the key where nothing else decides. The tempo and key (kind 222) and the words (kind 6), such as "energetic" and "calm", come with the metadata request that a set makes in any case.
   A song without them keeps its place. An album, and songs that are to be unlike each other, are not ordered. A request starts with the song that fits it best, and a song's radio with that song. When the answer comes too late the set plays in the order it was picked in. Without the voice there is often no such request, and so no order.
 - **Which mixes fit:** Made For You has a mix for every decade, and for many genres, moods, artists and activities, whether or not the listener likes them. So a mix plays only when
