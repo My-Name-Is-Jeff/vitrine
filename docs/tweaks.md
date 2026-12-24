@@ -530,7 +530,9 @@ Shared:
                   that connects with a link, a notification, a user activity or a shortcut, or gets one before the page opened, drops it for that launch, and
                   coming back from the background brings no scene. With Home picked its %ctor reads the setting and
                   installs nothing. A tab not on the bar within 5 s of its first pass leaves Spotify on Home
-    Player/       the player's open and close announced (PlayerEvents.x), what the player is doing read through
+    Player/       the player's open and close announced (PlayerEvents.x; in a wide window, an iPad's, the player is part
+                  of the page and stays in it closed, below the screen: whenever the page and not the
+                  player itself brings it up, its place says whether it is open), what the player is doing read through
                   one hook for every feature that wants it (PlayerState.x), the last track played for the settings
                   pages' previews to show when nothing plays (SGLastTrack.m), Spotify's own now playing bar asked for as soon
                   as the main screen is up and the player has a song, which Spotify does some 2 s later at launch
@@ -1108,6 +1110,11 @@ Redesigned:
                   glass stays on the track and Spotify's Jam strip gets a pane of the same glass above it, and the fade under
                   the bars reaches above the strip while the card is above the bar; in the minimized row the card docks as it does outside a Jam and the strip
                   rides above it at its width (harness/tabbar/, jam). Another hat on the bar keeps the card above the tab bar.
+                  The bars' glass is darkened by SGRBarDim, 45%, so that the artists' line reads over a white cover: at 82% white
+                  it has 5:1 there, against 1.8:1 at 65% on the system's own glass (9.2.10, iOS 27); with Clear glass or Increase
+                  Contrast it is 90% white. From iOS 26 the dark is the
+                  glass's own tint (SGRBarTint, Navbar/TabBarColor.m), the same in the card, the Jam strip, the tab bar, the search
+                  fields docked beside it, the stand-ins and the player's morph; below it SGRDarkenGlass's layer
                   Buttons in the cover's color (Player/PlayerCoverAccent.x) paints the card's lit device and like buttons too
                   In a wide window (an iPad on its side, where it stands beside the tab bar, and an iPhone Duo open on its side)
                   the card is up to 530 pt wide and has previous, next and the queue (SGRWideCardWidth, checked by
@@ -2547,8 +2554,8 @@ Apple's SF Symbols in place of Spotify's tab icons: Home shows house, Search mag
 Premium crown. The selected tab shows the symbol's `.fill` variant; magnifyingglass and plus have none, so Search and Create look the same
 selected. Any other tab of Spotify's keeps Spotify's icon, and a tab you added keeps the icon you picked. It applies as soon as it is switched, with no restart. The
 row is there only when the bar is the redesign's glass bar, which needs iOS 26; below that the row is hidden and the setting is ignored.
-Glass color, under it, is a row of the accent's circles for the bar alone: None (the default, the system's own glass), the accent color
-whatever it is, Blue, Red, Orange, Purple and a custom one (`spotifyglass.redesign.tabbar.color`, -1, -2 or 0xRRGGBB). `TabBarColor.m`
+Glass color, under it, is a row of the accent's circles for the bar alone: None (the default, the system's own glass, darkened as the now playing bar's is), the
+accent color whatever it is, Blue, Red, Orange, Purple and a custom one (`spotifyglass.redesign.tabbar.color`, -1, -2 or 0xRRGGBB). `TabBarColor.m`
 puts the color in the glass of UIKit's platter as its tint, so it moves and minimizes with it, and draws every tab in black or white, whichever
 has the higher contrast with the color and the darker bubble on it (3.7:1 or more, TabBarInk.h), by giving the bar the light or the dark appearance; the open tab keeps UIKit's bubble and its filled glyph. It applies at once, and is not
 there with an app look on or below iOS 26. Checked against harness/tabbar (`color`, `ink-check.c`).
