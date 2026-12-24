@@ -163,11 +163,16 @@ void SGMigrateKey(NSString *from, NSString *to) {
     [store removeObjectForKey:from];
 }
 
+NSNotificationName const SGWillRestartNotification = @"SGWillRestartNotification";
+
 void SGRestartSpotify(void) {
     // A restart inside the first seconds is not the hang SGUIMode.m looks for.
     [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyRedesignStarting];
     [NSUserDefaults.standardUserDefaults synchronize];
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ exit(0); });
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [NSNotificationCenter.defaultCenter postNotificationName:SGWillRestartNotification object:nil];
+        exit(0);
+    });
 }
 
 BOOL SGPrefsKeyIsInstallState(NSString *key) {

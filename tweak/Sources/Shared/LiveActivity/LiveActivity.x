@@ -733,10 +733,12 @@ void SGSetLiveActivityEnabled(BOOL on) {
             // staying up frozen over other apps' activities. No queue, so the block runs before the notification
             // returns, and with it the process. Killed while suspended, Spotify is told nothing: the stale date
             // and the %ctor's cleanup cover that.
-            [center addObserverForName:UIApplicationWillTerminateNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
-                SGLog(@"live activity: app ending");
-                [SGLiveActivityBridge endBeforeExit];
-            }];
+            for (NSNotificationName name in @[UIApplicationWillTerminateNotification, SGWillRestartNotification]) {
+                [center addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
+                    SGLog(@"live activity: app ending");
+                    [SGLiveActivityBridge endBeforeExit];
+                }];
+            }
         });
         sg_timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, DISPATCH_TIMER_STRICT, dispatch_get_main_queue());
         dispatch_source_set_event_handler(sg_timer, ^{ tick(); });
