@@ -592,10 +592,10 @@ static void install(UIViewController *menu) {
         return;
     }
 
-    CGRect frame = CGRectMake(0, 0, width, height);
     UIView *placed = inFooter ? table.tableFooterView : table.tableHeaderView;
-    if (placed == block && CGRectEqualToRect(block.frame, frame)) return;
-    block.frame = frame;
+    // The size alone: the table puts its footer under the rows, so its origin is never zero there.
+    if (placed == block && CGSizeEqualToSize(block.bounds.size, CGSizeMake(width, height))) return;
+    block.frame = CGRectMake(0, 0, width, height);
     if (inFooter) table.tableFooterView = block;
     else table.tableHeaderView = block;
     [table invalidateIntrinsicContentSize];
