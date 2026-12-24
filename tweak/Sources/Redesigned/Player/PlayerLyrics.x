@@ -67,7 +67,10 @@ static BOOL sg_open;
 static NSUInteger sg_lyricsTransition;
 static BOOL sg_moving;                      // the transition is in flight, so no layout pass may re-place it
 static __weak UIView *sg_host;              // SPTNowPlayingView
-static __weak UIViewController *sg_info, *sg_duration, *sg_floating, *sg_header;
+static __weak UIViewController *sg_info;
+static __weak UIViewController *sg_duration;
+static __weak UIViewController *sg_floating;
+static __weak UIViewController *sg_header;
 static __weak UIView *sg_titleElement;      // the arranged element view holding the title and the artist
 static __weak UIViewController *sg_player;  // NowPlayingViewController, whose units the controls are
 static BOOL sg_alone;                       // the lines have the player to themselves

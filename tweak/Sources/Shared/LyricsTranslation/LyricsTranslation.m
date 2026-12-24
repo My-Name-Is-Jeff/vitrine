@@ -1535,7 +1535,8 @@ static void askForKey(const SGAIProvider *p) {
         translatorChanged();
     }] : nil;
     if (server) {
-        __weak UIAlertAction *weakPaste = paste, *weakSave = save;
+        __weak UIAlertAction *weakPaste = paste;
+        __weak UIAlertAction *weakSave = save;
         [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
             configure(field, kOpenAIDefaultURL);
             field.text = storedSecret(p, kServerAccount);
