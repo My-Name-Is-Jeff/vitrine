@@ -382,7 +382,10 @@ static void closing(UIView *field) {
     hideButton();
     tellArea((SGLockGestureAreaState){NO, 0, 0});
     [UIView animateWithDuration:0.25 delay:0 options:UIViewAnimationOptionBeginFromCurrentState
-                     animations:^{ clip.alpha = dim.alpha = lyrics.alpha = 0; } completion:nil];
+                     animations:^{ clip.alpha = dim.alpha = lyrics.alpha = 0; } completion:^(BOOL finished) {
+        // Out of sight it is not read or decoded. Opened again meanwhile, it plays on.
+        if (objc_getAssociatedObject(field, &kClosedKey)) [clip playClip:nil];
+    }];
 }
 
 // A copy of the shared clip taken off disk once it is neither the newest nor the one drawn.
