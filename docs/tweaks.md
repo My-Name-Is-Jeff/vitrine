@@ -1306,7 +1306,8 @@ Redesigned:
                   rows paint their own black, with no view while nothing is in the player (LibraryPlayingColour.x). Pinned items in a row (the same page,
                   `spotifyglass.redesign.library.pinnedRow`, off until switched on, read at launch) forces Spotify's own
                   unreleased Pins group and lays its section out sideways with large covers (LibraryPinnedRow.x); from Spotify
-                  9.1.90, whose Pins section it is made of
+                  9.1.90, whose Pins section it is made of. On 9.2.10 the listener has to switch that section on first, in
+                  Spotify's Library layout sheet
     Playlist/     the playlist page (Liked Songs and one's own too, all three being the same page) the way the Music
                   app lays one out: the cover full bleed across the top dissolving into the page's field with no seam,
                   the title, the creator and the length centered under it, one row of glass controls (shuffle, a
