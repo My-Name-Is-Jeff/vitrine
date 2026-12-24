@@ -197,9 +197,9 @@ static void check(BOOL ok, NSString *what) {
 
 static void pass(NSTimeInterval seconds) { [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:seconds]]; }
 
-// Runs until `done`, 5 s at most, for what comes as soon as it can.
+// Runs until `done`, for what comes as soon as it can: 2 s at most, well under the 5 s after which a reader looks again.
 static void until(BOOL (^done)(void)) {
-    for (int i = 0; i < 500 && !done(); i++) pass(0.01);
+    for (int i = 0; i < 200 && !done(); i++) pass(0.01);
 }
 
 static NSArray<SGKaraokeLine *> *song(void) {

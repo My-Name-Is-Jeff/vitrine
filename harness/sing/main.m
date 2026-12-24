@@ -884,7 +884,7 @@ static double startAfterSeek(double model, double pace, int *back) {
 }
 
 static void checkStarts(void) {
-    static const struct { double model, pace, most; } cases[] = {{0.28, 0, 2.5}, {0.33, 0, 3.2}, {0.7, 0, 4}, {1.2, 0, 9.5}, {0.28, 1.5, 5.6}};
+    static const struct { double model, pace, most; } cases[] = {{0.28, 0, 2.5}, {0.33, 0, 2.9}, {0.7, 0, 4}, {1.2, 0, 9.5}, {0.28, 1.5, 5.6}};
     enum { kCases = sizeof cases / sizeof *cases };
     double inAt[kCases], *in = inAt;
     int backs[kCases], *back = backs;
