@@ -88,7 +88,7 @@ static NSDictionary<NSString *, NSArray<NSString *> *> *appleTable(void) {
     return table;
 }
 
-static char kGlyphNameKey;   // on an SPTEncoreIcon of the table: its name there (iconName)
+static char kGlyphNameKey, kFilledKey;   // on an SPTEncoreIcon of the table: its name there (iconName), its filled one
 
 // The Swift Encore.Icon a view or an SPTEncoreIcon keeps in its ivar "icon".
 static void *encoreIconKept(id object) {
@@ -101,22 +101,33 @@ static void *encoreIconKept(id object) {
 // The SPTEncoreIcon of one of the table's glyphs, by the Encore.Icon it wraps, which has no name Objective-C can ask
 // for: +[SPTEncoreIcon home] and the rest wrap the same Encore.Icon objects, one per glyph. The item's accessibility
 // identifier is no use for this: Spotify builds it from the localized title. Nil for a glyph that is not in the table.
+// An outline one keeps its filled one under kFilledKey: its own -active wraps an Encore.Icon other than +homeActive's
+// (9.2.10), so both count as the filled one.
 static id wrappedIcon(void *shown) {
     // Read once, as the bar asks on every pass. The wrappers are kept, so no other object gets these addresses.
     static NSMutableDictionary<NSValue *, id> *wrappers;
     if (!wrappers) {
         wrappers = [NSMutableDictionary dictionary];
         Class wrapperClass = NSClassFromString(@"SPTEncoreIcon");
+        id (^named)(NSString *) = ^id(NSString *name) {
+            SEL selector = NSSelectorFromString(name);
+            id wrapper = [wrapperClass respondsToSelector:selector] ? ((id (*)(id, SEL))objc_msgSend)(wrapperClass, selector) : nil;
+            void *kept = [wrapper isKindOfClass:wrapperClass] ? encoreIconKept(wrapper) : NULL;
+            if (!kept) return nil;
+            objc_setAssociatedObject(wrapper, &kGlyphNameKey, name, OBJC_ASSOCIATION_COPY_NONATOMIC);
+            wrappers[[NSValue valueWithPointer:kept]] = wrapper;
+            return wrapper;
+        };
         for (NSString *glyph in appleTable()) {
-            for (NSString *variant in @[glyph, [glyph stringByAppendingString:@"Active"]]) {
-                SEL selector = NSSelectorFromString(variant);
-                if (![wrapperClass respondsToSelector:selector]) continue;
-                id wrapper = ((id (*)(id, SEL))objc_msgSend)(wrapperClass, selector);
-                void *kept = [wrapper isKindOfClass:wrapperClass] ? encoreIconKept(wrapper) : NULL;
-                if (!kept) continue;
-                objc_setAssociatedObject(wrapper, &kGlyphNameKey, variant, OBJC_ASSOCIATION_COPY_NONATOMIC);
-                wrappers[[NSValue valueWithPointer:kept]] = wrapper;
-            }
+            id outline = named(glyph), filled = named([glyph stringByAppendingString:@"Active"]);
+            if (!outline || !filled) continue;
+            objc_setAssociatedObject(outline, &kFilledKey, filled, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            SEL active = NSSelectorFromString(@"active");
+            id own = [outline respondsToSelector:active] ? ((id (*)(id, SEL))objc_msgSend)(outline, active) : nil;
+            void *kept = [own isKindOfClass:wrapperClass] ? encoreIconKept(own) : NULL;
+            if (!kept || wrappers[[NSValue valueWithPointer:kept]]) continue;
+            wrappers[[NSValue valueWithPointer:kept]] = filled;
+            objc_setAssociatedObject(filled, &kFilledKey, own, OBJC_ASSOCIATION_RETAIN_NONATOMIC);   // kept for its address
         }
     }
     return shown ? wrappers[[NSValue valueWithPointer:shown]] : nil;
@@ -143,11 +154,12 @@ static NSString *iconName(id icon) {
 // The filled variant of a tab's SPTEncoreIcon (-active, which fillBar's log prints), when it has one. A filled
 // icon has none: its -active is itself, or the same glyph again.
 static id activeVariantOf(id icon) {
+    NSString *known = icon ? objc_getAssociatedObject(icon, &kGlyphNameKey) : nil;
+    if (known) return [known hasSuffix:@"Active"] ? nil : objc_getAssociatedObject(icon, &kFilledKey);
     SEL selector = NSSelectorFromString(@"active");
     if (!icon || ![icon respondsToSelector:selector]) return nil;
     id variant = ((id (*)(id, SEL))objc_msgSend)(icon, selector);
     if (variant == icon || ![variant isKindOfClass:[icon class]]) return nil;
-    variant = wrappedIcon(encoreIconKept(variant)) ?: variant;
     NSString *name = iconName(icon);
     return name && [name isEqualToString:iconName(variant)] ? nil : variant;
 }
