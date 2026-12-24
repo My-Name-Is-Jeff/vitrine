@@ -948,9 +948,9 @@ static void replace(void) {
     place(overlay, host, l);
     overlay.thumb.transform = thumbTransform(l);
     overlay.cover.layer.cornerRadius = thumbRadius(l, YES);
+    UIImage *picture = thumbPicture(l.small);
+    if (picture && overlay.cover.image != picture) overlay.cover.image = picture;
     if (keepsOpen) {
-        UIImage *picture = thumbPicture(l.small);
-        if (picture && overlay.cover.image != picture) overlay.cover.image = picture;
         overlay.stage.hidden = NO;
         overlay.stage.alpha = 1.0;
         overlay.stage.transform = CGAffineTransformIdentity;

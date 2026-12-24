@@ -217,6 +217,11 @@ static NSString *colorName(UIImage *image) {
 
 #pragma mark - Spotify's classes, by name
 
+// The player is the header of the list, and its cards are the cells (PlayerCards.x).
+@interface _TtC12Element_List21SupplementaryItemView : UIView @end
+@implementation _TtC12Element_List21SupplementaryItemView @end
+@interface _TtC12Element_List18CollectionViewCell : UICollectionViewCell @end
+@implementation _TtC12Element_List18CollectionViewCell @end
 @interface _TtC19NowPlaying_ViewImpl24NowPlayingViewController : UIViewController @end
 @implementation _TtC19NowPlaying_ViewImpl24NowPlayingViewController @end
 
@@ -802,6 +807,7 @@ static UIViewController *playerPage(void) {
     else if ([scenario() isEqualToString:@"header"]) [self runHeaderChecks];
     else if ([scenario() isEqualToString:@"dj"]) [self runDJChecks];
     else if ([scenario() isEqualToString:@"video"]) [self runVideoChecksWithCover:miniCover title:titleElement];
+    else if ([scenario() isEqualToString:@"height"]) [self runHeightChecks];
     else if ([scenario() isEqualToString:@"still"]) { chip.hidden = YES; }   // for a picture of the player as it is
     // Opened, closed and opened again, so a screenshot can be taken of each state and of the move itself.
     else for (NSNumber *at in @[@2, @6, @10]) {
@@ -1992,6 +1998,48 @@ static UIView *lyricsOverlay(UIView *host) {
         open(@"opened as it came back");
         NSLog(@"[harness] video checks: %lu of %lu right -- %@", (unsigned long)(self->_checks - self->_failures), (unsigned long)self->_checks, self->_failures ? @"FAIL" : @"PASS");
     });
+}
+
+// A music video's player, made by Spotify as high as its parts, takes the screen's height each time one comes on: the
+// second time too, after a song in the same view, with new parts and constraints as Spotify makes them.
+- (void)runHeightChecks {
+    CGFloat width = 402, height = 874;
+    UIView *list = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, height)];
+    list.accessibilityIdentifier = @"scrolling_npv_collection_view_accessibility_identifier";
+    UIView *item = [[_TtC12Element_List21SupplementaryItemView alloc] initWithFrame:list.bounds], *host = [UIView new];
+    host.accessibilityIdentifier = @"SPTNowPlayingView";
+    [_host.window insertSubview:list atIndex:0];
+    [list addSubview:item];
+    [item addSubview:host];
+    host.frame = item.bounds;
+    host.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    for (NSString *step in @[@"a video", @"a song after it", @"a second video"]) {
+        BOOL video = [step hasSuffix:@"video"];
+        SGRHarnessSetTrack([@"spotify:track:" stringByAppendingString:[step stringByReplacingOccurrencesOfString:@" " withString:@""]], nil, YES);
+        for (UIView *old in host.subviews.copy) [old removeFromSuperview];
+        UIView *content = [UIView new];
+        UIStackView *units = [UIStackView new];
+        for (UIView *part in @[content, units]) {
+            part.translatesAutoresizingMaskIntoConstraints = NO;
+            [host addSubview:part];
+            [NSLayoutConstraint activateConstraints:@[[part.leadingAnchor constraintEqualToAnchor:host.leadingAnchor], [part.trailingAnchor constraintEqualToAnchor:host.trailingAnchor]]];
+        }
+        [NSLayoutConstraint activateConstraints:@[[content.topAnchor constraintEqualToAnchor:host.topAnchor constant:110], [units.heightAnchor constraintEqualToConstant:309]]];
+        if (video) {
+            NSLayoutConstraint *shape = [content.heightAnchor constraintEqualToAnchor:content.widthAnchor multiplier:9 / 16.0];
+            shape.priority = 999;
+            [NSLayoutConstraint activateConstraints:@[shape, [content.bottomAnchor constraintEqualToAnchor:units.topAnchor], [units.bottomAnchor constraintEqualToAnchor:host.bottomAnchor constant:-16]]];
+        } else {
+            [NSLayoutConstraint activateConstraints:@[[content.heightAnchor constraintEqualToConstant:394], [units.topAnchor constraintEqualToAnchor:content.bottomAnchor]]];
+        }
+        item.frame = CGRectMake(0, 0, width, video ? 661 : height);
+        [item setNeedsLayout];
+        [list layoutIfNeeded];
+        CGFloat top = CGRectGetMinY([list convertRect:units.bounds fromView:units]);
+        [self expect:item.bounds.size.height == height && fabs(top - 504) < 1 && fabs(content.bounds.size.height - 394) < 1 step:step
+              detail:[NSString stringWithFormat:@"player %.0f high, units at %.0f, content %.0f high", item.bounds.size.height, top, content.bounds.size.height]];
+    }
+    NSLog(@"[harness] height checks: %lu of %lu right -- %@", (unsigned long)(_checks - _failures), (unsigned long)_checks, _failures ? @"FAIL" : @"PASS");
 }
 
 // Whether a tap somewhere from `top` to `bottom`, in the player, would seek.

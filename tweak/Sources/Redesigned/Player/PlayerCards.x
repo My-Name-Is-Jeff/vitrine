@@ -32,7 +32,7 @@ static BOOL isPlayerCard(UIView *content) {
 static const CGFloat kUnderUnits = 0.07;
 
 static NSString *const kUnits = @"npv.bottomStackView";
-static char kShapeKey, kGapKey, kPlayerKey;
+static char kPlayerKey, kShapeKey, kGapKey;   // the last two on the foot, which every video's player has a new one of
 
 // The units of a player as high as its parts hang from its own bottom; a song's hang from a spacer.
 static NSLayoutConstraint *footIn(UIView *host) {
@@ -57,20 +57,20 @@ static BOOL isMusicVideo(UIView *host) {
 
 // Lets the parts take the height given, and gives them Spotify's back once the same player shows something else.
 static void stretch(UIView *host, NSLayoutConstraint *foot, BOOL on, CGFloat height) {
-    NSNumber *gap = objc_getAssociatedObject(host, &kGapKey);
+    NSNumber *gap = objc_getAssociatedObject(foot, &kGapKey);
     if (!on && !gap) return;
-    NSLayoutConstraint *shape = objc_getAssociatedObject(host, &kShapeKey) ?: shapeIn(host);
+    NSLayoutConstraint *shape = objc_getAssociatedObject(foot, &kShapeKey) ?: shapeIn(host);
     if (!gap) {
-        objc_setAssociatedObject(host, &kGapKey, @(foot.constant), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        objc_setAssociatedObject(host, &kShapeKey, shape, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(foot, &kGapKey, @(foot.constant), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         SGLog(@"redesign player: a music video's player from %.0f high to %.0f", host.bounds.size.height, height);
     }
+    if (shape) objc_setAssociatedObject(foot, &kShapeKey, shape, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     if (shape.active == on) shape.active = !on;
     CGFloat constant = on ? -round(height * kUnderUnits) : gap.doubleValue;
     if (foot.constant != constant) foot.constant = constant;
     // The name a song's units have, which their rows are spaced by (PlayerRows.m).
     ((UIView *)foot.firstItem).accessibilityIdentifier = on ? kUnits : nil;
-    if (!on) objc_setAssociatedObject(host, &kGapKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (!on) objc_setAssociatedObject(foot, &kGapKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
 // The player is the list's header. Spotify adds up its height itself and gives the list that, so the list's word stands
