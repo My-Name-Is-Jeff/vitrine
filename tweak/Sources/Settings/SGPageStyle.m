@@ -455,12 +455,12 @@ void SGOfferRestart(NSString *message) {
 void SGShowNotice(UIViewController *owner, NSString *title, NSString *message) {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:SGL(@"OK") style:UIAlertActionStyleCancel handler:nil]];
-    UIViewController *presenter = owner ?: SGTopController();
-    // A picker that has just handed over its pick is still on the owner, which UIKit then presents nothing over.
-    if (presenter.presentedViewController) {
+    // A picker that has just handed over its pick is still on the owner, or is the top controller itself: UIKit presents
+    // nothing over the first and takes the alert away with the second.
+    if (!owner || owner.presentedViewController) {
         SGPresentAfterMenu(alert);
         return;
     }
     SGPresentDark(alert);
-    [presenter presentViewController:alert animated:YES completion:nil];
+    [owner presentViewController:alert animated:YES completion:nil];
 }

@@ -13,6 +13,7 @@
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
 #import "Core/SGMenuFooter.h"
+#import "Settings/SGPageStyle.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "LocalFiles.h"
@@ -267,11 +268,7 @@ static NSString *trimmed(NSString *text) {
 }
 
 - (void)sayNotAnImage {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Not an image" message:@"Pick a JPEG, PNG or HEIC file."
-                                                            preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
-    SGPresentDark(alert);
-    [self presentViewController:alert animated:YES completion:nil];
+    SGShowNotice(self, @"Not an image", @"Pick a JPEG, PNG or HEIC file.");
 }
 
 #pragma mark - the actions
