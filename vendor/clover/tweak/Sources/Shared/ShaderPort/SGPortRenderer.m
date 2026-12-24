@@ -716,6 +716,14 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
     return YES;
 }
 
+- (NSUInteger)rest {
+    _previous = _state = _nextState = _map = _background = _lyrics = nil;
+    _line = nil;
+    NSUInteger bytes = 0;
+    for (int i = 0; i < 4; i++) bytes += _images[i].allocatedSize;
+    return bytes;
+}
+
 - (id<MTLCommandBuffer>)draw:(SGPortFrame)frame into:(id<MTLTexture>)target opaque:(BOOL)opaque {
     if (!target || !_pipeline || _problem) return nil;
     id<MTLCommandBuffer> command = [_queue commandBuffer];

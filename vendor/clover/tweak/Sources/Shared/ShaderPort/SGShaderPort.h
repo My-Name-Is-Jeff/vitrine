@@ -91,12 +91,12 @@ void SGShaderPortSetPick(SGShaderPortSpot spot, NSString *identifier);
 
 // The folder the files import into, created on first scan.
 NSString *SGShaderPortImportDir(void);
-// The imported shaders, scanned once and kept; rescan after files change.
+// The built-in and imported shaders, on main. The files are read off main: until that is done the library is empty and
+// no pick is there, and SGShaderPortDidChangeNotification without an object says when it changed.
 NSArray<SGPortShader *> *SGShaderPortLibrary(void);
-void SGShaderPortReloadLibrary(void);
-// The same with the files read on the calling thread, off main: a pack has hundreds of them.
+// Reads the files again on the calling thread, never main, and returns when the library is in place.
 void SGShaderPortReloadLibraryFromWorker(void);
-// At launch: reads the library ahead of the first player, off main.
+// On main, at launch: starts the first reading ahead of the first player.
 void SGShaderPortPreloadLibrary(void);
 // The file name an imported package is kept under: one name for each shader, so importing it again replaces it.
 NSString *SGShaderPortFileName(SGPortShader *shader, NSString *original);
