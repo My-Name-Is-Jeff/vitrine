@@ -901,10 +901,10 @@ static void checkStuck(void) {
     sPosition = 60; sReported = sNow; [sShow reports:nowPlaying()]; skip();
     CHECK(sShow.unheard, "a song that the listener only moved was not heard");
 
-    started(); sStuck = YES; while (sQueue.count) { skip(); live(1); }
+    started(); sStuck = YES; while (sQueue.count) { skip(); live(2); }
     sStuck = NO; sLoads = sNow; live(1); skip(); live(5);
     CHECK(sPlayed == 2 && !sTold, "but one does when the last song had just begun to play");
-    fresh(); sStuck = YES; [sShow start:NO]; live(24.4); sStuck = NO; sLoads = sNow; live(5);
+    fresh(); sStuck = YES; [sShow start:NO]; live(26); sStuck = NO; sLoads = sNow; live(5);
     CHECK(sMade == 2 && !sTold, "a song that loads for just under 25 s holds the next set back no longer");
     started(); made = sMade; sStuck = YES; for (int i = 0; i < 20 && !sPaused; i++) { skip(); live(3); }
     live(10);

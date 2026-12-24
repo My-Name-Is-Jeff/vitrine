@@ -1874,7 +1874,7 @@ static SGDJNow *nowOf(SPTPlayerState *state) {
 - (void)active {
     if (!_tells) return;
     _tells = NO;
-    if (sShow.stuck) [self playsNothing:_tellsOver];
+    if (sShow.stuck) [self playsNothing:_tellsOver && SGPlayerState().isPaused];   // they can have pressed play on the Lock Screen
 }
 
 - (void)pick:(void (^)(SGDJSet *))done {
