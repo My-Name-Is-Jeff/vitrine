@@ -22,14 +22,14 @@ BOOL SGRSidewaysWidth(CGFloat width);
 // The sides of its safe area sideways, the Dynamic Island's and the one opposite, and on an iPhone Duo, whose clock, back
 // button and tabs are down one side; zero where nothing is kept free at the sides.
 UIEdgeInsets SGRSideInsets(UIView *view);
-// The width a header under its cover has for its text and buttons, between those sides.
-CGRect SGRHeaderRoom(UIView *header);
 
 // A header sideways, in its own coordinates with its top at the top of the screen: the cover and, beside it, the block
 // of text and buttons (SGRHeaderInfo with `leading`), both ending on the same line.
 typedef struct { CGRect cover, text; } SGRSidewaysHeader;
 SGRSidewaysHeader SGRSidewaysHeaderIn(UIView *header);
 CGRect SGRSidewaysCoverIn(UIView *header);   // zero upright
+// Where a header's text and buttons go: beside the cover sideways, else under it between SGRSideInsets.
+CGRect SGRHeaderRoom(UIView *header);
 // How tall such a header is, on this phone.
 CGFloat SGRSidewaysHeaderHeight(void);
 
