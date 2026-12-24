@@ -6,7 +6,8 @@
 @class SGModSection, UIMenuElement;
 
 #define SGKeyVitrineDJ @"spotifyglass.vitrineDJ"
-// {recent: the songs played lately, oldest first; taste: a score by playlist URI; said, taps, sets and nights: as SGDJMemory.h has them}
+// {recent: the songs played lately, oldest first; taste: a score by playlist URI, from before 2026-12-24 and
+// not written any more; told and forgot: as SGDJTaste.h has them; said, taps, sets and nights: as SGDJMemory.h has them}
 #define SGKeyVitrineDJMemory @"spotifyglass.vitrineDJ.memory"
 // The listener's own songs while a session plays, as SGDJKeeper.h stores them.
 #define SGKeyVitrineDJQueues @"spotifyglass.vitrineDJ.queues"
