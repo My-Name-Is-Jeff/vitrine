@@ -622,7 +622,8 @@ static UIColor *surfaceOf(UISwitch *toggle) {
     return [UIColor colorWithRed:0x1C / 255.0 green:0x1C / 255.0 blue:0x1E / 255.0 alpha:1];
 }
 
-// The thumb's centre for `position`, in this view, on at the left where the page reads right to left as in UIKit's switch; past 0 or 1 while a drag pulls it on its rubber band.
+// The thumb's centre for `position`, in this view; past 0 or 1 while a drag pulls it on its rubber band. On is at the
+// left where the page reads right to left, as in UIKit's switch.
 - (CGPoint)thumbCenterAt:(CGFloat)position {
     CGFloat travel = kSwitchTrack.width - kSwitchThumb.width - 2 * kSwitchInset;
     if (self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft) position = 1 - position;
