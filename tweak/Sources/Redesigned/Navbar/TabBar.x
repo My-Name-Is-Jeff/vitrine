@@ -823,10 +823,10 @@ static BOOL fillBar(SGRSystemTabBar *bar, NSArray<UIView *> *sources, BOOL hideL
         // outline icon gives image and its -active variant selectedImage, and a filled one, or one with no variant,
         // gives both, which is right for the state it is shown in. The item keeps the names it was drawn from, so it
         // is drawn again only when the view holds an icon outside them: a filled icon whose outline drew the item
-        // changes nothing. Tabs of the mod's own have no Encore icon and are drawn once.
+        // changes nothing. A tab of the mod's own can hold an SF Symbol instead, known by the symbol's name.
         UIView *live = iconIn(sources[i]);
         id icon = live ? encoreIconOf(live) : nil;
-        NSString *name = iconName(icon);
+        NSString *name = iconName(icon) ?: SGTabIconSymbolName(live);
         // An icon the user gave the tab wins over Spotify's glyph and the Apple-style switch, and is drawn again only when
         // it changes: Spotify's view keeps its own icon underneath.
         NSDictionary *own = !owns || owns[i] == NSNull.null ? nil : owns[i];
