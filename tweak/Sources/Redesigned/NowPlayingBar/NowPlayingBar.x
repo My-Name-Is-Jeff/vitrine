@@ -22,6 +22,7 @@
 // In the minimized tab bar's row the card docks as it does outside a Jam, and the strip rides above it at
 // its width, on its own pane.
 #import "Core/SGCore.h"
+#import "Redesigned/Kit/SGRBackdropLuma.h"
 #import "Redesigned/Kit/SGRRestyle.h"
 #import "Redesigned/Kit/SGRRepaint.h"
 #import "Redesigned/Kit/SGRGlass.h"
@@ -639,7 +640,10 @@ static void placeStripGlass(UIView *host, UIView *strip, CGRect card, BOOL above
     UIView *pane = objc_getAssociatedObject(host, &kStripGlassKey);
     UIView *oldFilm = objc_getAssociatedObject(host, &kStripFilmKey);
     if (!strip) {
-        if (pane && paneShown(pane)) SGRAnimate(SGRMotionExit, ^{ SGRShowGlass(pane, NO); oldFilm.alpha = 0; }, nil);
+        if (pane && paneShown(pane)) {
+            SGRStopBehind(pane);
+            SGRAnimate(SGRMotionExit, ^{ SGRShowGlass(pane, NO); oldFilm.alpha = 0; }, nil);
+        }
         return;
     }
     BOOL made = pane != nil;
@@ -659,6 +663,7 @@ static void placeStripGlass(UIView *host, UIView *strip, CGRect card, BOOL above
     UIView *film = SGRGlassFilm(host, &kStripFilmKey, pane, radius);
     if (!made) film.alpha = 0;
     if (!paneShown(pane)) SGRAnimate(SGRMotionRespond, ^{ SGRShowGlass(pane, YES); film.alpha = 1; }, nil);
+    SGRTintBarGlass(pane);
 }
 
 // The bar's left and right edges in its superview, set through the constants of the constraints that hold
@@ -1380,6 +1385,30 @@ static BOOL inSight(UIView *view, UIView *unit) {
 
 static BOOL sg_placingText;
 
+// The pages' texts, one of them in the middle of the bar at rest.
+static NSHashTable<SGRBarText *> *sg_texts;
+
+// The glass is dimmed for what is behind the lines in sight: as high as they are, and as wide as the pages' window, so a
+// swipe to the next page changes nothing. The list keeps other pages beside that window, or hidden in it.
+static void measureText(void) {
+    UIView *glass = sg_cardGlass;
+    if (!glass.window || !SGRBarTint()) return;
+    CGRect part = CGRectNull;
+    for (SGRBarText *text in sg_texts) {
+        if (text.window != glass.window) continue;
+        UIView *pages = text;
+        while (pages && !pages.hidden && ![pages isKindOfClass:UIScrollView.class]) pages = pages.superview;
+        if (!pages || pages.hidden) continue;
+        BOOL two = text.artists.text.length && text.artists.alpha > 0;
+        CGRect lines = [glass convertRect:two ? CGRectUnion(text.title.frame, text.artists.frame) : text.title.frame fromView:text];
+        CGRect window = [glass convertRect:pages.bounds fromView:pages];
+        if (CGRectGetMidX(lines) < CGRectGetMinX(window) || CGRectGetMidX(lines) > CGRectGetMaxX(window)) continue;
+        part = CGRectUnion(part, CGRectMake(window.origin.x, lines.origin.y, window.size.width, lines.size.height));
+    }
+    part = CGRectIntersection(part, glass.bounds);
+    if (!CGRectIsEmpty(part)) SGRMeasureBehind(glass, part);
+}
+
 static void placeText(UIView *page) {
     if (!page || sg_placingText) return;
     sg_placingText = YES;
@@ -1424,13 +1453,13 @@ static void placeText(UIView *page) {
     NSString *title = line;
     if (artists) {
         title = [line substringToIndex:line.length - artists.length - kBullet.length];
+    } else if (shown) {
+        artists = shown;   // the second way: a bullet in the first line is the title's own
     } else {
         NSRange bullet = [line rangeOfString:kBullet];
         if (bullet.location != NSNotFound) {
             title = [line substringToIndex:bullet.location];
             artists = [line substringFromIndex:NSMaxRange(bullet)];
-        } else {
-            artists = shown;
         }
     }
 
@@ -1439,6 +1468,8 @@ static void placeText(UIView *page) {
     if (made) {
         text = [SGRBarText new];
         objc_setAssociatedObject(page, &kTextKey, text, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        if (!sg_texts) sg_texts = [NSHashTable weakObjectsHashTable];
+        [sg_texts addObject:text];
     }
     // Inside Spotify's unit, so the text moves and fades with it as Spotify slides a page's in and out: the page's
     // height, which the card shows whole, and a line of text wide.
@@ -1463,6 +1494,7 @@ static void placeText(UIView *page) {
     else place();
     for (UIView *sub in unit.subviews) if (sub != text && sub.alpha > 0) sub.alpha = 0;
     sg_placingText = NO;
+    if (!sg_stylingBar) measureText();
 }
 
 static void placeTexts(UIView *bar) {
@@ -1761,7 +1793,8 @@ static void styleNowPlayingBar(UIViewController *container) {
     if (!container || sg_stylingBar) return;
     if (inPresented(container) || (container.isViewLoaded && inSheet(container.view))) {
         UIVisualEffectView *pane = objc_getAssociatedObject(container.view, &kGlassKey);
-        if (pane) [pane removeFromSuperview];
+        if (pane) SGRStopBehind(pane);
+        [pane removeFromSuperview];
         return;
     }
     sg_stylingBar = YES;
@@ -1878,9 +1911,10 @@ static void styleNowPlayingBar(UIViewController *container) {
     // Dark whatever the system is set to: the bar is outside the navigation stacks Spotify makes dark, and
     // took the system's light glass on a phone in light mode (TabBar.x).
     if (glass.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-    SGRTintBarGlass(glass);
     sg_cardGlass = glass;
     glass.frame = frame;
+    measureText();
+    SGRTintBarGlass(glass);
     SGShapeGlass(glass, radius, compactGlass);
     if (duration) {
         BOOL showProgress = SGRIsBarProgressEnabled();
