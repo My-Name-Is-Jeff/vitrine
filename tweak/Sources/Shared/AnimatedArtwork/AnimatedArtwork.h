@@ -130,9 +130,12 @@ SGModRow *SGMotionSourcesRow(void);
 // Any remote video (a Canvas) as a local file, or nil. ahead: for a song that does not play yet, so it is not downloaded
 // over cellular or a personal hotspot; asked for again without it, it is. Main queue.
 void SGMotionFile(NSURL *remote, BOOL ahead, void (^done)(NSURL *file));
-// Where a video the mod makes itself is kept under `key`, among the downloads, which are kept to the
-// newest few. Whether it is there yet is the caller's to check. Any thread.
+// Where a video the mod makes itself is kept under `key`, among the downloads. Whether it is there yet is the caller's to
+// check. The key names the version of what draws it, so that a change there is not hidden by old clips. Any thread.
 NSURL *SGMotionMadeFile(NSString *key);
+// The store lets go of the clips used longest ago, but not of one that an `owner` holds: the view that plays it, or what
+// hands it to the system. An owner holds one, until it holds another, or nil, or is gone. Any thread.
+void SGMotionHold(id owner, NSURL *file);
 
 // The first frame of a local video. Main queue.
 void SGMotionPoster(NSURL *file, void (^done)(UIImage *poster));
