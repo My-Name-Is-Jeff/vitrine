@@ -24,6 +24,8 @@
                                 backup and signing, the welcome tour
     tweak/Sources/Diagnostics/  screen dumps, the tree server, the phone driver and the main thread hang sampler of FLEX builds
     extension/LiveActivity/     the Live Activity widget, a WidgetKit extension of its own
+    extension/SafariLinks/      the Safari extension that opens Spotify links in the app, in --safari-links builds only
+                                (docs/safari-links.md); build-safari-extension.sh builds it
     extension/AppGroups/        a dylib loaded by Spotify and its widget, Siri and notification extensions that moves
                                 Spotify's App Groups and its extension-credentials keychain group into groups the
                                 re-signed IPA has; without it the widget stays a placeholder and Siri asks to verify
@@ -69,6 +71,9 @@ rename in the player or the lyrics can fail it. See [Clover](clover.md).
 
 `scripts/pipeline.sh <decrypted.ipa> --eevee-icons` adds EeveeSpotify's app icons, fetched during the build. See
 [EeveeSpotify's app icons](eevee-icons.md).
+
+`scripts/pipeline.sh <decrypted.ipa> --safari-links` adds a Safari extension that opens open.spotify.com links in the
+app, and the `vitrine:` scheme it does that with. See [Safari links](safari-links.md).
 
 ## Layers
 
@@ -484,7 +489,9 @@ Shared:
                   as the picture of a local file whose metadata names none. A cover picked in Edit info wins.
                   The model and the LRC and TTML reading are checked on the Mac against harness/local-files/, the row and
                   the editor in the simulator against its sim/
-    Navigation/   the page transition fix (PageTransition.x), opening a spotify: link (Links.x), and either look's
+    Navigation/   the page transition fix (PageTransition.x), opening a spotify: link or a vitrine: one from the Safari
+                  extension (Links.x, harness/safari-links), the Safari links page (SafariLinks.m: the steps, and from
+                  iOS 26.2 On or Off and a way to Safari's settings), and either look's
                   Add a Tab sheet (AddTabSheet.m) with the icons a tab can wear, Encore's glyphs or SF Symbols
                   (TabIcons.m). The sheet runs in the simulator in harness/addtab/
                   Which of Spotify's own tabs a tab is comes from its label, looked up in Spotify's string tables, so
@@ -789,7 +796,7 @@ Shared:
                   model as both copies with `ane`, as the CPU's alone with `cpu`), the download against its download/
                   (`update` for the old model kept until it, `dev` for the dev folder), the pages in the simulator against harness/stage-page/
     Haptics/      Vibrations (Haptics.h lists its files): a tap of UIKit's feedback generators for the player's and the now
-                  playing bar's controls, the scrubber's tenths and ends, the ends of the redesigned player's volume slider
+                  playing bar's controls, the scrubber's tenths, chorus starts and ends, the ends of the redesigned player's volume slider
                   (Redesigned/Player/PlayerVolume.m), the redesign's landscape player's play, previous, next and progress bar,
                   which carry no identifier of Spotify's and play their own (PlayerLandscape.x, PlayerScrubber.m), cover swipes, gestures and the lyrics page's tap to
                   seek, at the strength set for them (ControlHaptics.x, SGFeedback.m); and Music Haptics, Core Haptics
@@ -2058,7 +2065,7 @@ The main page (`modSettingsPage` in App/ModSettings.x) groups its rows under hea
 | Look | Redesigned UI, Appearance, Tab bar, App language |
 | Screens | Home, Search, Library, Albums, Artists (redesign); Home & Library (native look); Player, Lyrics and DJ (both) |
 | Sound | Karaoke, Stage, Audio effects, AutoMix, Vibrations |
-| Outside Spotify | Lock screen, Live Activity (iOS 17 and later), AirPods gestures |
+| Outside Spotify | Lock screen, Live Activity (iOS 17 and later), AirPods gestures, Safari links (only while its extension is in the app) |
 | Advanced | Premium, ads & privacy; API keys; Labs; All flags |
 | More | Listening stats, Mod |
 
@@ -2073,6 +2080,13 @@ now playing bar, and moves down with it, on its spring, as Apple Music style tak
 row (`SGPlayerBarMoved` in `Settings/SGPageStyle.h`, which the restart bar follows too). The list's bottom inset stays as
 it is with the bar expanded, or the end of the list would move under the scroll that minimized it. Under each result it shows the page and
 section of the setting. Close puts the page back where it was.
+
+On an iPad and an open iPhone Duo (regular width and height, which no phone has) every settings page is one column in the
+middle of the safe area, 672 pt wide at most (`SGFitPageColumn` in `Settings/SGPageStyle.m`; the page's added safe area
+holds the sides). There the search field and the restart bar stand in the middle of the column, or between the Duo's fold
+and the column's right edge, flat or bent, so neither lies across the fold (`SGPageBarSpan`). On a
+closed Duo, whose controls are down one side, they are as wide as the cards. `harness/settings-column`
+checks both at each size. A row that lays itself out uses the left and the right margin: the Duo's safe area has only a right side.
 
 A row whose page is mostly one setting shows it beside the chevron: the player's background and the lyrics' look (the
 redesign only), the lock screen's artwork (iOS 26 and later), On or Off for a feature, the language and the version.
@@ -2179,6 +2193,7 @@ light that the luminance ceiling for the player's text, 0.07 or 0.04 with Increa
 card and the player follow each step at once through SGRFluidSettingsDidChangeNotification, the last three by
 blurring the cover again off the main thread, and Animated and Visualizer's Fluid with them,
 Streaming quality (off by default, PlayerQuality.x: Low, Normal, High, Very High or Lossless between the two times, from `-[SPTPlaybackQuality bitrateLevelToString:]` of the player state; nothing for other values, on the AI DJ's player, or while Lossless files is on; harness/player-quality/),
+Show choruses (on by default, PlayerChorus.h lists its files: each chorus still ahead as a soft lighter stretch in the progress bar, and "Chorus" with two chevrons between the times, which goes to the next one and is gone once the last has begun; portrait, landscape, the AI DJ's player and the player styles; only for a song whose loaded lyrics name their parts, as Apple Music's TTML does (SGLyricsChoruses in Shared/Lyrics/LyricsChorus.m, kept with the lines as `c`), so nothing is asked for or guessed, and lyrics saved before this have none until they are fetched again; a light tap as the scrubber passes a chorus's start; the native look has none of it),
 and Mini player: Apple Music style (the tab bar's minimize on scroll), Device button (the now playing bar keeps
 Spotify's device button in that minimized row, off by default), the device button hidden on the full bar, and the
 like button hidden (Spotify's own flag ios-feature-nowplayingbar.add_button forced off),
