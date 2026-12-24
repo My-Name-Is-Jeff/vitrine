@@ -78,7 +78,7 @@ static void report(NSString *uri, BOOL paused, double at, BOOL loads) {
     for (id<SGPlayerStateObserver> observer in sObservers) [observer playerStateDidReport:state];
 }
 static void runFor(double seconds) { [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:seconds]]; }
-static void play(NSString *uri, double at) { report(uri, NO, at, NO); runFor(0.05); }
+static void play(NSString *uri, double at) { report(uri, NO, at, NO); runFor(0.55); }
 static void pauseAt(NSString *uri, double at) { report(uri, YES, at, NO); }
 
 @interface Player : NSObject
@@ -250,6 +250,12 @@ static void steps(void) {
     [sPlayer seekTo:595];
     check(is(seeksIn(^{ play(kA, 595); }), @""), @"no step after a seek in the pause");
 
+    play(kA, 600);
+    pauseAt(kA, 600);
+    sAhead += 30000;
+    check(is(seeksIn(^{ report(kA, NO, 600, NO); runFor(0.08); pauseAt(kA, 600); runFor(0.6); }), @""), @"no step in a pause that Spotify reports as playing for a moment");
+    check(is(seeksIn(^{ play(kA, 600); }), @"585"), @"and the pause is as long as it was");
+
     sElsewhere = YES;
     check(is(resumed(kA, 600, 30000, 600), @""), @"another device plays: left alone");
     sElsewhere = NO;
@@ -264,7 +270,7 @@ static void steps(void) {
     sAhead += 30000;
     play(kSong, 50);
     check(is(seeksIn(^{ play(kA, 600); }), @"585"), @"songs in between");
-    check(is(seeksIn(^{ pauseAt(kA, 600); sAhead += 400; report(kA, NO, 0, YES); runFor(0.05); play(kA, 600); }), @"595"), @"it waits for the episode to load");
+    check(is(seeksIn(^{ pauseAt(kA, 600); sAhead += 400; report(kA, NO, 0, YES); runFor(0.55); play(kA, 600); }), @"595"), @"it waits for the episode to load");
 }
 
 static void chapter(void) {
@@ -350,10 +356,10 @@ static void timers(void) {
     check(!sOffer, @"none for a song");
 
     play(kA, 600);
-    SGSetSleepTimer(SGSleepTimerAtTime, 0.3);
+    SGSetSleepTimer(SGSleepTimerAtTime, 1.3);
     play(kA, 1500);
     play(kSong, 1);
-    runFor(0.6);
+    runFor(0.9);
     sAhead += 30000;
     seeksIn(^{ play(kA, 1500); });
     check(!sOffer, @"none when it ended a song picked since");
@@ -404,6 +410,6 @@ int main(int argc, char **argv) {
             [NSUserDefaults.standardUserDefaults setObject:left forKey:SGKeyEpisodePause];
         }
         printf("%d checks, %d failed\n", checks, failed);
-        return failed || checks != (restarted ? 3 : 37);
+        return failed || checks != (restarted ? 3 : 39);
     }
 }

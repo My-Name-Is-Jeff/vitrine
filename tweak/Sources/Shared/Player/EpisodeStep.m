@@ -13,11 +13,14 @@ static const double kTimerPause = 10;
 static const double kNear = 60;
 // Another episode than the one the timer ended offers the way back the next morning, not days later.
 static const double kNight = 12 * 3600;
+// Spotify reports a paused video episode as playing for 40 to 80 ms when it loads at launch and at a seek (9.1.90).
+static const double kPlays = 0.5;
 
 static NSDictionary *sPause;       // as stored under SGKeyEpisodePause
 static NSDictionary *sTimerPlace;  // where the last timer was set, nil for no episode
 static double sTimerEnded;
 static NSString *sPlaying;         // the episode playing at the last report, nil for a song or a pause
+static BOOL sPlays;                // and it has for kPlays
 static SPTPlayerState *sLast;
 static BOOL sStepping;
 
@@ -134,10 +137,14 @@ static void started(NSString *episode, SPTPlayerState *state) {
     sLast = state;
     sPlaying = playing;
     if (before == playing || [before isEqualToString:playing]) return;
-    if (before) stopped(before, [before isEqualToString:episode] ? state : last);
-    // After the other observers have heard of this state: SponsorBlock may seek at once, and knows the step by where it was.
-    if (playing) dispatch_async(dispatch_get_main_queue(), ^{
-        if ([sPlaying isEqualToString:playing]) started(playing, sLast);
+    if (sPlays) stopped(before, [before isEqualToString:episode] ? state : last);
+    sPlays = NO;
+    static NSUInteger plays;
+    NSUInteger play = ++plays;
+    if (playing) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kPlays * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (play != plays) return;
+        sPlays = YES;
+        started(playing, sLast);
     });
 }
 @end
