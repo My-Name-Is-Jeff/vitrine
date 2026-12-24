@@ -1562,6 +1562,7 @@ else is played.
 | Song requests | `spotifyglass.vitrineDJ.requests` | who picks the songs for a request: Automatic (the default; the row says that it uses Apple Intelligence where the iPhone has it), or an AI service whose key is on Vitrine settings › API keys |
 | DJ voice | `spotifyglass.vitrineDJ.voice` | a spoken sentence at the start of a set, which says what the set is and names its first song; off until switched on |
 | DJ talks | `spotifyglass.vitrineDJ.talks` | how much it says with DJ voice on: 0 every set (the default), 1 now and then, 2 only on requests |
+| Holiday music | `spotifyglass.vitrineDJ.holiday` | whether some sets are of Christmas or Halloween music close to the day: 0 automatic (the default), 1 on, 2 off |
 | Not me tonight | in `spotifyglass.vitrineDJ.memory` | off; once on, it ends at 6:00. See [More, less, back, and not me](#more-less-back-and-not-me) |
 | Learn from what I play | `spotifyglass.vitrineDJ.learns` | on the page What the DJ learned; on until switched off. See [What the DJ learns](#what-the-dj-learns) |
 | Song match | `spotifyglass.vitrineDJ.match` | picks songs that go together better, with a file to download; off until switched on, and it works without a restart. See [Song match](#song-match) |
@@ -1581,6 +1582,7 @@ The code is in `Shared/VitrineDJ/`:
 | `PlayerQueue.x` | gives `SGDJKeeper.m` Spotify's queue, and checks at launch that this Spotify has the methods the DJ calls; if not, the DJ stays off, and a banner says so when it is started |
 | `SGDJRequest.m` | works out what a request means and what fits it |
 | `SGDJReading.swift` | has Apple's on-device model read a request |
+| `SGDJSeason.m` | knows when holiday music fits, and who wants it |
 | `SGDJLines.m`, `SGDJVoice.m` | pick the spoken lines, and make their sound |
 | `SGDJShow.m` | decides when a set is made, when it plays, and when its introduction is said |
 | `SGDJMemory.m` | keeps the lines that were said, the last sets, what the listener wants more or less of, and the nights that were not theirs. Property lists and Foundation only |
@@ -1630,6 +1632,9 @@ while Learn from what I play is off, or on a night that was not the listener's.
     playlists made for the account. Each of these six groups starts as likely as another, however many mixes it has, and gets less likely with each mix that is left out (see below).
   - Popular: Today's Top Hits, Mega Hit Mix, and the Top Tracks and Top Artists playlists of 2026. That year's section id is
     in `findSources` (`VitrineDJ.x`) and has to be changed by hand.
+  - Holiday: Christmas music from 1 to 26 December and Halloween music from 24 to 31 October, about one set of five and never two in a row (`SGDJSeason.m`). The songs come from up to three playlists of Spotify's own editors, which Spotify's
+    search finds for "Christmas" or "Halloween" in Vitrine's language. With Holiday music on Automatic they play once the listener played three songs of those playlists in 30 days (Listening stats, which all accounts share), or asked the DJ for such music.
+    On plays them in any case, and Off, or "No holiday music" in the menu under DJ while such a set plays, only on request. No set waits for these playlists.
 - **Within a kind**, chance picks the source, but not evenly, and never the one of the set before if there is another. What the DJ learned makes a source
   more or less likely, and lets a kind pass some of its turns. See [What the DJ learns](#what-the-dj-learns).
 - **Which mixes fit:** Made For You has a mix for every decade, and for many genres, moods, artists and activities, whether or not the listener likes them. So a mix plays only when
@@ -1687,6 +1692,9 @@ request change no source's score. The words are never logged.
   - "More upbeat" is added to the request before it, or used alone when nothing fits both. "More like this" plays the radio of
     the current song.
   - "No Drake" leaves an artist out until the next request. Only artists can be left out.
+  - "Queue Hello", "add Hello to the queue" and "play Hello next" put the song at the end of the listener's own queue, as Spotify's Add to queue does, and what plays goes on.
+    An album is queued whole, and of an artist, a mood or anything else five songs are. The DJ keeps to what it was asked for before. With nothing playing the words start the DJ as others do.
+    These always use Spotify's search, also when an AI service picks the songs for other requests.
   - On iOS 26 and an iPhone with Apple Intelligence, Apple's on-device model reads the request while the search runs. It gives the artists and songs
     asked for, those to leave out, and up to three searches. This is used when the words alone fit nothing well ("I got promoted
     today", "reggaeton sin Bad Bunny", where "sin" is Spanish for "without"). The model makes up names, so a name counts only when the listener wrote it.
@@ -1752,7 +1760,7 @@ Special cases:
   the saved queue at once, since Spotify can be closed the next moment.
 - **Accounts:** each account has its own saved queue, so songs of one are never put in the queue of another. In the preferences, each
   saved queue is stored under a part of a hash of the user name, not under the name. After a log-out the mod leaves the queue alone until Spotify says who is signed in.
-  What the DJ learned about the playlists it picks from, and the list of the last 300 songs (see "Which songs play"), are shared by all accounts on the phone.
+  The list of the last 300 songs (see "Which songs play") is shared by all accounts on the phone. What the DJ learned is each account's own.
 - **When the DJ does not start:** the saved queue has to be stored before the DJ plays, so the mod first needs the account and Spotify's complete queue. While the
   queue keeps changing, it waits up to 10 s and then takes what it has. If it
   does not get both within 15 s, the DJ does not start, and a banner says "Spotify did not answer". The device log (`make log`) says which of the two was missing.

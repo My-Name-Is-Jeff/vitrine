@@ -74,6 +74,7 @@ void SGDJLearningTurns(void) {
     } then:^(SGDJTaste *taste) {
         if (history != sHistory) return;   // another account since
         if (!sTaste) sTaste = taste;       // else all of it was forgotten meanwhile
+        sTaste.told = SGDJTold();          // the listener can have told it more meanwhile
         for (SGDJNote *note in sSince) [sTaste take:note];
         sSince = nil;
         NSArray<dispatch_block_t> *waiting = sReady;
@@ -123,7 +124,7 @@ void SGDJForgetAll(void) {
     [sHistory erase];
     sTaste = [[SGDJTaste alloc] initWithTold:nil forgot:nil];
     if (sSince) sSince = [NSMutableArray array];
-    SGDJKeepOwn(@{@"told": NSNull.null, @"forgot": NSNull.null, @"taste": NSNull.null, @"taps": NSNull.null});
+    SGDJKeepOwn(@{@"told": NSNull.null, @"forgot": NSNull.null, @"taste": NSNull.null, @"taps": NSNull.null, @"holiday": NSNull.null});
 }
 
 void SGDJLearningFlush(void) { [SGDJNotebook flush]; }
