@@ -85,9 +85,9 @@ NSArray<NSString *> *SGDJInOrder(NSArray<NSString *> *songs, NSDictionary<NSStri
 }
 - (void)read:(NSArray<SGPBField *> *)message kind:(uint64_t)kind {
     if (kind == SGDJMetadataTempo) {
-        // AudioAttributes: the tempo as a float, and the key with its place on the wheel DJs use, "12B" for E major and "12A" for its relative minor.
+        // AudioAttributes: the tempo as a double, and the key with its place on the wheel DJs use, "12B" for E major and "12A" for its relative minor.
         NSData *tempo = SGPBFirst(message, 1).payload;
-        float beats = 0;
+        double beats = 0;
         if (tempo.length == sizeof beats) memcpy(&beats, tempo.bytes, sizeof beats);
         _tempo = isfinite(beats) && beats > 0 ? beats : 0;
         NSInteger place = SGPBText(SGPBFirst(SGPBParse(SGPBFirst(SGPBParse(SGPBFirst(message, 2).payload), 3).payload), 1)).integerValue;

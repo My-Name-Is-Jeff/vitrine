@@ -44,21 +44,23 @@ NSInteger SGDJYearAt(double now, NSTimeZone *zone) {
     return day.month == 12 || (day.month == 11 && day.day >= 25) ? day.year : 0;
 }
 
+// The genre of a word of Spotify's, one that the editors had a list for in 2026; nil for "calm" and for other genres.
+static NSString *genreOf(NSString *word) {
+    // The first that fits: "trap latino" is Latin, "indie rock" Indie and "pop rap" Hip-Hop.
+    static NSString *const kGenres[][2] = {
+        {@"Latin", @"\\b(latin\\w*|reggaeton|corridos?|urbano)\\b"}, {@"Metal", @"metal"}, {@"Hip-Hop", @"\\b(hip hop|rap|trap|drill|grime)\\b"}, {@"R&B", @"\\br&b"}, {@"Country", @"\\bcountry\\b"},
+        {@"Indie", @"\\bindie\\b"}, {@"Jazz", @"\\bjazz\\b"}, {@"Rock", @"\\brock\\b"}, {@"Dance", @"^(dance|edm|electronic|techno|trance)$|\\bhouse$"}, {@"Pop", @"(?<!-)\\bpop$|^electropop$"},
+    };
+    for (size_t i = 0; i < sizeof kGenres / sizeof kGenres[0]; i++) if ([word rangeOfString:kGenres[i][1] options:NSRegularExpressionSearch].location != NSNotFound) return kGenres[i][0];
+    return nil;
+}
+
 NSArray<NSString *> *SGDJGenresOf(NSArray<NSDictionary<NSString *, NSNumber *> *> *songs) {
-    // The genres that the editors had a list for in 2026, by the words of Spotify's songs.
-    static NSDictionary<NSString *, NSString *> *genres;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        genres = @{@"pop": @"Pop", @"dance pop": @"Pop", @"electropop": @"Pop", @"hip hop": @"Hip-Hop", @"rap": @"Hip-Hop", @"trap": @"Hip-Hop", @"pop rap": @"Hip-Hop", @"r&b": @"R&B",
-                   @"country": @"Country", @"dance": @"Dance", @"edm": @"Dance", @"house": @"Dance", @"techno": @"Dance", @"electronic": @"Dance", @"rock": @"Rock", @"alternative rock": @"Rock",
-                   @"pop rock": @"Rock", @"indie": @"Indie", @"indie pop": @"Indie", @"indie rock": @"Indie", @"latin": @"Latin", @"reggaeton": @"Latin", @"trap latino": @"Latin", @"metal": @"Metal",
-                   @"heavy metal": @"Metal", @"metalcore": @"Metal", @"jazz": @"Jazz"};
-    });
     NSCountedSet<NSString *> *counted = [NSCountedSet set];
     for (NSDictionary<NSString *, NSNumber *> *words in songs) {
-        NSString *most;
-        for (NSString *word in words) if (genres[word] && (!most || words[word].doubleValue > words[most].doubleValue)) most = word;
-        if (most) [counted addObject:genres[most]];
+        NSString *genre;
+        for (NSString *word in [words keysSortedByValueUsingComparator:^NSComparisonResult(NSNumber *a, NSNumber *b) { return [b compare:a]; }]) if ((genre = genreOf(word))) break;
+        if (genre) [counted addObject:genre];
     }
     NSArray<NSString *> *common = [counted.allObjects sortedArrayUsingComparator:^NSComparisonResult(NSString *a, NSString *b) {
         NSUInteger x = [counted countForObject:a], y = [counted countForObject:b];

@@ -694,6 +694,7 @@ static void findYear(void) {
         dispatch_async(dispatch_get_main_queue(), ^{
             if (sources != sSources) return;
             if (status != 200) { into = nil; return; }   // asked again before the next set
+            SGLog(@"vitrine dj: %lu genres from %lu songs, for the best of %ld", (unsigned long)genres.count, (unsigned long)words.count, (long)year);
             for (NSString *genre in genres) SGSpotifySearch(@"playlist", [NSString stringWithFormat:@"Best %@ Songs of %ld", genre, (long)year], ^(NSData *answer) {
                 if (sources != sSources) return;
                 if (!answer) { into = nil; return; }

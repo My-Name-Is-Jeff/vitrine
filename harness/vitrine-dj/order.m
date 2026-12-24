@@ -43,7 +43,8 @@ int DJOrderChecks(void) {
     CHECK([SGDJInOrder(five, nil, NO) isEqual:five] && [SGDJInOrder(@[], nil, YES) isEqual:@[]], "and without an answer all do");
 
     // What Spotify's metadata says, in its own bytes.
-    float beats = 138.9994f, weights[] = {0.75f, 0.25f, 0.9f};
+    double beats = 138.99940490722656;
+    float weights[] = {0.75f, 0.25f, 0.9f};
     NSArray<NSString *> *words = @[@"energetic", @"calm", @"pop"];
     NSMutableArray *message = [NSMutableArray array];
     for (int i = 0; i < 3; i++) {
@@ -52,7 +53,7 @@ int DJOrderChecks(void) {
         [message addObject:SGPBBytes(1, SGPBSerialize(@[SGPBString(1, words[i]), weight]))];
     }
     SGPBField *tempo = [SGPBField new];
-    tempo.number = 1; tempo.wire = 5; tempo.payload = [NSData dataWithBytes:&beats length:4];
+    tempo.number = 1; tempo.wire = 1; tempo.payload = [NSData dataWithBytes:&beats length:8];
     NSArray *tune = @[tempo, SGPBBytes(2, SGPBSerialize(@[SGPBString(1, @"E"), SGPBVarint(2, 2), SGPBBytes(3, SGPBSerialize(@[SGPBString(1, @"12B"), SGPBString(2, @"#04ebeb")]))]))];
     SGDJSound *read = [SGDJSound new];
     [read read:SGPBParse(SGPBSerialize(tune)) kind:SGDJMetadataTempo];
