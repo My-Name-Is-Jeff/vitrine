@@ -56,6 +56,7 @@
 - (void)left:(void (^)(NSUInteger left))done;
 // Puts a set behind the session's songs, or in the place of those to come (`replacing`). Answers once: whether it is in the queue.
 - (void)add:(NSArray<id<SGDJQueued>> *)songs to:(NSString *)context replacing:(BOOL)replacing done:(void (^)(BOOL added))done;
-// Takes those of the session's songs to come that have one of these addresses out of the queue. Answers once: whether they are out.
-- (void)take:(NSSet<NSString *> *)songs outOf:(NSString *)context done:(void (^)(BOOL out))done;
+// Of the session's songs to come only these addresses stay in the queue. Answers once: whether the others are out. They stay when one of them plays
+// by then.
+- (void)leave:(NSSet<NSString *> *)songs in:(NSString *)context done:(void (^)(BOOL out))done;
 @end

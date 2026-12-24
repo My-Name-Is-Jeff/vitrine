@@ -86,7 +86,7 @@ typedef NS_ENUM(NSInteger, SGDJTalks) {
 - (void)began:(SGDJSet *)set again:(BOOL)again sets:(NSArray<SGDJSet *> *)sets;   // `sets` has the last ones with this one at the end, to be kept
 - (void)left:(void (^)(NSUInteger left))done;               // SGDJKeeper's
 - (void)add:(SGDJSet *)set to:(NSString *)context replacing:(BOOL)replacing done:(void (^)(BOOL added))done;
-- (void)take:(NSArray<NSString *> *)songs outOf:(NSString *)context done:(void (^)(BOOL out))done;   // songs to come, off the queue
+- (void)leave:(NSArray<NSString *> *)songs in:(NSString *)context done:(void (^)(BOOL out))done;   // SGDJKeeper's
 - (void)play:(SGDJSet *)set done:(void (^)(BOOL starts))done;   // in a session of its own
 - (void)foundNothing;                                       // no set for a start: tells the listener
 - (void)say:(SGDJClip *)clip alone:(BOOL)alone;             // over the song, or with the song silent under it; nil ends it
@@ -100,6 +100,7 @@ typedef NS_ENUM(NSInteger, SGDJTalks) {
 // The listener asked for a set. `fresh`: what was picked before is not what they want now, as after a request.
 - (void)start:(BOOL)fresh;
 @property (nonatomic, readonly) BOOL ready;   // a set is ready for that
+@property (nonatomic, readonly) SGDJSet *next;   // the one that was picked and has not begun
 // What a set is picked by has changed: the one that is ready is picked anew when it no longer fits.
 - (void)look;
 // The listener skips one song after the other (SGDJSearches): the DJ says nothing and plays songs that are unlike each other, until one is heard

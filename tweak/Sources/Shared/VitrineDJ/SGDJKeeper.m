@@ -43,7 +43,7 @@ static NSSet<NSString *> *keys(NSArray<id<SGDJQueued>> *songs) {
     NSSet<NSString *> *_waiting;   // the listener's songs behind the DJ's
     NSArray<id<SGDJQueued>> *_added;
     BOOL _replacing;           // _added comes in the place of the session's songs to come
-    NSSet<NSString *> *_out;   // addresses of the session's songs to come that go with this change
+    NSSet<NSString *> *_stay;  // addresses, of the only ones of the session's songs to come that stay
     void (^_addedDone)(BOOL);
     NSUInteger _tries;
     BOOL _asking, _again, _due;
@@ -296,7 +296,7 @@ static BOOL arrived(NSArray *song, NSCountedSet<NSString *> *queued) {
 - (void)addEnds:(BOOL)added {
     void (^done)(BOOL) = _addedDone;
     _added = nil;
-    _out = nil;
+    _stay = nil;
     _addedDone = nil;
     if (done) done(added);
 }
@@ -486,9 +486,11 @@ static BOOL arrived(NSArray *song, NSCountedSet<NSString *> *queued) {
             return ![song.UID hasPrefix:now.context] || [new containsObject:song.UID];
         }]];
     }
-    if (_out) [whole filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(id<SGDJQueued> song, NSDictionary *bindings) {
-        return ![song.UID hasPrefix:now.context] || ![self->_out containsObject:address(song)];
-    }]];
+    if (_stay) {
+        BOOL (^goes)(id<SGDJQueued>) = ^BOOL(id<SGDJQueued> song) { return [song.UID hasPrefix:now.context] && ![self->_stay containsObject:address(song)]; };
+        if (goes(now.before.lastObject)) { [self addEnds:NO]; return; }
+        [whole filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(id<SGDJQueued> song, NSDictionary *bindings) { return !goes(song); }]];
+    }
 
     NSArray *sorted = SGDJQueue(whole, _added, _mark, now.context, _waiting, now.played);
     void (^settle)(void) = ^{
@@ -635,11 +637,11 @@ static BOOL arrived(NSArray *song, NSCountedSet<NSString *> *queued) {
     [self look];
 }
 
-- (void)take:(NSSet<NSString *> *)songs outOf:(NSString *)context done:(void (^)(BOOL))done {
+- (void)leave:(NSSet<NSString *> *)songs in:(NSString *)context done:(void (^)(BOOL))done {
     if (!_account || ![self owns:context] || ![context isEqualToString:_context]) { done(NO); return; }
     [self addEnds:NO];
     _added = @[];
-    _out = songs;
+    _stay = songs;
     _replacing = NO;
     _addedDone = done;
     _tries = kTries;

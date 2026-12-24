@@ -101,7 +101,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     NSUInteger _waits;            // the last wait for a song to be kept
     double _jump;                 // where the song is to start, 0 at its beginning or once it did
     BOOL _jumps;                  // _talk is only the silence of a jump
-    BOOL _taking;                 // _next is being taken out of the queue
+    BOOL _taking;                 // what comes after the last set is being taken out of the queue
     double _leftOut;              // the seconds of the song's intro that were passed over
 }
 
@@ -232,14 +232,19 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
 - (void)end:(BOOL)ends {
     _ends = ends;
     if (!ends) { [self look]; return; }
+    if (_start.itself) [self drop];   // the songs of a search, which nobody asked for
     [self endSearch];
-    if (!_next || _adding || _taking) return;   // once it is in the queue it is taken out
-    if (!_added) { [self forget]; return; }
-    SGDJSet *next = _next;
+    if (_adding || _taking) return;   // once it is in the queue it is taken out
+    if (_next && !_added) [self forget];
+    SGDJSet *last = self.playing ?: _set;
+    // After a search the set in the queue is what the listener found, and the last one.
+    if (!last || last.tasters) return;
+    // Also a set of before Spotify was closed, or after one that was gone back to.
     _taking = YES;
-    [_studio take:next.songs outOf:_now.context done:^(BOOL out) {
+    SGDJSet *next = _next;
+    [_studio leave:last.songs in:_now.context done:^(BOOL out) {
         self->_taking = NO;
-        if (out && next == self->_next) [self forget];   // else it plays, and is the last one
+        if (out && next && next == self->_next) [self forget];   // else it plays, and is the last one
         [self look];
     }];
 }
@@ -324,6 +329,8 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     [_studio after:kLongestWait do:^{ [self go]; }];
     [self go];
 }
+
+- (SGDJSet *)next { return _next; }
 
 - (SGDJSet *)before {
     SGDJSet *now = self.playing ?: _set;
@@ -460,6 +467,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     if (changed && now.mine && _studio.startsLate) _jump = [self startOf:now.song];
     [self keeps];
     [self speak];
+    if (changed && _ends && _added) [self end:YES];   // Spotify refused before
     [self look];
 }
 
