@@ -55,10 +55,15 @@ static BOOL inCoverCell(UIView *tilt) {
     return NO;
 }
 
+// Spotify's picture has corners of about 4 pt in its own pixels, which a square cover crops away.
+static const CGFloat kSquareCrop = 1.01;
+
 static void roundCover(UIView *cover, SGRShadowPlate *plate) {
     CGFloat radius = SGRPlayerCoverRadius();
     if (cover.layer.cornerRadius != radius) cover.layer.cornerRadius = radius;
     if (plate.cornerRadius != radius) plate.cornerRadius = radius;
+    CATransform3D crop = radius == 0 ? CATransform3DMakeScale(kSquareCrop, kSquareCrop, 1) : CATransform3DIdentity;
+    if (!CATransform3DEqualToTransform(cover.layer.sublayerTransform, crop)) cover.layer.sublayerTransform = crop;
 }
 
 static void scaleCover(UIView *tilt, CGFloat scale) {

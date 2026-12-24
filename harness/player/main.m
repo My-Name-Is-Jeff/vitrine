@@ -1681,7 +1681,7 @@ static CGFloat hillHeight(UIView *view, NSString *ivar) {
         [self expect:[shown isEqualToArray:wanted] step:step detail:[NSString stringWithFormat:@"rows %@", [shown componentsJoinedByString:@" "]]];
     };
     void (^cover)(NSString *, CGFloat, CGFloat) = ^(NSString *step, CGFloat radius, CGFloat scale) {
-        CALayer *layer = self->_cover.layer;
+        CALayer *layer = self->_cover.superview.layer;   // the Encore.ImageView, which the picture fills
         CGFloat drawn = [[layer valueForKeyPath:@"transform.scale.x"] doubleValue];
         [self expect:fabs(layer.cornerRadius - radius) < 0.01 && fabs(drawn - scale) < 0.001 step:step
               detail:[NSString stringWithFormat:@"corners %.1f, scale %.3f", layer.cornerRadius, drawn]];

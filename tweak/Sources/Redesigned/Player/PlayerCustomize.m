@@ -72,15 +72,15 @@ static UIImage *lyricsPicture(SGRLyricsLook look, CGSize size) {
             UIBezierPath *bar = [UIBezierPath bezierPathWithRoundedRect:line cornerRadius:thick / 2];
             CGContextSaveGState(drawing);
             if (i == 1) {
-                if (look.glow > 0) CGContextSetShadowWithColor(drawing, CGSizeZero, 9 * look.glow * unit * UIScreen.mainScreen.scale, UIColor.whiteColor.CGColor);
+                if (look.glow > 0) CGContextSetShadowWithColor(drawing, CGSizeZero, 9 * look.glow * unit, UIColor.whiteColor.CGColor);
                 [UIColor.whiteColor setFill];
                 [bar fill];
             } else {
                 UIColor *dim = [UIColor colorWithWhite:1 alpha:0.42];
                 if (look.blur > 0) {
                     // The line itself is off the card, and only its soft shadow on it.
-                    CGFloat away = size.width * 2, scale = UIScreen.mainScreen.scale;
-                    CGContextSetShadowWithColor(drawing, CGSizeMake(away * scale, 0), 5 * look.blur * unit * scale, dim.CGColor);
+                    CGFloat away = size.width * 2;
+                    CGContextSetShadowWithColor(drawing, CGSizeMake(away, 0), 5 * look.blur * unit, dim.CGColor);
                     [bar applyTransform:CGAffineTransformMakeTranslation(-away, 0)];
                     [UIColor.whiteColor setFill];
                 } else [dim setFill];
@@ -111,10 +111,11 @@ static SGModRow *lyricsRow(void) {
     UIControl *_player;
 }
 
-// The sheet's own glass shows through, rather than the black every page is given.
+// The sheet's own glass shows through, rather than the black every page is given, a little darkened so that the names
+// under the pictures read over a light style too.
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.tableView.backgroundColor = UIColor.clearColor;
+    self.tableView.backgroundColor = [UIColor colorWithWhite:0 alpha:0.35];
 }
 
 - (void)tableView:(UITableView *)table willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)path {
