@@ -160,6 +160,38 @@ def english(source, translated):
                                     'with a line in each table of Core/Languages/')
 
 
+# --- direction
+DIRECTION = re.compile(r'RightToLeft|LayoutDirection|semanticContent|\brtl\b|mirrored', re.I)
+
+
+def direction(source):
+    """What is laid out or found by x alone is on the wrong side in Arabic and Hebrew: UIKit mirrors no frame set by hand."""
+    code = source.code
+    if not re.search(r'CGRectMake|origin\.x|CGRectGetM', code) or DIRECTION.search(code):
+        return
+    for match in re.finditer(r'(?:\.frame\s*=|\bsetFrame:|\binitWithFrame:)\s*(?:CGRectIntegral\()?CGRectMake\(\s*([^,()]+),([^;]*)', code):
+        x, rest = match.group(1).strip(), match.group(2)
+        if not re.fullmatch(r'k[A-Z]\w*|(?!0*(?:\.0*)?f?$)[\d.]+f?|(?!\w*(?:center|mid)X$)\w*[a-z]X', x):
+            continue
+        # The same inset on both sides is the same mirrored: `width - 2 * kInset`, there or where the width got its value.
+        inset = re.escape(x)
+        both = rf'-\s*2(?:\.0*)?\s*\*\s*{inset}\s*[,;)]|-\s*{inset}\s*\*\s*2(?:\.0*)?\s*[,;)]|-\s*{inset}\s*-\s*{inset}\s*[,;)]'
+        if x[0].isdigit():
+            both += rf'|-\s*{2 * float(x.rstrip("f")):g}(?:\.0*)?f?\s*[,;)]'
+            if re.match(rf'\s*{inset}\s*,\s*([\d.]+)\s*,\s*\1\s*\)', rest):   # a square in the middle of a square
+                continue
+        width = re.match(r'[^,]*,\s*(\w+)\s*,', rest)
+        given = re.findall(rf'\b{width.group(1)}\s*=[^;]*;', code[:match.start()])[-1:] if width else []
+        if not re.search(both, ''.join([rest.split(',', 1)[-1], *given])):
+            yield match.start(), f'x {x}', (
+                f'this frame starts {x} from the left in every language, and nothing in the file asks for the direction: where '
+                'effectiveUserInterfaceLayoutDirection is right to left, x is width - x - its own width (Settings/SGPictureCell.m)')
+    for match in re.finditer(r'origin\.x\)?\s*compare:|CGRectGetM(?:in|id|ax)X\([^;()]*\)\)?\s*(?:compare:|<=?\s*(?:middle|half)\b)', code):
+        yield match.start(), 'order', (
+            'left is not first in Arabic and Hebrew, and nothing in the file asks for the direction: turn the order round where '
+            'effectiveUserInterfaceLayoutDirection is right to left (Settings/SGRestartBar.m)')
+
+
 def main():
     if len(sys.argv) not in (2, 3) or sys.argv[2:] not in ([], ['--fixed']):
         sys.exit(__doc__)
@@ -176,7 +208,7 @@ def main():
     table = (root / 'Core' / 'Languages' / 'de.m').read_text(encoding='utf-8')
     translated = set(re.findall(r'^\s*"((?:[^"\\]|\\.)*)", "', table, re.M))
     found = [('english', s, *case) for s in sources for case in english(s, translated)]
-    found += [(rule.__name__, s, *case) for rule in (weak,) for s in sources for case in rule(s)]
+    found += [(rule.__name__, s, *case) for rule in (weak, direction) for s in sources for case in rule(s)]
 
     errors, today = [], datetime.date.today().isoformat()
     for rule, source, at, case, message in found:

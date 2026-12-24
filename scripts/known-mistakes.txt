@@ -22,3 +22,10 @@ english Shared/LyricsSources/LyricsSources.m Cancel
 english Shared/LyricsTranslation/BatchTranslation.x Cancel | Open Settings | Open Settings | Dismiss | Translate on iPhone | Apple's Translate, on this iPhone | Translate with Apple Intelligence | On this iPhone | No Translator Configured | Add an API key in Vitrine settings > API
 english Shared/SponsorBlock/SGSponsorBlockToast.m Action
 
+
+direction Redesigned/Kit/SGRSearchDock.m x 42
+direction Redesigned/Navbar/SearchField.x x 42
+direction Redesigned/Pages/PageBar.m order
+direction Shared/AudioEffects/SGDSPCurveView.m x kSide | x kSide
+direction Shared/Navigation/TabItems.h order
+direction Shared/Sing/SGSingCard.m x kInset | x kInset

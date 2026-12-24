@@ -43,6 +43,20 @@ PIECES['english'] = [
     ('row.title = @"Known";', 0),
     ('row.accessibilityLabel = @"Known";', 1),
 ]
+# --- direction
+PIECES['direction'] = [
+    ('l.frame = CGRectMake(16, 0, 200, 20);', 1),
+    ('l.frame = CGRectMake(0, 0, 200, 20);', 0),
+    ('l.frame = CGRectMake(16.f, 0, w - 40, 20);', 1),
+    ('l.frame = CGRectMake(kInset, 0, w - kInset * 2, 20);', 0),
+    ('l.frame = CGRectMake(kInset, 0, w - 2 * kInset, 20);', 0),
+    ('l.frame = CGRectMake(kInset, 0, w - kInset - kInset, 20);', 0),
+    ('l.frame = CGRectMake(16.0, 0, w - 32.0, 20);', 0),
+    ('i.frame = CGRectMake(12, 12, 24, 24);', 0),
+    ('i.frame = CGRectMake(centerX, 0, 24, 24);', 0),
+    ('[l setFrame:CGRectMake(16, 0, 200, 20)];', 1),
+    ('BOOL rtl = 0; l.frame = CGRectMake(16, 0, 200, 20);', 0),
+]
 # --- end
 
 wrong = 0
