@@ -343,12 +343,17 @@ Shared:
                   row of Lyrics Source, Fetch Lyrics Again, deletes the song's saved files, its pick with them, drops
                   what is kept in memory for it, and asks every source.
                   Fill in censored words (SGKeyLyricsFillWords, on): sources star out words (BiniLyrics, Unison, NetEase,
-                  QQ Music, KuGou and PetitLyrics did in songs checked in December 2026; Musixmatch and LRCLIB did not).
+                  QQ Music, KuGou and PetitLyrics did in songs checked in December 2026; Musixmatch and LRCLIB did not), and some
+                  LRCLIB copies have a dash (– or -) for the word, alone or with its ending (–ed, –s). A dash counts only when
+                  nothing but a space or an opening mark is before it and the song has one that keeps an ending or has a comma
+                  right after it, which a pause never does. Then the song's lone dashes count too, as **** does; a song with
+                  only lone dashes is left as it is, and so are I–, uh-huh, an em dash and --.
                   When the lyrics that won have one, they show as they are, and LyricsWords.m then asks the other sources
                   that are on, in order and one at a time, until every word is filled; answers the walk or Lyrics Source
-                  already has are used first. LyricsWordMatch.m lays the two songs side by side word by word and takes a
-                  word only when it fits the letters that show and their number (**** alone stands for any length) and
-                  the words around it are the same, within 8 s; a word no source has stays starred. Only the stars
+                  already has are used first. When the lines are LRCLIB's, its turn is a search without the album for another copy of
+                  the song and length with no censored word (SGLrcLibCopiesAsk). LyricsWordMatch.m lays the two songs
+                  side by side word by word and takes a word only when it fits the letters that show and their number (**** alone stands for any length) and
+                  the words around it are the same, within 8 s; a word no source has stays starred. Only the stars or dashes
                   change: timing, backing vocals, translation and credit stay. The words are put in the kept answer
                   and in the lines shown (SGKaraokeTakeWords, copies as for translations), so the lock screen, the Live
                   Activity and sharing have them too. Spotify reads the text of its own page once, for
@@ -467,7 +472,16 @@ Shared:
                   three songs of a launch it has none for, one log line each gives the song's status in Spotify's
                   metadata, asked without a country: 404 is no Canvas, 451 one withheld for legal reasons. Each track is
                   looked up again when its Canvas comes in a later state or, at launch, once Spotify's first request
-                  lets the service be asked, and the next track's clip is fetched ahead (SGMotionFollower.m). The lock screen takes a clip under a key the system lists, cut to that key's
+                  lets the service be asked, and the next track's clip is fetched ahead (SGMotionFollower.m). For the lock
+                  screen that clip is also made ready: its still, and its cut where its shape needs one, one next track at
+                  a time, in the background, once per clip, not in Low Power Mode or on a hot phone, and no cut with
+                  the lyrics over it. A skip to that track hands it over in the turn the player tells of the song. Songs
+                  with one clip share one artwork under one ID, as Apple asks for a new ID only when the still or the
+                  video changes, and an album's songs under Every song keep the cover's clip, so neither goes through
+                  the still cover. A clip that is not ready leaves the still cover up until it is, never the last
+                  song's. A skip to another song stops the cut, and whatever the lock screen asks for goes before it. Each hand-over logs how long after the change it
+                  came ("lock motion: … handed over … ms after the song changed"). Checked by harness/lock-motion/. The
+                  lock screen takes a clip under a key the system lists, cut to that key's
                   shape when it is not, with its still filled to the size asked (SGMotionClip.m), and a change of the
                   choice applies at once, Lyrics too. Switch with the star (spotifyglass.lockscreen.star, off;
                   LockScreenStar.x) puts a star on the lock screen widget, MediaPlayer's like command, whose tap swaps
@@ -2563,7 +2577,12 @@ the progress bar, upright and sideways, from the lyrics page's lines and clock. 
 its whole length, so nothing moves as lines come and go, and where the rows have the Music app's places the room stays, empty, for a song without; Spotify's own preview under the cover is gone and the cover has
 its size back. The lyrics page's three dots stand there through a break of 7 s or more before a line, nothing after the
 last one. A mask over a line drawn once is moved by Core Animation on a clock laid against the song's, so nothing of
-the mod's runs between two lines; LyricLineTiming.m has when and how far, checked by harness/lyric-line/),
+the mod's runs between two lines; LyricLineTiming.m has when and how far, checked by harness/lyric-line/. One line fades out before
+the next fades in. The line obeys Spotify's own switch for lyrics in the player, one for all songs, kept by Spotify in its defaults under
+`lyricsButtonNPVEnabled` and followed there by KVO: off, a song is as one without lyrics, and the lyrics button still opens the page.
+Spotify draws the switch as a chip over the title ("Hide lyrics") and as a row of the ⋯ sheet ("Lyrics • On", item 29, or 28 while off). The
+redesign forces the chip's flag off and the row's and the stored state's on, and the ⋯ menu has the row as Lyrics Line, over Lyrics Source, a
+pick passed on to Spotify's row; with the Lyrics line setting off the row stays under More; harness/player's `switch`, harness/system-menu's `lyrics`),
 Streaming quality (off by default, PlayerQuality.x: Low, Normal, High, Very High or Lossless between the two times, from `-[SPTPlaybackQuality bitrateLevelToString:]` of the player state; nothing for other values, on the AI DJ's player, or while Lossless files is on; harness/player-quality/),
 Show choruses (on by default, PlayerChorus.h lists its files: each chorus still ahead as a soft lighter stretch in the progress bar, and "Chorus" with two chevrons between the times, which goes to the next one and is gone once the last has begun; portrait, landscape, the AI DJ's player and the player styles; only for a song whose loaded lyrics name their parts, as Apple Music's TTML does (SGLyricsChoruses in Shared/Lyrics/LyricsChorus.m, kept with the lines as `c`), so nothing is asked for or guessed, and lyrics saved before this have none until they are fetched again; a light tap as the scrubber passes a chorus's start; the native look has none of it),
 and Mini player: Minimize on scroll (the tab bar's), Device button when minimized (the now playing bar keeps
