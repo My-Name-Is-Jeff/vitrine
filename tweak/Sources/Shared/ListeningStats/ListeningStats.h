@@ -1,12 +1,14 @@
 // Listening stats (Mod Settings > Listening stats), under either look: plays counted on the phone as they
-// happen, Spotify's own data export merged in, and the top tracks, artists and albums of a week, a month,
-// a year and all time.
+// happen, Spotify's own data export merged in, and for a day, a week, a month, a year, all time or two dates
+// picked the time and plays, when they were, and the top tracks, artists and albums.
 //
 //     SGPlayLog.m            the log and the export's parsers; the Mac harness runs it
 //     SGStats.m              the plays of a period added up, and the places on the days before; run there too
+//     SGTimes.m              the periods, the hours, weekdays and months, and one song, artist or album; run there too
 //     ListeningStats.x       the player watched, a play written down once it counts
-//     SGPlacesChart.m        the chart of those places
+//     SGPlacesChart.m        the chart of those places, SGBarsChart.m the bars, SGChart.m what both share
 //     ListeningStatsPage.m   the page, and the export picked and imported
+//     SGPeriodPage.m         a period's page, SGOnePage.m a song's, artist's or album's, StatsPages.m what they share
 //
 // Nothing leaves the phone: the log is a file in Application Support, out of the settings backup.
 // Threading: main thread only.
