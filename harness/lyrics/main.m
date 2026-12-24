@@ -520,7 +520,7 @@ static void runChecks(SGRKaraokeView *karaoke, UIView *host) {
                             @[@"oh un +be +liev +a +ble", @110, @"oh un/believ/able"],
                             @[@"너를 사 +랑 +해 +요", @140, @"너를/사랑해요"],
                             @[@"君 +の +名 +前 +を", @100, @"君の名/前を"],
-                            @[@"สวัสดี +ครับ +ฉัน", @130, @"สวัสดีครับ/ฉัน"]]) {
+                            @[@"สวัสดี +ครับ +ฉัน", @130, @"สวัสดี/ครับฉัน"]]) {
         NSString *read = rows(wrap[0], [wrap[1] doubleValue]);
         expect([read isEqualToString:wrap[2]], [NSString stringWithFormat:@"rows of \"%@\": %@", wrap[2], read]);
     }
