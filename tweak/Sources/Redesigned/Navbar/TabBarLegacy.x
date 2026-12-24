@@ -3123,11 +3123,13 @@ static void syncBarCore(UIView *stockBar, BOOL rescanSelection) {
     // The now playing card fills what the circles leave of the row, and follows them when they move.
     static CGRect lastLead, lastTrail;
     static BOOL following, lastInputActive, lastPinnedSearch;
+    static CGFloat lastRowWidth;
     BOOL inputChanged = lastInputActive != inputActive;
     lastInputActive = inputActive;
-    // The card over the expanded bar takes the row's width from pinnedSearch (SGRLegacyTabBarExpandedGlassRow).
-    BOOL pinnedChanged = lastPinnedSearch != pinnedSearch;
+    // The card over the expanded bar takes the row's width while search is pinned (SGRLegacyTabBarExpandedGlassRow).
+    BOOL pinnedChanged = lastPinnedSearch != pinnedSearch || (pinnedSearch && fabs(lastRowWidth - bar.rowWidth) > 0.5);
     lastPinnedSearch = pinnedSearch;
+    lastRowWidth = bar.rowWidth;
     BOOL circlesMoved = !CGRectEqualToRect(lastLead, sg_leadFrame) || !CGRectEqualToRect(lastTrail, sg_trailFrame);
     lastLead = sg_leadFrame;
     lastTrail = sg_trailFrame;
