@@ -210,7 +210,7 @@ NSArray<NSString *> *SGDJPickAsked(SGDJSource *request, NSArray<NSString *> *rec
 
 SGDJSource *SGDJFollow(SGDJSource *request, NSArray<NSString *> *songs) {
     SGDJSource *source = [SGDJSource source:request.uri kind:request.kind];
-    source.tracks = songs;
+    source.tracks = songs ?: @[];   // not nil, which would have the request itself looked up as a list
     source.name = request.name;
     source.seed = request.seed;
     source.seedName = request.seedName;

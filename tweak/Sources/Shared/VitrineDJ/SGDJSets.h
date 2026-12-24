@@ -98,7 +98,7 @@ NSArray<NSString *> *SGDJLeaned(NSArray<NSString *> *songs, BOOL stays, NSUInteg
 // first, where fewer than SGDJAskedLeast others are left. Empty when nothing is, for a request that brought songs already.
 NSArray<NSString *> *SGDJPickAsked(SGDJSource *request, NSArray<NSString *> *recent, NSSet<NSString *> *given, NSUInteger most);
 // Where a request goes on: at the first of its `following`, whose songs are `songs`. Nil when they did not load: that one is
-// tried again after the others, and there are no songs yet.
+// tried again after the others, and the request has no songs until then.
 SGDJSource *SGDJFollow(SGDJSource *request, NSArray<NSString *> *songs);
 // As many of the picked `songs`, from the front, as come nearest to a length that chance draws: 14 to 20 minutes, or 30 to 40 for a set that the
 // listener `asked` for, within the numbers of songs above. `lengths` has the seconds of those that are known, and the others count as 3.5 minutes.

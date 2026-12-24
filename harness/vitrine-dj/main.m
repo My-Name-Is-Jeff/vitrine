@@ -697,7 +697,7 @@ int main(int argc, const char **argv) {
         SGDJSource *second = SGDJFollow(asked_, songs(@"b", 9)), *third = SGDJFollow(second, songs(@"c", 9));
         CHECK(!second.near && third.near && !third.following.count && [third.name isEqual:@"rainy"] && third.tracks.count == 9, "another playlist is what was asked for, and a radio is close to it");
         SGDJSource *failed = SGDJFollow(asked_, nil);
-        CHECK(!failed.tracks && [failed.following isEqual:(@[@"spotify:station:track:on0", @"spotify:playlist:b"])], "what does not load is tried again after the others");
+        CHECK(failed.tracks && !failed.tracks.count && [failed.following isEqual:(@[@"spotify:station:track:on0", @"spotify:playlist:b"])], "what does not load is tried again after the others");
 
         id resolved = @{@"pages": @[@{@"tracks": @[@{@"uri": @"spotify:track:a"}, @{@"uri": @"spotify:episode:b"}, @{@"uri": NSNull.null}]}, NSNull.null, @{@"tracks": @[@{@"uri": @"spotify:track:c"}]}]};
         CHECK([SGDJTracksIn(resolved) isEqual:(@[@"spotify:track:a", @"spotify:track:c"])], "songs read from every page");
