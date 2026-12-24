@@ -450,7 +450,7 @@ typedef NS_ENUM(NSInteger, SGEditorRow) { SGRowStart, SGRowEnd, SGRowCategory, S
     [SGSponsorBlockAPI fetchSegmentsForEpisode:_episode categories:SGSponsorBlockAllCategories() actionTypes:@[@"skip", @"mute", @"full"]
                                     completion:^(NSArray<SGSponsorBlockSegment *> *segments, NSError *error) {
         SGSponsorBlockEditorPage *page = weakSelf;
-        if (!page) return;
+        if (!page || (error && page->_segments.count)) return;   // what is listed stays when it cannot be read again
         page->_segments = segments;
         page->_segmentsNote = error ? SGL(@"Segments could not be loaded.") : segments.count ? nil : SGL(@"No segments for this episode yet.");
         page->_timeline.segments = segments;
