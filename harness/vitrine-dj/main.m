@@ -368,6 +368,31 @@ int main(int argc, const char **argv) {
         NSArray *top = SGDJTopSongs(owns, today, 50);
         CHECK([[NSSet setWithArray:top] isEqual:([NSSet setWithObjects:@"spotify:track:own1", @"spotify:track:own2", @"spotify:track:own3", @"spotify:track:dj1", nil])],
               "the most played songs leave out the DJ's plays, but not a later one of the listener's (%lu songs)", (unsigned long)top.count);
+        NSMutableArray<SGPlay *> *years = [NSMutableArray array];
+        void (^ago)(NSString *, int, int) = ^(NSString *uri, int times, int daysAgo) {
+            for (int i = 0; i < times; i++) [years addObject:play(uri, @"Old", today - (daysAgo + i) * 86400ll, 200000)];
+        };
+        ago(@"spotify:track:loved", 9, 700);
+        ago(@"spotify:track:old", 5, 181);
+        ago(@"spotify:track:few", 4, 400);
+        ago(@"spotify:track:still", 20, 170);   // from 170 to 189 days ago
+        ago(@"", 30, 400);                      // of a history without addresses
+        ago(@"spotify:episode:e", 9, 400);
+        CHECK([SGDJThrowbacks(years, years, today, 50) isEqual:(@[@"spotify:track:loved", @"spotify:track:old"])], "throwbacks were played five times or more, and not in 180 days, the most played first");
+        CHECK([SGDJThrowbacks(years, years, today, 1) isEqual:@[@"spotify:track:loved"]], "and are not more than asked for");
+        NSArray *byDJToo = [years arrayByAddingObject:play(@"spotify:track:loved", @"Old", today - 86400, 200000)];
+        CHECK([SGDJThrowbacks(years, byDJToo, today, 50) isEqual:@[@"spotify:track:old"]], "one that the DJ played since is none for a while");
+        CHECK(!SGDJThrowbacks(@[], @[], today, 50).count, "without plays there are none");
+        SGDJSource *throwback = [SGDJSource source:SGDJThrowback kind:SGDJKindFamiliar];
+        SGDJFacts ofBefore = SGDJFactsOf(throwback, NO, @"spotify:track:old", nil, 2026, [NSMutableDictionary dictionary]);
+        CHECK(ofBefore == (SGDJFactKnown | SGDJFactBefore), "a set of them says so");
+        BOOL sayLately = NO, saysBefore = NO;
+        for (int i = 0; i < 200; i++) {
+            NSString *line = SGDJIntroduction(ofBefore, nil, ^{ return i / 200.0; })[0];
+            sayLately |= [line containsString:@"lately"] || [line containsString:@"the most"];
+            saysBefore |= [line containsString:@"used to"];
+        }
+        CHECK(saysBefore && !sayLately, "and not that they were played lately");
         CHECK([SGDJOwnPlays(log, @[]) isEqual:log] && log.count == 7, "without a list of the DJ's all plays count, and the log keeps them all");
         CHECK([listened isEqual:([NSSet setWithObjects:@"Often", @"spotify:track:e", nil])], "listened to lately is three plays in 7 days: %s", [[listened.allObjects componentsJoinedByString:@", "] UTF8String]);
 

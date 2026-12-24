@@ -240,9 +240,11 @@ static void findSources(void (^done)(void)) {
                     int64_t now = (int64_t)NSDate.date.timeIntervalSince1970;
                     NSSet<NSString *> *listened = SGDJListened(log, now);
                     NSArray<NSString *> *played = SGDJTopSongs(log, now, kMostPlayed);
+                    NSArray<NSString *> *before = SGDJThrowbacks(log, all, now, kMostPlayed);
                     dispatch_async(dispatch_get_main_queue(), ^{
                         sListened = listened;
                         if (sSources == sources && played.count >= SGDJSetMinimum) addSource(SGDJMostPlayed, SGDJKindFamiliar, 1).tracks = played;
+                        if (sSources == sources && before.count >= SGDJSetMinimum) addSource(SGDJThrowback, SGDJKindFamiliar, 1).tracks = before;
                         dispatch_group_leave(group);
                     });
                 });

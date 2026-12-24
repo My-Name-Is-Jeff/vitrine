@@ -1622,6 +1622,8 @@ while Learn from what I play is off, or on a night that was not the listener's.
   - Now: daylist, a playlist Spotify makes anew several times a day.
   - Familiar: On Repeat, Repeat Rewind, Your Top Songs of each year Spotify lists, Your All-Time Top Songs, and the 50 most
     played songs of Listening stats, the mod's play count. Songs that the DJ chose do not count there (see below).
+    Another source are the songs that the listener used to play: up to 50 that they played five times or more, but that did not play in the last 180 days, by the DJ neither. Listening stats knows them from the first day with Vitrine, or from the extended streaming history that the
+    listener imported (the short form has no addresses). With less than three such songs there is no such source.
   - Radio: the endless list Spotify makes from one song or one artist. It has songs the listener knows and new ones.
   - New: Discover Weekly and Release Radar.
   - Mix: the Daily Mixes, and the mood, genre, artist, decade and activity mixes ("Cooking Mix") of Made For You, Spotify's page of
@@ -1862,7 +1864,7 @@ First up, {song} by {artist}." The other songs are not introduced. DJ voice is a
   "a set is not announced" with the reason, or "the sentence ends" when the voice was stopped.
 - **How much it says:** "Now and then" introduces requests, and of the other sets one after two without a word. "Only on requests" leaves out the greeting and the introduction of all others. More sets of the same request are not requests in this sense.
 - **When a request goes on:** later sets of the same request, or of a kind that was asked for, get a short line of their own, one of 13, such as "A few more like that." or "Still going with {request}." About half of them name the first song too. An album that goes on gets none.
-- **The lines:** there are 63 that say what a set is, 13 for a request that goes on, and 12 that bring in its first song, such as "Kicking off with {song} by {artist}." The DJ says one that fits the set and one for the song, put together by chance. A line of
+- **The lines:** there are 67 that say what a set is, 13 for a request that goes on, and 12 that bring in its first song, such as "Kicking off with {song} by {artist}." The DJ says one that fits the set and one for the song, put together by chance. A line of
   the last 10 sets that were introduced is not said again, also after a relaunch, and that goes for the words said first too. When all lines that fit a set were said, one that is true of any set takes their place, and after those only the first song is named. When all greetings were said, there is none. They are translated into each language of the mod. A line is used only when it is true (`SGDJFactsOf` in `SGDJLines.m`):
   - "some of your most played songs" only for a set from Listening stats, and "Here's more like {seed}" only for the radio of that artist or song, for an artist's mix, or for a request for songs like it.
   - "I see you've been listening to {seed}" only when Listening stats has three plays of it, not chosen by the DJ, in the last 7 days before the DJ was first used in this launch. An artist is looked up there by name, since no address is stored.

@@ -19,6 +19,7 @@ typedef NS_ENUM(NSInteger, SGDJAbout) { SGDJAboutNothing, SGDJAboutDaily, SGDJAb
     SGDJAboutChristmas, SGDJAboutHalloween };   // of SGDJKindHoliday
 
 extern NSString *const SGDJMostPlayed;   // the address of the source of the most played songs
+extern NSString *const SGDJThrowback;    // of the songs played a lot, but not for months
 extern NSString *const SGDJRequested;    // and of what the listener asked for in words
 extern NSString *const SGDJTasters;      // and of songs unlike each other, while the listener skips one after the other
 

@@ -27,6 +27,10 @@ static const Line kSet[] = {
     {SGDJFactMostPlayed, @"These are the ones you keep coming back to."},
     {SGDJFactMostPlayed, @"You've had these on a lot lately."},
     {SGDJFactMostPlayed, @"Let's hear the songs you play the most."},
+    {SGDJFactBefore, @"You haven't played these for a while."},
+    {SGDJFactBefore, @"Here are some songs you used to play a lot."},
+    {SGDJFactBefore, @"Let's go back to songs you played a lot before."},
+    {SGDJFactBefore, @"Do you remember these?"},
     {SGDJFactNew, @"Time for something new."},
     {SGDJFactNew, @"Here are some you may not have heard yet."},
     {SGDJFactNew, @"Let's find you something new."},
@@ -179,13 +183,28 @@ NSArray<SGPlay *> *SGDJOwnPlays(NSArray<SGPlay *> *plays, NSArray<SGPlay *> *cho
     }]];
 }
 
-NSArray<NSString *> *SGDJTopSongs(NSArray<SGPlay *> *plays, int64_t now, NSUInteger most) {
-    NSCountedSet<NSString *> *counted = [NSCountedSet set];
-    for (SGPlay *play in plays) if (play.end >= now - 30 * 86400 && [play.uri hasPrefix:@"spotify:track:"]) [counted addObject:play.uri];
+static NSArray<NSString *> *mostOf(NSCountedSet<NSString *> *counted, NSUInteger most) {
     NSArray *uris = [counted.allObjects sortedArrayUsingComparator:^NSComparisonResult(NSString *a, NSString *b) {
         return [@([counted countForObject:b]) compare:@([counted countForObject:a])];
     }];
     return [uris subarrayWithRange:NSMakeRange(0, MIN(uris.count, most))];
+}
+
+NSArray<NSString *> *SGDJTopSongs(NSArray<SGPlay *> *plays, int64_t now, NSUInteger most) {
+    NSCountedSet<NSString *> *counted = [NSCountedSet set];
+    for (SGPlay *play in plays) if (play.end >= now - 30 * 86400 && [play.uri hasPrefix:@"spotify:track:"]) [counted addObject:play.uri];
+    return mostOf(counted, most);
+}
+
+NSArray<NSString *> *SGDJThrowbacks(NSArray<SGPlay *> *own, NSArray<SGPlay *> *all, int64_t now, NSUInteger most) {
+    enum { kPlays = 5, kDays = 180 };
+    NSMutableSet<NSString *> *lately = [NSMutableSet set];
+    for (SGPlay *play in all) if (play.end >= now - kDays * 86400) [lately addObject:play.uri];
+    NSCountedSet<NSString *> *counted = [NSCountedSet set];
+    for (SGPlay *play in own) if ([play.uri hasPrefix:@"spotify:track:"] && ![lately containsObject:play.uri]) [counted addObject:play.uri];
+    NSMutableArray<NSString *> *songs = [mostOf(counted, most) mutableCopy];
+    while (songs.count && [counted countForObject:songs.lastObject] < kPlays) [songs removeLastObject];
+    return songs;
 }
 
 NSSet<NSString *> *SGDJListened(NSArray<SGPlay *> *plays, int64_t now) {
@@ -221,6 +240,7 @@ SGDJFacts SGDJFactsOf(SGDJSource *source, BOOL asked, NSString *song, NSSet<NSSt
     if (source.kind == SGDJKindHoliday) return source.about == SGDJAboutHalloween ? SGDJFactHalloween : SGDJFactChristmas;
     if (source.kind == SGDJKindFamiliar) facts |= SGDJFactKnown;
     if ([source.uri isEqualToString:SGDJMostPlayed]) facts |= SGDJFactMostPlayed;
+    if ([source.uri isEqualToString:SGDJThrowback]) facts |= SGDJFactBefore;
     if (source.kind == SGDJKindNew) facts |= SGDJFactNew;
     if (source.kind == SGDJKindPopular) facts |= SGDJFactPopular;
     if (source.kind != SGDJKindMix && [source.uri hasPrefix:@"spotify:playlist:"] && source.name && !matches(source.name, @"\\bmix\\b")) {
@@ -255,6 +275,7 @@ NSString *SGDJReason(SGDJSource *source, BOOL asked, NSMutableDictionary<NSStrin
     if (source.cause && source.seedName) return source.cause == SGDJCauseLiked ? @"Because you liked {seed}" : @"Because you queued {seed}";
     if ([source.uri isEqualToString:SGDJTasters]) return @"Finding out what you're in the mood for";
     if ([source.uri isEqualToString:SGDJMostPlayed]) return @"Songs you played the most lately";
+    if ([source.uri isEqualToString:SGDJThrowback]) return @"Songs you used to play a lot";
     if (source.name && !matches(source.name, @"\\bmix\\b")) names[@"playlist"] = source.name;
     BOOL listed = names[@"playlist"] != nil;
     NSString *topic = SGDJTopic(source.about, source.name);

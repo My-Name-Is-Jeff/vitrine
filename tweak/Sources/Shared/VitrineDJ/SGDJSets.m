@@ -2,6 +2,7 @@
 #import "SGDJTaste.h"
 
 NSString *const SGDJMostPlayed = @"vitrine:most-played";
+NSString *const SGDJThrowback = @"vitrine:throwback";
 NSString *const SGDJRequested = @"vitrine:request";
 NSString *const SGDJTasters = @"vitrine:tasters";
 
