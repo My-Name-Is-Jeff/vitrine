@@ -152,6 +152,30 @@ NSArray<NSString *> *SGDJPickSongs(SGDJSource *source, NSSet<NSString *> *recent
     return songs;
 }
 
+static const double kLeanMost = 1.6;
+NSArray<NSString *> *SGDJLeaned(NSArray<NSString *> *songs, BOOL stays, NSUInteger most, double (^lean)(NSString *), double (^random)(void)) {
+    if (songs.count <= most) return songs;
+    NSMutableArray<NSString *> *left = [songs mutableCopy], *some = [NSMutableArray array];
+    if (stays) {
+        [some addObject:left[0]];
+        [left removeObjectAtIndex:0];
+    }
+    // Against the others here, so that a listener who skips a lot does not make them all alike.
+    NSMutableArray<NSNumber *> *leans = [NSMutableArray array], *chances = [NSMutableArray array];
+    for (NSString *song in left) [leans addObject:@(lean(song))];
+    double middle = [[leans valueForKeyPath:@"@avg.self"] doubleValue];
+    for (NSNumber *one in leans) [chances addObject:@(exp2(MIN(kLeanMost, MAX(-kLeanMost, one.doubleValue - middle))))];
+    while (some.count < most) {
+        double at = random() * [[chances valueForKeyPath:@"@sum.self"] doubleValue];
+        NSUInteger i = 0;
+        while (i + 1 < left.count && (at -= chances[i].doubleValue) >= 0) i++;
+        [some addObject:left[i]];
+        [left removeObjectAtIndex:i];
+        [chances removeObjectAtIndex:i];
+    }
+    return some;
+}
+
 NSArray<NSString *> *SGDJPickAsked(SGDJSource *request, NSArray<NSString *> *recent, NSSet<NSString *> *given, NSUInteger most) {
     if (request.ordered) return SGDJPickSongs(request, NSSet.set, most, ^{ return 0.0; });
     NSMutableOrderedSet<NSString *> *all = [NSMutableOrderedSet orderedSetWithArray:request.tracks ?: @[]];

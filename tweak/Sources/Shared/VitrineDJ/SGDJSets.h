@@ -49,9 +49,10 @@ typedef NS_ENUM(NSInteger, SGDJCause) { SGDJCauseNone, SGDJCauseQueued, SGDJCaus
 @property (nonatomic, copy) NSString *from;   // of a radio: the source whose song or artist it was made from
 @property (nonatomic, copy) NSString *first;   // starts the source's first set, played lately or not
 @property (nonatomic) double share;   // its chance beside the others of its kind, 1 unless set
-@property (nonatomic) BOOL matched;   // `tracks` has the ones that go together best first (SGDJMatch.h): a set is picked from the nearest third
+@property (nonatomic) BOOL matched;   // `tracks` has the ones that go together best first (SGDJMatch.h): a set is picked from the nearest third, or the nearest 14 of a short one
 @property (nonatomic) BOOL ordered;   // an album, played from its start in its order
 @property (nonatomic, copy) NSArray<NSString *> *artists;   // the main one of each of `tracks`, by address, an artist once for each song; nil until read
+@property (nonatomic, copy) NSArray<NSArray<NSString *> *> *traits;   // of the songs of it that were looked up last (SGDJOrder.h), nil until then
 @property (nonatomic) BOOL played;   // a familiar source that a set came from
 @property (nonatomic) BOOL unproven;   // a mix that Spotify lists for everyone, liked or not, and SGDJJudge has not let play yet
 @property (nonatomic) BOOL spent;   // too few songs left that were not played lately
@@ -81,6 +82,8 @@ void SGDJJudge(SGDJSource *mix, NSMutableArray<SGDJSource *> *sources, BOOL comp
 // Up to `most` of the source's songs, none of them in `recent`; empty when fewer than SGDJSetMinimum are left. Takes what
 // `first` and `ordered` ask for off the source.
 NSArray<NSString *> *SGDJPickSongs(SGDJSource *source, NSSet<NSString *> *recent, NSUInteger most, double (^random)(void));
+// `most` of `songs`, by chance, each likelier than the others as `lean` says, a power of two, but 3 times or a third at most: every sound still comes. The first one stays when it has to.
+NSArray<NSString *> *SGDJLeaned(NSArray<NSString *> *songs, BOOL stays, NSUInteger most, double (^lean)(NSString *song), double (^random)(void));
 // The same for what the listener asked for in words, from its top. `recent` has the oldest first, and `given` the songs that this request has
 // brought. Songs played lately fit the words as well as they did then, so a request made again plays them, those of longest ago
 // first, where fewer than SGDJAskedLeast others are left. Empty when nothing is, for a request that brought songs already.

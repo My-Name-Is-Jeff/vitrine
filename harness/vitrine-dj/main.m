@@ -242,9 +242,10 @@ int main(int argc, const char **argv) {
         NSArray *heard_ = @[@{@"pop": @0.9, @"dance": @0.5}, @{@"pop": @0.6, @"rap": @0.9, @"calm": @1}, @{@"hip hop": @0.8}, @{@"trap": @0.8}, @{@"dance pop": @0.7}, @{@"jazz": @0.9}, @{@"calm": @0.9}, @{}, @{}, @{}];
         CHECK([SGDJGenresOf(heard_) isEqual:(@[@"Hip-Hop", @"Pop"])] && [SGDJGenresOf(@[]) isEqual:@[]], "the genres are those of a fifth of the songs or more");
         BOOL told_ = YES;
-        NSDictionary *kinds_ = @{@"trap latino": @"Latin", @"pop rap": @"Hip-Hop", @"uk drill": @"Hip-Hop", @"indie rock": @"Indie", @"dance pop": @"Pop", @"deep house": @"Dance", @"heavy metal": @"Metal", @"r&b": @"R&B", @"alternative rock": @"Rock", @"k-pop": @"", @"calm": @"", @"synthpop": @""};
+        NSDictionary *kinds_ = @{@"trap latino": @"Latin", @"pop rap": @"Hip-Hop", @"uk drill": @"Hip-Hop", @"indie rock": @"Indie", @"dance pop": @"Pop", @"deep house": @"Dance", @"heavy metal": @"Metal", @"r&b": @"R&B", @"alternative rock": @"Rock", @"folk rock": @"Rock", @"punk rock": @"Rock", @"soul": @"", @"k-pop": @"", @"calm": @"", @"synthpop": @""};
         for (NSString *word in kinds_) told_ &= [SGDJGenresOf(@[@{word: @0.5}]).firstObject ?: @"" isEqual:kinds_[word]];
         CHECK(told_, "by the words that Spotify's metadata has for them");
+        CHECK([SGDJGenresOf(@[@{@"soul": @0.9, @"r&b": @0.8}]) isEqual:@[@"R&B"]] && [SGDJGenresOf(@[@{@"folk": @0.9, @"indie": @0.8}]) isEqual:@[@"Indie"]], "a genre without a list is passed over for the next one of the song");
         SGDJSource *bestOf = source(@"best", SGDJKindYear);
         bestOf.name = @"RapCaviar Presents: Best Hip-Hop Songs of 2026";
         NSMutableDictionary *said_ = [NSMutableDictionary dictionary];

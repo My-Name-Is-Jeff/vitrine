@@ -59,6 +59,24 @@ int DJOrderChecks(void) {
     [read read:SGPBParse(SGPBSerialize(tune)) kind:SGDJMetadataTempo];
     [read read:SGPBParse(SGPBSerialize(message)) kind:SGDJMetadataWords];
     CHECK(fabs(read.tempo - 139) < 0.01 && read.key == 11 && fabs(read.lively - 0.5) < 0.001, "tempo, key and words are read: %.1f, %ld, %.2f", read.tempo, (long)read.key, read.lively);
+    NSArray<NSString *> *(^traits)(double, NSDictionary<NSString *, NSNumber *> *) = ^(double tempo_, NSDictionary<NSString *, NSNumber *> *said) {
+        NSMutableArray *fields = [NSMutableArray array];
+        for (NSString *word in said) {
+            float value = said[word].floatValue;
+            SGPBField *weight = [SGPBField new];
+            weight.number = 2; weight.wire = 5; weight.payload = [NSData dataWithBytes:&value length:4];
+            [fields addObject:SGPBBytes(1, SGPBSerialize(@[SGPBString(1, word), weight]))];
+        }
+        SGDJSound *one = [SGDJSound new];
+        one.tempo = tempo_;
+        [one read:SGPBParse(SGPBSerialize(fields)) kind:SGDJMetadataWords];
+        return one.traits;
+    };
+    NSArray *ballad = @[@"sound:Rock", @"sound:calm", @"sound:sad", @"sound:slow"];
+    NSDictionary *words_ = @{@"children's music": @0.9, @"alternative rock": @0.8, @"pop": @0.6, @"calm": @0.7, @"sad": @0.7, @"happy": @0.5, @"slow": @0.6, @"fast": @0.2};
+    CHECK([traits(156, words_) isEqual:ballad] && [traits(78, words_) isEqual:ballad], "a song has a genre, a mood, a feeling and a pace, the same at half the tempo: %s", [traits(156, words_) componentsJoinedByString:@" "].UTF8String);
+    CHECK([traits(105, @{@"children's music": @1}) isEqual:@[@"sound:medium"]] && [traits(210, @{}) isEqual:@[@"sound:medium"]] && ![traits(80, @{}) count] && ![traits(0, @{}) count], "without words only a medium tempo is told");
+    CHECK([traits(105, @{@"upbeat": @0.6, @"chill": @0.5}) isEqual:@[@"sound:medium"]], "and what is both calm and lively is neither");
     SGDJSound *none = [SGDJSound new];
     [none read:@[] kind:SGDJMetadataTempo];
     [none read:@[] kind:SGDJMetadataWords];

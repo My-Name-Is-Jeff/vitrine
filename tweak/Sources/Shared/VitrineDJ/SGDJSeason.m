@@ -1,4 +1,5 @@
 #import "SGDJSeason.h"
+#import "SGDJOrder.h"
 #import "Shared/ListeningStats/SGPlayLog.h"
 
 enum { kPlays = 3, kDays = 30, kLists = 3 };
@@ -44,22 +45,12 @@ NSInteger SGDJYearAt(double now, NSTimeZone *zone) {
     return day.month == 12 || (day.month == 11 && day.day >= 25) ? day.year : 0;
 }
 
-// The genre of a word of Spotify's, one that the editors had a list for in 2026; nil for "calm" and for other genres.
-static NSString *genreOf(NSString *word) {
-    // The first that fits: "trap latino" is Latin, "indie rock" Indie and "pop rap" Hip-Hop.
-    static NSString *const kGenres[][2] = {
-        {@"Latin", @"\\b(latin\\w*|reggaeton|corridos?|urbano)\\b"}, {@"Metal", @"metal"}, {@"Hip-Hop", @"\\b(hip hop|rap|trap|drill|grime)\\b"}, {@"R&B", @"\\br&b"}, {@"Country", @"\\bcountry\\b"},
-        {@"Indie", @"\\bindie\\b"}, {@"Jazz", @"\\bjazz\\b"}, {@"Rock", @"\\brock\\b"}, {@"Dance", @"^(dance|edm|electronic|techno|trance)$|\\bhouse$"}, {@"Pop", @"(?<!-)\\bpop$|^electropop$"},
-    };
-    for (size_t i = 0; i < sizeof kGenres / sizeof kGenres[0]; i++) if ([word rangeOfString:kGenres[i][1] options:NSRegularExpressionSearch].location != NSNotFound) return kGenres[i][0];
-    return nil;
-}
-
 NSArray<NSString *> *SGDJGenresOf(NSArray<NSDictionary<NSString *, NSNumber *> *> *songs) {
+    // Those that the editors had a list for in 2026.
+    NSSet<NSString *> *listed = [NSSet setWithObjects:@"Latin", @"Metal", @"Hip-Hop", @"R&B", @"Country", @"Indie", @"Jazz", @"Rock", @"Dance", @"Pop", nil];
     NSCountedSet<NSString *> *counted = [NSCountedSet set];
     for (NSDictionary<NSString *, NSNumber *> *words in songs) {
-        NSString *genre;
-        for (NSString *word in [words keysSortedByValueUsingComparator:^NSComparisonResult(NSNumber *a, NSNumber *b) { return [b compare:a]; }]) if ((genre = genreOf(word))) break;
+        NSString *genre = SGDJGenreOf(words, listed);
         if (genre) [counted addObject:genre];
     }
     NSArray<NSString *> *common = [counted.allObjects sortedArrayUsingComparator:^NSComparisonResult(NSString *a, NSString *b) {
