@@ -521,13 +521,12 @@ void SGKaraokeRequestLyrics(NSString *trackID) {
 }
 
 id SGKaraokePlayer(void) {
-    return sg_player ?: SGPlayer();
+    return sg_player;
 }
 
 static SPTPlayerState *playerState(void) {
-    id player = sg_player ?: SGPlayer();
-    SPTPlayerState *state = [player respondsToSelector:@selector(state)] ? [(id<SPTPlayer>)player state] : nil;
-    return state ?: SGPlayerState();
+    id player = sg_player;
+    return [player respondsToSelector:@selector(state)] ? [(id<SPTPlayer>)player state] : nil;
 }
 
 NSString *SGKaraokePlayingTrack(void) {
@@ -536,10 +535,8 @@ NSString *SGKaraokePlayingTrack(void) {
 
 NSInteger SGKaraokePositionMs(void) {
     SPTPlayerState *state = playerState();
-    if (!state || !SGURIString(state.track.URI).length) return -1;
-    double secs = state.isPaused ? state.positionAsOfTimestamp : state.position;
-    if (!isfinite(secs) || secs < 0) return -1;
-    return (NSInteger)(secs * 1000);
+    if (!state) return -1;
+    return (NSInteger)((state.isPaused ? state.positionAsOfTimestamp : state.position) * 1000);
 }
 
 // One song's offset is kept for the track playing, so the page's per-frame read is a string compare, not a
