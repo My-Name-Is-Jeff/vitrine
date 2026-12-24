@@ -1911,7 +1911,7 @@ const char *const SGLanguage_zh_Hans[] = {
     "Christmas music", "圣诞音乐",
     "Halloween music", "万圣节音乐",
     "Start near the singing", "从接近人声处开始",
-    "In the DJ's own sets, a song with a long intro starts a few seconds before the singing", "在 DJ 自选的歌单中，前奏较长的歌曲会从人声开始前几秒播放",
+    "In the DJ's own sets, a song with a long intro starts a few seconds before the singing. Not with Crossfade on.", "在 DJ 自选的歌单中，前奏较长的歌曲会从人声开始前几秒播放。开启淡入淡出时不生效",
     "Holiday music", "节日音乐",
     "The best of the year", "年度最佳",
     "No holiday music", "不要节日音乐",

@@ -257,6 +257,7 @@ static SGDJShow *sShow;
 static SGDJTalks sTalks;
 static NSString *sAccount;
 static BOOL sPlayFails;
+static BOOL sNear = YES, sByHand;                // the switch, and whether the listener queued the song
 static NSDictionary<NSString *, NSNumber *> *sLate;   // of every set
 static double sPlayTakes;                       // seconds from the command to play until the song
 static BOOL sLooks;                             // whether something is said, for which the DJ looks at the song ten times a second
@@ -265,7 +266,7 @@ static NSArray<SGDJSet *> *sKept;               // the sets as they were last gi
 static SGDJNow *nowPlaying(void) {
     SGDJNow *now = [SGDJNow new];
     now.song = sSong; now.context = sContext; now.mine = [sContext hasPrefix:@"dj"];
-    now.plays = sPlays; now.paused = sPlays && sPaused; now.position = sPosition; now.duration = 200; now.reported = sReported;
+    now.queued = sByHand; now.plays = sPlays; now.paused = sPlays && sPaused; now.position = sPosition; now.duration = 200; now.reported = sReported;
     NSUInteger left = 0;
     for (NSString *song in sQueue) left += [song hasPrefix:@"s"];
     now.left = sOneByOne ? MIN(left, 2u) : left;
@@ -294,6 +295,7 @@ static NSString *sKeptSong;                      // that ended a search
 - (NSString *)account { return sAccount; }
 - (SGDJTalks)talks { return sTalks; }
 - (NSString *)silence { return sWhy; }
+- (BOOL)startsLate { return sNear; }
 - (NSString *)taken { return sWhy; }
 - (NSString *)speech { return sTongue; }
 - (double)speed { return 1; }
@@ -774,9 +776,9 @@ static void checkLate(void) {
     CHECK([heard(from) isEqualToString:@"album voice s1a"] && heardAt(@"s1a", from, &place) > 0 && near(place, 24), "after the introduction of a set that was asked for, the song starts 6 s before the singing, at %.1f s", place);
     from = sNow; skip(); live(5);
     CHECK([heard(from) hasSuffix:@"s1b"] && near(sPosition, 34 + 4.4), "so does the song after it, at %.1f s after 5 s", sPosition);
-    CHECK(near([sShow heard:sPosition], sPosition - 34) && near([sShow heard:3], 3), "what was passed over does not count as heard");
+    CHECK(near([sShow heard:sPosition], sPosition - 34) && near([sShow heard:3], 0), "what was passed over does not count as heard");
     sPosition = 3; sReported = sNow; [sShow now:nowPlaying() left:0]; live(3);
-    CHECK(near(sPosition, 6), "the listener can go back to its beginning");
+    CHECK(near(sPosition, 6) && near([sShow heard:sPosition], 6), "the listener can go back to its beginning, and then its intro counts");
     skip(); live(0.1); sPaused = YES; plays(sSong, sPosition); live(3); sPaused = NO; sReported = sNow; [sShow now:nowPlaying() left:0]; live(3);
     CHECK(sPosition < 50, "paused at once, the song is not moved past its singing (%.1f s)", sPosition);
     from = sNow; skip(); live(5);
@@ -788,8 +790,13 @@ static void checkLate(void) {
     CHECK(near(sPosition, 10) && logged(@"no sound on this phone"), "a song that plays on another device is left alone");
     fresh(); sLate = @{@"s1b": @40}; [sShow start:NO]; live(10); sWhy = @"Karaoke is on"; skip(); live(5);
     CHECK(near(sPosition, 5) && logged(@"a long intro is played"), "and so it is with Karaoke on");
-    fresh(); sLate = @{@"s1b": @40}; [sShow start:NO]; live(10); sShow.playing.late = nil; skip(); live(5);
+    fresh(); sLate = @{@"s1b": @40}; [sShow start:NO]; live(10); sNear = NO; skip(); live(5);
     CHECK(near(sPosition, 5), "switched off during a set, its next song starts at its beginning");
+    sNear = YES;
+    fresh(); sLate = @{@"s1b": @40}; [sShow start:NO]; live(10); sByHand = YES; skip(); live(5); sByHand = NO;
+    CHECK(near(sPosition, 5), "and so does one that the listener queued");
+    fresh(); sLate = @{@"s1b": @40}; [sShow start:NO]; live(10); sLosesSeek = YES; skip(); live(6);
+    CHECK(near([sShow heard:sPosition], sPosition), "a song that was not moved counts whole");
     fresh(); sLate = @{@"s1a": @30}; sTalks = SGDJTalksAsked; [sShow start:NO]; live(8);
     CHECK(sPosition > 24, "a set without a word starts near the singing as well (%.1f s)", sPosition);
 }

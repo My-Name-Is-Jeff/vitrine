@@ -17,6 +17,7 @@ static const double kSilent = 2;       // without a song for so long, an introdu
 static const double kShortJump = 5;    // seconds of an intro that are not worth a jump
 static const double kAtStart = 3;      // a song this far in is not moved
 static const double kSilence = 0.3;    // seconds before a jump
+static const double kLate = 1;         // seconds by which a reported position can be behind
 enum { kSilenceRate = 8000 };          // samples a second
 enum { kQuietSets = 2 };               // without a word before one that is introduced, when the DJ is to talk now and then
 enum { kRestarts = 3 };                // in a row with no song heard: offline, or songs that do not play
@@ -51,6 +52,10 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
 }
 @end
 @implementation SGDJSet
+- (instancetype)init {
+    if ((self = [super init])) _singing = -1;
+    return self;
+}
 @end
 @implementation SGDJNow
 @end
@@ -414,7 +419,8 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
         [self endSearch];
         _set = _due = nil;
     }
-    if (changed && now.mine) _jump = [self startOf:now.song];
+    if (!changed && !_talk && now.position < _leftOut - kLate) _leftOut = 0;   // the listener went back to its intro
+    if (changed && now.mine && _studio.startsLate) _jump = [self startOf:now.song];
     [self keeps];
     [self speak];
     [self look];
@@ -489,15 +495,15 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
 
 #pragma mark - A long intro
 
-- (double)heard:(double)position { return position < _leftOut ? position : position - _leftOut; }   // the listener can have gone back
+- (double)heard:(double)position { return MAX(0, position - _leftOut); }
 
 // Where the song that begins is to start. The introduction of a set that follows by itself is said over the last bars before the singing.
 - (double)startOf:(NSString *)song {
     double late = _set.late[song].doubleValue;
-    if (!late) return 0;
+    if (!late || _now.queued) return 0;
     BOOL introduced = _due && !_first;
     double start = late - MAX(SGDJBeforeSinging, introduced ? _due.clip.length * _studio.speed + 1 : 0);
-    if ([song isEqualToString:_set.songs[0]] && _set.singing > 0 && _set.singing < start) return 0;   // its timed lyrics know of an earlier line
+    if ([song isEqualToString:_set.songs[0]] && _set.singing >= 0 && _set.singing < start) return 0;   // its timed lyrics know of an earlier line
     return start >= kShortJump ? start : 0;
 }
 
@@ -506,6 +512,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     if (!_jump || _talk || _lead || !_now.plays || _now.paused) return;
     double to = _jump;
     _jump = 0;
+    if (!_studio.startsLate) return;
     NSString *why = _studio.taken;
     if (why || _now.position > kAtStart) {
         [_studio log:[@"a long intro is played, " stringByAppendingString:why ?: @"as the song began a while ago"]];
@@ -601,6 +608,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
 
 - (void)endTalk:(NSString *)outcome {
     if (!_talk) return;
+    if (_now.position < _leftOut - kLate) _leftOut = 0;   // it was not moved
     [_studio say:nil alone:NO];
     if (_jumps) [_studio log:[NSString stringWithFormat:@"a song starts near the singing, at %.1f s%@", _now.position, outcome ? [@", " stringByAppendingString:outcome] : @""]];
     else if (outcome) [_studio log:[NSString stringWithFormat:@"the introduction ends after %.1f s, %@", _studio.said, outcome]];

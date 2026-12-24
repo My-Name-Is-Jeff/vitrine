@@ -1911,7 +1911,7 @@ const char *const SGLanguage_pt_BR[] = {
     "Christmas music", "Música de Natal",
     "Halloween music", "Música de Halloween",
     "Start near the singing", "Começar perto do vocal",
-    "In the DJ's own sets, a song with a long intro starts a few seconds before the singing", "Nos sets escolhidos pelo DJ, uma música com introdução longa começa alguns segundos antes do vocal",
+    "In the DJ's own sets, a song with a long intro starts a few seconds before the singing. Not with Crossfade on.", "Nos sets escolhidos pelo DJ, uma música com introdução longa começa alguns segundos antes do vocal. Não com o Crossfade ativado.",
     "Holiday music", "Música de datas festivas",
     "The best of the year", "O melhor do ano",
     "No holiday music", "Sem música de datas festivas",
