@@ -153,7 +153,7 @@ static NSDictionary<NSString *, NSDictionary *> *tables(void) {
             @"liked": @"(?:(?:私の)?お気に入り(?:の(?:曲|音楽|歌))?|いいねした(?:曲|歌))(?:を?シャッフル)?",
             @"this": @"(?:もっと|他にも)?(?:(?:これ|この(?:曲|歌))(?:みたいな|に似た|と似た|っぽい|のような)|(?:こういう|こんな|似た|似たような)(?:感じの)?)(?:曲|音楽|歌|の|感じ|やつ)*",
             @"song": @"(?:これ|(?:この|今の)(?:曲|歌))",
-            @"like": @"(.+?)(?:みたいな|っぽい|のような|に似た|と似た|風の?)(?:曲|音楽|歌|アーティスト|バンド|感じ|の|やつ)*",
+            @"like": @"(.+?)(?:みたいな|っぽい|のような|に似た|と似た|(?<!藤井)風の(?=.))(?:曲|音楽|歌|アーティスト|バンド|感じ|の|やつ)*",
             @"by": @"(?:もっと)?(.+?)の(?:曲|歌|音楽|楽曲|ヒット曲|名曲)",
             @"some": @"(?:もっと)(.+)",
             @"more": @"(?:もっと|もう少し|もうちょっと|少し|ちょっと)(.+?)(?:曲|音楽|歌|感じ|やつ|の|に|して)*",
@@ -247,12 +247,12 @@ static SGDJRequest *readIn(NSDictionary *table, NSString *said) {
     SGDJPhrase *phrase = [SGDJPhrase new];
     phrase.table = table;
     phrase.text = [said stringByReplacingOccurrencesOfString:@"’" withString:@"'"];
-    for (NSString *rest; (rest = [groups(@"(?:(?:hey|ok|dj)[,、]? ?|(?:hola|salut|bonjour|hallo|ciao|ola|oi), )(.+)", phrase.plain, phrase.text) firstObject]); ) phrase.text = rest;
+    for (NSString *rest; (rest = [groups(@"(?:(?:hey|ok|dj)(?![a-z])[,、]? ?|(?:hola|salut|bonjour|hallo|ciao|ola|oi), )(.+)", phrase.plain, phrase.text) firstObject]); ) phrase.text = rest;
     if (!phrase.text.length) return nil;
     SGDJRequest *request = [SGDJRequest new];
     NSString *whole = phrase.text, *spoken = nil;   // what comes after a verb such as "pon", which can be a title too: "pon Sin Bandera"
     NSUInteger verb = 0;   // which of `strip` it was
-    BOOL known = NO;   // something of this language was in it
+    BOOL known = NO, talk = NO;   // something of this language was in it, and something before a verb
 
     // Before the talk goes, as "pon" is in both "pon Hello" and "pon Hello en la cola", and after it, for "por favor, pon Hello en la cola".
     for (NSUInteger i = 0; i < 6; i++) {
@@ -263,6 +263,7 @@ static SGDJRequest *readIn(NSDictionary *table, NSString *said) {
         for (NSUInteger one = spoken ? verb + 1 : 0; !rest && one < strips.count; one++) {
             rest = groups(strips[one], phrase.plain, phrase.text).firstObject;
             if (!rest) continue;
+            if (!one) talk = YES;
             BOOL middle = one && one + 1 < strips.count;
             if (middle) verb = one;
             if (spoken || middle) spoken = trimmed(rest);
@@ -324,6 +325,7 @@ static SGDJRequest *readIn(NSDictionary *table, NSString *said) {
     request.mood = !like && [phrase mood:music];
     if (!known && !request.mood) return nil;
     if (!request.mood || request.without) request.title = spoken && ![spoken isEqualToString:music] ? spoken : whole;
+    else if (talk && !spoken && ![music containsString:@" "]) request.title = whole;   // "Quiero Bailar"
     request.words = music.length ? music : phrase.text;
     return request;
 }
@@ -331,8 +333,8 @@ static SGDJRequest *readIn(NSDictionary *table, NSString *said) {
 SGDJRequest *SGDJReadIn(NSString *text, NSArray<NSString *> *languages) {
     // The patterns take seconds for a pasted page.
     if (text.length > 500) text = [text substringToIndex:500];
-    // "Hey DJ" is said in any language, and "DJ Snake" is a name.
-    text = groups(@"(?:hey|he|hei|ehi|ei|e ai|oye|ok|hola|salut|bonjour|hallo|ciao|ola|oi|ヘイ)[,、]? ?dj[,、]? ?(.+)", unaccented(text), text).firstObject ?: text;
+    // "Hey DJ" is said in any language, and "Djavan" is a name.
+    text = groups(@"(?:hey|he|hei|ehi|ei|e ai|oye|ok|hola|salut|bonjour|hallo|ciao|ola|oi|ヘイ)[,、]? ?dj(?![a-z])[,、]? ?(.+)", unaccented(text), text).firstObject ?: text;
     for (NSString *language in languages) {
         NSString *code = [language componentsSeparatedByString:@"-"].firstObject;
         SGDJRequest *request = tables()[code] ? readIn(tables()[code], text) : nil;
