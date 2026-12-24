@@ -1288,7 +1288,18 @@ static UIView *layoutIn(UIView *root) {
     %orig;
     UIView *button = (UIView *)self;
     if (button.layer.hidden || ![button.accessibilityIdentifier isEqualToString:@"header-play-button"]) return;
-    if (SGRPlaylistHeaderOf(button)) conceal(button);
+    if (SGRPlaylistHeaderOf(button)) {
+        conceal(button);
+        return;
+    }
+    // Spotify 9.2 puts another in UIKit's bar once the header has folded away, over the pinned ⋯.
+    BOOL playlist = NO;
+    for (UIView *v = button.superview; v && ![v isKindOfClass:UINavigationBar.class]; v = v.superview) {
+        if (strstr(object_getClassName(v), "PLPlaylistEntityModel")) playlist = YES;
+        if (!playlist || !SGClassNamed(v.class, @"ItemWrapperView")) continue;
+        conceal(v);
+        return;
+    }
 }
 %end
 
