@@ -18,7 +18,8 @@
 // <iTunesMetadata><translations><translation xml:lang="en-US"><text for="L1">I'm so drunk …
 // <transliterations><transliteration xml:lang="ja-Latn"><text for="L1"><span begin=…>zenbu</span> …
 //
-// Apple Music's <div> names the part of the song its lines are: itunes:songPart="Verse", "Chorus", "PreChorus" and so on.
+// Apple Music's <div> names the part of the song its lines are: itunes:songPart="Verse", "Chorus", "PreChorus" and so on
+// (lrc:songPart in lrc.red's copies).
 //
 // Files made with AMLL's TTML tool carry the same two inside the line instead, as untimed spans after its
 // words, and name the song in the head:
@@ -194,7 +195,7 @@ typedef NS_ENUM(NSInteger, SGTTMLPart) {
         return;
     }
     if ([element isEqualToString:@"div"]) {
-        _inChorus = [@"Chorus" caseInsensitiveCompare:attributes[@"itunes:songPart"] ?: @""] == NSOrderedSame;
+        _inChorus = [@"Chorus" caseInsensitiveCompare:attributes[@"itunes:songPart"] ?: attributes[@"lrc:songPart"] ?: @""] == NSOrderedSame;
         if (_inChorus) _choruses++;
         return;
     }

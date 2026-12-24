@@ -277,6 +277,11 @@ static void checkChoruses(void) {
         NSArray<SGKaraokeLine *> *lines = sheet(name);
         NSArray<NSValue *> *choruses = SGLyricsChoruses(lines);
         CHECK(choruses.count == expected[name].count);
+        // lrc.red's copies, which are what BiniLyrics sends, name the parts under their own prefix.
+        NSString *xml = [NSString stringWithContentsOfFile:[@FIXTURES stringByAppendingString:name] encoding:NSUTF8StringEncoding error:nil];
+        xml = [[xml stringByReplacingOccurrencesOfString:@"itunes:songPart" withString:@"lrc:songPart"]
+            stringByReplacingOccurrencesOfString:@"<tt " withString:@"<tt xmlns:lrc=\"http://lrc.red/lyric-ttml-internal\" "];
+        CHECK([SGLyricsChoruses(SGTTMLLines(xml)) isEqualToArray:choruses]);
         for (NSUInteger i = 0; i < choruses.count; i++) {
             NSRange range = choruses[i].rangeValue;
             CHECK(labs((long)range.location - expected[name][i][0].longValue) <= 1);
