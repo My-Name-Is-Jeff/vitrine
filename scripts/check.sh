@@ -3,6 +3,7 @@
 # .github/workflows/checks.yml. The rules they hold are listed in AGENTS.md, "Rules and what enforces them".
 #   scripts/check.sh            the source checks and the C tests under scripts/tests
 #   scripts/check.sh sources    the source checks alone, as tweak/Makefile runs them before every build
+# `make check-harnesses` (scripts/check-harnesses.sh) is the other half, for a Mac with Theos.
 cd "$(dirname "$0")/.." || exit 1
 status=0
 

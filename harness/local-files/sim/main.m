@@ -29,6 +29,7 @@ id SGPlayerState(void) {
     state.track.URI = [NSURL URLWithString:kURI];
     return state;
 }
+void SGPresentDark(UIViewController *controller) {}
 NSString *SGURIString(id uri) {
     return [uri isKindOfClass:NSURL.class] ? [(NSURL *)uri absoluteString] : uri;
 }
