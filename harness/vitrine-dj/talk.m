@@ -986,14 +986,16 @@ static void checkAfter(void) {
     CHECK(sPlayed == 1 && [sSong isEqualToString:@"s2a"] && sUnpicked == 1, "also when the one for after the song was ready");
 
     fresh(); sPlayTakes = 2; [sShow prepare]; live(20); from = sNow; ends(); live(9);
-    CHECK([heard(from) isEqualToString:@"silence voice s1a"], "a start that takes 2 s lets nothing of autoplay through (%s)", heard(from).UTF8String);
+    CHECK([heard(from) isEqualToString:@"silence voice s1a"] && heardAt(@"auto", from + 0.2, NULL) < 0, "a start that takes 2 s lets nothing of autoplay through (%s)", heard(from).UTF8String);
     fresh(); sRecords = 60; [sShow prepare]; live(20); takes = ends(); live(10);
     CHECK(!takes && !sPlayed && [sSong isEqualToString:@"auto"], "without its introduction the set is not ready");
     fresh(); sLeads = YES; sPlayTakes = 2; [sShow prepare]; live(20); ends(); live(0.5); from = sNow; [sShow start:NO]; live(12);
-    CHECK(sLed.count == 1 && spokenSince(from) > 5.5, "a listener who starts the DJ just then hears the whole greeting (%.1f s)", spokenSince(from));
+    CHECK(sLed.count == 1 && sUnpicked == 1 && spokenSince(from) > 5.5, "a listener who starts the DJ just then hears the whole greeting (%.1f s)", spokenSince(from));
 
     fresh(); sPlayTakes = 2; [sShow prepare]; live(20); ends(); live(0.5); from = sNow; plays(@"theirs", 0); live(1);
     CHECK(!sShow.starts && heardAt(@"theirs", from, &place) >= 0 && heardAt(@"theirs", from, NULL) < 0.3 && sUnpicked == 1, "a song that the listener chooses just then is heard at once (after %.1f s)", heardAt(@"theirs", from, NULL));
+    fresh(); sPlayTakes = 0.5; [sShow prepare]; live(20); ends(); live(0.3); sTalks = SGDJTalksAsked; sPicks = 0.5; sPlayTakes = 1; from = sNow; [sShow start:NO]; live(12);
+    CHECK(spokenSince(from) == 0, "nor does a set that is to be without a word get one for the silence before it (%s)", heard(from).UTF8String);
     fresh(); sPicks = 5; [sShow prepare]; live(1); plays(@"theirs", 0); live(1); sPicks = 0.5; from = sNow; [sShow start:NO]; live(2.4);
     CHECK(sMade == 1, "a start by hand after another song has a set picked for it, and does not wait for the one from before");
     fresh(); sPicks = 5; [sShow prepare]; live(2); from = sNow; takes = ends(); live(20);

@@ -72,6 +72,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
 @property (nonatomic) BOOL itself;                // the session ran out, and nobody asked
 @property (nonatomic, copy) NSString *over;       // Spotify's Autoplay goes on with this song, whose place the set takes
 @property (nonatomic) BOOL told;                  // the player was told to play it
+@property (nonatomic) BOOL sent;                  // and that went out to Spotify
 @property (nonatomic, copy) NSString *context;    // what played then
 @property (nonatomic) BOOL greets;
 @property (nonatomic) BOOL again;                 // the listener went back to it
@@ -410,7 +411,13 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     return YES;
 }
 
+// The set for after the listener's music was not heard, and its songs can be picked again.
+- (void)giveBack {
+    if (_start.over && _start.set) [_studio unpick:_start.set];
+}
+
 - (void)startItself:(BOOL)itself {
+    [self giveBack];
     _ends = _prepares = NO;
     SGDJStart *start = _start = [SGDJStart new];
     start.itself = itself;
@@ -434,7 +441,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
         if (start.greets) [self say:SGDJLeadGreeting over:NO];   // it was not recorded yet at the tap
         else if (!set.asked && !set.quiet && [self changesTo:set asked:YES]) set.acknowledged = [self say:SGDJLeadChange over:NO];
     }
-    if (_lead && !_over && set.quiet && !set.plain) [self record:set quiet:NO];   // the greeting is not left alone
+    if (_lead && !_hush && !_over && set.quiet && !set.plain) [self record:set quiet:NO];   // the greeting is not left alone
     [_studio after:kLongestWait do:^{ [self go]; }];
     [self go];
 }
@@ -457,6 +464,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     _ends = NO;
     [self endSearch];
     [self endLead];
+    [self giveBack];
     SGDJStart *start = _start = [SGDJStart new];
     start.again = YES;
     start.set = set;
@@ -470,7 +478,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
 - (void)go {
     SGDJStart *start = _start;
     if (!start.set || start.told || (_lead && _over)) return;
-    if (!start.set.recorded && !(_lead && _studio.said < _lead.length)) {
+    if (!start.set.recorded && !(_lead && !_hush && _studio.said < _lead.length)) {
         if (_studio.clock - start.picked < kLongestWait) return;
         [_studio log:@"the first song does not wait longer for its introduction"];
     }
@@ -479,14 +487,16 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     [_studio play:start.set done:^(BOOL starts) {
         if (start != self->_start) return;
         if (!starts) {
-            if (start.over) [self->_studio unpick:start.set];
+            [self giveBack];
             self->_start = nil;
             [self endLead];
             [self follow];
             return;
         }
+        start.sent = YES;
         [self->_studio after:kStarts do:^{
             if (start != self->_start) return;
+            [self giveBack];
             self->_start = nil;
             [self endLead];
             [self follow];
@@ -498,6 +508,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     _ends = _prepares = NO;
     [self drop];
     [self endLead];
+    [self giveBack];
     _start = nil;
     _picking = NO;
     [self forget];
@@ -575,8 +586,10 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     }
     // The listener chose another song while the DJ was to take over from Autoplay's first one.
     if (!now.mine && _start.over && ![now.song isEqualToString:_start.over]) {
-        [_studio unpick:_start.set];
-        _start = nil;
+        if (!_start.sent) {   // or Spotify can still begin the DJ's session
+            [self giveBack];
+            _start = nil;
+        }
         [self endLead];
     }
     if (now.mine) {

@@ -997,22 +997,29 @@ static void begin(NSArray<NSString *> *songs, void (^done)(BOOL starts)) {
     NSUInteger number = ++sBegins;
     BOOL takes = sTakes;
     sTakes = NO;
+    NSUInteger asked = sStart;
+    SGDJSource *grows = sGrows;
+    void (^leaves)(void) = ^{   // the listener can have asked for something since, or another last song has a set picked for it
+        if (sGrows == grows) sGrows = nil;
+        if (sStart == asked) sTitle = sDetail = nil;
+    };
     [SGDJQueueKeeper() start:songs.count play:^(NSString *address) {
         if (number != sBegins) { done(NO); return; }   // another one was asked for since, or other music
         // Nobody asked for this one: the listener can have paused meanwhile.
         if (takes && !(takesOver(SGPlayerState()) && [SGURIString(SGPlayerState().track.URI) isEqualToString:sTakesFrom] && CFAbsoluteTimeGetCurrent() - sTakesSince < kTakesWithin)) {
             SGLog(@"vitrine dj: does not take over after all, %.1f s after autoplay began", CFAbsoluteTimeGetCurrent() - sTakesSince);
-            sGrows = nil;
-            sTitle = sDetail = nil;
+            leaves();
             done(NO);
             return;
         }
         id<SGVitrineDJPlayer> player = SGPlayer();
         if (!address || !player) {
             SGLog(@"vitrine dj: does not start, %s", SGDJAccount() ? "the queue could not be read" : "Spotify has not said which account is signed in");
-            if (takes) sGrows = nil;
-            else notice(@"Spotify did not answer");
-            sTitle = sDetail = nil;
+            if (takes) leaves();
+            else {
+                notice(@"Spotify did not answer");
+                sTitle = sDetail = nil;
+            }
             done(NO);
             return;
         }
@@ -1378,10 +1385,11 @@ static BOOL isList(NSString *context) {
 static BOOL comesIn(SPTPlayerState *state) {
     return SGHidden(SGKeyVitrineDJAfter) && state.isPlaying && !state.isPaused && !inJam(state) && !SGPlaysElsewhere()
         && SGSleepTimerCurrentMode() == SGSleepTimerOff && !([state respondsToSelector:@selector(sleepTimer)] && state.sleepTimer.type)
-        && !SGSpotifyPreferences().audioCrossfade   // the end of the last song still plays under autoplay's
-        && !SGDJSoundTaken();                       // autoplay's song could not be kept silent until the DJ's begins
+        && !SGDJSoundTaken();   // autoplay's song could not be kept silent until the DJ's begins
 }
-static BOOL takesOver(SPTPlayerState *state) { return !sWaiting && !sWaits && comesIn(state) && SGDJIsAutoplay((id<SGDJQueued>)state.track); }
+// With Crossfade on the end of the last song still plays under autoplay's. Not to be asked for at every report: Spotify answers on another thread, and this one waits.
+static BOOL fades(void) { return SGSpotifyPreferences().audioCrossfade; }
+static BOOL takesOver(SPTPlayerState *state) { return !sWaiting && !sWaits && comesIn(state) && !fades() && SGDJIsAutoplay((id<SGDJQueued>)state.track); }
 
 // The song of Spotify's autoplay that comes after the one that plays: nothing of the album or the listener's queue is left, and Autoplay is on in
 // Spotify's settings. Nil otherwise: with it off Spotify names no such song, and the music stops as the listener wants.
@@ -1397,10 +1405,10 @@ static void prepare(SPTPlayerState *state) {
     if (!SGHidden(SGKeyVitrineDJAfter)) return;
     if ([song isEqualToString:sEnding]) { sComes = comesAfter(state); return; }
     NSString *comes = comesAfter(state);
-    if (!comes || !comesIn(state)) return;   // only then, as Spotify answers for its settings on another thread that this one waits for
-    if (sWaiting || sWaits || sShow.starts) return;   // the listener has asked for something
+    if (!comes || sWaiting || sWaits || sShow.starts || !comesIn(state)) return;   // or the listener has asked for something
     sEnding = song;
     sComes = comes;
+    if (fades()) return;
     resumeRequest();   // or the first set of this launch would go on with it
     sRequest = nil;
     sKind = nil;
