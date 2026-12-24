@@ -103,9 +103,9 @@ typedef NS_ENUM(NSInteger, SGDJTalks) {
 // The listener asked for a set. `fresh`: what was picked before is not what they want now, as after a request.
 - (void)start:(BOOL)fresh;
 // Other music plays, and the DJ is to go on when its last song is over: picks a set and records its introduction. The next change of the song forgets
-// it, unless -takeOver plays it before that -now:left:. That says whether it does: not without a set that is ready with its introduction, as what plays would be cut off later.
+// it, unless -takeOver: plays it before that -now:left:. That says whether it does: not without a set that is ready with its introduction, as what plays would be cut off later.
 - (void)prepare;
-- (BOOL)takeOver;
+- (BOOL)takeOver:(NSString *)song;   // `song` is the one Spotify goes on with
 @property (nonatomic, readonly) BOOL starts;  // a set is to play at once, and has not begun
 @property (nonatomic, readonly) BOOL ready;   // a set is ready for that
 @property (nonatomic, readonly) SGDJSet *next;   // the one that was picked and has not begun

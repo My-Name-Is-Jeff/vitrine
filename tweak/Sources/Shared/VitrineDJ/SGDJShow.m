@@ -70,7 +70,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
 @property (nonatomic, strong) SGDJSet *set;       // nil until picked
 @property (nonatomic) double picked;
 @property (nonatomic) BOOL itself;                // the session ran out, and nobody asked
-@property (nonatomic) BOOL takes;                 // over from Spotify's Autoplay
+@property (nonatomic, copy) NSString *over;       // Spotify's Autoplay goes on with this song, whose place the set takes
 @property (nonatomic) BOOL told;                  // the player was told to play it
 @property (nonatomic, copy) NSString *context;    // what played then
 @property (nonatomic) BOOL greets;
@@ -105,7 +105,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     BOOL _ending;   // the session was reported without a song
     NSMutableArray<NSNumber *> *_quick;   // when songs were skipped quickly, one after the other
     BOOL _replaces;               // _next takes the place of the session's songs to come
-    BOOL _takes;                  // it does now, and nobody called the DJ: it greets nobody
+    NSString *_takes;             // the song it does that for now. Nobody called the DJ then, and it greets nobody
     BOOL _prepares;               // _next is for when the listener's own music ends
     NSUInteger _waits;            // the last wait for a song to be kept
     double _jump;                 // where the song is to start, 0 at its beginning or once it did
@@ -388,11 +388,17 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     [self pick];
 }
 
-- (BOOL)takeOver {
+// A set that is still being picked for the end of the music is no other start's.
+- (void)prepares:(BOOL)prepares {
+    if (_prepares && !prepares && !_next) _picking = NO;
+    _prepares = prepares;
+}
+
+- (BOOL)takeOver:(NSString *)song {
     if (_start || !_prepares || !_next.recorded || ![_studio stands:_next]) return NO;
-    _takes = YES;
+    _takes = song;
     [self start:NO];
-    _takes = NO;
+    _takes = nil;
     // Nothing is heard of the song that Spotify goes on with, which plays for a second until the DJ's does.
     if (_start && !_lead && !_studio.taken) {
         _hush = YES;
@@ -408,7 +414,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     _ends = _prepares = NO;
     SGDJStart *start = _start = [SGDJStart new];
     start.itself = itself;
-    start.takes = _takes;
+    start.over = _takes;
     start.greets = !itself && !_takes && _studio.talks != SGDJTalksAsked && [self wasAway] && !(_over && _studio.clock - _leadAt < kStarts);   // not after the words for a request
     if (start.greets) [self say:SGDJLeadGreeting over:NO];
     if (_next && ![_studio stands:_next]) [self forget];
@@ -473,7 +479,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     [_studio play:start.set done:^(BOOL starts) {
         if (start != self->_start) return;
         if (!starts) {
-            if (start.takes) [self->_studio unpick:start.set];
+            if (start.over) [self->_studio unpick:start.set];
             self->_start = nil;
             [self endLead];
             [self follow];
@@ -567,8 +573,14 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
             else if (!_unheard) [_skipped addObject:before.song];
         }
     }
+    // The listener chose another song while the DJ was to take over from Autoplay's first one.
+    if (!now.mine && _start.over && ![now.song isEqualToString:_start.over]) {
+        [_studio unpick:_start.set];
+        _start = nil;
+        [self endLead];
+    }
     if (now.mine) {
-        _prepares = NO;
+        [self prepares:NO];
         SGDJStart *start = _start.told && now.plays && ![now.context isEqualToString:_start.context] ? _start : nil;
         if ([start.set.songs containsObject:now.song]) [self begins:start.set first:!start.itself again:start.again];
         else if (_start.told && [_next.songs containsObject:now.song]) ;   // the set before it ended while the player was told to go back
@@ -578,7 +590,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
         if (!_set && !_start) _set = self.known;
     } else if (!_start) {
         if (changed || !_prepares) {
-            _prepares = NO;
+            [self prepares:NO];
             [self forget];   // something else plays
         }
         _ends = NO;
