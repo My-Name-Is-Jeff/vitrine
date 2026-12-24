@@ -1522,6 +1522,34 @@ static void applyHeader(UIView *header, UIView *page) {
     late = YES;
 }
 
+// An iPhone Duo with its bar down the side has nothing at the top but the ⋯, and Spotify's find row is as high up: the
+// row ends before the ⋯ there and is level with it. Its end is Spotify's constraint, which keeps the value it had.
+static void clearOfMore(UIView *page, UIView *row, CGFloat gap) {
+    static char kEndKey, kEndWasKey;
+    UIView *more = objc_getAssociatedObject(page, &kPinnedMoreKey);
+    UIEdgeInsets sides = SGRSideInsets(page);
+    BOOL beside = more && !more.hidden && fabs(sides.left - sides.right) >= 1;
+    NSLayoutConstraint *end = objc_getAssociatedObject(row, &kEndKey);
+    if (!beside && !end) return;
+    if (!end.active) {
+        end = nil;
+        for (NSLayoutConstraint *c in row.superview.constraints) {
+            if ((c.firstItem == row && c.firstAttribute == NSLayoutAttributeTrailing)
+                || (c.secondItem == row && c.secondAttribute == NSLayoutAttributeTrailing)) end = c;
+        }
+        objc_setAssociatedObject(row, &kEndKey, end, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (!end) return;
+    NSNumber *was = objc_getAssociatedObject(end, &kEndWasKey);
+    if (!was) objc_setAssociatedObject(end, &kEndWasKey, was = @(end.constant), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    CGFloat taken = beside ? more.bounds.size.width + gap : 0;
+    CGFloat wanted = was.doubleValue + (end.firstItem == row ? -taken : taken);
+    if (end.constant != wanted) end.constant = wanted;
+    CGFloat down = beside ? more.center.y - row.center.y : 0;
+    CGAffineTransform level = CGAffineTransformMakeTranslation(0, down);
+    if (!CGAffineTransformEqualToTransform(row.transform, level)) row.transform = level;
+}
+
 // Find on this page sits above the cover the way it does on a playlist (PlaylistHeader.x), and the
 // template is shared with a podcast episode and Your Episodes (AlbumField.x).
 static void glassAlbumToolbar(UIView *page) {
@@ -1540,8 +1568,9 @@ static void glassAlbumToolbar(UIView *page) {
     UIView *row = SGRFindByIdentifier(page, @"CreativeWorkPlatform.Components.UI.FindRow", &kRowKey);
     if (!row) return;
     SGRGlassFlatBox(SGRFindByIdentifier(row, @"Components.Header.UI.Toolbar.SearchField", &kRowFieldKey), &kRowGlassKey, NO);
-    if (!back || back.hidden) return;
     static const CGFloat kRowGap = 8;
+    clearOfMore(page, row, kRowGap);
+    if (!back || back.hidden) return;
     CGFloat top = row.center.y - row.bounds.size.height / 2;
     CGFloat shift = MAX(CGRectGetMaxY(back.frame) + kRowGap - top, 0);
     CGAffineTransform wanted = CGAffineTransformMakeTranslation(0, shift);

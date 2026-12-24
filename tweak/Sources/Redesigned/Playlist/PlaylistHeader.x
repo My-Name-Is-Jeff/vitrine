@@ -245,19 +245,22 @@ static const CGFloat kSquareFindClear = 28;
 // and the picture grows by;
 // `bar` is the height of the find bar it uncovers, 0 where there is none.
 static void placeDrawn(SGRPlaylistHero *hero, CGFloat scrolled, CGFloat bar) {
-    CGFloat width = hero.superview.bounds.size.width, pull = MAX(0, -scrolled);
+    CGRect across = SGRCoverAcross(hero.superview), room = SGRHeaderRoom(hero.superview);
+    CGFloat width = room.size.width, pull = MAX(0, -scrolled);
     CGFloat top = SGRSquareCoverTop(width), start = hero.square ? 0 : kDrawnFadeStart, end = hero.square ? kSquareFadeEnd : kDrawnFadeEnd;
     // One that starts lower is clear of the field already.
     CGFloat cleared = bar > 0 ? MAX(0, kSquareFindClear - (top - 68)) * MIN(1, pull / bar) : 0;
     scrolled = MAX(0, MIN(end, scrolled));
     CGFloat alpha = MIN(1, (end - scrolled) / (end - start));
     CGFloat side = SGRSquareCoverSide(width) * (1 - scrolled * kSquareShrink) - cleared;
-    CGRect frame = hero.square ? CGRectMake((width - side) / 2, top + pull + cleared, side, side) : CGRectMake(0, -scrolled, width, hero.restHeight + pull);
+    CGRect frame = hero.square ? CGRectMake(CGRectGetMidX(room) - side / 2, top + pull + cleared, side, side)
+                                : CGRectMake(CGRectGetMinX(across), -scrolled, across.size.width, hero.restHeight + pull);
     // Sized from the scroll alone: the plane goes from collapsed to full height under a page that opened scrolled, and
     // took the picture with it, down over the songs (iPhone, 9.2.10, 2026-12-22).
     if (hero.autoresizingMask != UIViewAutoresizingNone) hero.autoresizingMask = UIViewAutoresizingNone;
     if (hero.alpha != alpha) hero.alpha = alpha;
     if (!CGRectEqualToRect(hero.frame, frame)) hero.frame = frame;
+    SGRFadeUnderPlayer(hero.picture, hero.square ? nil : hero.superview);
 }
 
 // How far `list` is scrolled from its rest, where a find bar `bar` tall is still above the screen.
@@ -309,6 +312,7 @@ static void applyHero(UIView *layout, UIView *cover, UIImage *art, UIView *plane
         hero.square = YES;
         hero.hidden = NO;
         hero.alpha = 1;
+        SGRFadeUnderPlayer(hero.picture, nil);
         if (pane) {
             hero.frame = pane.cover;
         } else {
@@ -347,8 +351,9 @@ static void applyHero(UIView *layout, UIView *cover, UIImage *art, UIView *plane
     }
     // Both flexible, for a plane resized after this pass in the same frame.
     hero.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    CGRect frame = CGRectMake(0, 0, plane.bounds.size.width, bottom);
+    CGRect across = SGRCoverAcross(plane), frame = CGRectMake(CGRectGetMinX(across), 0, across.size.width, bottom);
     if (!CGRectEqualToRect(hero.frame, frame)) hero.frame = frame;
+    SGRFadeUnderPlayer(hero.picture, plane);
     [hero followCover:coverImageIn(cover)];
     // Full bleed covers off: Spotify's own square stays above the block, shrinking as the header collapses, and the
     // hero only reads the picture for the field. A mix's picture is full bleed in Spotify's own layout, so it stays.

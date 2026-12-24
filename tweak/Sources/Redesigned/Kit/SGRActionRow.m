@@ -629,6 +629,19 @@ static BOOL inSheet(UIView *page) {
 // it, over the screen below, until the page was gone and took it along.
 static const CGFloat kCornerGap = 8;
 
+static BOOL openDuo(UIWindow *window) {
+    return UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone && SGRWideBothWays(window.bounds.size);
+}
+
+// An iPhone Duo open and upright has its navigation bar 14pt under the safe area's top, with 48pt circles at the bar's
+// top (9.2.10, 27.1 simulator, 2026-12-24). In the window; 0 without a bar.
+static CGFloat besideBack(UIView *page) {
+    UIResponder *r = page;
+    while (r && !([r isKindOfClass:UIViewController.class] && ((UIViewController *)r).navigationController)) r = r.nextResponder;
+    UINavigationBar *bar = ((UIViewController *)r).navigationController.navigationBar;
+    return bar.window ? [bar convertPoint:CGPointMake(0, (48 - SGRGlassCircleSize) / 2) toView:nil].y : 0;
+}
+
 static void placeInCorner(UIView *page, UIView *button, BOOL leading, NSUInteger slot) {
     UIWindow *window = page.window;
     UIView *space = window ?: page;
@@ -644,6 +657,7 @@ static void placeInCorner(UIView *page, UIView *button, BOOL leading, NSUInteger
     if (page.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft) leading = !leading;
     CGFloat x = leading ? sides.left + edge + step : page.bounds.size.width - sides.right - edge - side - step;
     CGFloat y = sideways ? SGRSidewaysCornerTop : MAX(space.safeAreaInsets.top, oneSided ? kCornerSide : 0);
+    if (!oneSided && openDuo(window)) y = MAX(y, besideBack(page));
     if (window) {
         // A page a sheet is being presented over, or has just been dismissed from, is moved down and scaled by UIKit
         // for the length of the transition (the presenting view at {16, 47}, then back at {0, 0} with the pinned
