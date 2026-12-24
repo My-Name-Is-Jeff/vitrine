@@ -28,6 +28,7 @@
 //   <span ttm:role="x-roman">…</span></p>
 // <amll:meta key="musicName" value="FENCES"/> <amll:meta key="artists" value="Oblé Reed"/>
 #import "LyricsSources.h"
+#import "Shared/LyricsTranslation/SGTranslationCodes.h"
 
 static NSString *translationLanguage(NSArray<NSString *> *languages);
 
@@ -472,8 +473,14 @@ static SGKaraokeLine *estimated(NSString *text, NSInteger start, NSInteger end) 
 
 #pragma mark - what the head adds to the lines
 
+static BOOL traditional(NSString *language) {
+    SGLanguageTag tag;
+    return SGLanguageTagParse(language.UTF8String, &tag) && SGLanguageTagTraditionalChinese(&tag);
+}
+
 // The translation the Lyrics page asks for: the one in that language, whichever the region ("en"
-// takes "en-US"), and none in any other; with no language asked for, the first the document has.
+// takes "en-US") but in the script asked for where the language is Chinese, and none in any other; with no
+// language asked for, the first the document has.
 static NSString *translationLanguage(NSArray<NSString *> *languages) {
     NSString *wanted = SGLyricsTranslationLanguage();
     if (!wanted.length) return languages.firstObject;
@@ -482,7 +489,8 @@ static NSString *translationLanguage(NSArray<NSString *> *languages) {
         if ([language caseInsensitiveCompare:wanted] == NSOrderedSame) return language;
     }
     for (NSString *language in languages) {
-        if ([[language componentsSeparatedByString:@"-"].firstObject.lowercaseString isEqualToString:base]) return language;
+        if ([[language componentsSeparatedByString:@"-"].firstObject.lowercaseString isEqualToString:base]
+            && (![base isEqualToString:@"zh"] || traditional(language) == traditional(wanted))) return language;
     }
     return nil;
 }

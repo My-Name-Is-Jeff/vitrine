@@ -52,7 +52,8 @@ void SGLyricsGetJSONReply(NSURL *url, NSDictionary *headers, void (^done)(id roo
     NSHTTPURLResponse *reply = status ? [[NSHTTPURLResponse alloc] initWithURL:url statusCode:status HTTPVersion:nil headerFields:nil] : nil;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(sg_delay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ done(root, reply); });
 }
-NSString *SGLyricsTranslationLanguage(void) { return nil; }
+static NSString *sg_language;
+NSString *SGLyricsTranslationLanguage(void) { return sg_language; }
 // lyrics-translation has the saved ones.
 void SGLyricsCacheReadTranslations(NSString *trackID, NSString *language, void (^done)(NSDictionary<NSString *, NSString *> *byLine, BOOL expired)) { done(nil, NO); }
 void SGLyricsCacheSaveTranslations(NSString *trackID, NSString *language, NSDictionary<NSString *, NSString *> *byLine) {}
@@ -367,10 +368,29 @@ static void checkBackingOnly(void) {
     CHECK([SGKaraokeLineText(line) isEqualToString:@"red boat"] && [SGKaraokeLineText(line.backing) isEqualToString:@"(ooh)"]);
 }
 
+static NSString *translationIn(NSString *wanted, NSArray<NSString *> *languages) {
+    NSMutableString *head = [NSMutableString string];
+    for (NSString *language in languages) [head appendFormat:@"<translation xml:lang=\"%@\"><text for=\"L1\">%@</text></translation>", language, language];
+    NSString *xml = [NSString stringWithFormat:@"<tt><head><translations>%@</translations></head><body><p begin=\"1.0\" end=\"2.0\" itunes:key=\"L1\">red boat</p></body></tt>", head];
+    sg_language = wanted;
+    NSString *translation = SGTTMLLines(xml).firstObject.translation;
+    sg_language = nil;
+    return translation;
+}
+
+static void checkScripts(void) {
+    CHECK([translationIn(@"zh-Hant", @[@"zh-CN", @"zh-TW"]) isEqualToString:@"zh-TW"]);
+    CHECK([translationIn(@"zh-Hans", @[@"zh-HK", @"zh-SG"]) isEqualToString:@"zh-SG"]);
+    CHECK([translationIn(@"zh-Hant-TW", @[@"zh-Hans", @"zh-Hant"]) isEqualToString:@"zh-Hant"]);
+    CHECK(!translationIn(@"zh-Hant", @[@"zh-Hans"]) && !translationIn(@"zh-Hans", @[@"zh-Hant"]));
+    CHECK([translationIn(@"en", @[@"de", @"en-US"]) isEqualToString:@"en-US"]);
+}
+
 int main(int argc, char **argv) {
     @autoreleasepool {
         checkUntimed();
         checkBackingOnly();
+        checkScripts();
         checkChoruses();
         // Thai, Lao, Khmer and Burmese, long lines with no space, and Thai among Latin and brackets.
         checkSplit(@"ฉันรักเธอมากกว่าสิ่งใดในโลกนี้และจะอยู่เคียงข้างเธอตลอดไป", YES);
