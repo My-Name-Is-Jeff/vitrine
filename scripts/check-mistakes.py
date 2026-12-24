@@ -192,6 +192,34 @@ def direction(source):
             'effectiveUserInterfaceLayoutDirection is right to left (Settings/SGRestartBar.m)')
 
 
+# --- repeats
+def repeats(source):
+    """A timer that repeats and a display link wake the phone until something stops them, so each says why it must."""
+    code = source.code
+    for match in re.finditer(r'imerWithTimeInterval:|\binitWithFireDate:|\bdisplayLinkWith|\bdispatch_source_set_timer\s*\(', code):
+        kind = match.group()
+        if kind.startswith(('imer', 'init')):
+            often = re.search(r'\brepeats:\s*(\w+)', code[match.end():])
+            if not often or often.group(1) in ('NO', 'false', '0'):
+                continue
+        elif kind.startswith('dispatch'):
+            call = code[match.end():code.index(';', match.end())]
+            while re.search(r'\([^()]*\)', call.rstrip(')')):
+                call = re.sub(r'\([^()]*\)', '', call)
+            every = call.split(',')[2].strip() if call.count(',') > 1 else ''
+            if every == 'DISPATCH_TIME_FOREVER':
+                continue
+        start = max(code.rfind(';', 0, match.start()), code.rfind('{', 0, match.start()), code.rfind('}', 0, match.start())) + 1
+        start += len(code[start:]) - len(code[start:].lstrip())
+        name = re.match(r'\s*([\w.>-]+)', code[match.end():]) if kind.startswith('dispatch') else re.search(r'([\w.>-]+)\s*=\s*\[+[^=]*$', code[start:match.start()])
+        if re.search(r'\brepeats: \S.*; ends \S', source.comment_above(source.line(start))):
+            continue
+        yield match.start(), name.group(1) if name else 'no name', (
+            'a repeating timer or a display link says on the line before it why no event will do and what ends it: '
+            '`// repeats: <why no notification, observer or completion tells it>; ends <when>`. If one does, use that, '
+            'and it ends when the song pauses, the view leaves its window or Spotify leaves the front')
+
+
 def main():
     if len(sys.argv) not in (2, 3) or sys.argv[2:] not in ([], ['--fixed']):
         sys.exit(__doc__)
@@ -208,7 +236,7 @@ def main():
     table = (root / 'Core' / 'Languages' / 'de.m').read_text(encoding='utf-8')
     translated = set(re.findall(r'^\s*"((?:[^"\\]|\\.)*)", "', table, re.M))
     found = [('english', s, *case) for s in sources for case in english(s, translated)]
-    found += [(rule.__name__, s, *case) for rule in (weak, direction) for s in sources for case in rule(s)]
+    found += [(rule.__name__, s, *case) for rule in (weak, direction, repeats) for s in sources for case in rule(s)]
 
     errors, today = [], datetime.date.today().isoformat()
     for rule, source, at, case, message in found:

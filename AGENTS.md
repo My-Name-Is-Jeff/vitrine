@@ -86,6 +86,7 @@ runs the source checks first, and every pull request runs both. An error names w
 | Text the user sees or VoiceOver speaks goes through `SGL` and has a line in every language table | `scripts/check-languages.py` and `scripts/check-mistakes.py`, for text written in a call or a property they know; not for text that comes through a variable or a function |
 | An ivar is not read through a pointer that was weak and may be nil | `scripts/check-mistakes.py`, where no test of the pointer comes before in the block |
 | What is laid out or found by x asks for the layout direction, for Arabic and Hebrew | `scripts/check-mistakes.py`, for a file that never asks; each frame, and a control's VoiceOver name and state: nothing |
+| A repeating timer or a display link says why no event will do and what ends it: `// repeats: <why>; ends <when>` on the line before | `scripts/check-mistakes.py`; not for a `dispatch_after` that starts itself again |
 | A name that the iOS 26 SDK lacks (GitHub builds with it) is declared in the file that uses it, behind its `@available` | `scripts/check-sdk.sh`, on a Mac with the macOS 26 SDK in its Command Line Tools; not for Swift. Else only the build job of a pull request |
 | A harness builds after a change to the sources it compiles | `scripts/check-harnesses.sh` |
 | An alert after a file or photo picker waits for the picker: `SGShowNotice` or `SGPresentAfterMenu` | nothing |
@@ -96,7 +97,7 @@ runs the source checks first, and every pull request runs both. An error names w
 
 A deliberate exception to a rule of `check-traps.sh` says why in a comment on the line before:
 `// posted on main: <who posts it>`, `// timer: exact (<why>)`, `// alloc: <why>`, `// display link: 60 Hz (<why>)`,
-`// appearance: <why not dark>` or `// logged: <why it is safe>`.
+`// appearance: <why not dark>` or `// logged: <why it is safe>`. A timer that repeats says `// repeats:` as well, above that line.
 The cases that were there before the rules of `scripts/check-mistakes.py` are in `scripts/known-mistakes.txt`, which only gets shorter: run the
 script with `--fixed` after you correct one. A new exception is a maintainer's to agree to, and ends on a date: `// allowed <rule> until 2027-03-01: <why>, <who agreed>` at the end of the
 line. The other rules have no exception. When a mistake happens a second time, add its rule here with a check that fails on it.

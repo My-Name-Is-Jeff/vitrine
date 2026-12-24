@@ -57,6 +57,16 @@ PIECES['direction'] = [
     ('[l setFrame:CGRectMake(16, 0, 200, 20)];', 1),
     ('BOOL rtl = 0; l.frame = CGRectMake(16, 0, 200, 20);', 0),
 ]
+# --- repeats
+PIECES['repeats'] = [
+    ('_t = [NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:b];', 1),
+    ('_t = [NSTimer scheduledTimerWithTimeInterval:1 repeats:NO block:b];', 0),
+    ('_t = [NSTimer scheduledTimerWithTimeInterval:1 repeats:false block:b];', 0),
+    ('_t = [[NSTimer alloc] initWithFireDate:d interval:1 repeats:YES block:b];', 1),
+    ('// repeats: no report tells it; ends with the song\n    // timer: exact (x)\n    _t = [NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:b];', 0),
+    ('dispatch_source_set_timer(_t, dispatch_time(DISPATCH_TIME_NOW, 5), DISPATCH_TIME_FOREVER, 1);', 0),
+    ('dispatch_source_set_timer(_t, dispatch_time(DISPATCH_TIME_NOW, 5), NSEC_PER_SEC, 1);', 1),
+]
 # --- end
 
 wrong = 0

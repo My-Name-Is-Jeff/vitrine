@@ -29,3 +29,41 @@ direction Redesigned/Pages/PageBar.m order
 direction Shared/AudioEffects/SGDSPCurveView.m x kSide | x kSide
 direction Shared/Navigation/TabItems.h order
 direction Shared/Sing/SGSingCard.m x kInset | x kInset
+
+repeats App/About/UpdatePage.m _ticker
+repeats Native/LocalFiles/LocalLyricsPage.m _timer
+repeats Redesigned/ContextMenu/ContextMenu.x _pagePoll | _poll | _nativePlayPoll
+repeats Redesigned/ContextMenu/ContextMenuNative26.x _pagePoll | _poll
+repeats Redesigned/ContextMenu/SGRDropdownController.m self.bottomReturnLink | self.morphLink | self.morphLink | self.morphLink
+repeats Redesigned/Home/HomePerf.x link | timer | _link
+repeats Redesigned/Kit/SGRActionRow.m _downloadTimer
+repeats Redesigned/Kit/SGRGlass.m self.link
+repeats Redesigned/Lyrics/SGRKaraokeView.m _link | _poll
+repeats Redesigned/Navbar/TabBar.x self.link
+repeats Redesigned/Navbar/TabBarLegacy.x _link
+repeats Redesigned/Navbar/TabBarLens.m _link
+repeats Redesigned/NowPlayingBar/BarTransition.x self.link
+repeats Redesigned/NowPlayingBar/NowPlayingBar.x self.link
+repeats Redesigned/Player/PlayerLandscape.x _progress
+repeats Redesigned/Player/PlayerMorph.x follower.link | no name
+repeats Redesigned/Player/PlayerVisualiser.m _link
+repeats Settings/SGModPage.m _ticker
+repeats Shared/AnimatedArtwork/LockScreenAddonLyrics.x sg_clockTimer
+repeats Shared/AudioEffects/AudioEffects.x sg_tendTimer
+repeats Shared/AudioEffects/AudioEffectsLibraryPage.m _ticker
+repeats Shared/AudioEffects/AudioEffectsPage.m _ticker
+repeats Shared/HeadGestures/HeadGesturesTeach.m _link
+repeats Shared/LiveActivity/SGLiveActivityPreview.m _timer
+repeats Shared/Lossless/Lossless.x _ticker
+repeats Shared/Lossless/SGAnchor.m timer
+repeats Shared/Player/DJPick.x attempt.timer
+repeats Shared/Player/DJQueue.x sHeaderTimer
+repeats Shared/Player/DJQueueTransitions.inc sNextSegmentTimer
+repeats Shared/Player/SpeedPitch.x timer
+repeats Shared/Player/SpeedProbe.x no name
+repeats Shared/Player/TrimSilence.x sg_timer
+repeats Shared/Sing/SGSingCard.m _timer
+repeats Shared/Sing/SGStageView.m _readings
+repeats Shared/Sing/Sing.x sg_watch
+repeats Shared/SponsorBlock/SGSponsorBlockEditor.m _timer
+repeats Shared/VitrineDJ/VitrineDJ.x _looks
