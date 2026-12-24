@@ -165,12 +165,16 @@ void SGMigrateKey(NSString *from, NSString *to) {
 
 NSNotificationName const SGWillRestartNotification = @"SGWillRestartNotification";
 
-void SGRestartSpotify(void) {
+void SGRestartSpotify(void) { SGRestartSpotifyAfter(nil); }
+
+void SGRestartSpotifyAfter(void (^last)(void)) {
     // A restart inside the first seconds is not the hang SGUIMode.m looks for.
     [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyRedesignStarting];
     [NSUserDefaults.standardUserDefaults synchronize];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         [NSNotificationCenter.defaultCenter postNotificationName:SGWillRestartNotification object:nil];
+        if (last) last();
+        [NSUserDefaults.standardUserDefaults synchronize];
         exit(0);
     });
 }
@@ -185,6 +189,8 @@ BOOL SGPrefsKeyIsInstallState(NSString *key) {
             @"spotifyglass.adblock.counts", @"spotifyglass.privacy.counts",
             @"spotifyglass.sponsorblock.skipCount", @"spotifyglass.sponsorblock.timeSaved",
             @"spotifyglass.trimSilence.saved",
+            // When Spotify was last asked for the plays from other devices.
+            @"spotifyglass.stats.others.asked",
             // The order of Your Library's pins, kept to this device as its page says.
             @"spotifyglass.pinOrder",
             // Repeat turned off by a sleep timer still waiting.
