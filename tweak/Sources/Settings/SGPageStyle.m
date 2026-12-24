@@ -171,6 +171,11 @@ static BOOL roomy(UIView *view) {
     return traits.horizontalSizeClass == UIUserInterfaceSizeClassRegular && traits.verticalSizeClass == UIUserInterfaceSizeClassRegular;
 }
 
+// A closed iPhone Duo, whose controls are down one side. A phone turned on its side has the same room kept on both.
+static BOOL oneSided(UIView *view) {
+    return fabs(view.safeAreaInsets.left - view.safeAreaInsets.right) >= 1;
+}
+
 void SGFitPageColumn(UITableViewController *page) {
     UITableView *table = page.tableView;
     UIEdgeInsets added = page.additionalSafeAreaInsets, safe = table.safeAreaInsets;
@@ -187,7 +192,7 @@ void SGFitPageColumn(UITableViewController *page) {
 
 UIEdgeInsets SGPageColumnSides(UIView *view) {
     UIEdgeInsets safe = view.safeAreaInsets;
-    return roomy(view) ? UIEdgeInsetsMake(0, safe.left, 0, safe.right) : UIEdgeInsetsZero;
+    return roomy(view) || oneSided(view) ? UIEdgeInsetsMake(0, safe.left, 0, safe.right) : UIEdgeInsetsZero;
 }
 
 // The right end of the fold that runs down `view`, with the clearance the system asks for, or 0. iOS 27.1's reserved
@@ -205,8 +210,8 @@ static CGFloat foldEnd(UIView *view) {
 }
 
 BOOL SGPageBarSpan(UIView *host, UITableView *table, CGFloat widest, CGFloat *x, CGFloat *width) {
+    if (!roomy(table) && !oneSided(table)) return NO;
     UIEdgeInsets margins = table.layoutMargins;
-    if (!roomy(table) && fabs(margins.left - margins.right) < 1) return NO;
     CGFloat left = margins.left, right = host.bounds.size.width - margins.right, fold = foldEnd(host);
     if (fold > left && right - fold >= kLeastBar) left = fold;
     *width = MIN(right - left, widest);

@@ -112,6 +112,8 @@ int main(void) {
         resize(CGSizeMake(466, 678), closed, NO, YES, CGRectZero);
         CGFloat x = 0, width = 0;
         check(UIEdgeInsetsEqualToEdgeInsets(sg_page.additionalSafeAreaInsets, UIEdgeInsetsZero), @"Duo closed after it was open: the page adds no sides");
+        UIEdgeInsets sides = SGPageColumnSides(sg_table);
+        check(sides.left == 0 && sides.right == closed.right, @"Duo closed: what a page lays out itself is told of the controls at the side");
         check(SGPageBarSpan(sg_host, sg_table, 480, &x, &width) && x == left() && x + width == right() && x + width < 466 - closed.right,
               @"Duo closed: the field as wide as the cards, clear of the controls at the side");
 

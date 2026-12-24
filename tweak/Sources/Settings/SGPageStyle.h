@@ -59,7 +59,7 @@ void SGInsetForBars(UITableView *table);
 // safe area, 672 pt wide at most. Never on a phone. SGPage calls it before each layout; the page's added safe area
 // holds the sides, so its margins, cells and separators follow.
 void SGFitPageColumn(UITableViewController *page);
-// The safe area's sides on such a page and none on a phone, for what a page lays out itself across the table's width:
+// The safe area's sides on such a page and on a closed iPhone Duo, and none on a phone, for what a page lays out itself across the table's width:
 // `view` is the table or a header as wide as it.
 UIEdgeInsets SGPageColumnSides(UIView *view);
 // Where a bar over the foot of such a page stands in `host`, the view it is in: in the middle of the column, `widest` at
