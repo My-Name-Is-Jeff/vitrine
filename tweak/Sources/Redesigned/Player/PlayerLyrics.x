@@ -43,7 +43,7 @@
 #import "Player.h"
 
 static const CGFloat kThumbSide = 72;          // the cover once the lyrics are up
-static const CGFloat kThumbGap = 16;           // between the thumbnail and the title beside it
+static const CGFloat kThumbGap = 11;           // between the thumbnail and the title beside it
 static const CGFloat kTitleGap = 12;           // between the title and the controls at the trailing edge
 static const CGFloat kTitleFade = 20;          // over how much of its end a title too long to fit fades out
 static const CGFloat kThumbTop = 8;            // below the top of the artwork band
@@ -1181,6 +1181,14 @@ static SGRPlayerLyricsWatcher *sg_watcher;
     }];
     [NSNotificationCenter.defaultCenter addObserverForName:SGRCoveringWindowDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
         restartRest();
+    }];
+    // A new text size moves the title's unit once more after its own pass, and a move alone lays nothing out.
+    [NSNotificationCenter.defaultCenter addObserverForName:UIContentSizeCategoryDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (!sg_open) return;
+            [sg_host layoutIfNeeded];
+            replace();
+        });
     }];
     // VoiceOver keeps the controls up: turned on, it brings them back.
     [NSNotificationCenter.defaultCenter addObserverForName:UIAccessibilityVoiceOverStatusDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
