@@ -88,6 +88,7 @@ runs the source checks first, and every pull request runs both. An error names w
 | What is laid out or found by x asks for the layout direction, for Arabic and Hebrew | `scripts/check-mistakes.py`, for a file that never asks; each frame, and a control's VoiceOver name and state: nothing |
 | A repeating timer or a display link says why no event will do and what ends it: `// repeats: <why>; ends <when>` on the line before | `scripts/check-mistakes.py`; not for a `dispatch_after` that starts itself again |
 | What is kept of one account's listening is kept with `SGAccount()` and listed in `accounts` (`SGPrefsKeyIsInstallState`) | `scripts/check-mistakes.py`, for the keys listed there |
+| A fix to `ContextMenu.x` or `ContextMenuNative26.x`, or to the native `Album.x` or `Artist.x`, is in both | `scripts/check-change.py` warns, for functions of the same name; other copies: nothing |
 | A name that the iOS 26 SDK lacks (GitHub builds with it) is declared in the file that uses it, behind its `@available` | `scripts/check-sdk.sh`, on a Mac with the macOS 26 SDK in its Command Line Tools; not for Swift. Else only the build job of a pull request |
 | A harness builds after a change to the sources it compiles | `scripts/check-harnesses.sh` |
 | An alert after a file or photo picker waits for the picker: `SGShowNotice` or `SGPresentAfterMenu` | nothing |
