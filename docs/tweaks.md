@@ -530,7 +530,9 @@ Shared:
                   that connects with a link, a notification, a user activity or a shortcut, or gets one before the page opened, drops it for that launch, and
                   coming back from the background brings no scene. With Home picked its %ctor reads the setting and
                   installs nothing. A tab not on the bar within 5 s of its first pass leaves Spotify on Home
-    Player/       the player's open and close announced (PlayerEvents.x), what the player is doing read through
+    Player/       the player's open and close announced (PlayerEvents.x; in a wide window, an iPad's, the player is part
+                  of the page and stays in it closed, below the screen: whenever the page and not the
+                  player itself brings it up, its place says whether it is open), what the player is doing read through
                   one hook for every feature that wants it (PlayerState.x), the last track played for the settings
                   pages' previews to show when nothing plays (SGLastTrack.m), Spotify's own now playing bar asked for as soon
                   as the main screen is up and the player has a song, which Spotify does some 2 s later at launch
@@ -1108,6 +1110,11 @@ Redesigned:
                   glass stays on the track and Spotify's Jam strip gets a pane of the same glass above it, and the fade under
                   the bars reaches above the strip while the card is above the bar; in the minimized row the card docks as it does outside a Jam and the strip
                   rides above it at its width (harness/tabbar/, jam). Another hat on the bar keeps the card above the tab bar.
+                  The bars' glass is darkened by SGRBarDim, 45%, so that the artists' line reads over a white cover: at 82% white
+                  it has 5:1 there, against 1.8:1 at 65% on the system's own glass (9.2.10, iOS 27); with Clear glass or Increase
+                  Contrast it is 90% white. From iOS 26 the dark is the
+                  glass's own tint (SGRBarTint, Navbar/TabBarColor.m), the same in the card, the Jam strip, the tab bar, the search
+                  fields docked beside it, the stand-ins and the player's morph; below it SGRDarkenGlass's layer
                   Buttons in the cover's color (Player/PlayerCoverAccent.x) paints the card's lit device and like buttons too
                   In a wide window (an iPad on its side, where it stands beside the tab bar, and an iPhone Duo open on its side)
                   the card is up to 530 pt wide and has previous, next and the queue (SGRWideCardWidth, checked by
@@ -1786,7 +1793,7 @@ while Learn from what I play is off, or on a night that was not the listener's.
 ### Requests
 
 A request is typed on the sheet of the DJ button. A banner says "Finding songs" at once, with the first 28 characters of the request and moving bars, and stays until the songs start. Then it says what was understood ("Playing songs like Radiohead") with a check mark. When the listener plays something else meanwhile, the request is dropped and the banner goes away. Spotify's autoplay, which starts by itself when an album has ended, does not drop it. For a set without a request the banner shows, without words, when no set was made ahead and it takes longer than half a second. When nothing is found, a banner says so and the current song goes
-on. Later sets use the songs left over from the request, and after them the kinds take turns again. An album plays in its order, 12 songs at a time, and the DJ says nothing between them. It is split because a queue with
+on. Later sets use the songs left over from the request, and then what is close to it (see "A request lasts" below). An album plays in its order, 12 songs at a time, and the DJ says nothing between them. It is split because a queue with
 more of the DJ's songs in front of the listener's was not tried in Spotify. When the listener skips two songs
 of a request in a row, something else that fits the same words plays, such as another playlist; after two more skips a banner asks for other words. The songs of a
 request change no source's score. The words are never logged.
@@ -1814,6 +1821,13 @@ request change no source's score. The words are never logged.
   - The filler, and words such as "without", are known in English only. In other languages all the words go to the search.
 - **An AI service** gets the words of the request and nothing about the listener. It names 15 songs, and Spotify's search finds
   them; a song that does not exist is left out. When the service does not answer, a banner says why and nothing changes.
+
+**A request lasts** until the listener asks for something else, taps the DJ button for other songs, or plays other music (`SGDJFollowing` in `SGDJRequest.m`, `follow` in `VitrineDJ.x`). When its songs have played, the
+DJ goes on in this order: for a mood or genre, other playlists that the same search found for the words; for an artist or an album, its radio; then the radios of the request's first three songs. Each has some 50 songs. Only after all of them do the kinds take turns again.
+The line and the reason then say that the songs are close to the request ("Close to {request}"), and not that they were asked for. One of the DJ's own kinds, such as "something new", still ends when its lists have no songs left.
+The request is in the DJ's memory with up to 100 of its songs, the name shown for it, the addresses it goes on with and an artist left out. So a session that Spotify brings back after it was closed goes on with it, for 6 hours after the request's last set began and for the same account.
+It is replaced or erased when the next set begins, and "Forget everything" on the page of what the DJ learned erases it. While that request still plays, it is written again with its next set. "More upbeat" needs the words, which are not kept, so after a relaunch it is a request of its own.
+Two skips in a row while such a radio plays, or when nothing else fits the words, bring the next of the list at once, and at its end the DJ's own sets. One that does not load is tried again after the others; when none loads, the DJ's own sets come.
 
 In a test of 101 requests (2026-12-22), a language model judged that on average 4.0 of the five songs Automatic picked fit the request.
 
@@ -2539,8 +2553,8 @@ Apple's SF Symbols in place of Spotify's tab icons: Home shows house, Search mag
 Premium crown. The selected tab shows the symbol's `.fill` variant; magnifyingglass and plus have none, so Search and Create look the same
 selected. Any other tab of Spotify's keeps Spotify's icon, and a tab you added keeps the icon you picked. It applies as soon as it is switched, with no restart. The
 row is there only when the bar is the redesign's glass bar, which needs iOS 26; below that the row is hidden and the setting is ignored.
-Glass color, under it, is a row of the accent's circles for the bar alone: None (the default, the system's own glass), the accent color
-whatever it is, Blue, Red, Orange, Purple and a custom one (`spotifyglass.redesign.tabbar.color`, -1, -2 or 0xRRGGBB). `TabBarColor.m`
+Glass color, under it, is a row of the accent's circles for the bar alone: None (the default, the system's own glass, darkened as the now playing bar's is), the
+accent color whatever it is, Blue, Red, Orange, Purple and a custom one (`spotifyglass.redesign.tabbar.color`, -1, -2 or 0xRRGGBB). `TabBarColor.m`
 puts the color in the glass of UIKit's platter as its tint, so it moves and minimizes with it, and draws every tab in black or white, whichever
 has the higher contrast with the color and the darker bubble on it (3.7:1 or more, TabBarInk.h), by giving the bar the light or the dark appearance; the open tab keeps UIKit's bubble and its filled glyph. It applies at once, and is not
 there with an app look on or below iOS 26. Checked against harness/tabbar (`color`, `ink-check.c`).
