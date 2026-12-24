@@ -96,9 +96,6 @@ BOOL SGRShowDressRow(UICollectionViewCell *cell, UIView *row) { return NO; }
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Shared/AnimatedArtwork/SGAlbumAbout.h"
 void SGRHarnessAlbumAbout(NSString *artist, NSString *album, void (^done)(SGAlbumAbout *about)) {
-    static int asked;
-    NSLog(@"[harness] note: asked %d", ++asked);
-    if (argument(@"note-fails") && asked == 1) { done(nil); return; }
     BOOL longer = argument(@"long-note");
     if (!argument(@"note") && !longer) { SGMotionAlbumAbout(artist, album, done); return; }
     NSString *line = @"A sprawling farewell to the persona that made him one of the biggest stars in the world.";

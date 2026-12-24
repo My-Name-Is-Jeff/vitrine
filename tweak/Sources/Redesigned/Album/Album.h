@@ -39,9 +39,6 @@ UIViewController *SGRAlbumSettingsPage(void);
 // Asks once for each album the page shows; `arrived` runs when something came for the album still on it. The switch is
 // read here.
 void SGRAlbumAskAbout(UIView *page, NSString *artist, NSString *album, void (^arrived)(void));
-// The page is on screen again: an album that got nothing is asked about once more, as the request may have failed. One
-// that Apple Music has nothing about answers from memory.
-void SGRAlbumAskAgain(UIView *page);
 // The genre of the album on the page, nil before it is known.
 NSString *SGRAlbumGenre(UIView *page);
 // What came for the album on the page, nil before it has. The header draws its teaser (AlbumHeader.x).

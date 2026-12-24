@@ -720,17 +720,6 @@ static NSString *trailingLabel(UIView *root) {
         });
     }
 
-    // `note-fails`: the page goes off screen and comes back, as under another page, and only then asks again.
-    if ([NSProcessInfo.processInfo.arguments containsObject:@"note-fails"]) {
-        UIView *view = root.view;
-        at(2, ^{
-            UIView *parent = view.superview;
-            NSLog(@"[harness] note: the page leaves and is back");
-            [view removeFromSuperview];
-            [parent addSubview:view];
-        });
-    }
-
     // In `late`, add arrives at 2.5 s, after every pass of the header's and the metadata's re-reads: an arranged
     // subview of the row, which lays out the row and nothing above it.
     if (late) {

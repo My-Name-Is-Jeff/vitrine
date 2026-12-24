@@ -636,7 +636,6 @@ static void *kReadyContext = &kReadyContext;
     [super didMoveToWindow];
     [self sgr_updateMotion];
     if (_disc) [self setNeedsLayout];   // the safe area it keeps under is the window's
-    if (self.window) SGRAlbumAskAgain(SGRAlbumPageOf(self));
 }
 
 - (void)takeShadowFrom:(UIView *)cover {
