@@ -66,22 +66,25 @@ static const CGFloat kPlotHeight = 150, kMostWide = 36;
                                byRoundingCorners:UIRectCornerTopLeft | UIRectCornerTopRight cornerRadii:CGSizeMake(round, round)] fill];
     }
 
-    // The first and the last label, then those between that touch none before them.
+    // Every label, or every second or third back from the last, so that none touch and the gaps are even.
     NSDictionary *gray = @{NSFontAttributeName: font, NSForegroundColorAttributeName: SGGrey()};
-    NSMutableArray<NSValue *> *taken = [NSMutableArray array];
-    void (^label)(NSUInteger) = ^(NSUInteger i) {
+    NSMutableArray<NSString *> *texts = [NSMutableArray array];
+    NSMutableArray<NSValue *> *places = [NSMutableArray array];
+    for (NSUInteger i = _bars.count; i-- > 0;) {
         NSString *text = self.axis(i);
-        if (!text.length) return;
+        if (!text.length) continue;
         CGSize size = [text sizeWithAttributes:gray];
         CGFloat x = MAX(0, MIN(middle(i) - size.width / 2, self.bounds.size.width - size.width));
-        CGRect at = CGRectMake(x, foot + 6, size.width, size.height);
-        for (NSValue *other in taken) if (CGRectIntersectsRect(CGRectInset(at, -5, 0), other.CGRectValue)) return;
-        [taken addObject:[NSValue valueWithCGRect:at]];
-        [text drawInRect:at withAttributes:gray];
+        [texts addObject:text];
+        [places addObject:[NSValue valueWithCGRect:CGRectMake(x, foot + 6, size.width, size.height)]];
+    }
+    BOOL (^touch)(NSUInteger) = ^BOOL(NSUInteger step) {
+        for (NSUInteger i = step; i < places.count; i += step) if (CGRectGetMaxX(places[i].CGRectValue) + 5 > CGRectGetMinX(places[i - step].CGRectValue)) return YES;
+        return NO;
     };
-    label(0);
-    label(_bars.count - 1);
-    for (NSUInteger i = 1; i + 1 < _bars.count; i++) label(i);
+    NSUInteger step = 1;
+    while (touch(step)) step++;
+    for (NSUInteger i = 0; i < texts.count; i += step) [texts[i] drawInRect:places[i].CGRectValue withAttributes:gray];
 }
 
 @end
