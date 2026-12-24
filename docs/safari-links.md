@@ -36,6 +36,7 @@ address, and for a song, album, playlist, artist, episode, show or profile it op
 `vitrine://open.spotify.com/<kind>/<id>`. It does not read the page and it sends nothing anywhere. `Shared/Navigation/Links.x`
 turns the address into the `spotify:` one the app opens.
 
+- An invitation to edit a playlist, a part of an artist's page and every other kind of page stay on the web.
 - Short links (spotify.link, spotify.app.link) and addresses with a language (`intl-de`) end on open.spotify.com by
   themselves, so the extension needs no right to those sites.
 - Safari asks before it opens another app, and no extension can change that. Cancel leaves the web page. Reload and Back

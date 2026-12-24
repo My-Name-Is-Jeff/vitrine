@@ -4,8 +4,9 @@
 function vitrineLink(url) {
   const path = url.pathname.split("/").filter(Boolean);
   if (path[0] && path[0].startsWith("intl-")) path.shift();
-  const kinds = ["track", "album", "playlist", "artist", "episode", "show", "user"];
-  if (path.length < 2 || !kinds.includes(path[0])) return null;
+  if (!/^((track|album|playlist|artist|episode|show|user)\/[^/]+|user\/[^/]+\/playlist\/[^/]+)$/.test(path.join("/"))) return null;
+  // An invitation to edit a playlist. Its key would be lost on the way (isTrackingParam in Links.x), so the web page keeps it.
+  if (/[?&]pt=/.test(url.search)) return null;
   return "vitrine://open.spotify.com/" + path.join("/") + url.search;
 }
 

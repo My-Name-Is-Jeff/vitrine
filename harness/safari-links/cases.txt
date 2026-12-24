@@ -11,3 +11,7 @@ https://open.spotify.com/track -
 https://open.spotify.com/search/daft%20punk -
 https://open.spotify.com/embed/track/7xtG2Kac0KPcd1ThPEGbZw -
 https://open.spotify.com/preferences/account -
+https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M?si=x&pt=abc -
+https://open.spotify.com/artist/0OdUWJ0sBjDrqHygGUXeCF/discography/all -
+https://open.spotify.com/user/spotify spotify:user:spotify
+https://open.spotify.com/user/spotify/playlists -
