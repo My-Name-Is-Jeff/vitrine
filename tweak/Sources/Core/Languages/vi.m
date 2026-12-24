@@ -2541,6 +2541,7 @@ const char *const SGLanguage_vi[] = {
     "Close to {request}", "Tương tự {request}",
     "Close to what you asked for", "Tương tự điều bạn đã yêu cầu",
     "Spotify is not playing this song right now", "Spotify hiện không phát bài hát này",
-    "The DJ goes on when a song plays again", "DJ sẽ tiếp tục khi có bài hát phát lại",
+    "The DJ goes on when a song plays again", "DJ sẽ tiếp tục khi có bài hát phát được trở lại",
+    "Press play to try again", "Nhấn phát để thử lại",
     0,
 };

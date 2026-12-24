@@ -1788,7 +1788,7 @@ static SGDJNow *nowOf(SPTPlayerState *state) {
     NSTimer *_looks;
     NSString *_chosen;      // the song of the DJ's that plays, nil for one that the listener queued or asked for by name
     int64_t _chosenSince;
-    BOOL _tells;            // that Spotify plays nothing, when it is in front again
+    BOOL _tells, _tellsOver;   // that Spotify plays nothing, when it is in front again
 }
 // Listening stats counts all plays. The DJ keeps apart which of them it chose, or its own songs would become the listener's favorites.
 - (void)chose:(NSString *)song {
@@ -1811,8 +1811,10 @@ static SGDJNow *nowOf(SPTPlayerState *state) {
 }
 // A song's first state says 0 until it is left: Spotify makes it before the sound runs.
 - (void)playerStateDidReport:(SPTPlayerState *)state {
-    [sShow reports:nowOf(state)];
-    if ([SGURIString(sOn.track.URI) isEqualToString:SGURIString(state.track.URI)]) sOn = state;
+    if ([SGURIString(sOn.track.URI) isEqualToString:SGURIString(state.track.URI)]) {
+        sOn = state;
+        [sShow reports:nowOf(state)];   // not of a new song, whose position would be read before the old one's (below)
+    }
     if (!sPlaying || ![SGURIString(sPlaying.track.URI) isEqualToString:SGURIString(state.track.URI)]) return;
     sPlaying = state;
     if (sShow.talks) [sShow position:nowOf(state)];   // at once when the song is back at its start
@@ -1860,18 +1862,19 @@ static SGDJNow *nowOf(SPTPlayerState *state) {
     notice(@"Vitrine DJ found no songs. Try again.");
 }
 
-- (void)playsNothing {
+- (void)playsNothing:(BOOL)over {
     // The banner needs a window: with the phone locked, or another app open, it comes when the listener is back.
     if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive) {
         _tells = YES;
+        _tellsOver = over;
         return;
     }
-    [SGAlbumQueueNotice showIn:nil title:SGL(@"Spotify is not playing this song right now") detail:SGL(@"The DJ goes on when a song plays again") symbol:kFails];
+    [SGAlbumQueueNotice showIn:nil title:SGL(@"Spotify is not playing this song right now") detail:over ? SGL(@"Press play to try again") : SGL(@"The DJ goes on when a song plays again") symbol:kFails];
 }
 - (void)active {
     if (!_tells) return;
     _tells = NO;
-    if (sShow.stuck) [self playsNothing];
+    if (sShow.stuck) [self playsNothing:_tellsOver];
 }
 
 - (void)pick:(void (^)(SGDJSet *))done {

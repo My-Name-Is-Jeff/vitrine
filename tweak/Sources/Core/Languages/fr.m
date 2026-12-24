@@ -2541,6 +2541,7 @@ const char *const SGLanguage_fr[] = {
     "Close to {request}", "Dans le même esprit : {request}",
     "Close to what you asked for", "Proche de ta demande",
     "Spotify is not playing this song right now", "Spotify ne lit pas ce titre pour le moment",
-    "The DJ goes on when a song plays again", "Le DJ continue dès qu'un titre est de nouveau lu",
+    "The DJ goes on when a song plays again", "Le DJ reprend dès qu'un titre passe à nouveau",
+    "Press play to try again", "Appuie sur lecture pour réessayer",
     0,
 };

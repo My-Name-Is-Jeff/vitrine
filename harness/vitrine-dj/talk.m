@@ -266,6 +266,7 @@ static BOOL sWriter;                            // an AI words the introductions
 static NSArray<SGDJSet *> *sKept;               // the sets as they were last given to be kept
 
 static BOOL sStuck, sLoading;                    // whether songs that begin do not load, and what was reported last
+static BOOL sOver;                              // with the session at its end
 static int sTold;                               // how often the listener was told
 static double loadsAt(double at) { return sStuck ? INFINITY : at; }
 static SGDJNow *nowPlaying(void) {
@@ -385,7 +386,7 @@ static NSString *sKeptSong;                      // that ended a search
     });
 }
 - (void)foundNothing { sNothing++; }
-- (void)playsNothing { sTold++; }
+- (void)playsNothing:(BOOL)over { sTold++; sOver = over; }
 - (void)say:(SGDJClip *)clip alone:(BOOL)alone { sLooks = clip != nil; SGPlayerSpeak(clip.samples, clip.rate, alone); }
 - (void)seek:(double)to { seek(to); }
 - (void)log:(NSString *)line { [sLines addObject:line]; }
@@ -862,12 +863,18 @@ static void checkStuck(void) {
     skip(); live(16); CHECK(!sShow.unheard, "a song that was left after 15 s was heard");
     sStuck = YES; skip(); live(3); skip(); live(3);
     CHECK(sShow.unheard, "one that was left at 0 s was not");
+    CHECK([[sShow valueForKey:@"_skipped"] isEqualToSet:([NSSet setWithObjects:@"s1a", @"s1b", nil])], "and is no skip of the set: %s", [[[sShow valueForKey:@"_skipped"] allObjects] componentsJoinedByString:@" "].UTF8String);
     skips(2, 3); live(5);
     CHECK(!sShow.searching && sPlayed == 1 && ![[sShow valueForKey:@"_quick"] count], "and four of them are no search");
-    CHECK(![[sShow valueForKey:@"_skipped"] count] && sTold == 0, "nor skips of the set");
+    CHECK(!sTold, "nothing is said yet");
     live(10); CHECK(sTold == 1 && sShow.stuck, "after 25 s without a song that moves the listener is told");
     live(120); if (sQueue.count) skip(); live(60);
     CHECK(sTold == 1 && sMade == made && sPlayed == 1 && !sNothing, "once, and no set is picked or started in three minutes (%d told, %d sets)", sTold, sMade - made);
+
+    started(); skip(); live(1); skip();
+    CHECK(!sShow.unheard && [[sShow valueForKey:@"_skipped"] containsObject:@"s1b"], "a song that played for a second was skipped");
+    started(); sLoads = INFINITY; plays(sSong, 0); live(3); skip();
+    CHECK(sShow.unheard, "a song that begins again and does not load was not heard");
 
     // It begins again.
     fresh(); sStuck = YES; [sShow start:NO]; live(20);
@@ -894,9 +901,14 @@ static void checkStuck(void) {
     sPosition = 60; sReported = sNow; [sShow reports:nowPlaying()]; skip();
     CHECK(sShow.unheard, "a song that the listener only moved was not heard");
 
+    started(); sStuck = YES; while (sQueue.count) { skip(); live(1); }
+    sStuck = NO; sLoads = sNow; live(1); skip(); live(5);
+    CHECK(sPlayed == 2 && !sTold, "but one does when the last song had just begun to play");
+    fresh(); sStuck = YES; [sShow start:NO]; live(24.4); sStuck = NO; sLoads = sNow; live(5);
+    CHECK(sMade == 2 && !sTold, "a song that loads for just under 25 s holds the next set back no longer");
     started(); made = sMade; sStuck = YES; for (int i = 0; i < 20 && !sPaused; i++) { skip(); live(3); }
     live(10);
-    CHECK(sPlayed == 1 && !sNothing && sTold == 1, "when such a session runs out no other starts, and that is told");
+    CHECK(sPlayed == 1 && !sNothing && sTold && sOver, "when such a session runs out no other starts, and it is told that it has");
     sStuck = NO; [sShow start:NO]; live(8);
     CHECK(sPlayed == 2 && !sShow.stuck && sPosition > 1, "until the listener starts one");
 

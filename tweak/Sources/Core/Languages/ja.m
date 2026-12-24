@@ -2542,5 +2542,6 @@ const char *const SGLanguage_ja[] = {
     "Close to what you asked for", "リクエストに近い曲",
     "Spotify is not playing this song right now", "Spotifyは今この曲を再生できていません",
     "The DJ goes on when a song plays again", "曲がまた再生されると、DJは続きます",
+    "Press play to try again", "再生ボタンを押すと、もう一度試します",
     0,
 };

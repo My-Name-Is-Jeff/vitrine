@@ -90,7 +90,7 @@ typedef NS_ENUM(NSInteger, SGDJTalks) {
 - (void)leave:(NSArray<NSString *> *)songs in:(NSString *)context done:(void (^)(BOOL out))done;   // SGDJKeeper's
 - (void)play:(SGDJSet *)set done:(void (^)(BOOL starts))done;   // in a session of its own
 - (void)foundNothing;                                       // no set for a start: tells the listener
-- (void)playsNothing;                                       // Spotify does not play the song: tells the listener
+- (void)playsNothing:(BOOL)over;                            // Spotify does not play the song: tells the listener. `over`: nor will it until they press play
 - (void)say:(SGDJClip *)clip alone:(BOOL)alone;             // over the song, or with the song silent under it; nil ends it
 - (void)seek:(double)to;
 - (void)log:(NSString *)line;
@@ -125,7 +125,7 @@ typedef NS_ENUM(NSInteger, SGDJTalks) {
 - (void)drop;
 // At each report of the player's. `position` is where the song before was when it was left.
 - (void)now:(SGDJNow *)now left:(double)position;
-// The same at each report, also one of the same song, and before -now:left:. Spotify stays at 0 s when its server refuses a song or the connection is slow.
+// At the reports between, of the same song. Spotify stays at 0 s when its server refuses a song or the connection is slow.
 // While nothing moves the DJ picks no set and starts none by itself, and it goes on when a song plays again.
 - (void)reports:(SGDJNow *)now;
 @property (nonatomic, readonly) BOOL stuck;       // for so long that the listener was told

@@ -2542,5 +2542,6 @@ const char *const SGLanguage_zh_Hans[] = {
     "Close to what you asked for", "与你点的相近",
     "Spotify is not playing this song right now", "Spotify 现在没有播放这首歌",
     "The DJ goes on when a song plays again", "有歌曲重新播放时，DJ 会继续",
+    "Press play to try again", "按播放键重试",
     0,
 };

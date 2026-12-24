@@ -2542,5 +2542,6 @@ const char *const SGLanguage_ko[] = {
     "Close to what you asked for", "요청하신 것과 비슷한 음악",
     "Spotify is not playing this song right now", "Spotify가 지금 이 곡을 재생하지 못하고 있어요",
     "The DJ goes on when a song plays again", "곡이 다시 재생되면 DJ가 이어 가요",
+    "Press play to try again", "다시 시도하려면 재생을 누르세요",
     0,
 };
