@@ -634,7 +634,27 @@ static void logBarOnce(UITabBar *bar) {
 @interface SGRBarFade : UIView
 @end
 
-@implementation SGRBarFade
+@implementation SGRBarFade {
+    __weak UIView *_page;
+    NSLayoutConstraint *_top, *_foot;
+    NSArray<NSLayoutConstraint *> *_sides;
+}
+
+- (void)fit:(UIView *)page from:(CGFloat)top to:(CGFloat)foot {
+    // Out of the bar the constraints are gone with it.
+    if (_page != page || !_top.active) {
+        self.translatesAutoresizingMaskIntoConstraints = NO;
+        _page = page;
+        _top = [self.topAnchor constraintEqualToAnchor:self.superview.topAnchor];
+        _foot = [self.bottomAnchor constraintEqualToAnchor:self.superview.topAnchor];
+        [NSLayoutConstraint deactivateConstraints:_sides ?: @[]];
+        _sides = @[[self.leftAnchor constraintEqualToAnchor:page.leftAnchor], [self.rightAnchor constraintEqualToAnchor:page.rightAnchor], _top, _foot];
+        [NSLayoutConstraint activateConstraints:_sides];
+    }
+    if (_top.constant != top) _top.constant = top;
+    if (_foot.constant != foot) _foot.constant = foot;
+}
+
 + (Class)layerClass {
     return CAGradientLayer.class;
 }
@@ -662,14 +682,14 @@ static void placeFade(UIView *stockBar, CGRect glass, BOOL minimized) {
         objc_setAssociatedObject(stockBar, &kFadeKey, fade, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     CGFloat top = CGRectGetMinY(glass) - kFadeAbove - (minimized ? 0 : SGRNowPlayingStripHeight());
-    // As wide as the page and down to its foot: on an iPad Spotify's bar is an island in the middle of it, in a stack of
-    // its own. By the widths, which bring a pass: the bar can still move after this one.
+    // As wide as the page and down to its foot: on an iPad Spotify's bar is an island in it, in a stack of its own.
     UIView *container = stockBar.superview.superview;
     CGRect page = container ? [stockBar convertRect:container.bounds fromView:container] : stockBar.bounds;
     CGFloat foot = MAX(CGRectGetMaxY(glass), CGRectGetMaxY(page));
     CGRect frame = CGRectMake((stockBar.bounds.size.width - page.size.width) / 2, top, page.size.width, foot - top);
     if (!CGRectEqualToRect(fade.frame, frame)) fade.frame = frame;
     if (fade.superview != stockBar || stockBar.subviews.firstObject != fade) [stockBar insertSubview:fade atIndex:0];
+    [fade fit:container ?: stockBar from:top to:foot];
 }
 
 #pragma mark - room for the glass bar
