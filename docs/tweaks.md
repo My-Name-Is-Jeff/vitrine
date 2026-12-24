@@ -1281,7 +1281,10 @@ Redesigned:
                   for each cover, off the main thread. With Standard no hook of
                   LookPages.x is installed
     Lyrics/       the full screen lyrics page on glass with Apple Music style lyrics over it, always on (SGRKaraokeView,
-                  which the player shows in itself too, Player/PlayerLyrics.x, where with Hide the controls set to
+                  which the player shows in itself too, Player/PlayerLyrics.x; over a music video the small cover before
+                  the title grows into the thumbnail and the video fades out where it is, plays on unseen, and is back as
+                  the lyrics close; Player/PlayerCards.x makes that player as high as the screen, since Spotify makes it
+                  only as high as its parts for the cards to follow. In the player, with Hide the controls set to
                   Everything, everything else -- the header row, the thumbnail, the title row and the controls --
                   fades a few seconds after the last touch and the lines take the whole safe area until a tap where
                   the rest was or a scroll back; set
