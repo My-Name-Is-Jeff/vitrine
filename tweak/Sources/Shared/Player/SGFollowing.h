@@ -24,12 +24,12 @@ extern const double SGSongEnds;
 @property (nonatomic) BOOL inOrder;
 @end
 
-// Whether playing one song of `context` (NO in `oneSong` for all of it, as Play and shuffle do) can be a stray tap: not a
-// song from a search, which was looked for, nor what the DJ plays.
-BOOL SGTapIsStray(NSString *context, BOOL oneSong);
-// Whether such a tap would end something that was listened to: `now` had settled for `settled` seconds and was not about
-// to end. Never for another song of the same album or playlist.
-BOOL SGTapEnds(SGMoment *now, double settled, NSString *context, BOOL oneSong);
+// Whether `now` was being listened to when something else was chosen: it had settled for `settled` seconds, and its song
+// was not about to end.
+BOOL SGWasSettled(SGMoment *now, double settled);
+// Whether what plays after it can come from a stray tap: one song of an album or playlist, and not Play for all of it,
+// nor a song from a search, which was looked for (`feature` is Spotify's name of the page), an ad, or what the DJ plays.
+BOOL SGIsStrayTap(SGMoment *after, BOOL oneSong, NSString *feature);
 
 // The kept places: "<account> <album>" -> track, title, seconds and when. A place is a dictionary so it can be stored.
 extern const NSUInteger SGAlbumPlacesKept;

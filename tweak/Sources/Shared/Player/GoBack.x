@@ -1,8 +1,8 @@
-// The rules of the notice. A play command that Spotify's screens send for one song of an album or playlist (a row, which
-// has a song to skip to; Play and shuffle have none) ends what played. The notice offers the old place when
+// The notice offers the way back when a play command for one song of another album or playlist (a tapped row, not Play or
+// shuffle) ended what played, and
 //  - the listener had settled into it: 30 s played since they last chose something, and the song was not about to end;
 //  - it played on this iPhone, outside a Jam, and the app was in front;
-//  - the song tapped is not one from a search, which was looked for.
+//  - the song is not from a search, which was looked for.
 // Nothing here runs for a position report but two pointer writes.
 #import "Core/SGCore.h"
 #import "Shared/AlbumQueue/AlbumQueue.h"
@@ -20,14 +20,21 @@ static SGPlaceKeeper *sKeeper;
 static SPTPlayerState *sLast, *sBefore;   // the last two reports: the song a change cut off is in the first of them
 static SGFollowing *sFollowing;
 static SGPlace *sCutOff;                  // what a tap ends, until the player says so
+static NSData *sCommand;                  // the play command that has not been answered yet
 static CFTimeInterval sTapped;
 static SGPlace *sOffered;                 // what the notice goes back to
 static NSString *sContinues;              // the album that goes on from its page
-static BOOL sOurs;                        // the command under way is SGPlayPlace's
+static NSString *sOurs;                   // the context of a command this file sent, until it passes by
 static __weak id sConnect;
-static __weak UIViewController *sJam;
 
 #pragma mark - what plays
+
+// Whether the album or playlist lists `track`: not one queued by hand, nor one from another album, which Spotify can play in
+// an album and calls part of it all the same (seen on 9.1.90).
+static BOOL listed(SPTPlayerTrack *track, NSString *context) {
+    NSString *album = track.metadata[@"album_uri"];
+    return [track.provider isEqualToString:@"context"] && !(album && [context hasPrefix:@"spotify:album:"] && ![album isEqualToString:context]);
+}
 
 static SGMoment *momentOf(SPTPlayerState *state) {
     if (!state) return nil;
@@ -41,11 +48,11 @@ static SGMoment *momentOf(SPTPlayerState *state) {
     moment.duration = state.duration;
     moment.playing = state.isPlaying && !state.isPaused;
     moment.shuffled = state.options.shufflingContext;
-    moment.fromContext = [state.track.provider isEqualToString:@"context"];
+    moment.fromContext = listed(state.track, moment.context);
     for (SPTPlayerTrack *next in state.future) {
         // The end of the album or playlist. What the core lists after it is its next round (SleepTimer.m).
         if ([SGURIString(next.URI) isEqualToString:@"spotify:delimiter"]) break;
-        if (![next.provider isEqualToString:@"context"]) continue;
+        if (!listed(next, moment.context)) continue;
         moment.nextTrack = SGURIString(next.URI);
         moment.nextTitle = next.trackTitle;
         break;
@@ -62,7 +69,10 @@ static BOOL playsElsewhere(void) {
 
 static NSDictionary *places(void) { return [NSUserDefaults.standardUserDefaults dictionaryForKey:SGKeyAlbumPlaces]; }
 
-static BOOL inJam(void) { return sJam.viewIfLoaded.window != nil; }
+static BOOL inJam(void) {
+    NSString *jam = SGPlayerState().options.modes[@"jam"];
+    return jam && ![jam isEqualToString:@"off"];
+}
 
 // On another device too: it is the same listener. Not in a Jam, where others choose.
 static void keep(SGMoment *moment) {
@@ -78,11 +88,14 @@ SGPlace *SGAlbumPlace(NSString *album) {
     return kept ? [SGPlace placeInContext:album track:kept[@"track"] title:kept[@"title"] seconds:[kept[@"seconds"] doubleValue]] : nil;
 }
 
+static BOOL goTo(SGPlace *place) {
+    BOOL sent = SGPlayPlace(place);
+    sOurs = sent ? place.context : nil;
+    return sent;
+}
+
 void SGContinueAlbum(SGPlace *place) {
-    sContinues = place.context;
-    sOurs = YES;
-    if (!SGPlayPlace(place)) sContinues = nil;
-    sOurs = NO;
+    if (goTo(place)) sContinues = place.context;
 }
 
 NSString *SGPlaceLine(SGPlace *place) {
@@ -98,6 +111,10 @@ NSString *SGPlaceSpoken(SGPlace *place) {
 
 #pragma mark - the notice
 
+static BOOL holds(NSData *command, NSString *text) {
+    return command && text.length && [command rangeOfData:[text dataUsingEncoding:NSUTF8StringEncoding] options:0 range:NSMakeRange(0, command.length)].location != NSNotFound;
+}
+
 static NSString *offerTitle(SGPlace *place) {
     if ([place.track hasPrefix:@"spotify:episode:"]) return SGL(@"Go back to episode");
     if ([place.context hasPrefix:@"spotify:album:"]) return SGL(@"Go back to album");
@@ -109,9 +126,7 @@ static void offer(SGPlace *place) {
     sOffered = place;
     [SGAlbumQueueNotice showTitle:offerTitle(place) detail:SGPlaceLine(place) spoken:SGPlaceSpoken(place) symbol:@"arrow.uturn.backward" action:^{
         sOffered = nil;
-        sOurs = YES;
-        SGPlayPlace(place);
-        sOurs = NO;
+        goTo(place);
     }];
 }
 
@@ -123,20 +138,21 @@ static void withdraw(void) {
     sOffered = nil;
 }
 
-// Before the command is sent, while the old song still plays. Main thread.
-static void tapped(NSString *context, BOOL oneSong) {
+// A play command on its way, while the old song still plays. Main thread. Whether it was for one song is known when that
+// song plays: a row's command names it, by its address or its id in the list, and Play's does not.
+static void commanded(NSData *command) {
+    BOOL ours = sOurs && holds(command, sOurs);
+    sOurs = nil;
     sCutOff = nil;
-    if (sOurs) return;
+    sCommand = ours ? nil : command;
+    if (ours) return;
     sContinues = nil;
-    BOOL up = SGOffersGoBack();
-    // Play, or a song from a search: chosen, so there is nothing to go back from.
-    if (up && !SGTapIsStray(context, oneSong)) withdraw();
     if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive || playsElsewhere() || inJam()) return;
     sTapped = CACurrentMediaTime();
-    // A second wrong tap keeps the way back to what was listened to.
     SPTPlayerState *state = SGPlayerState();
-    if (up) sCutOff = sOffered;
-    else if (SGTapEnds(momentOf(state), [sFollowing settledAt:sTapped], context, oneSong)) sCutOff = [SGPlace placeIn:state];
+    // A second wrong tap keeps the way back to what was listened to.
+    if (SGOffersGoBack()) sCutOff = sOffered;
+    else if (SGWasSettled(momentOf(state), [sFollowing settledAt:sTapped])) sCutOff = [SGPlace placeIn:state];
 }
 
 #pragma mark - the player
@@ -161,14 +177,14 @@ static void tapped(NSString *context, BOOL oneSong) {
     if (!moved && ![before.track isEqualToString:after.track]) keep(after);
     if (!moved) return;
 
-    if ([after.track hasPrefix:@"spotify:ad:"] || [after.context hasPrefix:@"spotify:internal:"] || playsElsewhere()) {
-        withdraw();
-        return;
-    }
     SGPlace *place = sCutOff;
+    NSData *command = sCommand;
     sCutOff = nil;
-    if (place && now - sTapped < kAnswer && ![place.context isEqualToString:after.context]) offer(place);
-    else if ([sOffered.context isEqualToString:after.context]) withdraw();
+    sCommand = nil;
+    BOOL oneSong = holds(command, after.track) || holds(command, state.track.UID);
+    if (place && now - sTapped < kAnswer && ![place.context isEqualToString:after.context]
+        && SGIsStrayTap(after, oneSong, state.playOrigin.featureIdentifier) && !playsElsewhere()) offer(place);
+    else withdraw();
 }
 
 - (void)leavesFront {
@@ -184,12 +200,12 @@ static void tapped(NSString *context, BOOL oneSong) {
 
 @end
 
-%hook SPTEsperantoPlayer
-- (id)executePlayCommand:(id)context options:(id)options loggingParams:(id)params origin:(id)origin {
-    NSString *uri = SGURIString([context valueForKey:@"URI"]);
-    BOOL oneSong = [options valueForKey:@"skipTo"] != nil;
-    if (NSThread.isMainThread) tapped(uri, oneSong);
-    else dispatch_async(dispatch_get_main_queue(), ^{ tapped(uri, oneSong); });
+// Every play command passes here on its way to the core (seen on 9.1.90: SPTEsperantoPlayer's for ContextPlayer, and a
+// playlist's own for PlaylistPlayService, which reaches no method of the player). The core answers after the block has
+// run, as the main queue takes them in order.
+%hook SPTEsperantoCosmosTransport
+- (id)callSingle:(NSString *)service method:(NSString *)method payload:(NSData *)payload onResponse:(id)response {
+    if ([method isEqualToString:@"Play"]) dispatch_async(dispatch_get_main_queue(), ^{ commanded(payload); });
     return %orig;
 }
 %end
@@ -202,17 +218,9 @@ static void tapped(NSString *context, BOOL oneSong) {
 }
 %end
 
-// The strip on the mini player that a Jam puts there.
-%hook _TtC19Jam_AttachmentsImpl21HatRootViewController
-- (void)viewDidLoad {
-    %orig;
-    sJam = (UIViewController *)self;
-}
-%end
-
 %ctor {
     %init;
-    SGRequireClasses(@[@"SPTEsperantoPlayer", @"_TtC22Connect_AggregatorImpl24ConnectAggregatorService", @"_TtC19Jam_AttachmentsImpl21HatRootViewController"]);
+    SGRequireClasses(@[@"SPTEsperantoCosmosTransport", @"_TtC22Connect_AggregatorImpl24ConnectAggregatorService"]);
     sFollowing = [SGFollowing new];
     sKeeper = [SGPlaceKeeper new];
     SGAddPlayerStateObserver(sKeeper);

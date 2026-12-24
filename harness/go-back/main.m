@@ -68,16 +68,19 @@ static void inOrder(void) {
 }
 
 static void taps(void) {
-    NSString *other = @"spotify:playlist:other";
-    check(SGTapEnds(at(kList, 2, 90), 90, other, YES), @"a song of another playlist ends a settled one");
-    check(!SGTapEnds(at(kList, 2, 90), 90, other, NO), @"Play on another playlist is a choice");
-    check(!SGTapEnds(at(kList, 2, 90), 90, kList, YES), @"another song of the same playlist ends nothing");
-    check(!SGTapEnds(at(kList, 2, 10), 10, other, YES), @"10 s in, nothing was settled");
-    check(!SGTapEnds(paused(at(kList, 2, 90)), 90, other, YES), @"paused, nothing is cut off");
-    check(!SGTapEnds(at(kList, 2, 190), 190, other, YES), @"the song was over");
-    check(!SGTapEnds(at(kList, 2, 90), 90, @"spotify:search:x", YES), @"a song from a search was looked for");
-    check(!SGTapEnds(at(kList, 2, 90), 90, @"spotify:internal:vitrine-dj:1", YES), @"the DJ's own change");
-    check(!SGTapEnds(nil, 90, other, YES), @"nothing played before");
+    check(SGWasSettled(at(kList, 2, 90), 90), @"90 s in, it was listened to");
+    check(!SGWasSettled(at(kList, 2, 10), 10), @"10 s in, nothing was settled");
+    check(!SGWasSettled(paused(at(kList, 2, 90)), 90), @"paused, nothing is cut off");
+    check(!SGWasSettled(at(kList, 2, 190), 190), @"the song was over");
+    check(!SGWasSettled(nil, 90), @"nothing played before");
+    check(SGIsStrayTap(at(kAlbum, 3, 0), YES, @"album"), @"a tapped song of an album");
+    check(!SGIsStrayTap(at(kAlbum, 1, 0), NO, @"album"), @"Play is a choice");
+    check(!SGIsStrayTap(at(kAlbum, 3, 0), YES, @"search"), @"a song from a search was looked for");
+    check(!SGIsStrayTap(at(@"spotify:search:x", 3, 0), YES, nil), @"also by its context");
+    check(!SGIsStrayTap(at(@"spotify:internal:vitrine-dj:1", 3, 0), YES, nil), @"the DJ's own change");
+    SGMoment *ad = at(kAlbum, 3, 0);
+    ad.track = @"spotify:ad:1";
+    check(!SGIsStrayTap(ad, YES, @"album"), @"never over an ad");
 }
 
 static void places(void) {
@@ -117,6 +120,6 @@ int main(void) {
         places();
         check([SGPlaceTime(134.9) isEqual:@"2:14"] && [SGPlaceTime(0) isEqual:@"0:00"] && [SGPlaceTime(3734) isEqual:@"1:02:14"], @"the time");
         printf("%d checks, %d failed\n", checks, failed);
-        return failed || checks != 39;
+        return failed || checks != 41;
     }
 }

@@ -32,12 +32,13 @@ const double SGAlbumPlaceLasts = 42 * 86400;   // six weeks
 
 @end
 
-BOOL SGTapIsStray(NSString *context, BOOL oneSong) {
-    return oneSong && context && ![context hasPrefix:@"spotify:internal:"] && ![context hasPrefix:@"spotify:search"];
+BOOL SGWasSettled(SGMoment *now, double settled) {
+    return now.playing && settled >= kSettled && now.duration - now.position > SGSongEnds;
 }
 
-BOOL SGTapEnds(SGMoment *now, double settled, NSString *context, BOOL oneSong) {
-    return SGTapIsStray(context, oneSong) && now.context && ![context isEqualToString:now.context] && now.playing && settled >= kSettled && now.duration - now.position > SGSongEnds;
+BOOL SGIsStrayTap(SGMoment *after, BOOL oneSong, NSString *feature) {
+    return oneSong && ![feature hasPrefix:@"search"] && ![after.context hasPrefix:@"spotify:search"]
+        && ![after.context hasPrefix:@"spotify:internal:"] && ![after.track hasPrefix:@"spotify:ad:"];
 }
 
 static NSString *keyOf(NSString *account, NSString *album) { return [NSString stringWithFormat:@"%@ %@", account, album]; }
