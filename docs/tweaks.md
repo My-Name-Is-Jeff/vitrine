@@ -956,7 +956,10 @@ Redesigned:
                   minimized as soon as the app turns, whatever the tab bar switches say, so the bar and the card take one
                   row. A scroll up does not open it there. A tap on its circle, another tab or the search field does, and the
                   next scroll down minimizes it again (made for iOS 26's bar; the capsule bar below iOS 26 was not checked on its side). Spotify's container is no
-                  UITabBarController, so UIKit's tabBarMinimizeBehavior and bottomAccessory cannot do it. The bars,
+                  UITabBarController, so UIKit's tabBarMinimizeBehavior and bottomAccessory cannot do it.
+                  (A minimized bar comes back when an iPad's window is widened past compact, SGRExpandInWideWindow. The capsule
+                  bar below iOS 26 asks on every pass which page is on screen and lights its tab, except under a finger, for a
+                  moment after a tap and while Create's menu is up: lightOpenTab in TabBarLegacy.x.) The bars,
                   their circles and the card move as one, on one spring of their own (SGRMotionBar, 0.26 s, no
                   overshoot; at once under Reduce Motion), from what is on screen, so a change turned back half way
                   carries on from there. Each glass tab carries its name for VoiceOver and the large content viewer, labels
