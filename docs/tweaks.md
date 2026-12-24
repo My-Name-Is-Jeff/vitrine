@@ -1362,7 +1362,8 @@ shown. `SGPrefsKeyIsInstallState` (Core/SGPrefs.h) is the one list of them, by p
 export, are kept as they are through an import, and are left out of the diagnostics (Diagnostics.x). A new
 key of that kind goes in that list. An import checks each value (App/About/ImportShape.m): one of the wrong type is
 skipped, since a hook that finds a list where its switch belongs crashes Spotify at launch. A new key that holds a
-list or a dictionary needs its shape in that file, or an import leaves it out.
+list or a dictionary needs its shape in that file, or an import leaves it out. A stored file name is
+checked with `SGIsFileName` (Core/SGFileName.h) before it is joined to its folder, so no import reaches outside it.
 
 A hook reads its switch when it runs (`SGEnabled`, `SGHidden`, `SGFlag` from Core/SGPrefs.h), so a
 change shows after Spotify restarts; the tab editor on the Navbar page is the exception and applies as soon as the bar lays

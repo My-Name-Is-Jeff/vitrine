@@ -144,6 +144,13 @@ int main(void) {
         CHECK(SGImportFits([rows stringByAppendingString:@".quick"], @[@"share"], nil));
         CHECK(SGImportFits(@"spotifyglass.redesign.player.menuRows.pages", @[@"track"], nil));
 
+        // A name joined to a folder stays in it.
+        NSString *edits = @"spotifyglass.localFiles.edits", *links = @"spotifyglass.localFiles.lrcLinks", *fonts = @"spotifyglass.font.files";
+        for (NSString *name in @[@"a.jpg", @"..a", @".a", @"a..b"])
+            CHECK(SGImportFits(edits, @{@"u": @{@"cover": name}}, nil) && SGImportFits(links, @{@"u": name}, nil) && SGImportFits(fonts, @[name], nil));
+        for (id name in @[@"../../x", @"..", @".", @"/", @"/a", @"a/", @"a/b", @"", @"..\0a", @1])
+            CHECK(!SGImportFits(edits, @{@"u": @{@"cover": name}}, nil) && !SGImportFits(links, @{@"u": name}, nil) && !SGImportFits(fonts, @[name], nil));
+
         for (NSString *key in @[flag, choice, counter, text]) [store removeObjectForKey:key];
         puts("prefs: ok");
     }

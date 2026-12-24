@@ -1,10 +1,12 @@
 #import "ImportShape.h"
+#import "Core/SGFileName.h"
 #import "Core/SGPrefs.h"
 
 // What a stored list or dictionary holds, by key: a list is written with its one item, a dictionary whose keys are free
-// (a UID, a track) with "*", and the leaves are kText, kNumber or kEither. A field not named here is let through, since
-// nothing reads it. A key that holds a list or a dictionary needs its line here, or an import leaves it out.
-static NSString *const kText = @"text", *const kNumber = @"number", *const kEither = @"either";
+// (a UID, a track) with "*", and the leaves are kText, kNumber, kEither or kFile (a name joined to a folder). A field
+// not named here is let through, since nothing reads it. A key that holds a list or a dictionary needs its line here, or
+// an import leaves it out.
+static NSString *const kText = @"text", *const kNumber = @"number", *const kEither = @"either", *const kFile = @"file";
 
 static NSDictionary<NSString *, id> *shapes(void) {
     static NSDictionary<NSString *, id> *shapes;
@@ -38,9 +40,10 @@ static NSDictionary<NSString *, id> *shapes(void) {
             @"spotifyglass.audioOutputPresets": @{@"*": kText},
             @"spotifyglass.gestures.zones": @{@"*": @[kNumber]},
             @"spotifyglass.taps": @[@{@"place": kText, @"double": kNumber, @"hold": kNumber}],
-            @"spotifyglass.localFiles.edits": @{@"*": @{@"title": kText, @"artist": kText, @"album": kText, @"cover": kText, @"number": kNumber}},
-            @"spotifyglass.localFiles.lrcLinks": @{@"*": kText},
-            @"spotifyglass.font.files": @[kText],
+            @"spotifyglass.localFiles.edits": @{@"*": @{@"title": kText, @"artist": kText, @"album": kText, @"cover": kFile, @"number": kNumber}},
+            @"spotifyglass.localFiles.lrcLinks": @{@"*": kFile},
+            @"spotifyglass.font.files": @[kFile],
+            @"spotifyglass.font.file": kFile,
             @"spotifyglass.speed.songs": @[@{@"id": kText, @"speed": kNumber, @"pitch": kNumber}],
             @"spotifyglass.redesign.lyricsTextOrder": @[kText],
             @"spotifyglass.redesign.lyricsLook": @{@"*": kNumber},
@@ -68,6 +71,7 @@ static BOOL fits(id value, id shape) {
     if (shape == kText) return text;
     if (shape == kNumber) return number;
     if (shape == kEither) return text || number;
+    if (shape == kFile) return SGIsFileName(value);
     if ([shape isKindOfClass:NSArray.class]) {
         if (![value isKindOfClass:NSArray.class]) return NO;
         for (id item in value) if (!fits(item, [shape firstObject])) return NO;

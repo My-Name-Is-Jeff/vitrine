@@ -3,6 +3,7 @@
 #import <os/lock.h>
 #import <stdatomic.h>
 #import "Core/SGCore.h"
+#import "Core/SGFileName.h"
 #import "LocalFiles.h"
 
 static NSString *const kLocalPrefix = @"spotify:local:";
@@ -121,7 +122,7 @@ NSString *SGLocalFileCoversDirectory(void) {
 
 NSString *SGLocalFileCoverPath(NSDictionary<NSString *, id> *edit) {
     NSString *name = edit[@"cover"];
-    return [name isKindOfClass:NSString.class] && name.length ? [SGLocalFileCoversDirectory() stringByAppendingPathComponent:name] : nil;
+    return SGIsFileName(name) ? [SGLocalFileCoversDirectory() stringByAppendingPathComponent:name] : nil;
 }
 
 static NSString *const kImagePrefix = @"spotify:localfileimage:";
@@ -144,7 +145,7 @@ NSString *SGLocalFileCoverInURL(NSString *url) {
     NSString *path = [url substringFromIndex:kImagePrefix.length].stringByRemovingPercentEncoding;
     NSString *directory = [SGLocalFileCoversDirectory() stringByAppendingString:@"/"];
     // Only a file of the covers' own, by its name alone, so no address reaches anything else.
-    if (![path hasPrefix:directory] || [path substringFromIndex:directory.length].pathComponents.count != 1) return nil;
+    if (![path hasPrefix:directory] || !SGIsFileName([path substringFromIndex:directory.length])) return nil;
     return path;
 }
 

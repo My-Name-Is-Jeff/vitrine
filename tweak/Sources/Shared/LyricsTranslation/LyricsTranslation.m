@@ -334,10 +334,11 @@ static NSString *speaker(const SGAIProvider *p) {
     return isOpenAI(p) ? serverHost() ?: @"The server" : p->name;
 }
 
-// A message for the log, which can be shared: without the host of the user's own server.
-static NSString *forLog(NSString *message) {
-    NSString *host = serverHost();
-    return host.length ? [message stringByReplacingOccurrencesOfString:host withString:@"the server"] : message;
+// How a request ended, for the log, which can be shared. Never the message on screen: that can hold the server's own
+// words, with a part of the key, an account or an address in them.
+static NSString *outcome(NSInteger status, NSError *error) {
+    return error ? [NSString stringWithFormat:@"status %ld, %@ %ld", (long)status, error.domain, (long)error.code]
+                 : [NSString stringWithFormat:@"status %ld", (long)status];
 }
 
 #pragma mark - the keys
@@ -757,6 +758,7 @@ static void machineAsk(const SGAIProvider *p, NSString *key, NSArray<NSString *>
         id root = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
         NSDictionary *reply = [root isKindOfClass:NSDictionary.class] ? root : nil;
         NSArray *got = status == 200 && !error && reply ? p->translated(reply) : nil;
+        if (got.count != chunk.count) SGLog(@"ai: %@ answered %lu lines for %lu, %@", p->tag, (unsigned long)got.count, (unsigned long)chunk.count, outcome(status, error));
         if (!got) {
             finished(machineProblem(p, reply, status, error));
             return;
@@ -806,7 +808,7 @@ static void machineSong(const SGAIProvider *p, NSString *key, NSArray<NSString *
             for (NSUInteger i = 0; i < texts.count; i++) [translations addObject:@""];
             for (NSUInteger i = 0; i < where.count; i++) translations[where[i].unsignedIntegerValue] = answers[i];
         }
-        SGLog(@"ai: %@ %lu lines into %@: %@", p->tag, (unsigned long)texts.count, target, translations ? @"translated" : problem);
+        SGLog(@"ai: %@ %lu lines into %@: %@", p->tag, (unsigned long)texts.count, target, translations ? @"translated" : @"not translated");
         dispatch_async(dispatch_get_main_queue(), ^{ done(translations, problem); });
     });
 }
@@ -827,7 +829,7 @@ static void machineSongs(const SGAIProvider *p, NSString *key, NSArray<NSString 
     NSArray<NSString *> *texts = [songs[trackKey] isKindOfClass:NSArray.class] ? songs[trackKey] : @[];
     machineSong(p, key, texts, languageTag, QOS_CLASS_UTILITY, ^(NSArray<NSString *> *translations, NSString *error) {
         if (!translations) {
-            SGLog(@"ai batch: %@ stopped after %lu of %lu songs: %@", p->tag, (unsigned long)results.count, (unsigned long)order.count, forLog(error));
+            SGLog(@"ai batch: %@ stopped after %lu of %lu songs", p->tag, (unsigned long)results.count, (unsigned long)order.count);
             done(results.count ? results : nil, error);
             return;
         }
@@ -894,7 +896,7 @@ void SGLyricsTranslateWithAI(NSString *trackID, NSArray<SGKaraokeLine *> *lines,
         id root = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
         NSString *problem = nil;
         NSArray *translations = SGAITranslationsIn(p->tag, root, status, error, texts.count, &problem);
-        SGLog(@"ai: %@ %@ lines into %@: %@", p->tag, @(texts.count), languageTag, translations ? @"translated" : forLog(problem));
+        SGLog(@"ai: %@ %@ lines into %@: %@", p->tag, @(texts.count), languageTag, translations ? @"translated" : outcome(status, error));
         dispatch_async(dispatch_get_main_queue(), ^{
             if (translations && trackID) {
                 NSMutableDictionary *kept = [[sg_done objectForKey:song] mutableCopy] ?: [NSMutableDictionary dictionary];
@@ -1430,7 +1432,7 @@ void SGLyricsTranslateBatchWithAI(NSDictionary<NSString *, NSArray<NSString *> *
             problem = [NSString stringWithFormat:@"%@ translated %lu of %lu songs", who, (unsigned long)answered, (unsigned long)songs.count];
         }
         
-        SGLog(@"ai batch: %@ answered %lu of %lu songs into %@: %@", p->tag, (unsigned long)answered, (unsigned long)songs.count, languageTag, forLog(problem) ?: @"ok");
+        SGLog(@"ai batch: %@ answered %lu of %lu songs into %@: %@", p->tag, (unsigned long)answered, (unsigned long)songs.count, languageTag, outcome(status, error));
         dispatch_async(dispatch_get_main_queue(), ^{
             done(results.count ? results : nil, problem);
         });

@@ -30,6 +30,7 @@
 #import <os/lock.h>
 #import <stdatomic.h>
 #import "Core/SGCore.h"
+#import "Core/SGFileName.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "AudioEffects.h"
 #import "AudioEffectsApply.h"
@@ -368,7 +369,7 @@ static NSString *libraryFile(SGDSPFileKind kind, NSString *nameKey, NSString *ef
         return nil;
     }
     NSString *path = [SGDSPLibraryDirectory(kind) stringByAppendingPathComponent:name.lastPathComponent];
-    if (![NSFileManager.defaultManager fileExistsAtPath:path]) {
+    if (!SGIsFileName(name.lastPathComponent) || ![NSFileManager.defaultManager fileExistsAtPath:path]) {
         setErrorLogged(effect, [NSString stringWithFormat:SGL(@"%@ is not in the library any more"), name], @"its file is not in the library any more");
         return nil;
     }

@@ -5,6 +5,7 @@
 #import <CoreText/CoreText.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import "Core/SGCore.h"
+#import "Core/SGFileName.h"
 #import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
 #import "Shared/Fonts/Fonts.h"
@@ -37,7 +38,7 @@ static void migrate(void) {
     NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
     NSString *file = [store stringForKey:SGKeyAppFontFile];
     if (!file.length) return;
-    NSString *family = familiesIn([fontFolder() URLByAppendingPathComponent:file.lastPathComponent]).firstObject;
+    NSString *family = SGIsFileName(file) ? familiesIn([fontFolder() URLByAppendingPathComponent:file]).firstObject : nil;
     if (family.length) {
         [store setObject:@[file] forKey:SGKeyAppFontFiles];
         [store setObject:family forKey:SGKeyAppFontName];
@@ -49,8 +50,8 @@ static NSArray<NSURL *> *storedFiles(void) {
     migrate();
     NSMutableArray<NSURL *> *urls = [NSMutableArray array];
     for (NSString *file in [NSUserDefaults.standardUserDefaults arrayForKey:SGKeyAppFontFiles]) {
-        if (![file isKindOfClass:NSString.class]) continue;
-        NSURL *url = [fontFolder() URLByAppendingPathComponent:file.lastPathComponent];
+        if (!SGIsFileName(file)) continue;
+        NSURL *url = [fontFolder() URLByAppendingPathComponent:file];
         if ([NSFileManager.defaultManager fileExistsAtPath:url.path]) [urls addObject:url];
     }
     return urls;

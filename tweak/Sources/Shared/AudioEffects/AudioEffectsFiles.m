@@ -5,6 +5,7 @@
 // Threading: any thread (the engine's queue reads the paths too); a library is made once.
 #import <os/lock.h>
 #import "Core/SGCore.h"
+#import "Core/SGFileName.h"
 #import "AudioEffects.h"
 #import "AudioEffectsApply.h"
 
@@ -156,7 +157,7 @@ NSString *SGDSPImportFile(SGDSPFileKind kind, NSURL *url, NSError **error) {
 }
 
 BOOL SGDSPDeleteFile(SGDSPFileKind kind, NSString *name) {
-    if (!name.length || ![name.lastPathComponent isEqualToString:name] || [name hasPrefix:@"."]) return NO;
+    if (!SGIsFileName(name) || [name hasPrefix:@"."]) return NO;
     NSString *path = [SGDSPLibraryDirectory(kind) stringByAppendingPathComponent:name];
     NSError *error = nil;
     if (![NSFileManager.defaultManager removeItemAtPath:path error:&error]) {

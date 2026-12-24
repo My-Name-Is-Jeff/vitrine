@@ -4,6 +4,7 @@
 // serial queue of its own and swapped whole under a lock, so a lookup never waits for it.
 #import <os/lock.h>
 #import "Core/SGCore.h"
+#import "Core/SGFileName.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "Headers/SPTPlayer.h"
 #import "LocalFiles.h"
@@ -119,7 +120,7 @@ static NSString *linkKey(NSString *track) {
 static NSString *linkedName(NSString *track) {
     NSString *key = linkKey(track);
     id name = key ? allLinks()[key] : nil;
-    return [name isKindOfClass:NSString.class] ? name : nil;
+    return SGIsFileName(name) ? name : nil;
 }
 
 // A local file's key is its bare URI, so this is linkedName for local files only.
@@ -713,7 +714,7 @@ NSString *SGImportLRC(NSURL *url, NSString *uri, NSError **error) {
 }
 
 BOOL SGDeleteImportedLRC(NSString *name) {
-    if (!name.length || name.pathComponents.count != 1) return NO;
+    if (!SGIsFileName(name)) return NO;
     NSError *error = nil;
     if (![NSFileManager.defaultManager removeItemAtPath:[directory() stringByAppendingPathComponent:name] error:&error]) {
         SGLog(@"lrc: an imported file not deleted: %@ %ld", error.domain, (long)error.code);
