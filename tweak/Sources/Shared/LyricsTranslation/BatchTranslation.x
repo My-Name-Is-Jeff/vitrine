@@ -435,6 +435,7 @@ void SGBatchTranslateURI(NSString *uri, SGBatchTranslationEngine engine, UIWindo
             void (^ended)(NSString *, NSString *) = ^(NSString *stopped, NSString *why) {
                 sg_translating = NO;
                 if (!completed) {
+                    [SGAlbumQueueNotice hideTitled:[NSString stringWithFormat:@"Translating %@", entityName]];
                     showBatchErrorAlert(stopped ?: why ?: @"Could not translate songs");
                     return;
                 }
