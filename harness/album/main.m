@@ -211,6 +211,12 @@ static NSString *trailingLabel(UIView *root) {
 
 #pragma mark - the page
 
+// Spotify's page names its album, which the line of `continue` asks for; without the word there is no URI.
+@interface SGRHarnessPage : UIViewController @end
+@implementation SGRHarnessPage
+- (NSURL *)URI { return [NSProcessInfo.processInfo.arguments containsObject:@"continue"] ? [NSURL URLWithString:@"spotify:album:0000000000000000000001"] : nil; }
+@end
+
 @interface SGRHarnessDelegate : UIResponder <UIApplicationDelegate>
 @property (nonatomic, strong) UIWindow *window;
 @property (nonatomic, strong) SGRMetaSource *meta;
@@ -232,7 +238,7 @@ static NSString *trailingLabel(UIView *root) {
     // `sideways`: the page as wide as a small phone on its side, with the app's landscape switch on.
     if ([NSProcessInfo.processInfo.arguments containsObject:@"sideways"]) W = 667;
 
-    UIViewController *root = [UIViewController new];
+    UIViewController *root = [SGRHarnessPage new];
     root.view.backgroundColor = [UIColor colorWithWhite:0.07 alpha:1];
     self.window.rootViewController = root;
 
