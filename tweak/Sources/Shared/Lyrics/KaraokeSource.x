@@ -384,6 +384,16 @@ void SGKaraokeAskAgain(NSString *trackID) {
     announce(trackID);
 }
 
+void SGKaraokeAskAllAgain(NSSet<NSString *> *but) {
+    // EeveeSpotify's answers to Spotify's own requests cannot be asked for from here, so their lines stay.
+    if (SGLyricsStandAsideForEevee()) return;
+    for (NSString *trackID in sg_lyrics.allKeys) {
+        // A walk under way has just been started over (SGLyricsDropKept), and its answer comes here by itself.
+        if ([but containsObject:trackID] || ([sg_looking containsObject:trackID] && SGLyricsFetching(trackID))) continue;
+        SGKaraokeAskAgain(trackID);
+    }
+}
+
 void SGKaraokeAskSpotifyForTiming(NSString *trackID) {
     dispatch_async(dispatch_get_main_queue(), ^{
         if (!trackID || [sg_requested containsObject:trackID]) return;
