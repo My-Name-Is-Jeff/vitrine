@@ -81,7 +81,8 @@ one() {
     name=$(echo "$script" | tr '/' '-')
     export HARNESS_BROKEN="$HARNESS_WORK/$name.broken" HARNESS_COMPILED="$HARNESS_WORK/$name.compiled"
     log="$HARNESS_WORK/$name.log"
-    # A home of its own, so what a check saves never reaches the one of whoever runs it.
+    # A home of its own, so the files a check saves never reach the one of whoever runs it. Settings are not moved: macOS
+    # keeps them by program name in the real home, so no two checks may build a program of one name.
     export CFFIXED_USER_HOME="$HARNESS_WORK/home/$name"
     mkdir -p "$CFFIXED_USER_HOME"
     case "$script" in *.py) with=python3 ;; *) with=sh ;; esac

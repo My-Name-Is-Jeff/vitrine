@@ -13,5 +13,5 @@ xcrun clang -fobjc-arc -O0 -g -Wall -target arm64-apple-ios17.0-macabi -isysroot
     -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" -isystem "$SDK/System/iOSSupport/usr/include" \
     -DCFAbsoluteTimeGetCurrent=HarnessNow -DCACurrentMediaTime=HarnessMediaTime -I"$SRC" -Ibuild \
     check.m "$SRC"/Shared/Player/DJArtworkIdentity.m "$SRC"/Core/SGViewTree.m "$SRC"/Core/SGLog.m \
-    -framework UIKit -framework CoreGraphics -framework QuartzCore -framework Foundation -o build/check
-build/check
+    -framework UIKit -framework CoreGraphics -framework QuartzCore -framework Foundation -o build/dj-artwork-check
+build/dj-artwork-check

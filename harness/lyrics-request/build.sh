@@ -23,10 +23,12 @@ xcrun clang -target arm64-apple-ios18.0-macabi -isysroot "$SDK" -iframework "$SD
     -framework CoreText -framework CoreGraphics -framework QuartzCore -framework NaturalLanguage -framework Accelerate \
     -o "$OUT/lyrics-request"
 
-# A home each: LyricsArtwork.x empties its folder in the caches. They mostly wait on the clock.
+# A home and a program name each: LyricsArtwork.x empties its folder in the caches, and settings are kept by name.
+# They mostly wait on the clock.
 for reader in line artwork inside; do
     mkdir "$OUT/home/$reader"
-    (CFFIXED_USER_HOME="$OUT/home/$reader" READER=$reader "$OUT/lyrics-request" >"$OUT/$reader.out" 2>"$OUT/$reader.log" || touch "$OUT/failed") &
+    cp "$OUT/lyrics-request" "$OUT/lyrics-request-$reader"
+    (CFFIXED_USER_HOME="$OUT/home/$reader" READER=$reader "$OUT/lyrics-request-$reader" >"$OUT/$reader.out" 2>"$OUT/$reader.log" || touch "$OUT/failed") &
 done
 wait
 cat "$OUT"/*.out
