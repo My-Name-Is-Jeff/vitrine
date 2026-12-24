@@ -327,10 +327,16 @@ connection. 2026-12-22:
 ## What is kept of a song (`SGSingCache.m`, `SGSingMasks.m`)
 
 A song sung before plays from what the model found in it, without the model. The checks `store`, `kept`, `kept-seek`,
-`kept-next`, `kept-48` and `kept-quiet` need no model; `settings.sh` runs `songs.m`, which checks when Sing.x wants one.
+`kept-next`, `kept-48`, `kept-quiet` and `kept-races` need no model; `settings.sh` runs `songs.m`, which checks when Sing.x wants one.
 
     build/sing store
     build/sing kept
+    build/sing save <separator-ane.mlmodelc> <song> <dir> && build/sing again <song> <dir>
+
+The last line is the voice model's own work through the app's code: the song sung from 0 to 16 s and from 12 to 34 s, kept,
+and played in a new process without the model against what the model's two runs played. On seven previews of MUSDB18 in a row
+(2026-12-23, Best quality): 27.3 dB from 4 to 31 s, 24.6 dB or more in every second but one, 20.6 dB in that one, where the kept part ended
+and the model went on, and the vocals 0 frames out of place throughout.
 
 What to keep was measured on 2026-12-23 on 50 songs' previews of 6.8 s and 2 whole songs of MUSDB18, with the Best quality
 model on the Mac. The numbers are medians, the song without its vocals against the true one and against what the model

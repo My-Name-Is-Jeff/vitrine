@@ -2048,6 +2048,77 @@ static void checkKeptQuiet(void) {
     SGSingCacheWait();
 }
 
+// What went wrong once when two threads met: seeks landing while the worker is on a window, faster than anyone seeks, and
+// all of it deleted while a song is written.
+static void checkKeptRaces(void) {
+    NSURL *folder = cacheFolder(@"races", 1LL << 40);
+    SGSingEngineStats stats;
+    double in;
+    Audio song = melody(14, kSGSingRate, 47);
+    @autoreleasepool {
+        Part part = {openSong(@"a", 1), 0, 0};
+        sing(song, 0, 10, bandSeparator(false), kSGSingRate, &part, 1, &stats, &in, nil);
+        SGSingEngine *engine = SGSingEngineCreate();
+        SGSingEngineSetLevel(engine, 0);
+        SGSingEngineSetOn(engine, true);
+        Source source = {song, 0};
+        static float left[1024], right[1024];
+        srand48(3);
+        int seeks = 0;
+        for (double until = now() + 12; now() < until; seeks++) {
+            source.pulled = frame(6 * drand48());
+            SGSingEngineFlush(engine);
+            // Enough sound for a window at once, so the worker is on it as the next seek comes.
+            for (int i = 0; i < 60; i++) {
+                SGSingEngineRender(engine, 1024, left, right, pullSource, &source);
+                if (!i) SGSingEngineSetSongs(engine, &(SGSingPlace){part.song, source.pulled / (double)kSGSingRate - SGSingEngineLead(engine), 1}, 1);
+            }
+            usleep((useconds_t)(8000 * drand48()));
+        }
+        double before = SGSingEngineReadStats(engine).fromCache;
+        source.pulled = 0;
+        SGSingEngineFlush(engine);
+        SGSingEngineRender(engine, 1024, left, right, pullSource, &source);
+        double end = now() + 5;
+        for (double due = now(); now() < end; due += 1024.0 / kSGSingRate) {
+            SGSingEngineSetSongs(engine, &(SGSingPlace){part.song, source.pulled / (double)kSGSingRate - SGSingEngineLead(engine), 1}, 1);
+            SGSingEngineRender(engine, 1024, left, right, pullSource, &source);
+            if (due > now()) usleep((useconds_t)((due - now()) * 1e6));
+        }
+        double after = SGSingEngineReadStats(engine).fromCache - before;
+        CHECK(after > 4, "%d seeks in 12 s, and then the song plays from what is kept (%.1f s)", seeks, after);
+        SGSingEngineDestroy(engine);
+    }
+    int back = 0;
+    for (int i = 0; i < 1000; i++) {
+        @autoreleasepool {
+            enum { kWriters = 8 };
+            NSMutableArray<SGSingSong *> *written = [NSMutableArray array];
+            for (int w = 0; w < kWriters; w++) [written addObject:openSong([NSString stringWithFormat:@"b%d", w], 1)];
+            atomic_bool deleted = false, *stop = &deleted;
+            dispatch_group_t group = dispatch_group_create();
+            for (SGSingSong *one in written) {
+                dispatch_group_async(group, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+                    int segment = [one addSegmentAt:0];
+                    for (int k = 0; k < 2000 && !atomic_load(stop); k++) {
+                        fillSong(one, segment, k, 1);
+                        [one flush];
+                    }
+                });
+            }
+            usleep((useconds_t)(300 + i % 60 * 20));
+            SGSingCacheDelete();
+            atomic_store(stop, true);
+            dispatch_group_wait(group, DISPATCH_TIME_FOREVER);
+        }
+        SGSingCacheWait();
+        back += cacheFiles(folder).count > 0;
+    }
+    CHECK(!back, "deleted 1000 times while eight songs are written: it came back %d times", back);
+    SGSingCacheDelete();
+    SGSingCacheWait();
+}
+
 // Kept at 44.1 kHz and played at 48, then the other way.
 static void checkKept48(void) {
     Audio song = melody(20, kSGSingRate, 41), fast = makeAudio(20 * kSGSingEngineRate48);
@@ -2087,11 +2158,94 @@ static void checkKept48(void) {
     }
 }
 
+// The voice model's own work kept in one run and played in the next: `save` sings the song from 0 to kSavedFirst with the
+// model and then on from kSavedThen, writing what played; `again` plays all of it in a new process without the model.
+static const double kSavedFirst = 16, kSavedThen = 12, kSavedEnd = 34;
+
+static SGSingSong *songIn(NSString *dir) {
+    SGSingCacheUse([[NSURL fileURLWithPath:dir] URLByAppendingPathComponent:@"cache"], 1LL << 40);
+    return openSong(@"song", 1);
+}
+
+static int runSave(NSString *modelPath, NSString *songPath, NSString *dir) {
+    MLModelConfiguration *configuration = [MLModelConfiguration new];
+    configuration.computeUnits = MLComputeUnitsCPUAndNeuralEngine;
+    MLModel *model = [MLModel modelWithContentsOfURL:[NSURL fileURLWithPath:modelPath] configuration:configuration error:nil];
+    SGSingSeparator *separator = [[SGSingSeparator alloc] initWithModel:model];
+    separator.identity = @"model";
+    Audio song = readAudio(songPath);
+    if (!model || song.frames < frame(kSavedEnd + 6)) return printf("FAILED no model, or a song under %.0f s\n", kSavedEnd + 6), 1;
+    float *silence = calloc(kSGSingWindowFrames, sizeof(float)), *none[2] = {malloc(kSGSingWindowFrames * sizeof(float)), malloc(kSGSingWindowFrames * sizeof(float))};
+    [separator separateLeft:silence right:silence vocalsLeft:none[0] vocalsRight:none[1] error:nil];
+    @autoreleasepool {
+        Part part = {songIn(dir), 0, 0.2};
+        SGSingEngineStats stats;
+        double in;
+        writeWAV(@"first.wav", sing(song, 0, kSavedFirst, separator, kSGSingRate, &part, 1, &stats, &in, nil));
+        printf("  info  the first run: %.1f s by the model at %.0f ms a window, the vocals gone at %.1f s\n", stats.fromModel, stats.averageMS, in);
+        writeWAV(@"then.wav", sing(song, kSavedThen, kSavedEnd - kSavedThen, separator, kSGSingRate, &part, 1, &stats, &in, nil));
+        CHECK(stats.fromCache > 3 && stats.fromModel > 12, "the second run, from %.0f s: %.1f s as kept, %.1f s by the model", kSavedThen, stats.fromCache, stats.fromModel);
+        printf("  info  %.1f s kept in %d stretches\n", part.song.savedSeconds, part.song.segmentCount);
+        [part.song flush];
+    }
+    SGSingCacheWait();
+    return sg_failures ? 1 : 0;
+}
+
+// How far `b` lies after `a` in frames, where the two are most alike within `most`, of what `mix` has lost in each: the vocals.
+static int lagOf(Audio mix, Audio a, Audio b, size_t from, size_t to, int most) {
+    double best = -INFINITY;
+    int lag = 0;
+    for (int d = -most; d <= most; d++) {
+        double sum = 0;
+        for (size_t i = from; i < to; i++) sum += (mix.left[i] - a.left[i]) * (mix.left[i + d] - b.left[i + d]);
+        if (sum > best) best = sum, lag = d;
+    }
+    return lag;
+}
+
+static int runAgain(NSString *songPath, NSString *dir) {
+    Audio song = readAudio(songPath), first = readAudio([dir stringByAppendingPathComponent:@"first.wav"]), then = readAudio([dir stringByAppendingPathComponent:@"then.wav"]);
+    // What the model's runs played, on the song's clock.
+    Audio model = makeAudio(frame(kSavedEnd));
+    size_t change = frame(15);
+    for (size_t i = 0; i < model.frames; i++) {
+        bool early = i < change;
+        size_t at = early ? i : i - frame(kSavedThen);
+        if (at >= (early ? first : then).frames) break;
+        model.left[i] = (early ? first : then).left[at], model.right[i] = (early ? first : then).right[at];
+    }
+    @autoreleasepool {
+        Part part = {songIn(dir), 0, -0.3};
+        SGSingEngineStats stats;
+        double in;
+        __block bool wanted = false;
+        CHECK(part.song.savedSeconds > 30, "read back in a new process: %.1f s", part.song.savedSeconds);
+        Audio out = sing(song, 0, kSavedEnd - 2, nil, kSGSingRate, &part, 1, &stats, &in, ^(SGSingEngine *engine, Source *source, double at) { wanted |= SGSingEngineWantsModel(engine); });
+        writeWAV(@"again.wav", out);
+        CHECK(!wanted, "%.1f s of it play without the model, which is not asked for; the vocals gone at %.1f s", stats.fromCache, in);
+        double whole = snr(model, out, frame(4), frame(31));
+        CHECK(whole > 25, "what plays is %.1f dB from what the model's runs played, the song itself %.1f dB", whole, snr(model, song, frame(4), frame(31)));
+        double worst = INFINITY, worstAt = 0;
+        int far = 0;
+        for (double at = 4; at < 31; at += 1) {
+            double here = snr(model, out, frame(at), frame(at + 1));
+            int lag = lagOf(song, model, out, frame(at), frame(at + 1), 200);
+            printf("  info  %2.0f s: %.1f dB, %+d frames\n", at, here, lag);
+            if (here < worst) worst = here, worstAt = at;
+            far = MAX(far, abs(lag));
+        }
+        CHECK(worst > 18, "the worst second is at %.0f s, %.1f dB", worstAt, worst);
+        CHECK(far <= 4, "the vocals taken out lie within %d frames of the model's", far);
+    }
+    return sg_failures ? 1 : 0;
+}
+
 static const struct { const char *name; void (*run)(void); } sg_modelless[] = {
     {"hold", checkHold}, {"cap", checkCap}, {"rate", checkRate}, {"starved", checkStarved}, {"boundary", checkBoundary},
     {"placing", checkSpatial}, {"front", checkFront}, {"instruments", checkInstruments}, {"stage", checkStage}, {"start", checkStarts}, {"break", checkBreak},
     {"behind", checkFallingBehind}, {"loading", checkFasterCopyLoading}, {"faults", checkNeuralFaults}, {"combined", checkCombined},
-    {"store", checkStore}, {"kept", checkKept}, {"kept-seek", checkKeptSeek}, {"kept-next", checkKeptNext}, {"kept-48", checkKept48}, {"kept-quiet", checkKeptQuiet},
+    {"store", checkStore}, {"kept", checkKept}, {"kept-seek", checkKeptSeek}, {"kept-next", checkKeptNext}, {"kept-48", checkKept48}, {"kept-quiet", checkKeptQuiet}, {"kept-races", checkKeptRaces},
 };
 enum { kModelless = sizeof sg_modelless / sizeof *sg_modelless };
 
@@ -2116,12 +2270,23 @@ int main(int argc, char **argv) {
             [NSFileManager.defaultManager createDirectoryAtPath:sg_outDir withIntermediateDirectories:YES attributes:nil error:nil];
             return runStems(@(argv[2]), @(argv[3]), argc < 6 || !strcmp(argv[5], "ane"));
         }
+        if (argc == 5 && !strcmp(argv[1], "save")) {
+            [NSFileManager.defaultManager removeItemAtPath:@(argv[4]) error:nil];
+            [NSFileManager.defaultManager createDirectoryAtPath:@(argv[4]) withIntermediateDirectories:YES attributes:nil error:nil];
+            sg_outDir = @(argv[4]);
+            return runSave(@(argv[2]), @(argv[3]), @(argv[4]));
+        }
+        if (argc == 4 && !strcmp(argv[1], "again")) {
+            sg_outDir = @(argv[3]);
+            return runAgain(@(argv[2]), @(argv[3]));
+        }
         if (argc > 4 && !strcmp(argv[1], "both")) return runCombined(@(argv[2]), @(argv[3]), @(argv[4]), argc < 6 || !strcmp(argv[5], "ane"));
         if (argc < 4 || (argc > 4 && strcmp(argv[4], "ane") && strcmp(argv[4], "cpu"))) {
             printf("usage: sing <separator-ane.mlmodelc> <voice> <out dir> [ane|cpu]   (with the Neural Engine copy beside the CPU's, the default, or the CPU's alone)\n"
                    "       sing spatial   (the checks without the model) | sing <one of them>   (sing names lists them)\n"
                    "       sing stems <separator-stems.mlmodelc> <song> <out dir> [ane|cpu]\n"
-                   "       sing both <separator-ane.mlmodelc> <separator-stems.mlmodelc> <folder of stems> [ane|cpu]\n");
+                   "       sing both <separator-ane.mlmodelc> <separator-stems.mlmodelc> <folder of stems> [ane|cpu]\n"
+                   "       sing save <separator-ane.mlmodelc> <song> <dir>, then sing again <song> <dir>   (kept, and played again)\n");
             return 2;
         }
         NSString *modelPath = @(argv[1]);
