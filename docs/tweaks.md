@@ -1473,7 +1473,7 @@ Redesigned:
                   artists the label RetrievalRowElementUI.Subtitle.Label and the badge an ExplicitBadge, and
                   AlbumRows.x reads those once a row has them). The title and the line under it are as close as in
                   a playlist (RowLines.x, artist pages too). At the accessibility text sizes the row's ⋯ is at the end of the row
-                  (SGRRowPlaceMore, artist pages too). With the Albums page's Play counts switch on (off until
+                  (SGRRowPlaceMore, artist and playlist pages too). With the Albums page's Play counts switch on (off until
                   switched on), that second line has how often the track was played on Spotify, before the artists where
                   they still show (AlbumCounts.m; the counts are from Shared/SpotifyMetadata/, asked for once per album
                   and launch, and matched to a row by the track's id, which ends the identifier of the row's ⋯). Under the tracks
