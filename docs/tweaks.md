@@ -1210,7 +1210,8 @@ Redesigned:
                   The player turns sideways with the phone onto a screen of its own (PlayerLandscape.x). That screen
                   is a separate window above Spotify's, and only it allows landscape, so Spotify's own windows stay
                   upright (unless Landscape app is on; see Kit/ above). The cover or its clip is on the leading side from edge to edge and fades into the field
-                  toward the controls (PlayerLandscapeCover.m, one gradient mask, no blur). Beside it are
+                  toward the controls (PlayerLandscapeCover.m, one gradient mask, no blur). In a right to
+                  left language ⋯ and + are on the left of the title, as upright. Beside it are
                   the title, the progress bar (PlayerScrubber.m), the controls and the volume, or the lyrics in their
                   place. It opens as the phone turns with the player open, or as the player opens on a phone already
                   on its side; not under a sheet, nor over Spotify's music video unless the lyrics are open, and on an
