@@ -2055,7 +2055,7 @@ static BOOL linesSeek(SGRKaraokeView *lyrics) {
         [self->_units[1] viewDidLayoutSubviews];
         UIView *row = add.superview;
         CGFloat inset = CGRectGetMaxX(onScreen(row)) - CGRectGetMidX(onScreen(more));
-        check(@"narrower", fabs(inset - 20) < 0.5, [NSString stringWithFormat:@"after one pass the ⋯ is %.1f from the end of the row, %.0f wide", inset, row.bounds.size.width]);
+        check(@"narrower", fabs(inset - 21) < 0.5, [NSString stringWithFormat:@"after one pass the ⋯ is %.1f from the end of the row, %.0f wide", inset, row.bounds.size.width]);
         NSLog(@"[harness] header checks: %lu of %lu right -- %@", (unsigned long)right, (unsigned long)checks, right == checks && checks == 16 ? @"PASS" : @"FAIL");
     });
 }

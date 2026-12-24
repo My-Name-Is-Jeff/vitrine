@@ -27,9 +27,9 @@ static const CGFloat kBarMiddle = 9;      // below the header row's top
 static const CGFloat kNameDrop = 6;       // the name moved down, clear of the bar
 static const CGFloat kTouchWidth = 160, kTouchHeight = 44;
 static const CGFloat kTouchFoot = 18;     // how far into the header row the touch reaches: to the name's text
-static const CGFloat kMoreTouch = 44, kMoreGlyph = 20;
-static const CGFloat kMoreInset = 20;    // from the row's end to the middle of the ⋯: its dots end where Spotify's add glyph did
-static const CGFloat kMoreRoom = 42;     // the two together: the add button's touch ends where that of the ⋯ starts
+static const CGFloat kMoreTouch = 44, kMoreGlyph = 24;
+static const CGFloat kMoreInset = 21;    // from the row's end to the middle of the ⋯: its dots end where Spotify's add glyph did
+static const CGFloat kMoreRoom = 45;     // up to the add button's touch, which ends 2 pt before that of the ⋯; 48 pt between their middles
 
 static __weak UIView *sg_header, *sg_info;
 static void (*sg_watchMenu)(UIView *);
@@ -131,7 +131,7 @@ static void placeGrabber(UIView *header) {
         SGLog(@"redesign player: the grabber in %@, the down arrow %@", NSStringFromClass(header.class), close ? @"under it" : @"not found");
     }
     bar.hidden = !closes;
-    bar.backgroundColor = SGRTertiary();
+    bar.backgroundColor = SGRSecondary();
     CGFloat width = header.bounds.size.width;
     bar.frame = CGRectMake(round((width - kBarWidth) / 2), kBarMiddle - kBarHeight / 2, kBarWidth, kBarHeight);
 
