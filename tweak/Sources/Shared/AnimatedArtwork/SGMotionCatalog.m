@@ -259,7 +259,14 @@ static NSString *tokenIn(NSData *script) {
     return nil;
 }
 
-// The script's name carries a hash that changes with every web player release, so the page names it.
+// After a 403 or a 429, or once Apple's page or script came with no token in it, the catalog is left alone this long:
+// each lookup meanwhile finds nothing at once and is not kept, so it is asked again once the pause is over. Without it
+// every skip sent a search to a catalog that had said to stop, or read the page and the script again.
+static const NSTimeInterval kCatalogPause = 600;
+static NSDate *sg_catalogPausedUntil;
+
+// The script's name carries a hash that changes with every web player release, so the page names it. A page or script lost
+// on the way is asked for again with the next lookup.
 static void readToken(void (^done)(NSString *token)) {
     NSURL *browse = [NSURL URLWithString:kBrowse];
     fetch(requestFor(browse), ^id(NSData *data) {
@@ -270,11 +277,13 @@ static void readToken(void (^done)(NSString *token)) {
     }, ^(NSURL *script, NSInteger status) {
         if (!script) {
             SGLog(@"motion: no web player script on the browse page (%ld)", (long)status);
+            if (status == 200) sg_catalogPausedUntil = [NSDate dateWithTimeIntervalSinceNow:kCatalogPause];
             done(nil);
             return;
         }
         fetch(requestFor(script), ^id(NSData *data) { return tokenIn(data); }, ^(NSString *token, NSInteger scriptStatus) {
             SGLog(@"motion: token %@ in %@", token ? @"found" : @"not found", script.lastPathComponent);
+            if (!token && scriptStatus == 200) sg_catalogPausedUntil = [NSDate dateWithTimeIntervalSinceNow:kCatalogPause];
             done(token);
         });
     });
@@ -303,12 +312,6 @@ static void forgetToken(NSString *token) {
 }
 
 #pragma mark - catalog
-
-// After a 403 or a 429 the catalog is left alone this long: each lookup meanwhile finds nothing at once and is
-// not kept, so it is asked again once the pause is over. Without it every skip sent a search to a catalog that
-// had said to stop.
-static const NSTimeInterval kCatalogPause = 600;
-static NSDate *sg_catalogPausedUntil;
 
 static NSString *escaped(NSString *value) {
     static NSCharacterSet *unreserved;
