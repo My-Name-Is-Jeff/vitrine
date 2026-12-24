@@ -23,6 +23,26 @@ PIECES['weak'] = [
     ('__weak P *w = self; go(^{ P *me = w; if (me) { me->_a = 1; } });', 0),
     ('P *item = other; P *x = item; x->_a = 3;', 0),
 ]
+# --- english
+PIECES['english'] = [
+    ('b.accessibilityLabel = @"Volume";', 1),
+    ('b.accessibilityLabel = SGL(@"Volume");', 0),
+    ('g.accessibilityLabel = g.largeContentTitle = up ? @"Lyrics" : @"Transcript";', 2),
+    ('SGShowNotice(self, @"Not an image", nil);', 1),
+    ('[UIMenu menuWithTitle:@"Lyrics Source" children:x];', 1),
+    ('[l setText:@"Hello there"];', 1),
+    ('l.text = @"Spotify";', 0),
+    ('l.text = @"Spotify %@";', 0),
+    ('l.text = @"%.0f kHz";', 0),
+    ('l.text = @"%ld kbps";', 0),
+    ('l.text = @"Apple Intelligence";', 0),
+    ('[N initWithName:@"A Thing" object:nil];', 0),
+    ('l.text = @"Open Spotify";', 1),
+    ('l.text = @"Spotify\'s options did not load";', 1),
+    ('l.title = @"%@"; #pragma "', 0),
+    ('row.title = @"Known";', 0),
+    ('row.accessibilityLabel = @"Known";', 1),
+]
 # --- end
 
 wrong = 0

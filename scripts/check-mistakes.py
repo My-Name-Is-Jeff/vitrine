@@ -105,6 +105,61 @@ def weak(source):
                 f'`if (!{name}) return;` before it, or read a property')
 
 
+# --- english
+SHOWN = re.compile(r'\.(?:accessibility(?:Label|Hint|Value)|largeContentTitle|title|subtitle|text|placeholder|message)\s*=(?!=)'
+                   r'|\b(?:(?:action|menu|command|alertController)WithTitle|contextualActionWithStyle:\s*\w+\s+title|message'
+                   r'|set(?:Title|Text|Message|Placeholder|LargeContentTitle|Accessibility(?:Label|Hint|Value))):'
+                   r'|\bUIAccessibilityCustomAction\s+alloc\]\s*initWithName:|\bSGShowNotice\(|\bUIAccessibilityPostNotification\([^,;]*,')
+# Names that are the same in every language.
+NAMES = re.compile(r'\b(?:Vitrine|Spotify|SponsorBlock|Liquid Glass|GraphicEQ|DJ|Apple (?:Music|Intelligence)|Karaoke|Genius|FLAC|ALAC'
+                   r'|k?Hz|kbps|dB|ms|min|[KMG]B)\b(?!\')')
+NO_TEXT = re.compile(r'(?:https?:|spotify:|_Tt|<)\S*|\w+\.\.\.|[a-z0-9_-]+(?:[._][A-Za-z0-9_-]+)*|\w+(?:\.\w+)+|_?[A-Z]+[a-z]\w*[A-Z]\w*'
+                     r'|(?:%[\d$.*+-]*l*[@a-zA-Z%]|[\W\d_]|\\u[0-9a-fA-F]{4}|\b[A-Za-z]{1,2}\b)*')
+
+
+def shown_literals(code, at):
+    """The strings that the value starting at `at` can be: its own, not those handed to a call in it."""
+    inside, opaque = [], 0
+    while at < len(code):
+        char = code[at]
+        if char == '"':
+            end = code.find('"', at + 1)
+            if end < 0:
+                return
+            if not opaque:
+                yield at + 1, end
+            at = end
+        elif char in '([{':
+            call = (char == '(' and re.search(r'\w\s*$', code[max(0, at - 40):at])
+                    or char == '[' and not re.match(r'\[\s*NSString\s+(?:localizedS|s)tringWithFormat:', code[at:at + 60]) or char == '{')
+            inside.append(bool(call))
+            opaque += bool(call)
+        elif char in ')]}':
+            if not inside:
+                return
+            opaque -= inside.pop()
+        elif not inside and (char == ';' or re.match(r'\s\w+:(?!:)', code[at:at + 40]) and not code[:at].rstrip().endswith('?')):
+            return
+        at += 1
+
+
+# Text of the settings pages: the kit translates it as it draws it, and check-languages.py holds it to a line in the tables.
+DRAWN_LATER = re.compile(r'\.(?:title|subtitle|message)\s*=')
+
+
+def english(source, translated):
+    """Text that is shown or spoken and does not go through SGL stays English in every language."""
+    seen = set()   # `a.accessibilityLabel = a.largeContentTitle = @"…"` is one text
+    for match in SHOWN.finditer(source.code):
+        later = DRAWN_LATER.match(match.group())
+        for start, end in shown_literals(source.code, match.end()):
+            text = source.text[start:end]
+            if not NO_TEXT.fullmatch(text) and not NO_TEXT.fullmatch(NAMES.sub('', text)) and not (later and text in translated) and start not in seen:
+                seen.add(start)
+                yield start, text[:40].strip(), (f'"{text}" is shown or spoken in English in every language: SGL(@"…") (Core/SGLanguage.h), '
+                                    'with a line in each table of Core/Languages/')
+
+
 def main():
     if len(sys.argv) not in (2, 3) or sys.argv[2:] not in ([], ['--fixed']):
         sys.exit(__doc__)
@@ -118,7 +173,10 @@ def main():
 
     sources = [Source(p, str(p.relative_to(root))) for p in sorted(root.rglob('*'))
                if p.suffix in ('.m', '.x', '.h', '.inc') and p.relative_to(root).parts[0] != 'Diagnostics' and p.parent.name != 'Languages']
-    found = [(rule.__name__, s, *case) for rule in (weak,) for s in sources for case in rule(s)]
+    table = (root / 'Core' / 'Languages' / 'de.m').read_text(encoding='utf-8')
+    translated = set(re.findall(r'^\s*"((?:[^"\\]|\\.)*)", "', table, re.M))
+    found = [('english', s, *case) for s in sources for case in english(s, translated)]
+    found += [(rule.__name__, s, *case) for rule in (weak,) for s in sources for case in rule(s)]
 
     errors, today = [], datetime.date.today().isoformat()
     for rule, source, at, case, message in found:
