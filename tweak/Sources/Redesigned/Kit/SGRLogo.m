@@ -60,9 +60,10 @@ static NSData *pixelsOf(CGImageRef picture) {
     return pixels;
 }
 
-static BOOL seeThrough(CGImageRef picture) {
-    if (!picture) return NO;
-    NSData *pixels = pixelsOf(picture);
+// Takes the image and not its CGImage, which goes with it.
+static BOOL seeThrough(UIImage *logo) {
+    if (!logo.CGImage) return NO;
+    NSData *pixels = pixelsOf(logo.CGImage);
     const uint8_t *bytes = pixels.bytes;
     for (NSUInteger i = 3; i < pixels.length; i += 4) if (bytes[i] <= kAlphaFloor) return YES;
     return NO;
@@ -75,7 +76,7 @@ void SGRLoadLogo(NSString *itemID, void (^done)(UIImage *logo)) {
         UIImage *logo = [UIImage imageWithContentsOfFile:url.path];
         // The white one is drawn just now, so it is decoded already. A picture with no background taken off has no shape
         // to draw: it would be a white block.
-        logo = white && logo && seeThrough(logo.CGImage) ? whitened(logo) : [logo imageByPreparingForDisplay];
+        logo = white && seeThrough(logo) ? whitened(logo) : [logo imageByPreparingForDisplay];
         dispatch_async(dispatch_get_main_queue(), ^{ done(logo); });
     });
 }
@@ -147,7 +148,7 @@ UIMenu *SGRLogoMenu(NSString *itemID, void (^changed)(void)) {
             changed();
         }];
         whiten.state = white ? UIMenuElementStateOn : UIMenuElementStateOff;
-        if (seeThrough([UIImage imageWithContentsOfFile:logoURL(itemID).path].CGImage)) [actions addObject:whiten];
+        if (seeThrough([UIImage imageWithContentsOfFile:logoURL(itemID).path])) [actions addObject:whiten];
         UIAction *remove = [UIAction actionWithTitle:@"Remove logo" image:[UIImage systemImageNamed:@"trash"] identifier:nil handler:^(UIAction *action) {
             SGRRemovePhoto(logoURL(itemID));
             setWhite(itemID, NO);
