@@ -105,6 +105,9 @@ static NSInteger sg_position;
 static CFTimeInterval sg_started;
 
 NSString *SGKaraokePlayingTrack(void) { return sg_track; }
+NSString *SGKaraokeTrackIn(SPTPlayerState *state) { return sg_track; }
+NSInteger SGLyricsDelayMs(void) { return [NSUserDefaults.standardUserDefaults integerForKey:SGKeyLyricsDelay]; }
+NSInteger SGLyricsTrackOffsetMs(NSString *trackID) { return 0; }
 NSArray<SGKaraokeLine *> *SGKaraokeLinesForTrack(NSString *trackID) { return sg_lines; }
 void SGKaraokeKeepLines(NSString *trackID, NSArray<SGKaraokeLine *> *lines) { sg_lines = lines; }
 void SGKaraokeRequestLyrics(NSString *trackID) {}
@@ -328,9 +331,11 @@ void SGRSetTabBarScrollSquish(CGFloat progress, BOOL animated) {}
 void SGRNowPlayingBarFollowTabBar(void) {}
 void SGRRefreshNowPlayingBar(void) {}
 
-// PlayerPhoto.m: no photo picked.
+// PlayerPhoto.m: no photo picked, and what the picker would run once one is.
 UIImage *SGRPlayerPhoto(void) { return nil; }
-void SGRPlayerPickPhoto(void (^done)(void)) {}
+BOOL SGRPlayerHasPhoto(void) { return NO; }
+void (^sgr_harnessPhotoPicked)(void);
+void SGRPlayerPickPhoto(void (^done)(void)) { sgr_harnessPhotoPicked = done; }
 // PlayerMenu.m: no system menu over the header in the harness.
 void SGRDJPlayerMenuWatch(UIView *button) {}
 // Shared/LyricsPiP.
@@ -343,6 +348,7 @@ NSArray<NSDictionary *> *SGArtistsOfTrack(id track) { return @[]; }
 // ControlHaptics.x.
 void SGScrubBegan(float position) {}
 void SGScrubMoved(float position) {}
+void SGScrubSetMarks(NSArray<NSNumber *> *marks) {}
 // AppLandscape.x: the harness' own window doesn't turn with the player.
 BOOL SGRAppTurns(void) { return NO; }
 void SGRAppPlaceUnderPlayer(void) {}
@@ -351,3 +357,5 @@ void SGRAppPlaceUnderPlayer(void) {}
 BOOL sgr_harnessStyled;
 BOOL SGRPlayerSkinShowing(void) { return sgr_harnessStyled && !SGRPlayerLyricsOpen(); }
 void SGRPlayerSkinUpdate(void) {}
+BOOL SGRPlayerSkinFits(void) { return YES; }
+void SGRPlayerSkinFollowStyle(void) {}

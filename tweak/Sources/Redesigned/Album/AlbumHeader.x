@@ -521,6 +521,7 @@ static void *kReadyContext = &kReadyContext;
 // under it until the first frame is decoded, and only then does the clip fade in: a fade started at once was
 // spent on a layer with nothing in it, and the clip cut in after it.
 - (void)showMotion:(NSURL *)file {
+    SGMotionHold(self, file);
     AVPlayerItem *item = [AVPlayerItem playerItemWithURL:file];
     _player = [AVQueuePlayer new];
     _player.muted = YES;
@@ -896,7 +897,7 @@ static CGFloat localFilesRoom(UIStackView *column, UIView *title, CGFloat under)
 static CGFloat showRoom(UIView *header, UIStackView *column, SGRHeaderInfo *info, CGFloat under) {
     info.pinnedTop = under;
     CGFloat width = header.bounds.size.width, now = column.layoutMarginsRelativeArrangement ? column.directionalLayoutMargins.top : 0;
-    CGFloat wanted = under + [info contentHeightForWidth:width] + SGRHeaderInfoBottom;
+    CGFloat wanted = under + [info contentHeightForWidth:SGRHeaderRoom(header).size.width] + SGRHeaderInfoBottom;
     if (fabs(header.bounds.size.height - wanted) <= 1) return now;
     // Asked of Auto Layout: the header on screen can still be the one from before the last change of the margin.
     CGFloat own = [column systemLayoutSizeFittingSize:CGSizeMake(width, UILayoutFittingCompressedSize.height)
@@ -1088,7 +1089,7 @@ static void growOutOfSight(UIView *header, NSTimeInterval wait) {
             return;
         }
         SGRHeaderInfo *info = objc_getAssociatedObject(header, &kInfoKey);
-        CGFloat more = setNoteRoom(header, column, [info aboutHeightForWidth:header.bounds.size.width]);
+        CGFloat more = setNoteRoom(header, column, [info aboutHeightForWidth:SGRHeaderRoom(header).size.width]);
         [page layoutIfNeeded];
         list.contentOffset = CGPointMake(list.contentOffset.x, list.contentOffset.y + more);
     });
@@ -1097,7 +1098,7 @@ static void growOutOfSight(UIView *header, NSTimeInterval wait) {
 static void applyNoteRoom(UIView *header, SGRHeaderInfo *info) {
     UIStackView *column = columnIn(header);
     if (!column) return;
-    CGFloat room = [info aboutHeightForWidth:header.bounds.size.width];
+    CGFloat room = [info aboutHeightForWidth:SGRHeaderRoom(header).size.width];
     // The rows do not move for the room, so what is under them tells whether the header has it yet.
     UIView *rows = column.arrangedSubviews.lastObject;
     CGFloat under = header.bounds.size.height - CGRectGetMaxY([rows convertRect:rows.bounds toView:header]);
@@ -1172,7 +1173,7 @@ static SGRHeaderInfo *applyInfo(UIView *header, UIView *page, NSString **artist,
     }
     BOOL sideways = SGRSideways(header);
     info.leading = sideways;
-    setFrame(info, sideways ? CGRectOffset(SGRSidewaysHeaderIn(header).text, 0, -aboveHeader(listAbove(header), page)) : header.bounds);
+    setFrame(info, sideways ? CGRectOffset(SGRHeaderRoom(header), 0, -aboveHeader(listAbove(header), page)) : SGRHeaderRoom(header));
     if (sideways) info.pinnedTop = 0;
 
     UIView *title = SGRFindByIdentifier(header, @"CreativeWorkPlatform.Components.UI.TitleRow", &kTitleKey);
@@ -1384,7 +1385,7 @@ static void applyHeader(UIView *header, UIView *page) {
     // rest is the tallest it has been, so the picture does not change size as the header loads or scrolls.
     CGFloat rest = MAX([objc_getAssociatedObject(header, &kHeaderHeightKey) doubleValue], header.bounds.size.height);
     objc_setAssociatedObject(header, &kHeaderHeightKey, @(rest), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    CGFloat bottom = rest - SGRHeaderInfoBottom - [info contentHeightForWidth:header.bounds.size.width] + SGRHeaderInfoTitleRise;
+    CGFloat bottom = rest - SGRHeaderInfoBottom - [info contentHeightForWidth:SGRHeaderRoom(header).size.width] + SGRHeaderInfoTitleRise;
     UIView *cover = SGRFindByIdentifier(header, @"CreativeWorkPlatform.Components.UI.ArtWorkElement.WithCoverArt", &kCoverKey);
     if (cover && SGRAlbumIsShow(page)) applyShowCover(header, cover, info, page, bottom);
     else if (cover) applyHero(header, cover, bottom);
@@ -1398,9 +1399,9 @@ static void applyHeader(UIView *header, UIView *page) {
         // Low enough to start where the name does: a taller one rises (SGRHeaderInfo), over the square cover.
         if (!hero.fullBleedUpright) info.titleImageMaxHeight = 36;
         __weak SGRHeaderInfo *weakInfo = info;
-        void (^show)(void) = ^{ SGRLoadLogo(albumID, ^(UIImage *logo) { [weakInfo showTitleImage:logo]; }); };
+        void (^show)(void) = ^{ SGRLoadLogo(albumID, ^(SGRLogo *logo) { SGRShowLogo(weakInfo, logo); }); };
         // A long press of the name or the logo, as on an artist's page.
-        info.titleMenu = ^UIMenu *{ return SGRLogoMenu(albumID, show); };
+        info.titleMenu = ^UIMenu *{ return SGRLogoMenu(albumID, weakInfo, show); };
         if (SGRHasLogo(albumID)) show();
     }
     __weak UIView *weakHeader = header, *weakPage = page;
@@ -1456,13 +1457,13 @@ static void applyPage(UIView *page) {
         UIView *owner = SGRAlbumPageOf(view);
         if (owner) applyHeader(view, owner);
     });
-    // A turn lays the page out before the header in it, and once Spotify observes the header its own pass goes unheard: the
-    // page gets one more.
-    static char kAskedKey;
-    BOOL behind = SGRSideways(header) != SGRSideways(page);
-    if (behind == (objc_getAssociatedObject(page, &kAskedKey) != nil)) return;
-    objc_setAssociatedObject(page, &kAskedKey, behind ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    if (!behind) return;
+    // A new width (a turn, an iPhone Duo opened) lays the page out before the header in it, and once Spotify observes the
+    // header its own pass goes unheard: the page gets one more.
+    static char kWidthKey;
+    NSNumber *was = objc_getAssociatedObject(page, &kWidthKey), *now = @(page.bounds.size.width);
+    if ([now isEqual:was]) return;
+    objc_setAssociatedObject(page, &kWidthKey, now, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (!was && header.bounds.size.width == page.bounds.size.width) return;
     __weak UIView *weakPage = page;
     dispatch_async(dispatch_get_main_queue(), ^{ [weakPage setNeedsLayout]; });
 }
