@@ -21,7 +21,7 @@
 static FakeState *sg_state;
 static NSString *sg_track;
 static NSArray<SGKaraokeLine *> *sg_lines;
-static NSInteger sg_position, sg_delay, sg_sought = -1, sg_seeks;
+static NSInteger sg_position, sg_delay, sg_sought = -1, sg_seeks, sg_forgotten;
 static id<SGPlayerStateObserver> sg_observer;
 static BOOL sg_on = YES;
 
@@ -36,8 +36,14 @@ SPTPlayerState *SGPlayerState(void) { return (SPTPlayerState *)sg_state; }
 void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer) { sg_observer = observer; }
 NSString *SGKaraokeTrackIn(SPTPlayerState *state) { return ((FakeState *)state).track; }
 NSArray<SGKaraokeLine *> *SGKaraokeLinesForTrack(NSString *track) { return [track isEqualToString:sg_track] ? sg_lines : nil; }
-NSInteger SGKaraokeDelayMs(void) { return sg_delay; }
-void SGKaraokeSeek(NSInteger ms) { sg_sought = ms; sg_seeks++; }
+NSInteger SGLyricsDelayMs(void) { return sg_delay; }
+NSInteger SGLyricsTrackOffsetMs(NSString *track) { return [track isEqualToString:@"c"] ? 4000 : 0; }
+void SGRSeekTapForget(void) { sg_forgotten++; }
+void SGKaraokeSeek(NSInteger ms) {
+    // A tap on the bar a moment before would take the song back to its place.
+    CHECK(sg_forgotten == ++sg_seeks);
+    sg_sought = ms;
+}
 void SGPlayFeedback(SGFeedback feedback) {}
 void SGScrubSetMarks(NSArray<NSNumber *> *marks) {}
 BOOL SGEnabled(NSString *key) { return sg_on; }
@@ -183,6 +189,12 @@ int main(void) {
         CHECK(SGRChorusAhead());
         SGRChorusJump();
         CHECK(sg_sought == 50000);
+        // A song with an offset of its own has it from its first report.
+        sg_track = @"c";
+        [sg_observer playerStateDidChange:SGPlayerState()];
+        CHECK(fabs(SGRChorusShares()[0].CGPointValue.x - 0.27) < 1e-6);
+        sg_track = @"b";
+        [sg_observer playerStateDidChange:SGPlayerState()];
         // Lines of a longer recording: what starts past this one's end is left out.
         sg_state.duration = 100;
         report(0);

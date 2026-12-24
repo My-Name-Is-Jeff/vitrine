@@ -1,3 +1,4 @@
+#import "Player.h"
 #import "PlayerChorus.h"
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
@@ -27,11 +28,14 @@ static BOOL justJumped(void) {
     return sg_jumpedIn && CACurrentMediaTime() - sg_jumpedAt < kCatchUp && [sg_jumpedIn isEqualToString:sg_track];
 }
 
+// SGKaraokeDelayMs, of the song reported.
+static NSInteger delay(void) { return SGLyricsDelayMs() + SGLyricsTrackOffsetMs(sg_track); }
+
 // As SGKaraokePositionMs, of the state reported and in the lyrics' time. The player's own state can still be the last
 // song's as a song's first report comes.
 static NSInteger position(void) {
     SPTPlayerState *state = SGPlayerState();
-    return (NSInteger)((state.isPaused ? state.positionAsOfTimestamp : state.position) * 1000) - SGKaraokeDelayMs();
+    return (NSInteger)((state.isPaused ? state.positionAsOfTimestamp : state.position) * 1000) - delay();
 }
 
 static NSInteger nextStart(void) {
@@ -76,12 +80,12 @@ void SGRChorusRead(void) {
     sg_track = SGKaraokeTrackIn(state);
     NSString *track = SGEnabled(SGRKeyPlayerChoruses) && sg_duration > 0 ? sg_track : nil;
     NSArray<NSValue *> *choruses = track ? SGLyricsChoruses(SGKaraokeLinesForTrack(track)) : nil;
-    NSInteger delay = choruses ? SGKaraokeDelayMs() : 0;
+    NSInteger later = choruses ? delay() : 0;
     NSMutableArray<NSValue *> *known = [NSMutableArray array], *shares = [NSMutableArray array];
     NSMutableArray<NSNumber *> *starts = [NSMutableArray array];
     for (NSValue *chorus in choruses) {
         NSRange range = chorus.rangeValue;
-        double start = ((double)range.location + delay) / 1000 / sg_duration, end = ((double)NSMaxRange(range) + delay) / 1000 / sg_duration;
+        double start = ((double)range.location + later) / 1000 / sg_duration, end = ((double)NSMaxRange(range) + later) / 1000 / sg_duration;
         if (start >= 1) continue;   // the lines of a longer recording
         start = MAX(0, start);
         [known addObject:chorus];
@@ -110,7 +114,8 @@ void SGRChorusJump(void) {
     sg_jumpedAt = CACurrentMediaTime();
     SGPlayFeedback(SGFeedbackSkip);
     // The lines show the lyrics' delay later than the song, so its sound is that much past them, as for a line tapped.
-    SGKaraokeSeek(start + SGKaraokeDelayMs());
+    SGRSeekTapForget();
+    SGKaraokeSeek(start + delay());
     look();
 }
 

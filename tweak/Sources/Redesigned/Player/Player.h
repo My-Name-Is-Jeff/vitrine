@@ -326,6 +326,8 @@ UIColor *SGRPlayerImageInk(UIImage *image);
 // over the thumb's travel (NAN while the slider has no width).
 BOOL SGRSeekTapLands(UIView *unit, UISlider *slider, CGPoint point);
 CGFloat SGRSeekShareAt(UISlider *slider, CGPoint point);
+// Another seek has the say from here: a tap on the bar just before it does not check, and repeat, its own.
+void SGRSeekTapForget(void);
 
 // The more button's menu opens as the system menu with the player's own items (PlayerMenu.m). Called from
 // PlayerHeader.x with Spotify's more button on every pass; watching it again changes nothing.

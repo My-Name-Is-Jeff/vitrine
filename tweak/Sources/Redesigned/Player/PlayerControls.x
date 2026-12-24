@@ -418,6 +418,11 @@ BOOL SGRSeekTapLands(UIView *unit, UISlider *slider, CGPoint point) {
     return YES;
 }
 
+void SGRSeekTapForget(void) {
+    sg_seekTarget = -1;
+    sg_seekHeldUntil = 0;
+}
+
 static BOOL seekHeld(void) {
     if (!sg_seekHeldUntil) return NO;
     NSInteger at = SGKaraokePositionMs();
@@ -546,10 +551,7 @@ static void watchSlider(UIView *host) {
 
 // A finger on the bar after a tap: its own seek has the say, so the tap's check lets go.
 - (BOOL)beginTrackingWithTouch:(UITouch *)touch withEvent:(UIEvent *)event {
-    if ((UISlider *)self == sg_seekSlider) {
-        sg_seekTarget = -1;
-        sg_seekHeldUntil = 0;
-    }
+    if ((UISlider *)self == sg_seekSlider) SGRSeekTapForget();
     return %orig;
 }
 

@@ -105,6 +105,9 @@ static NSInteger sg_position;
 static CFTimeInterval sg_started;
 
 NSString *SGKaraokePlayingTrack(void) { return sg_track; }
+NSString *SGKaraokeTrackIn(SPTPlayerState *state) { return sg_track; }
+NSInteger SGLyricsDelayMs(void) { return [NSUserDefaults.standardUserDefaults integerForKey:SGKeyLyricsDelay]; }
+NSInteger SGLyricsTrackOffsetMs(NSString *trackID) { return 0; }
 NSArray<SGKaraokeLine *> *SGKaraokeLinesForTrack(NSString *trackID) { return sg_lines; }
 void SGKaraokeKeepLines(NSString *trackID, NSArray<SGKaraokeLine *> *lines) { sg_lines = lines; }
 void SGKaraokeRequestLyrics(NSString *trackID) {}
