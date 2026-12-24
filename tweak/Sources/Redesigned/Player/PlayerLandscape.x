@@ -1001,6 +1001,17 @@ static void orientationChanged(void) {
 }
 %end
 
+// The ⋯ menu's Go to album. A phone's player closes for it; an iPad's and an open iPhone Duo's stays up beside the page, which
+// opened unseen under this screen. A page inside a sheet (Show Spotify Code) is shown with its sheet.
+%hook SPNavigationController
+- (void)pushViewController:(UIViewController *)page animated:(BOOL)animated {
+    %orig;
+    if (!sg_window || !spotifyTurns() || ((UIViewController *)self).presentingViewController) return;
+    sg_shut = YES;
+    SGRPlayerShowLandscape(NO);
+}
+%end
+
 %ctor {
     if (!SGRedesignedUI()) return;
     %init;
