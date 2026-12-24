@@ -503,9 +503,9 @@ static NSString *chosenEdition(NSString *artist, NSString *album) {
     return [name isKindOfClass:NSString.class] ? name : nil;
 }
 
-void SGMotionAlbumCover(NSString *artist, NSString *album, SGMotionShape shape, CGFloat pixels, BOOL ahead, void (^done)(NSURL *file)) {
+void SGMotionAlbumCover(NSString *uri, NSString *artist, NSString *album, SGMotionShape shape, CGFloat pixels, BOOL ahead, void (^done)(NSURL *file)) {
     if (!NSThread.isMainThread) {
-        dispatch_async(dispatch_get_main_queue(), ^{ SGMotionAlbumCover(artist, album, shape, pixels, ahead, done); });
+        dispatch_async(dispatch_get_main_queue(), ^{ SGMotionAlbumCover(uri, artist, album, shape, pixels, ahead, done); });
         return;
     }
     NSString *artistKey = SGMotionNameKey(artist), *albumKey = SGMotionNameKey(album);
@@ -527,7 +527,7 @@ void SGMotionAlbumCover(NSString *artist, NSString *album, SGMotionShape shape, 
                 if (video) break;
             }
             NSURL *master = video ? [NSURL URLWithString:video] : nil;
-            SGLog(@"motion: %@ by %@ has %@", album, artist, master ? @"an animated cover" : @"no animated cover");
+            SGLog(@"motion: %@ by %@ has %@", SGLogName(uri, album), SGLogName(uri, artist), master ? @"an animated cover" : @"no animated cover");
             if (!master) {
                 answer(nil, YES);
                 return;
@@ -545,7 +545,7 @@ void SGMotionSmallCover(NSString *artist, NSString *album, void (^done)(NSURL *f
         done(nil, YES);
         return;
     }
-    SGMotionAlbumCover(artist, album, SGMotionSquare, 1, NO, ^(NSURL *file) {
+    SGMotionAlbumCover(nil, artist, album, SGMotionSquare, 1, NO, ^(NSURL *file) {
         done(file, file || albumAnswer([NSString stringWithFormat:@"album\n%ld\n%@", (long)SGMotionSquare, key]));
     });
 }
