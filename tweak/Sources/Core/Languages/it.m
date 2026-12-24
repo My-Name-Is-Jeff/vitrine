@@ -1910,6 +1910,8 @@ const char *const SGLanguage_it[] = {
     "Time for a few Halloween songs.", "È il momento di qualche brano di Halloween.",
     "Christmas music", "Musica di Natale",
     "Halloween music", "Musica di Halloween",
+    "Start near the singing", "Inizia vicino al cantato",
+    "In the DJ's own sets, a song with a long intro starts a few seconds before the singing", "Nei set scelti dal DJ, un brano con un'intro lunga inizia qualche secondo prima del cantato",
     "Holiday music", "Musica delle feste",
     "The best of the year", "Il meglio dell’anno",
     "No holiday music", "Niente musica delle feste",
