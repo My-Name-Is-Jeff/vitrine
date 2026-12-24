@@ -7,6 +7,7 @@
 
 NSNotificationName const SGRChorusDidChangeNotification = @"spotifyglass.redesign.player.chorusesChanged";
 
+static NSString *sg_track;
 static NSArray<NSValue *> *sg_choruses;   // in milliseconds of the song (SGLyricsChoruses)
 static NSArray<NSValue *> *sg_shares;
 static double sg_duration;
@@ -23,11 +24,18 @@ NSArray<NSValue *> *SGRChorusShares(void) { return sg_shares; }
 BOOL SGRChorusAhead(void) { return sg_ahead; }
 
 static BOOL justJumped(void) {
-    return sg_jumpedIn && CACurrentMediaTime() - sg_jumpedAt < kCatchUp && [sg_jumpedIn isEqualToString:SGKaraokePlayingTrack()];
+    return sg_jumpedIn && CACurrentMediaTime() - sg_jumpedAt < kCatchUp && [sg_jumpedIn isEqualToString:sg_track];
+}
+
+// As SGKaraokePositionMs, of the state reported and in the lyrics' time. The player's own state can still be the last
+// song's as a song's first report comes.
+static NSInteger position(void) {
+    SPTPlayerState *state = SGPlayerState();
+    return (NSInteger)((state.isPaused ? state.positionAsOfTimestamp : state.position) * 1000) - SGKaraokeDelayMs();
 }
 
 static NSInteger nextStart(void) {
-    NSInteger at = SGKaraokePositionMs() - SGKaraokeDelayMs();
+    NSInteger at = position();
     if (justJumped()) at = MAX(at, sg_jumpedTo);
     return SGLyricsNextChorus(sg_choruses, at);
 }
@@ -57,14 +65,16 @@ static void look(void) {
     SPTPlayerState *state = SGPlayerState();
     if (!ahead || state.isPaused) return;
     double speed = state.playbackSpeed > 0 ? state.playbackSpeed : 1;
-    NSInteger wait = (NSInteger)sg_choruses.lastObject.rangeValue.location - kReachedMs - (SGKaraokePositionMs() - SGKaraokeDelayMs());
+    NSInteger wait = (NSInteger)sg_choruses.lastObject.rangeValue.location - kReachedMs - position();
     // A speed set by hand is not reported to anyone, so a long wait is looked at again on the way.
     lookIn(MIN(kLongestWait, MAX(0, wait) / 1000.0 / speed + 0.05));
 }
 
 void SGRChorusRead(void) {
-    sg_duration = SGPlayerState().duration;
-    NSString *track = SGEnabled(SGRKeyPlayerChoruses) && sg_duration > 0 ? SGKaraokePlayingTrack() : nil;
+    SPTPlayerState *state = SGPlayerState();
+    sg_duration = state.duration;
+    sg_track = SGKaraokeTrackIn(state);
+    NSString *track = SGEnabled(SGRKeyPlayerChoruses) && sg_duration > 0 ? sg_track : nil;
     NSArray<NSValue *> *choruses = track ? SGLyricsChoruses(SGKaraokeLinesForTrack(track)) : nil;
     NSInteger delay = choruses ? SGKaraokeDelayMs() : 0;
     NSMutableArray<NSValue *> *known = [NSMutableArray array], *shares = [NSMutableArray array];
@@ -95,7 +105,7 @@ void SGRChorusJump(void) {
         look();
         return;
     }
-    sg_jumpedIn = SGKaraokePlayingTrack();
+    sg_jumpedIn = sg_track;
     sg_jumpedTo = start;
     sg_jumpedAt = CACurrentMediaTime();
     SGPlayFeedback(SGFeedbackSkip);
@@ -117,7 +127,7 @@ void SGRChorusJump(void) {
     else if (sg_shares) look();
 }
 - (void)linesKept:(NSNotification *)note {
-    if ([note.object isEqual:SGKaraokePlayingTrack()]) SGRChorusRead();
+    if ([note.object isEqual:sg_track]) SGRChorusRead();
 }
 - (void)delayMoved {
     if (sg_shares) SGRChorusRead();

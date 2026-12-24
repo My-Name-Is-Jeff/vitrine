@@ -40,6 +40,7 @@ extern const CGFloat SGRChorusSoftEdge;   // how far a stretch fades in and out 
 - (void)placeAt:(CGPoint)middle like:(UILabel *)time;
 @property (nonatomic) UIEdgeInsets reach;   // how far past its text it is touched
 @property (nonatomic) BOOL fits;            // NO keeps it away where there is no room
+@property (nonatomic, weak) UIView *under;  // the stack that hands it the touches of the unit over it (PlayerChorusBar.x)
 @end
 
 // PlayerChorusBar.x: puts the button between the two times of Spotify's duration unit, beside a text of the width
