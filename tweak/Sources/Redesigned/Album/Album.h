@@ -51,8 +51,8 @@ void SGRAlbumShowNote(UIView *page);
 @class SGRHeaderInfo;
 void SGRAlbumOfferContinue(SGRHeaderInfo *info, NSString *albumURI);
 
-// AlbumSections.x. The sections under the tracks, one switch each, all dropped until switched off; the last
-// is every section none of the others names.
+// AlbumSections.x. The sections under the tracks, one switch each, all dropped until switched on (the key
+// stores the hiding, SGHiddenAtFirstRow); the last is every section none of the others names.
 #define SGRKeyAlbumHideMoreBy @"spotifyglass.redesign.album.hide.moreBy"
 #define SGRKeyAlbumHideVideos @"spotifyglass.redesign.album.hide.videos"
 #define SGRKeyAlbumHideConcerts @"spotifyglass.redesign.album.hide.concerts"
@@ -61,7 +61,7 @@ void SGRAlbumOfferContinue(SGRHeaderInfo *info, NSString *albumURI);
 #define SGRKeyAlbumHideOther @"spotifyglass.redesign.album.hide.other"
 
 // AlbumRows.x. A track row's artist line goes when it only repeats the album's artist, with the explicit badge
-// moved up beside the title where it fits; on until switched off (AlbumSettings.m).
+// moved up beside the title where it fits, until Artist under every track is switched on (AlbumSettings.m).
 #define SGRKeyAlbumHideTrackArtists @"spotifyglass.redesign.album.hide.trackArtists"
 // AlbumRows.x. Each track row's number at its leading edge, as the Music app has it; on until switched off
 // (AlbumSettings.m).
