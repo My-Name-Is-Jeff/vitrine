@@ -86,7 +86,7 @@ static void dropPrepared(void) {
 @property (nonatomic) BOOL replacesCover;
 @property (nonatomic, readonly) SGPortShader *shader;
 - (instancetype)initWithShader:(SGPortShader *)shader;
-- (void)makeWay;
+- (void)makeWayFor:(SGPortShader *)next;
 @end
 
 static char kViewKey, kSpotKey, kTopKey;
@@ -213,7 +213,7 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     NSString *key = [NSString stringWithFormat:@"%ld:%@", (long)_shader.spot, _shader.identifier];
     if ([failed containsObject:key]) { [self fail:message]; return; }
     [failed addObject:key];
-    SGLog(@"shader port: %@ failed once, trying again: %@", _shader.identifier, message);
+    SGLog(@"shader port: %@ failed once, trying again: %@", SGShaderPortLogName(_shader), SGShaderPortLogProblem(message));
     UIView *host = self.superview;
     [self stop];
     if (objc_getAssociatedObject(host, &kViewKey) == self)
@@ -225,11 +225,13 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
 
 // The player's field swaps between the Player and the Lyrics shader. The compiled one that makes way is kept for the
 // way back, without its surface, while the other one draws. Not with more than 16 MB of images.
-- (void)makeWay {
+- (void)makeWayFor:(SGPortShader *)next {
     _makesWay = YES;
     [self stop];
     [self removeFromSuperview];
-    if (!_renderer || _shader.problem || prepared[_shader.spot] || [_renderer rest] > 16 << 20) return;
+    // Another pick for the same spot, or the library was read again since: this one is not asked for anymore.
+    if (next.spot == _shader.spot || SGShaderPortPick(_shader.spot) != _shader) return;
+    if (!_renderer || _shader.problem || prepared[_shader.spot].shader == _shader || [_renderer rest] > 16 << 20) return;
     SGPortPreparation *job = [SGPortPreparation new];
     job.shader = _shader;
     job.renderer = _renderer;
@@ -842,7 +844,7 @@ void SGShaderPortAttach(UIView *host, SGShaderPortSpot spot, BOOL onTop) {
     if (pick.linePass != [host conformsToProtocol:@protocol(SGPortLyricsHost)]) pick = nil;
     SGShaderPortView *view = objc_getAssociatedObject(host, &kViewKey);
     if (view.shader != pick) {
-        if (pick && pick.spot != view.shader.spot) [view makeWay];
+        if (pick) [view makeWayFor:pick];
         else {
             [view stop];
             [view removeFromSuperview];
