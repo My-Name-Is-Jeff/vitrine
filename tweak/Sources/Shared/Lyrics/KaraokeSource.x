@@ -538,7 +538,8 @@ static NSString *sg_offsetTrack;
 static NSInteger sg_offsetMs;
 
 static NSInteger storedOffset(NSString *trackID) {
-    return [[NSUserDefaults.standardUserDefaults dictionaryForKey:SGKeyLyricsTrackOffsets][trackID] integerValue];
+    id ms = [NSUserDefaults.standardUserDefaults dictionaryForKey:SGKeyLyricsTrackOffsets][trackID];
+    return [ms isKindOfClass:NSNumber.class] ? [ms integerValue] : 0;
 }
 
 NSInteger SGLyricsTrackOffsetMs(NSString *trackID) {

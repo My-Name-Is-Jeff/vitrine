@@ -49,6 +49,7 @@ static NSArray<NSURL *> *storedFiles(void) {
     migrate();
     NSMutableArray<NSURL *> *urls = [NSMutableArray array];
     for (NSString *file in [NSUserDefaults.standardUserDefaults arrayForKey:SGKeyAppFontFiles]) {
+        if (![file isKindOfClass:NSString.class]) continue;
         NSURL *url = [fontFolder() URLByAppendingPathComponent:file.lastPathComponent];
         if ([NSFileManager.defaultManager fileExistsAtPath:url.path]) [urls addObject:url];
     }

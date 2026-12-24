@@ -14,10 +14,17 @@ static NSString *const kNavbarLayout = @"spotifyglass.navbar.layout";
 static NSString *const kNavbarStock = @"spotifyglass.navbar.stock";
 static NSString *const kNavbarSplit = @"spotifyglass.navbar.split";
 
-// Only property list types go in, so a corrupt read cannot be anything but an array of dictionaries.
+// A list with anything of another kind in it, from a settings file made by hand, counts as unset.
 static NSArray *listOfKind(NSString *key, Class kind) {
     NSArray *list = SGArray(key);
-    for (id item in list) if (![item isKindOfClass:kind]) return @[];
+    for (id item in list) {
+        if (![item isKindOfClass:kind]) return @[];
+        if (kind != NSDictionary.class) continue;
+        for (NSString *field in item) {
+            Class wanted = [field isEqualToString:SGNavbarHidden] ? NSNumber.class : NSString.class;
+            if (![item[field] isKindOfClass:wanted]) return @[];
+        }
+    }
     return list ?: @[];
 }
 

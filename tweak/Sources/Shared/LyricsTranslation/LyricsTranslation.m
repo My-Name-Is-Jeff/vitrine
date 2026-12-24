@@ -397,7 +397,7 @@ NSString *SGLyricsBatchPromptTemplate(void) {
 
 NSUInteger SGLyricsBatchSize(void) {
     NSNumber *val = [NSUserDefaults.standardUserDefaults objectForKey:SGKeyLyricsBatchSize];
-    if (!val) return 20;
+    if (![val isKindOfClass:NSNumber.class]) return 20;
     NSInteger n = val.integerValue;
     if (n == 0) return 0;
     if (n == 10 || n == 20 || n == 30 || n == 40 || n == 50) return (NSUInteger)n;

@@ -22,9 +22,16 @@ BOOL SGLocalFileIs(NSString *uri) {
 static NSDictionary<NSString *, NSDictionary *> *allEdits(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        id stored = [NSUserDefaults.standardUserDefaults dictionaryForKey:SGKeyLocalFileEdits];
+        NSMutableDictionary *stored = [[NSUserDefaults.standardUserDefaults dictionaryForKey:SGKeyLocalFileEdits] mutableCopy];
+        // An edit of another shape, from a settings file made by hand, is left out.
+        for (NSString *uri in stored.allKeys) {
+            NSDictionary *edit = stored[uri];
+            BOOL fits = [edit isKindOfClass:NSDictionary.class];
+            for (NSString *field in fits ? edit : nil) fits = fits && ([field isEqualToString:@"number"] || [edit[field] isKindOfClass:NSString.class]);
+            if (!fits) [stored removeObjectForKey:uri];
+        }
         os_unfair_lock_lock(&sg_lock);
-        sg_edits = [stored isKindOfClass:NSDictionary.class] ? stored : @{};
+        sg_edits = [stored copy] ?: @{};
         atomic_store_explicit(&sg_hasEdits, sg_edits.count > 0, memory_order_release);
         os_unfair_lock_unlock(&sg_lock);
     });
