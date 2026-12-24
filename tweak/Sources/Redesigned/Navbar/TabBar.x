@@ -632,6 +632,8 @@ static void logBarOnce(UITabBar *bar) {
 // stock bar's own subview, behind the glass, so it slides away with the bar when a page hides it; Spotify's
 // bar does not clip, or the glass bar would not have stood over the now playing bar before the room was made.
 @interface SGRBarFade : UIView
+// Between the sides of `page`, a view the bar is in, wherever the bar moves; `top` and `foot` in the bar's coordinates.
+- (void)fit:(UIView *)page from:(CGFloat)top to:(CGFloat)foot;
 @end
 
 @implementation SGRBarFade {
@@ -686,8 +688,6 @@ static void placeFade(UIView *stockBar, CGRect glass, BOOL minimized) {
     UIView *container = stockBar.superview.superview;
     CGRect page = container ? [stockBar convertRect:container.bounds fromView:container] : stockBar.bounds;
     CGFloat foot = MAX(CGRectGetMaxY(glass), CGRectGetMaxY(page));
-    CGRect frame = CGRectMake((stockBar.bounds.size.width - page.size.width) / 2, top, page.size.width, foot - top);
-    if (!CGRectEqualToRect(fade.frame, frame)) fade.frame = frame;
     if (fade.superview != stockBar || stockBar.subviews.firstObject != fade) [stockBar insertSubview:fade atIndex:0];
     [fade fit:container ?: stockBar from:top to:foot];
 }
@@ -1147,8 +1147,9 @@ static void syncBarCore(UIView *stockBar, NSArray<UIView *> *sources, UIView *ac
         });
     }
     // The now playing card takes its edges from the glass row (SGRTabBarGlassRow) or the minimized slot (SGRTabBarInlineSlot);
-    // it is told, after this pass, when the row or slot comes, goes or its sides move.
+    // it is told, after this pass, when the row or slot comes, goes or its sides move. In a regular width it is beside them.
     CGRect row = SGRTabBarGlassRow(bar.window);
+    if (CGRectIsNull(row)) row = SGRTabBarGlassBeside(bar.window);
     CGFloat slotHeight = SGRIsMinimizedCircleCompact() ? kCompactCircleSize : kApartItemWidth;
     CGRect slot = minimized ? SGRTabBarInlineSlot(bar.window, slotHeight) : CGRectNull;
     BOOL rowMoved = CGRectIsNull(row) != CGRectIsNull(sg_glassRow)
@@ -1843,6 +1844,18 @@ CGRect SGRTabBarGlassRow(UIView *host) {
         if (!CGRectIsNull(slot)) return CGRectUnion(slot, [bar.superview convertRect:systemSearchLead() toView:host]);
     }
     return platterEdges(stockBar, host);
+}
+
+CGRect SGRTabBarGlassBeside(UIView *host) {
+    UIView *stockBar = sg_stockBar;
+    if (SGRLegacyTabBarOn() || !host || !stockBar.window || stockBar.traitCollection.horizontalSizeClass != UIUserInterfaceSizeClassRegular) return CGRectNull;
+    CGRect glass = CGRectNull;
+    for (UIView *bar in @[objc_getAssociatedObject(stockBar, &kBarKey) ?: NSNull.null, objc_getAssociatedObject(stockBar, &kApartBarKey) ?: NSNull.null]) {
+        if (![bar isKindOfClass:UIView.class] || bar.hidden) continue;
+        UIView *platter = SGRTabBarPlatter(bar);
+        if (platter.bounds.size.width > 0) glass = CGRectUnion(glass, [host convertRect:platter.bounds fromView:platter]);
+    }
+    return glass;
 }
 
 #pragma mark - hooks
