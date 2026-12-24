@@ -24,6 +24,8 @@
                                 backup and signing, the welcome tour
     tweak/Sources/Diagnostics/  screen dumps, the tree server, the phone driver and the main thread hang sampler of FLEX builds
     extension/LiveActivity/     the Live Activity widget, a WidgetKit extension of its own
+    extension/SafariLinks/      the Safari extension that opens Spotify links in the app, in --safari-links builds only
+                                (docs/safari-links.md); build-safari-extension.sh builds it
     extension/AppGroups/        a dylib loaded by Spotify and its widget, Siri and notification extensions that moves
                                 Spotify's App Groups and its extension-credentials keychain group into groups the
                                 re-signed IPA has; without it the widget stays a placeholder and Siri asks to verify
@@ -32,9 +34,11 @@
                                 Spotify's extensions), install.sh (sign + install), find-ipa.sh (the IPA
                                 the Makefile builds from), record-trees.py, record-session.py,
                                 dump-log.sh, extract-flags.py, make-rhymes.py (Highlight rhymes' table, from the CMU
-                                Pronouncing Dictionary), check-layers.sh (the one-way imports between layers),
+                                Pronouncing Dictionary), check.sh (every check below but Clover's, and the C tests: `make
+                                check`), check-harnesses.sh (builds and runs harness/), check-layers.sh (the one-way imports between layers),
                                 check-traps.sh (the known traps of AGENTS.md a script can see), check-clover.py (what
-                                Clover looks up in the tweak is there; --clover builds only), check-languages.py
+                                Clover looks up in the tweak is there; --clover builds only), check-settings.py (each list
+                                or dictionary setting has its place in an export), check-languages.py
                                 (checks that the translation tables hold the same English lines), phone.py (the
                                 phone driver's client, see Diagnostics); tests/, C tests of plain C code that build
                                 without Theos or a Mac (scripts/tests/shim stands in for the Accelerate calls)
@@ -67,6 +71,9 @@ rename in the player or the lyrics can fail it. See [Clover](clover.md).
 
 `scripts/pipeline.sh <decrypted.ipa> --eevee-icons` adds EeveeSpotify's app icons, fetched during the build. See
 [EeveeSpotify's app icons](eevee-icons.md).
+
+`scripts/pipeline.sh <decrypted.ipa> --safari-links` adds a Safari extension that opens open.spotify.com links in the
+app, and the `vitrine:` scheme it does that with. See [Safari links](safari-links.md).
 
 ## Layers
 
@@ -291,7 +298,7 @@ Shared:
                   Saved lyrics (LyricsCache.m, always on): the lyrics the sources gave for a song are written to
                   Caches/Vitrine/Lyrics, one plist a track, so the song shows them after a relaunch and offline
                   with no source asked. Not saved: a source picked from Lyrics Source, the lines of an imported
-                  .lrc or .ttml file (which is asked first and wins over a saved file), a local file's lyrics, "no lyrics",
+                  .lrc or .ttml file (which is asked first and wins over a saved file), a local file's lyrics,
                   and lyrics found while a request failed or Spicy Lyrics refused the key, since a better source may only have been busy. Each
                   file records the sources order it was made under, the Prefer word-by-word timing switch and
                   whether Spicy Lyrics had its key. When any of these differs the file is ignored and the sources are asked, until a new answer
@@ -300,6 +307,11 @@ Shared:
                   translation language at once; the saved ones show until the sources answer. The 500 files read most recently are kept: each read sets the file's access date.
                   Saves and deletes run at QOS_CLASS_UTILITY. The Lyrics page's Saved lyrics row shows their count and
                   size and deletes them all; the count, the size and the pruning see the plists alone.
+                  That a song has no lyrics is saved too, for a week, in Lyrics/None (1000 songs, not in the row's count), when every
+                  source answered: none failed, sent an error status, refused a token or key, or answered in another form than its own
+                  (SGLyricsNoteRefusal), and the song's length was known. It holds for the same order and for the mod's version. Spotify is still asked for its
+                  own lyrics, and once it has them, an answer for which a source was left out in favor of Spotify's does not hold without them.
+                  Fetch lyrics again and the row's Delete forget it.
                   A change of the translation language or of Prefer word-by-word timing applies at once: the lyrics kept
                   in memory go, but for the ones the user picked, the song playing is asked for again, and any other
                   when it plays next. With EeveeSpotify answering the lyrics, the lines there are stay. The last
@@ -414,11 +426,13 @@ Shared:
                   spotifyglass.motion.editions, a dictionary from the artist's and the album's name (lowercased, the
                   edition left off) to the chosen edition's name, and it holds in either look; an edition the catalog
                   no longer lists falls back to the rule above. What the search found for an album is kept on disk for a
-                  week, so a relaunch skips the search. A new choice drops what was kept for that album, which is the
+                  week, so a relaunch skips the search (500 albums). So are the artists' logos, for 30 days, what Apple says of an album, and that there is
+                  no logo or no note, for a week each, in Caches/Vitrine/Catalog (SGCatalogStore.m, 20 MB, checked by harness/catalog/); only an
+                  answer of the catalog's own is kept. A new choice drops what was kept for that album, which is the
                   clip of the edition shown before. The list holds every edition with an animated cover, the one
                   shown by default too, so picking that one undoes a choice.
                   After a 403 or 429 the catalog is not asked for 10 minutes. The clips are kept as local files (SGMotionStore.m, a download that
-                  fails on the way tried once more) and are, on iOS 26, the lock screen's full-screen
+                  fails on the way tried once more; 200 MB, the ones used longest ago go first, never one that a view plays or the lock screen has, SGMotionHold) and are, on iOS 26, the lock screen's full-screen
                   artwork (LockScreenMotion.x). With Every song, a song with neither gets its cover over copies of it
                   blurred and swaying, a seamless 8 s 3:4 loop drawn on the CPU only when the lock screen asks for it
                   and kept per picture and its look (SGFluidClip.m), so a clip drawn from the placeholder Spotify hands
@@ -479,10 +493,12 @@ Shared:
                   (LocalCover.m) in the image fields of its metadata or, while the titles and artists agree, in the
                   system's now playing artwork, which the lock screen shows; the native look puts it into the front
                   cover's empty image view (Native/LocalFiles/LocalCover.x), the redesign's artwork bridge takes it
-                  as the picture of a local file whose metadata names none. A cover picked in Edit info wins.
+                  as the picture of a local file whose metadata names none. The covers used last are kept in memory, the playing song's always. A cover picked in Edit info wins.
                   The model and the LRC and TTML reading are checked on the Mac against harness/local-files/, the row and
                   the editor in the simulator against its sim/
-    Navigation/   the page transition fix (PageTransition.x), opening a spotify: link (Links.x), and either look's
+    Navigation/   the page transition fix (PageTransition.x), opening a spotify: link or a vitrine: one from the Safari
+                  extension (Links.x, harness/safari-links), the Safari links page (SafariLinks.m: the steps, and from
+                  iOS 26.2 On or Off and a way to Safari's settings), and either look's
                   Add a Tab sheet (AddTabSheet.m) with the icons a tab can wear, Encore's glyphs or SF Symbols
                   (TabIcons.m). The sheet runs in the simulator in harness/addtab/
                   Which of Spotify's own tabs a tab is comes from its label, looked up in Spotify's string tables, so
@@ -669,6 +685,10 @@ Shared:
                   0) is set; then what Lossless and AutoMix left to do is done
     ModelDownload/ files a feature runs on, downloaded by choice: the store that downloads, checks, keeps and removes
                   them (SGModelStore.m), and the card that shows it (SGModelPicker.m). Karaoke's voice models and Vitrine DJ's match files use it.
+                  iOS runs the requests (a background URLSession named after the app's own bundle id), all made at the start, as iOS puts off
+                  the ones made in the background, so a download goes on with Spotify suspended or closed by iOS; SGModelBackground.x puts handleEventsForBackgroundURLSession on Spotify's app
+                  delegate, takes the stores' sessions and passes every other one on, and the next launch picks the download up
+                  from downloading.plist in the store's folder. Under LiveContainer they stop with the app.
                   Checked by harness/sing/download and harness/stage-page
     Sing/         Karaoke (Sing in the code and its keys), a song's vocals turned down while it plays (Sing.h lists
                   its files): the voice model Voice model chooses (spotifyglass.sing.model, read live: Best quality,
@@ -774,7 +794,7 @@ Shared:
                   model as both copies with `ane`, as the CPU's alone with `cpu`), the download against its download/
                   (`update` for the old model kept until it, `dev` for the dev folder), the pages in the simulator against harness/stage-page/
     Haptics/      Vibrations (Haptics.h lists its files): a tap of UIKit's feedback generators for the player's and the now
-                  playing bar's controls, the scrubber's tenths and ends, the ends of the redesigned player's volume slider
+                  playing bar's controls, the scrubber's tenths, chorus starts and ends, the ends of the redesigned player's volume slider
                   (Redesigned/Player/PlayerVolume.m), the redesign's landscape player's play, previous, next and progress bar,
                   which carry no identifier of Spotify's and play their own (PlayerLandscape.x, PlayerScrubber.m), cover swipes, gestures and the lyrics page's tap to
                   seek, at the strength set for them (ControlHaptics.x, SGFeedback.m), with a light one as a
@@ -850,8 +870,15 @@ Shared:
                   it plays through PlayerState's observer and written to a text log in Application Support once it ran 30 s
                   or half the track (ListeningStats.x; the time between two reports of the player counts as at most the track
                   once through, as Spotify can be suspended while another device plays), Spotify's data export read in, either shape, loose or zipped, plays
-                  already there skipped (SGPlayLog.m), and a page of the top tracks, artists and albums of a week, a month,
-                  a year and all time (ListeningStatsPage.m). The plays are not in the settings backup, so the page's Export
+                  already there skipped one for one, so quick repeats of a song stay (SGPlayLog.m; merge's comment in SGPlayLog.h
+                  says what makes two plays the same), and a page of the top tracks, artists and albums of a week, a month,
+                  a year and all time (ListeningStatsPage.m). Over the tops of a period a chart shows which place its first five
+                  tracks, artists or albums had on the days before (SGPlacesChart.m), and a line of a top list has an arrow with
+                  the places gained or lost since the chart's first day, or New. A day's place is the one the page would have shown
+                  that day: SGStats.m adds up the period ending on each of the 7 to 13 days in one pass over the plays, off the main
+                  thread (100,000 plays in 0.1 to 0.2 s on a Mac), and the page keeps the result until a play comes in or ten minutes
+                  passed. With too little history to compare, a row says the day the chart starts. All time has no arrows.
+                  The plays are not in the settings backup, so the page's Export
                   listening history shares them as a Streaming_History_Audio file of Spotify's extended streaming history
                   shape, oldest first (SGExtendedHistoryJSON, built off the main thread; a play the recorder counted
                   under 30 s is marked vitrine_counted, or the import would drop it as a skip), which the import reads back and
@@ -1382,7 +1409,7 @@ shown. `SGPrefsKeyIsInstallState` (Core/SGPrefs.h) is the one list of them, by p
 export, are kept as they are through an import, and are left out of the diagnostics (Diagnostics.x). A new
 key of that kind goes in that list. An import checks each value (App/About/ImportShape.m): one of the wrong type is
 skipped, since a hook that finds a list where its switch belongs crashes Spotify at launch. A new key that holds a
-list or a dictionary needs its shape in that file, or an import leaves it out. A stored file name is
+list or a dictionary needs its shape in that file, or an import leaves it out: `scripts/check-settings.py` fails without it. A stored file name is
 checked with `SGIsFileName` (Core/SGFileName.h) before it is joined to its folder, so no import reaches outside it.
 
 A hook reads its switch when it runs (`SGEnabled`, `SGHidden`, `SGFlag` from Core/SGPrefs.h), so a
@@ -1515,7 +1542,7 @@ The code is in `Shared/VitrineDJ/`:
     never makes a radio.
 - **Where the lists come from:** a source's songs are at `context-resolve/v1/<uri>` on Spotify's server. On Repeat, Repeat Rewind,
   Discover Weekly, Release Radar, all of Mix and the 2026 playlists are found through section ids
-  (`playlist/v2/section/<id>`), which were read on one account. On an account where these ids do not work, daylist,
+  (`playlist/v2/section/<id>`). The lists are read again before the first set after 24 hours, and daylist when its part of the day is over: every three hours by the clock, as Spotify does not say when it changes. The section ids were read on one account. On an account where these ids do not work, daylist,
   Today's Top Hits, Mega Hit Mix, Your Top Songs, the most played songs and the radios remain. Your Top Songs is found by searching
   for that name, and so is Your All-Time Top Songs. Other people share copies of theirs, so only ids that start with `37i9dQZEVX` count.
 - **When a source fails:** the set comes from another one. A source that the server says does not exist, or that has under
@@ -1937,21 +1964,27 @@ Spotify's own through.
 build, release, install and flags take the one IPA in `ipa/`. With several there, name one: `make release
 IPA="ipa/Spotify 9.2.10.ipa"`.
 
-tweak/Makefile runs `scripts/check-layers.sh` (see Layers) and `scripts/check-traps.sh` before every build.
+tweak/Makefile runs the source checks (`scripts/check.sh sources`: check-layers.sh, see Layers, check-traps.sh,
+check-settings.py and check-languages.py) before every build. `make check` runs them and the C tests.
 check-traps.sh fails on the known traps of AGENTS.md that a script can see in the source, Diagnostics/ left
 out: an observer on the main queue for a notification other than a UIApplication…Notification, a repeating
 NSTimer with no tolerance set within 15 lines or a repeating dispatch timer with no leeway, alloc/init sent
-through objc_msgSend without a `void *(*)` cast and `CFBridgingRelease`, and a display link capped at 60 Hz. A
+through objc_msgSend without a `void *(*)` cast and `CFBridgingRelease`, a display link capped at 60 Hz, a
+controller presented without `SGPresentDark` earlier in the same function (the system's pickers and share sheet are left
+alone, and a controller that came in as an argument is its caller's to set), and an `SGLog` line that prints an `NSError`, or a file's
+name in Lossless, LocalFiles, Fonts or AudioEffects. Those last two do not read Shared/Sing yet. A
 line that is right as it is says why in a comment on the line before, in the form the message gives:
-`// posted on main: <who posts it>`, `// timer: exact (<why>)`, `// alloc: <why>` or
-`// display link: 60 Hz (<why>)`.
+`// posted on main: <who posts it>`, `// timer: exact (<why>)`, `// alloc: <why>`, `// display link: 60 Hz (<why>)`,
+`// appearance: <why not dark>` or `// logged: <why it is safe>`.
 
-On every pull request and push to main, .github/workflows/checks.yml runs both scripts,
-`scripts/check-languages.py` and every C test in scripts/tests/ on Linux: accent-presets.c checks the accent color constants in SGPrefs.h, dsp-filters.c holds the Graphic EQ,
+On every pull request and push to main, .github/workflows/checks.yml runs `make check` on Linux.
+Of the C tests in scripts/tests/, accent-presets.c checks the accent color constants in SGPrefs.h, dsp-filters.c holds the Graphic EQ,
 DDC and equalizer math of SGDSPFilters.m to what SGDSPFilters.h promises, with scripts/tests/shim standing in for
 Accelerate, and translation-language-codes.c checks SGTranslationCodes.h. A pull request is also built on a Mac
-as release.yml builds main, with an empty flag table in place of the one read from Spotify, and runs the
-Foundation test of SGLRU. release.yml, checks.yml and build-ipa.yml check out Theos at one pinned commit, bumped in all three on purpose.
+as release.yml builds main, with an empty flag table in place of the one read from Spotify, with the
+lock screen add-on, and runs the Foundation test of SGLRU. A job beside it runs `scripts/check-harnesses.sh --build-only`:
+a harness that no longer compiles or links fails the pull request, and one that builds and then fails is only named, since
+most are arm64 programs and the runner is an Intel Mac. `make check-harnesses` on a Mac fails for both. release.yml, checks.yml and build-ipa.yml check out Theos at one pinned commit, bumped in all three on purpose.
 
 ## Diagnostics
 
@@ -2038,7 +2071,7 @@ The main page (`modSettingsPage` in App/ModSettings.x) groups its rows under hea
 | Look | Redesigned UI, Appearance, Tab bar, App language |
 | Screens | Home, Search, Library, Albums, Artists (redesign); Home & Library (native look); Player, Lyrics and DJ (both) |
 | Sound | Karaoke, Stage, Audio effects, AutoMix, Vibrations |
-| Outside Spotify | Lock screen, Live Activity (iOS 17 and later), AirPods gestures |
+| Outside Spotify | Lock screen, Live Activity (iOS 17 and later), AirPods gestures, Safari links (only while its extension is in the app) |
 | Advanced | Premium, ads & privacy; API keys; Labs; All flags |
 | More | Listening stats, Mod |
 
@@ -2053,6 +2086,13 @@ now playing bar, and moves down with it, on its spring, as Apple Music style tak
 row (`SGPlayerBarMoved` in `Settings/SGPageStyle.h`, which the restart bar follows too). The list's bottom inset stays as
 it is with the bar expanded, or the end of the list would move under the scroll that minimized it. Under each result it shows the page and
 section of the setting. Close puts the page back where it was.
+
+On an iPad and an open iPhone Duo (regular width and height, which no phone has) every settings page is one column in the
+middle of the safe area, 672 pt wide at most (`SGFitPageColumn` in `Settings/SGPageStyle.m`; the page's added safe area
+holds the sides). There the search field and the restart bar stand in the middle of the column, or between the Duo's fold
+and the column's right edge, flat or bent, so neither lies across the fold (`SGPageBarSpan`). On a
+closed Duo, whose controls are down one side, they are as wide as the cards. `harness/settings-column`
+checks both at each size. A row that lays itself out uses the left and the right margin: the Duo's safe area has only a right side.
 
 A row whose page is mostly one setting shows it beside the chevron: the player's background and the lyrics' look (the
 redesign only), the lock screen's artwork (iOS 26 and later), On or Off for a feature, the language and the version.
@@ -2159,6 +2199,7 @@ light that the luminance ceiling for the player's text, 0.07 or 0.04 with Increa
 card and the player follow each step at once through SGRFluidSettingsDidChangeNotification, the last three by
 blurring the cover again off the main thread, and Animated and Visualizer's Fluid with them,
 Streaming quality (off by default, PlayerQuality.x: Low, Normal, High, Very High or Lossless between the two times, from `-[SPTPlaybackQuality bitrateLevelToString:]` of the player state; nothing for other values, on the AI DJ's player, or while Lossless files is on; harness/player-quality/),
+Show choruses (on by default, PlayerChorus.h lists its files: each chorus still ahead as a soft lighter stretch in the progress bar, and "Chorus" with two chevrons between the times, which goes to the next one and is gone once the last has begun; portrait, landscape, the AI DJ's player and the player styles; only for a song whose loaded lyrics name their parts, as Apple Music's TTML does (SGLyricsChoruses in Shared/Lyrics/LyricsChorus.m, kept with the lines as `c`), so nothing is asked for or guessed, and lyrics saved before this have none until they are fetched again; a light tap as the scrubber passes a chorus's start; the native look has none of it),
 and Mini player: Apple Music style (the tab bar's minimize on scroll), Device button (the now playing bar keeps
 Spotify's device button in that minimized row, off by default), the device button hidden on the full bar, and the
 like button hidden (Spotify's own flag ios-feature-nowplayingbar.add_button forced off),

@@ -76,7 +76,8 @@ static NSString *cellLabel(SGGestureAction action) {
     [super layoutSubviews];
     CGFloat height = self.bounds.size.height;
     CGFloat width = height * kPreviewRatio;
-    _frame.frame = CGRectMake((self.bounds.size.width - width) / 2, 0, width, height);
+    UIEdgeInsets sides = SGPageColumnSides(self);
+    _frame.frame = CGRectMake((self.bounds.size.width + sides.left - sides.right - width) / 2, 0, width, height);
 
     NSInteger columns, rows;
     SGGestureGrid(&columns, &rows);
@@ -158,6 +159,7 @@ static NSString *cellLabel(SGGestureAction action) {
     sheet.popoverPresentationController.sourceView = self.view.window;
     sheet.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(self.view.window.bounds), CGRectGetMidY(self.view.window.bounds), 0, 0);
     sheet.popoverPresentationController.permittedArrowDirections = 0;
+    SGPresentDark(sheet);
     [self presentViewController:sheet animated:YES completion:nil];
 }
 

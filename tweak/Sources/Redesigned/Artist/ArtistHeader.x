@@ -145,8 +145,8 @@ static NSString *trimmed(NSString *text) {
 static char kLogoNameKey, kPlayWatchKey, kLogoTokenKey;
 
 // The artist's own logo (Kit/SGRLogo.h) in place of the name, else Apple Music's logo for the artist, where Apple Music
-// has one. Asked once per name (a pick or a removal clears the memory); the catalog remembers Apple's
-// answer for the launch. Of the answers that come back only the newest is shown.
+// has one. Asked once per name (a pick or a removal clears the memory); the catalog keeps Apple's
+// answer. Of the answers that come back only the newest is shown.
 static NSString *artistIDOf(UIView *header);
 
 static void showLogo(SGRHeaderInfo *info, NSString *name, UIView *header) {
@@ -459,7 +459,7 @@ static void applyHeader(UIView *header, BOOL full) {
     });
     BOOL sideways = SGRSideways(container);
     info.leading = sideways;
-    setFrame(info, sideways ? SGRSidewaysHeaderIn(container).text : container.bounds);
+    setFrame(info, SGRHeaderRoom(container));
 
     UIView *title = SGRFindByIdentifier(header, @"Encore.AdaptiveTitle", &kTitleKey);
     UIView *listeners = SGRFindByIdentifier(header, @"Components.Header.UI.Metadata", &kMetaKey);
@@ -494,7 +494,7 @@ static void applyHeader(UIView *header, BOOL full) {
         rest = container.bounds.size.height;
         objc_setAssociatedObject(container, &kContainerHeightKey, @(rest), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    CGFloat bottom = rest - SGRHeaderInfoBottom - [info contentHeightForWidth:container.bounds.size.width] + SGRHeaderInfoTitleRise;
+    CGFloat bottom = rest - SGRHeaderInfoBottom - [info contentHeightForWidth:SGRHeaderRoom(container).size.width] + SGRHeaderInfoTitleRise;
     applyHero(container, artwork, bottom, SGRSidewaysCoverIn(container));
     // The cover beside the text goes with it.
     hero = objc_getAssociatedObject(container, &kHeroKey);
