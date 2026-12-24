@@ -959,9 +959,13 @@ static NSString *quoted(NSString *said) {
 
 #pragma mark - The listener's queue
 
+// Whether another one signed in since they asked, who is shown nothing of it.
+static BOOL gone(NSString *account) { return account != SGDJAccount() && ![account isEqualToString:SGDJAccount()]; }
+
 static void addToQueue(NSArray<NSString *> *songs, NSString *name, NSString *account) {
-    if (![account isEqualToString:SGDJAccount()]) { waitsNoMore(); return; }   // another one signed in since they asked
+    if (gone(account)) return;
     SGDJQueueSongs(songs, ^(NSUInteger added) {
+        if (gone(account)) return;
         SGLog(@"vitrine dj: %lu of %lu songs asked for are in the queue", (unsigned long)added, (unsigned long)songs.count);
         if (!added) { notice(@"Spotify did not answer"); return; }
         remember([SGDJKept()[@"recent"] ?: @[] arrayByAddingObjectsFromArray:[songs subarrayWithRange:NSMakeRange(0, added)]]);   // the DJ does not play them again soon
@@ -977,6 +981,7 @@ static void queueChoice(SGDJChoice *choice, NSString *without, NSString *said, N
     }, ^(NSArray<NSArray<NSString *> *> *lists) {
         BOOL named = choice.first || choice.heard == SGDJHeardAlbum;
         lookUp(named ? SGDJTurns(lists) : [shown(SGDJTurns(lists)) filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF != %@", playing]], without, YES, ^(NSArray<NSString *> *kept, NSDictionary *lengths) {
+            if (gone(account)) return;
             NSArray<NSString *> *songs = SGDJSongsToQueue(choice, kept ?: @[], SGDJKept()[@"recent"] ?: @[]);
             if (songs.count) addToQueue(songs, choice.name, account);
             else tell(filled(@"Nothing found for “%@”", said), SGL(@"Try an artist, a song, a mood or a genre."), @"exclamationmark.circle");
@@ -987,12 +992,14 @@ static void queueChoice(SGDJChoice *choice, NSString *without, NSString *said, N
 // "Queue something new", and "queue some songs", which leaves it to the DJ. The next source has the turn when one has no songs.
 static void queueKind(NSNumber *kind, NSString *without, NSUInteger failures, NSString *account) {
     findSources(^{
+        if (gone(account)) return;
         // Radios keep their first song for the DJ's own set.
         SGDJSource *source = failures >= kGiveUpAfter ? nil : SGDJNextSource([sSources filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(SGDJSource *one, NSDictionary *b) {
             return !one.unproven && one.kind != SGDJKindRadio && (!kind || one.kind == kind.integerValue);
         }]], sSet, sLast, weights(), chance);
         if (!source) { notice(@"Vitrine DJ found no songs. Try again."); return; }
         loadSongs(source, ^{
+            if (gone(account)) return;
             NSSet *out = [[NSSet setWithArray:SGDJKept()[@"recent"] ?: @[]] setByAddingObjectsFromSet:SGDJTasteNow().hidden ?: NSSet.set];
             NSArray<NSString *> *songs = SGDJPickSongs(source, out, SGDJQueuedMost, chance);
             if (source.tracks && !songs.count) source.spent = YES;
@@ -1008,6 +1015,12 @@ static void queueKind(NSNumber *kind, NSString *without, NSUInteger failures, NS
 static void queueUp(SGDJRequest *request, NSString *said) {
     sAlone = 0;
     NSString *account = SGDJAccount();
+    NSUInteger number = sStart;
+    if (request.again) {
+        NSString *song = SGURIString(SGPlayerState().track.URI);
+        if (song) addToQueue(@[song], SGPlayerState().track.trackTitle, account);
+        return;
+    }
     waiting(SGL(@"Finding songs"), quoted(said));
     if (request.playing) {
         SPTPlayerTrack *track = SGPlayerState().track;
@@ -1021,6 +1034,7 @@ static void queueUp(SGDJRequest *request, NSString *said) {
     void (^find)(NSString *) = ^(NSString *without) {
         if (request.kind || !request.words) { queueKind(request.kind, without, 0, account); return; }
         hear(request, ^(SGDJHearing *hearing) {
+            if (gone(account)) return;
             if (hearing) queueChoice(SGDJBestToQueue(hearing), without, said, account);
             else notice(@"Vitrine DJ found no songs. Try again.");
         });
@@ -1028,6 +1042,7 @@ static void queueUp(SGDJRequest *request, NSString *said) {
     void (^go)(void) = ^{
         if (!request.without) { find(nil); return; }
         SGSpotifySearch(@"artist", request.without, ^(NSData *answer) {
+            if (gone(account)) return;
             NSString *artist = SGDJArtistNamed(request.without, SGDJFoundIn(answer)).name;
             if (artist) find(artist);
             else tell(filled(@"No artist called “%@”", request.without), SGL(@"The DJ can leave out artists only."), @"exclamationmark.circle");
@@ -1036,9 +1051,11 @@ static void queueUp(SGDJRequest *request, NSString *said) {
     NSString *title = request.orTitle ?: request.title;
     if (!title) { go(); return; }
     SGSpotifySearch(@"artist,track,album,playlist", title, ^(NSData *answer) {
+        if (gone(account)) return;
         SGDJChoice *titled = SGDJTitled(title, SGDJFoundIn(answer));
         if (!titled) go();
-        else if (request.orTitle) SGVitrineDJStart(request.orTitle);   // the title of what is to play now
+        // The title of what is to play now, unless something newer was asked for.
+        else if (request.orTitle) { if (number == sStart) SGVitrineDJStart(request.orTitle); }
         else queueChoice(titled, nil, said, account);
     });
 }

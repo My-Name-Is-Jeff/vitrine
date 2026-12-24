@@ -14,6 +14,7 @@
 @property (nonatomic) BOOL artist;               // the words name an artist: "songs by Heart"
 @property (nonatomic) BOOL album;                // the words name an album: "the album Rumours"
 @property (nonatomic) BOOL queue;                // "queue Hello", "play Hello next": after what plays, which goes on
+@property (nonatomic) BOOL again;                // the song that plays, in the queue: "queue this song"
 @property (nonatomic, copy) NSString *orTitle;   // with "next" at its end, that can be a title's: "play thank u, next"
 @property (nonatomic) BOOL change;               // "more upbeat": goes with what was asked before
 @property (nonatomic, strong) NSNumber *kind;    // the listener asked for one of the DJ's own kinds (SGDJKind): "something new"

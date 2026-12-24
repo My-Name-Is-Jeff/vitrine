@@ -559,10 +559,13 @@ int main(int argc, const char **argv) {
         CHECK([SGDJRead(@"jazz with no lyrics").words isEqualToString:@"jazz instrumental"] && !SGDJRead(@"jazz without words").without, "no lyrics is not an artist");
 
         // "Queue Hello" was read as "play Hello", which cut off the song that played.
-        for (NSString *ask in @[@"Queue Hello", @"queue up Hello", @"please queue Hello", @"can you queue Hello, please", @"I want to queue Hello", @"add Hello to the queue", @"put Hello in my queue please", @"Add Hello to queue", @"add Hello to the end of the queue", @"play Hello after this song", @"play Hello next"])
+        for (NSString *ask in @[@"Queue Hello", @"queue up Hello", @"please queue Hello", @"can you queue Hello, please", @"I want to queue Hello", @"add Hello to the queue", @"put Hello in my queue please", @"Add Hello to queue", @"add Hello to the end of the queue", @"play Hello after this song", @"play Hello next", @"add Hello next", @"add Hello to the queue next", @"Can you add Hello to the queue, thanks", @"queue Hello next", @"queue Hello after this song"])
             CHECK(SGDJRead(ask).queue && [SGDJRead(ask).words isEqualToString:@"Hello"], "\"%s\" puts Hello in the queue: %s", ask.UTF8String, SGDJRead(ask).words.UTF8String);
         for (NSString *ask in @[@"play Hello", @"Hello", @"queue", @"put on Hello", @"Add It Up", @"music for a queue", @"play next", @"play the next song"]) CHECK(!SGDJRead(ask).queue, "\"%s\" is no request for the queue", ask.UTF8String);
         CHECK([SGDJRead(@"play thank u, next").orTitle isEqualToString:@"thank u, next"] && !SGDJRead(@"thank u, next").queue && !SGDJRead(@"queue Hello").orTitle, "\"next\" at the end may belong to a title");
+        CHECK([SGDJRead(@"queue thank u, next").title isEqualToString:@"thank u, next"] && !SGDJRead(@"queue thank u, next").orTitle, "and is looked for as one when it is queued");
+        for (NSString *ask in @[@"queue this song", @"add this to my queue", @"queue this again"]) CHECK(SGDJRead(ask).queue && SGDJRead(ask).again, "\"%s\" is about the song that plays", ask.UTF8String);
+        CHECK(!SGDJRead(@"queue this is america").again && !SGDJRead(@"play this song").again, "a title that begins so is not");
         for (NSString *any in @[@"queue some songs", @"play some music", @"queue something"]) CHECK(!SGDJRead(any).words && !SGDJRead(any).title && !SGDJRead(any).kind, "\"%s\" leaves it to the DJ", any.UTF8String);
         CHECK(!SGDJRead(@"queue songs but no Drake").words && SGDJRead(@"queue songs but no Drake").without, "but no Drake counts there too");
         CHECK([SGDJRead(@"queue Ain't No Sunshine").title isEqualToString:@"Ain't No Sunshine"], "a title keeps its words behind \"queue\"");

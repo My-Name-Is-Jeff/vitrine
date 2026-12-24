@@ -136,20 +136,25 @@ static NSString *after(NSString *pattern, NSString *text) {
 
 #define TALK @"hey|dj|ok(?:ay)?|please|(?:can|could|will|would) you|i(?:'d| would) (?:like|love)(?: to)?|i (?:want|wanna|need)(?: to)?|let'?s"
 
+// What can stand behind what is to be queued.
+#define THEN @"(?:,? (?:next|please|thanks|thank you|for me|now|after (?:this|that)(?: (?:song|one|track))?))"
+
 SGDJRequest *SGDJRead(NSString *text) {
     SGDJRequest *request = [SGDJRequest new];
     text = [text stringByReplacingOccurrencesOfString:@"’" withString:@"'"];
     text = [text stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@" \t\n.,!?\""]];
-    NSString *queued = after(@"^(?:(?:" TALK @"),? )*(?:queue(?: up)?|add|put) (.+?) (?:to|in|into|on|at) (?:the (?:end|back|bottom|top|front|start) of )?(?:(?:the|my|your) )?queue(?:,? (?:please|for me|now))?$", text)
-        ?: after(@"^(?:(?:" TALK @"),? )*queue(?: up)? (.+)$", text) ?: after(@"^(?:(?:" TALK @"),? )*(?:play|put on) (.+?),? after (?:this|that)(?: (?:song|one|track))?(?:,? please)?$", text);
+    NSString *queued = after(@"^(?:(?:" TALK @"),? )*(?:queue(?: up)?|add|put) (.+?) (?:to|in|into|on|at) (?:the (?:end|back|bottom|top|front|start) of )?(?:(?:the|my|your) )?queue" THEN @"*$", text)
+        ?: after(@"^(?:(?:" TALK @"),? )*queue(?: up)? (.+)$", text) ?: after(@"^(?:(?:" TALK @"),? )*(?:play|put on|add) (.+? after (?:this|that)(?: (?:song|one|track))?" THEN @"*)$", text)
+        ?: after(@"^(?:(?:" TALK @"),? )*add (.+? next" THEN @"*)$", text);
     NSString *next = queued ? nil : after(@"^(?:(?:" TALK @"),? )*(?:play|put on) (?!(?:the|what'?s) next)(.+? next)(?:,? please)?$", text);
     if (next) {
         request.orTitle = next;
         queued = after(@"^(.+?),? next$", next);
     }
     request.queue = queued != nil;
-    if (queued) text = queued;
-    NSString *whole = text;
+    NSString *whole = queued ?: text;   // "queue thank u, next" ends as a title does
+    if (queued) text = after(@"^(.+?)" THEN @"+$", queued) ?: queued;
+    if (queued && after(@"^(?:this|that)(?: (?:song|one|track))?(?: again)?$", text)) { request.again = YES; return request; }
     for (NSString *rest; (rest = after(@"^(?:hey |ok(?:ay)? )?(?:dj|please|(?:can|could|will|would) you|i(?:'d| would) (?:like|love)(?: to)?|i (?:want|wanna|need)(?: to)?|let'?s|hear|listen to|"
                                        @"give me|get me|play(?: me)?|put on|throw on|start|switch to|change (?:it )?to|make it|how about|what about)(?:,|\\b)\\s+", text)); ) text = rest;
     text = after(@"^(.+?),? (?:please|for me|now)$", text) ?: text;
