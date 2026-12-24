@@ -186,6 +186,7 @@ static int sPrompts;
 @end
 @implementation SGSponsorBlockAPI
 + (void)forgetCachedSegments {}
++ (void)savedSegmentsForEpisode:(NSString *)e categories:(NSArray *)c completion:(void (^)(NSArray<SGSponsorBlockSegment *> *))done { done(@[]); }
 + (void)fetchSegmentsForEpisode:(NSString *)e categories:(NSArray *)c actionTypes:(NSArray *)a completion:(void (^)(NSArray<SGSponsorBlockSegment *> *, NSError *))done {
     SGSponsorBlockSegment *ad = [SGSponsorBlockSegment new];
     ad.start = 480;
