@@ -1,0 +1,4 @@
+# The mistakes scripts/check-mistakes.py looks for that were in the sources when each rule came (2026-12-24): the rule, the file, and what
+# it finds there. They are to be fixed. This list only gets shorter: take an entry off with its fix, and add none.
+# scripts/check-change.py fails for a change after which a rule has more of them.
+

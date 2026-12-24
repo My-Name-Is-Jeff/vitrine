@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+"""Fails when a change adds one of the mistakes that were made here more than once (AGENTS.md, "Rules and what enforces them").
+
+    scripts/check-mistakes.py tweak/Sources
+    scripts/check-mistakes.py tweak/Sources --fixed     # takes what is fixed off the list of known cases
+
+The cases that were there when a rule came are in scripts/known-mistakes.txt, one line for each rule and file. That list
+only gets shorter: a case that is not in it fails, and so does an entry whose case is gone, or it would let a new one in. What must break a rule says so at the end of its line, once a maintainer has agreed, and fails again after the date:
+    // allowed <rule> until 2027-03-01: <why>, <who agreed>
+
+Diagnostics/ is left out, as in check-traps.sh: its code runs only in builds made for debugging.
+"""
+import collections
+import datetime
+import pathlib
+import re
+import sys
+
+TOKEN = re.compile(r'//[^\n]*|/\*.*?\*/|"(?:[^"\\\n]|\\.)*"|\'(?:[^\'\\\n]|\\.)*\'', re.S)
+ALLOWED = re.compile(r'//\s*allowed (\w+) until (\d{4}-\d\d-\d\d): \S.*, \S')
+
+
+class Source:
+    """A file as it is (text), and with its comments and the insides of its strings blanked (code), place for place."""
+
+    def __init__(self, path, name):
+        self.name, self.text = name, path.read_text(encoding='utf-8', errors='replace')
+        self.lines = self.text.split('\n')
+        self.code = TOKEN.sub(self.blank, self.text)
+
+    @staticmethod
+    def blank(match):
+        token = match.group()
+        if token[0] == '/':
+            return re.sub(r'[^\n]', ' ', token)
+        return token[0] + ' ' * (len(token) - 2) + token[-1]
+
+    def line(self, at):
+        return self.code.count('\n', 0, at) + 1
+
+    def comment_above(self, line):
+        """The comment lines right above a line, as one text."""
+        above = []
+        while line > 1 and self.lines[line - 2].lstrip().startswith('//'):
+            above.insert(0, self.lines[line - 2].strip(' \t/'))
+            line -= 1
+        return ' '.join(above)
+
+    def rest_of_block(self, at):
+        """The code from `at` to the end of the block it is in."""
+        depth = 0
+        for match in re.finditer(r'[{}]', self.code[at:]):
+            depth += 1 if match.group() == '{' else -1
+            if depth < 0:
+                return self.code[at:at + match.start()]
+        return self.code[at:]
+
+
+# --- weak
+def conditions(code):
+    """What stands in the brackets of each `if` and `while`."""
+    for match in re.finditer(r'\b(?:if|while)\s*\(', code):
+        depth, at = 1, match.end()
+        while depth and at < len(code):
+            depth += {'(': 1, ')': -1}.get(code[at], 0)
+            at += 1
+        yield code[match.end():at]
+
+
+def weak(source):
+    """A weak pointer handed to a strong one may be nil, and an ivar read through nil crashes (a message to nil does not).
+    Not seen: a test that does not cover the read, as in `if (me) [me go]; me->_x`, and a weak property of another file."""
+    code = source.code
+    names = [(name, 0) for name in re.findall(r'@property\s*\([^)]*\bweak\b[^)]*\)[^;]*?(\w+)\s*;', code)]
+    names += [('_' + name, 0) for name, _ in names]
+    if not names and '__weak' not in code:
+        return
+    for match in re.finditer(r'__weak\b([^;{}]*)', code):
+        # Without what is in brackets, each name stands before a "=", a comma or the end.
+        plain, inner = match.group(1), None
+        while plain != inner:
+            plain, inner = re.sub(r'\([^()]*\)|\[[^][]*\]|<[^<>]*>', ' ', plain), plain
+        # One with a value is a local, unless it is static, and is known from there to the end of its function.
+        local = '=' in plain and not re.search(r'\bstatic\s*$', code[max(0, match.start() - 20):match.start()])
+        names += [(name, match.start() if local else 0) for name in re.findall(r'(\w+)\s*(?==|,|$)', re.sub(r'=[^,]*', '=', plain))]
+    for match in re.finditer(r'(?<![\w.>])(\w+)\s*=\s*(?:\([^()]*\)\s*)?(?:self(?:->|\.))?(\w+)\s*;', code):
+        name, held = match.groups()
+        function = code.rfind('\n}', 0, match.start())
+        known = {n for n, at in names if not at or function < at < match.start()}
+        if held not in known or name in known:
+            continue
+        block = source.rest_of_block(match.end())
+        read = re.search(rf'(?<![\w.>]){name}\s*->', block)
+        if not read:
+            continue
+        before = block[:read.start()]
+        tested = (rf'!\s*{name}\b|(?<![\w.>]){name}(?:\.\w+)*\s*(?:&&|\|\||\?|==|!=)'
+                  rf'|(?:&&|\|\||\b(?:if|while)\s*\()\s*{name}(?:\.\w+)*\s*\)')
+        # `now = [page entry]; if (!now) return;` is a test too: a message to nil answers nil.
+        through = [m for m in re.findall(rf'(\w+)\s*=\s*\[{name}\s', before) if re.search(rf'!\s*{m}\b', before)]
+        asked = any(f'[{name} ' in condition for condition in conditions(before))
+        if not re.search(tested, before) and not through and not asked:
+            yield match.end() + read.start(), name, (
+                f'`{name}` was weak and may be nil here, and reading an ivar of nil crashes: '
+                f'`if (!{name}) return;` before it, or read a property')
+
+
+def main():
+    if len(sys.argv) not in (2, 3) or sys.argv[2:] not in ([], ['--fixed']):
+        sys.exit(__doc__)
+    root = pathlib.Path(sys.argv[1])
+    listed = pathlib.Path(__file__).parent / 'known-mistakes.txt'
+    known = collections.defaultdict(collections.Counter)
+    for line in listed.read_text(encoding='utf-8').splitlines():
+        if line and not line.startswith('#'):
+            rule, name, cases = line.split(' ', 2)
+            known[rule, name].update(cases.split(' | '))
+
+    sources = [Source(p, str(p.relative_to(root))) for p in sorted(root.rglob('*'))
+               if p.suffix in ('.m', '.x', '.h', '.inc') and p.relative_to(root).parts[0] != 'Diagnostics' and p.parent.name != 'Languages']
+    found = [(rule.__name__, s, *case) for rule in (weak,) for s in sources for case in rule(s)]
+
+    errors, today = [], datetime.date.today().isoformat()
+    for rule, source, at, case, message in found:
+        line = source.line(at)
+        allowed = ALLOWED.search(source.lines[line - 1])
+        if allowed and allowed.group(1) == rule and allowed.group(2) >= today:
+            continue
+        if allowed and allowed.group(1) == rule:
+            message = f'allowed until {allowed.group(2)}, which has passed. {message}'
+        elif known[rule, source.name][case] > 0:
+            known[rule, source.name][case] -= 1
+            continue
+        errors.append(f'{source.name}:{line}: {message}')
+    gone = {key: +cases for key, cases in known.items() if +cases}
+    if gone and sys.argv[2:]:
+        kept = []
+        for line in listed.read_text(encoding='utf-8').splitlines():
+            if line and not line.startswith('#'):
+                rule, name, cases = line.split(' ', 2)
+                left = collections.Counter(cases.split(' | ')) - gone.get((rule, name), collections.Counter())
+                if not left:
+                    continue
+                line = f'{rule} {name} {" | ".join(left.elements())}'
+            kept.append(line)
+        listed.write_text('\n'.join(kept) + '\n', encoding='utf-8')
+    elif gone:
+        errors += [f'fixed, and still in the list of known cases: {rule} {name} {" | ".join(cases.elements())}'
+                   for (rule, name), cases in gone.items()]
+        errors.append('scripts/check-mistakes.py tweak/Sources --fixed takes them off')
+    if errors:
+        sys.exit('\n'.join(f'check-mistakes: {error}' for error in errors))
+    print(f'check-mistakes: {len(sources)} files, {len(found)} known cases, none new')
+
+
+if __name__ == '__main__':
+    main()

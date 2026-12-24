@@ -12,7 +12,9 @@ sh scripts/check-layers.sh tweak/Sources || status=1
 sh scripts/check-traps.sh tweak/Sources || status=1
 python3 scripts/check-settings.py tweak/Sources || status=1
 python3 scripts/check-languages.py tweak/Sources || status=1
+python3 scripts/check-mistakes.py tweak/Sources || status=1
 [ "$1" = sources ] && exit $status
+python3 scripts/tests/check-mistakes-test.py && echo "tests: scripts/tests/check-mistakes-test.py passed" || status=1
 python3 harness/lossless/anchor.py --selftest || status=1
 
 out=$(mktemp -d "${TMPDIR:-/tmp}/vitrine-check.XXXXXX") || exit 1
