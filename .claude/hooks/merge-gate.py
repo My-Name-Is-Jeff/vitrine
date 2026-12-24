@@ -1,18 +1,21 @@
 #!/usr/bin/env python3
 """Claude Code asks this before it runs a gh command (.claude/settings.json). It stops one that merges a pull request of
-Vitrine while scripts/merge-gate.sh refuses. Whatever it cannot read for certain goes through: it guards against a
-habit, not against someone who wants to get past it.
+Vitrine while scripts/merge-gate.sh refuses. Whatever it cannot read for certain goes through, and so does a merge
+tried again after TRIES refusals: it guards against a habit, not against a decision.
 
 The command is only read, never run or expanded by a shell."""
+import hashlib
 import json
 import os
 import re
 import signal
 import subprocess
 import sys
+import tempfile
 
 REPO = 'my-name-is-jeff/vitrine'
 SECONDS = 20   # for GitHub's answers together, well under the timeout in settings.json, after which a merge would go through
+TRIES = 2     # refusals of a merge in one session, for one reason, before the next try goes through
 GATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'scripts', 'merge-gate.sh')
 BEFORE_A_COMMAND = {'if', 'then', 'elif', 'else', 'while', 'until', 'do', '!', '{'}
 WRAPPERS = {'time', 'command', 'exec', 'env', 'nohup', 'nice', 'timeout'}
@@ -201,6 +204,20 @@ def merges(command, directory):
                 yield '' if '$' in pull else pull
 
 
+def refusals(session, pulls, reason):
+    """How often this merge was refused, this time included. Counted in a file, as each call is a process of its own; the
+    count starts again once a try went through, and with another reason, such as a newer failed run."""
+    name = hashlib.sha256(json.dumps([session, sorted(set(pulls)), reason]).encode()).hexdigest()[:24]
+    path = os.path.join(tempfile.gettempdir(), 'vitrine-merge-gate-' + name)
+    with open(path, 'a+') as f:
+        f.write('.')
+        f.seek(0)
+        count = len(f.read())
+    if count > TRIES:
+        os.remove(path)
+    return count
+
+
 def main():
     call = json.load(sys.stdin)
     command = call.get('tool_input', {}).get('command', '')
@@ -219,7 +236,14 @@ def main():
     except subprocess.TimeoutExpired:
         os.killpg(gate.pid, signal.SIGKILL)   # the gh it waits for too
         refused = f'merge-gate: GitHub did not answer in {SECONDS} s, so this merge waits. Everything but the merge can go on.'
-    if refused:
+    if not refused:
+        return
+    count = refusals(call.get('session_id'), pulls, refused)
+    if count > TRIES:
+        json.dump({'systemMessage': f'Merge let through on try {count}, against this: {refused}'}, sys.stdout)
+    else:
+        refused += (f' This was try {count}. Try {TRIES + 1} goes through: use it only once you have read the failed run and know that '
+                    'this merge neither caused the failure nor hides it, and tell the user why.')
         json.dump({'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny',
                                           'permissionDecisionReason': refused}}, sys.stdout)
 

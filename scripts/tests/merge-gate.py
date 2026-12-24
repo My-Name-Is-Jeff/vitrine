@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The merge guard: .claude/hooks/merge-gate.py and scripts/merge-gate.sh, against a gh that only pretends. Nothing is merged
 and GitHub is not asked."""
+import itertools
 import json
 import os
 import shutil
@@ -97,15 +98,21 @@ with tempfile.TemporaryDirectory() as folder:
     subprocess.run(['git', 'init', '-q', here], check=True)
     subprocess.run(['git', '-C', here, 'remote', 'add', 'origin', f'https://github.com/{R}.git'], check=True)
 
-    def ask(command, checks, project=ROOT, cwd=None):
-        """Why the hook stops the command, or None, and what it asked GitHub."""
+    sessions = itertools.count()
+    told = []   # what the hook showed the user
+
+    def ask(command, checks, project=ROOT, cwd=None, session=None):
+        """Why the hook stops the command, or None, and what it asked GitHub. In a session of its own unless one is given."""
         open(calls, 'w').close()
-        environment = dict(os.environ, PATH=folder + os.pathsep + os.environ['PATH'], CHECKS=checks, GH_CALLS=calls)
-        call = {'hook_event_name': 'PreToolUse', 'tool_name': 'Bash', 'cwd': cwd or here, 'tool_input': {'command': command}}
+        environment = dict(os.environ, PATH=folder + os.pathsep + os.environ['PATH'], CHECKS=checks, GH_CALLS=calls, TMPDIR=folder)
+        call = {'hook_event_name': 'PreToolUse', 'tool_name': 'Bash', 'cwd': cwd or here,
+                'session_id': session or f'session {next(sessions)}', 'tool_input': {'command': command}}
         hook = [HOOK['command']] + [arg.replace('${CLAUDE_PROJECT_DIR}', project) for arg in HOOK['args']]   # as Claude Code starts it
         ran = subprocess.run(hook, input=json.dumps(call), capture_output=True, text=True, env=environment)
         check(not ran.returncode and not ran.stderr, f'the hook itself failed on {command!r}: {ran.stderr}')
-        decision = json.loads(ran.stdout)['hookSpecificOutput'] if ran.stdout else {}
+        answer = json.loads(ran.stdout) if ran.stdout else {}
+        told.append(answer.get('systemMessage'))
+        decision = answer.get('hookSpecificOutput', {})
         with open(calls) as f:
             return decision.get('permissionDecision') == 'deny' and decision['permissionDecisionReason'] or None, f.read().splitlines()
 
@@ -119,6 +126,15 @@ with tempfile.TemporaryDirectory() as folder:
     check(ask(f'gh pr merge 7 -R {R}; gh pr merge 8 -R {R}', 'red')[0], 'a second merge went through behind one that may')
     offline = ask(f'gh pr merge 7 -R {R}', 'offline')[0] or ''
     check('could not read' in offline and 'secret' not in offline, f'gh cannot answer: {offline!r}')
+
+    # The third try of a merge goes through and tells the user, and only that merge in that session.
+    again = [ask(f'gh pr merge 12 -R {R}', 'red', session='one')[0] for _ in range(2)]
+    check(all(again) and 'try 1' in again[0] and 'try 2' in again[1], f'the first two tries: {again}')
+    check(ask(f'gh pr merge 8 -R {R}', 'red', session='one')[0], 'the tries of one merge let another through')
+    check(ask(f'gh pr merge 12 -R {R}', 'red', session='two')[0], 'the tries of one session let another through')
+    check(ask(f'gh pr merge 12 -R {R}', 'offline', session='one')[0], 'the tries for one reason let another through')
+    check(ask(f'gh pr merge 12 -R {R} --squash', 'red', session='one')[0] is None and 'run/1' in (told[-1] or ''), f'the third try: {told[-1]!r}')
+    check(ask(f'gh pr merge 12 -R {R}', 'red', session='one')[0], 'the count did not start again after the try that went through')
 
     many = '; '.join(f'gh pr merge {n} -R {R}' for n in range(20))
     check(len(ask(many, 'green')[1]) == 1, 'GitHub is asked again for each of several merges')
