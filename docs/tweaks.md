@@ -1664,7 +1664,7 @@ while Learn from what I play is off, or on a night that was not the listener's.
     Another source is the songs that the listener used to play: up to 50 that they played five times or more, but that did not play in the last 180 days under the same address or name, not even by the DJ. Listening stats knows them from the first day with Vitrine, or from the extended streaming history that the
     listener imported (the short form has no addresses). With fewer than three such songs, or while plays are not recorded, there is no such source.
     Liked Songs (`spotify:collection:tracks`) is twice as likely as each of the others, as the listener chose every song of it. A like or unlike changes the list at once. For its artists, which radios and the check of mixes go by, 300 songs are looked up at most, spread over the whole list. With fewer than three likes
-    there is no such source.
+    there is no such source, until the lists are read again.
   - Radio: the endless list Spotify makes from one song or one artist. It has songs the listener knows and new ones.
   - New: Discover Weekly and Release Radar.
   - Mix: the Daily Mixes, and the mood, genre, artist, decade and activity mixes ("Cooking Mix") of Made For You, Spotify's page of

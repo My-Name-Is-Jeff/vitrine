@@ -915,6 +915,14 @@ static void playFound(SGDJChoice *choice, NSArray<NSString *> *songs, NSUInteger
                 details.count ? [details componentsJoinedByString:@" · "] : nil);
 }
 
+// The songs Spotify lists for `source`, for a request, nil when it did not answer. The listener's Liked Songs come in any order.
+static void askSongs(NSString *source, void (^answer)(NSArray<NSString *> *songs)) {
+    SGSpotifyJSON([@"context-resolve/v1/" stringByAppendingString:source], ^(id json, NSInteger status) {
+        NSArray<NSString *> *songs = json || status == 404 ? SGDJTracksIn(json) : nil;
+        answer([source isEqualToString:SGDJLiked] ? SGDJShuffled(songs, chance) : songs);
+    });
+}
+
 // Plays what `said` was understood as. A request for songs that Spotify does not list says so, and what plays goes on.
 static void playChoice(SGDJChoice *choice, NSString *said, NSUInteger start) {
     each(choice.sources, ^(NSString *source, void (^answer)(id)) {
@@ -925,6 +933,7 @@ static void playChoice(SGDJChoice *choice, NSString *said, NSUInteger start) {
         SGLog(@"vitrine dj: a request heard as %ld, %lu songs", (long)choice.heard, (unsigned long)songs.count);
         if (!songs.count) {
             if (sTried.count) nothingElse(said);
+            else if (choice.sources.count && !lists.count) notice(@"Vitrine DJ found no songs. Try again.");
             else tell(filled(@"Nothing found for “%@”", said), SGL(@"Try an artist, a song, a mood or a genre."), @"exclamationmark.circle");
             return;
         }
@@ -949,13 +958,6 @@ static NSArray<SGDJFound *> *foundFor(NSString *title, NSData *answer) {
     });
 }
 
-// The songs Spotify lists for `source`, for a request. The listener's Liked Songs come in any order.
-static void askSongs(NSString *source, void (^answer)(NSArray<NSString *> *songs)) {
-    SGSpotifyJSON([@"context-resolve/v1/" stringByAppendingString:source], ^(id json, NSInteger status) {
-        NSArray<NSString *> *songs = SGDJTracksIn(json);
-        answer([source isEqualToString:SGDJLiked] ? SGDJShuffled(songs, chance) : songs);
-    });
-}
 static SGDJChoice *likedChoice(void) {
     SGDJChoice *liked = [SGDJChoice new];
     liked.heard = SGDJHeardLiked;
@@ -1062,6 +1064,7 @@ static void start(SGDJRequest *request, NSString *said, NSUInteger number) {
         playChoice(like, said, number);
         return;
     }
+    if (request.liked || request.kind) sAsked = nil;   // "more upbeat" after it is not about the request before
     if (request.liked) { playChoice(likedChoice(), said, number); return; }
     if (request.kind) {
         sKind = request.kind;
@@ -1111,6 +1114,7 @@ void SGDJAccountTurned(void) {
     whose = account ?: whose;
     SGDJLearningTurns();
     if (!another) return;
+    sSources = nil;   // its mixes, Liked Songs and artists
     sOn = nil;
     sAlone = 0;
     sGrows = nil;
@@ -1168,12 +1172,14 @@ static void queueChoice(SGDJChoice *choice, NSString *without, NSString *said, N
     each(choice.first ? @[] : choice.sources, ^(NSString *source, void (^answer)(id)) {
         askSongs(source, answer);
     }, ^(NSArray<NSArray<NSString *> *> *lists) {
-        if (choice.heard == SGDJHeardLiked) lists = @[SGDJSpread(lists.firstObject ?: @[], 50)];   // all of them are looked up below
+        NSArray<NSString *> *all = SGDJTurns(lists);
+        if (choice.heard == SGDJHeardLiked) all = SGDJSpread(all, 50);   // they are all looked up below
         BOOL named = choice.first || choice.heard == SGDJHeardAlbum;
-        lookUp(named ? SGDJTurns(lists) : [shown(SGDJTurns(lists)) filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF != %@", playing]], without, YES, NO, ^(NSArray<NSString *> *kept, NSDictionary *lengths, NSDictionary *sounds) {
+        lookUp(named ? all : [shown(all) filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF != %@", playing]], without, YES, NO, ^(NSArray<NSString *> *kept, NSDictionary *lengths, NSDictionary *sounds) {
             if (gone(account)) return;
             NSArray<NSString *> *songs = SGDJSongsToQueue(choice, kept ?: @[], SGDJKept()[@"recent"] ?: @[]);
             if (songs.count) addToQueue(songs, choice.name, account);
+            else if (choice.sources.count && !choice.first && !lists.count) notice(@"Vitrine DJ found no songs. Try again.");
             else tell(filled(@"Nothing found for “%@”", said), SGL(@"Try an artist, a song, a mood or a genre."), @"exclamationmark.circle");
         });
     });
