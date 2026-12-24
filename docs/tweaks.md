@@ -1358,7 +1358,7 @@ Redesigned:
                   Spotify's rows. While typing, Spotify's first suggestion that goes on from the text completes it in gray
                   after the caret, with an arrow that takes it, and the other suggestions are one row of glass pills in
                   place of a row each (SearchCompletion.x); a pill's tap is its row's. Left-to-right fields only for the
-                  gray text. The switches "Top result's color", "Top result card" and "Search completion" (on until
+                  gray text. On an iPad the card is as wide as the rows under it. The switches "Top result's color", "Top result card" and "Search completion" (on until
                   switched off, read at launch) sit on the Search page of Mod Settings
     Profile/      below iOS 26, the lists a profile opens (Followers, Following, playlists): UIKit's bar with the back
                   button on a glass circle, the title on a glass capsule and Spotify's dark blur behind the bar hidden
