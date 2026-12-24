@@ -11,3 +11,4 @@ xcrun -sdk macosx clang -target arm64-apple-ios17.0-macabi -isysroot "$SDK" -ifr
     -fobjc-arc -O2 -Wall -Werror -Wno-format-extra-args -I $S -framework UIKit -framework Foundation -framework NaturalLanguage -lz main.m queue.m talk.m memory.m match.m $S/Shared/VitrineDJ/SGDJKeeper.m \
     $S/Shared/VitrineDJ/SGDJSets.m $S/Shared/VitrineDJ/SGDJMatch.m $S/Shared/VitrineDJ/SGDJLines.m $S/Shared/VitrineDJ/SGDJMemory.m $S/Shared/VitrineDJ/SGDJTalk.m $S/Shared/VitrineDJ/SGDJShow.m $S/Shared/VitrineDJ/SGDJRequest.m $S/Shared/VitrineDJ/SGDJMessages.m \
     $S/Shared/ListeningStats/SGPlayLog.m $S/Shared/LyricsSources/SongMatch.m $S/Shared/AdBlock/Protobuf.m -o build/vitrine-dj
+build/vitrine-dj "$@"

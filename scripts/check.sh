@@ -12,11 +12,12 @@ sh scripts/check-traps.sh tweak/Sources || status=1
 python3 scripts/check-settings.py tweak/Sources || status=1
 python3 scripts/check-languages.py tweak/Sources || status=1
 [ "$1" = sources ] && exit $status
+python3 harness/lossless/anchor.py --selftest || status=1
 
 out=$(mktemp -d "${TMPDIR:-/tmp}/vitrine-check.XXXXXX") || exit 1
 trap 'rm -rf "$out"' EXIT
 for test in scripts/tests/*.c; do
-    if cc -std=c11 -O1 -Wall -Werror -I scripts/tests/shim -Wno-deprecated -Wno-unknown-pragmas -o "$out/test" "$test" -lm \
+    if cc -std=c11 -O1 -Wall -Werror -I scripts/tests/shim -Wno-deprecated -Wno-unknown-pragmas -pthread -o "$out/test" "$test" -lm \
         && "$out/test"; then
         echo "tests: $test passed"
     else

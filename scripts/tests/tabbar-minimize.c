@@ -1,7 +1,7 @@
-// SGRMinimizeStep on the Mac: cc -I../../tweak/Sources/Redesigned/Navbar minimize-check.c -o build/minimize-check && build/minimize-check
+// When a page's scroll minimizes the tab bar and brings it back (SGRMinimizeStep).
 #include <assert.h>
 #include <stdio.h>
-#include "MinimizeStep.h"
+#include "../../tweak/Sources/Redesigned/Navbar/MinimizeStep.h"
 
 // A page from -100 (its top, under a 100 pt header inset) to 2000.
 static bool step(SGRMinimizeTrack *t, CGFloat offset) { return SGRMinimizeStep(t, offset, -100, 2000); }
@@ -39,6 +39,6 @@ int main(void) {
     assert(SGRMinimizeStepEx(&h, -60, -100, 2000, false));   // near the top, not at it
     assert(!SGRMinimizeStepEx(&h, -100, -100, 2000, false)); // the top
     assert(SGRMinimizeStepEx(&h, -60, -100, 2000, false));   // and down again minimizes
-    puts("minimize-check: ok");
+    puts("tab bar minimize: ok");
     return 0;
 }

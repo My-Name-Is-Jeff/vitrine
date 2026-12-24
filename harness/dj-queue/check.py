@@ -227,6 +227,7 @@ static NSMutableArray<NSString *> *given;
 - (id)queueTrack:(SPTPlayerTrack *)track { assert(sOwnQueueCommand); [given addObject:track.URI]; return @YES; }
 - (id)queueTrackPlayNext:(SPTPlayerTrack *)track { return @YES; }
 @end
+static __weak id sWrapper;
 static id queueWrapper(void) { static TestWrapper *w; if (!w) w = [TestWrapper new]; return w; }
 static BOOL queueByHand(NSArray<SPTPlayerTrack *> *songs);
 static SPTPlayerTrack *song(NSString *uid);

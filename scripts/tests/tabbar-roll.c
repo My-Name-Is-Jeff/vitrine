@@ -1,7 +1,7 @@
 // Portable check of the actual compact-circle roll geometry.
 #include <assert.h>
 #include <stdio.h>
-#include "TabBarGeometry.h"
+#include "../../tweak/Sources/Redesigned/Navbar/TabBarGeometry.h"
 int main(void) {
     unsigned n = 0;
     for (int host = 320; host <= 500; ++host) {

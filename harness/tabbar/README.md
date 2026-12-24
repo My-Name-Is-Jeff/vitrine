@@ -108,9 +108,7 @@ largest step 49 pt for the platter (36 with a split tab), 16 for the card (27), 
 turns, no title cut at any point, every check IN STEP. Under Reduce Motion (`defaults write
 com.apple.Accessibility ReduceMotionEnabled` in the simulator) the bar and the card change in the same frame.
 
-`minimize-check.c` runs the scroll's steps (`MinimizeStep.h`) on the Mac:
-
-    cc -I../../tweak/Sources/Redesigned/Navbar minimize-check.c -o build/minimize-check && build/minimize-check
+`scripts/tests/tabbar-minimize.c` checks the scroll's steps (`MinimizeStep.h`), and `make check` runs it.
 
 `jam` plays a Jam: a strip under the class name of Spotify's (a SwiftUI hosting view of
 `Jam_AttachmentsImpl.JamHatElement`, 44 pt) over the card, both in a view painted the album color too,

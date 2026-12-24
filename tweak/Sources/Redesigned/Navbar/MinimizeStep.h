@@ -1,5 +1,5 @@
 // When a page's scroll minimizes the glass bar and when it brings it back (TabBarMinimize.x), apart from
-// UIKit so harness/tabbar/minimize-check.c runs it on the Mac.
+// UIKit so scripts/tests/tabbar-minimize.c runs it.
 //
 // A scroll down of kSGRMinimizeTravel from where the page last turned minimizes the bar, and a scroll back up
 // of as much expands it again, anywhere in the list: the Music app's bar does the same. Less than that is a
