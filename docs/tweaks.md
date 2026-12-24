@@ -127,8 +127,9 @@ Shared:
     AdBlock/      EeveeSpotify's ad blocking: the ad and upsell services silenced (AdServices.x), ad components out of the
                   Hub JSON (AdHubs.x) and the feeds (Feeds.m, by the identifiers in a section and never its titles), Premium pop-ups dropped (AdPopups.x), and the responses
                   rewritten on the way in (AdNetwork.x, Premium.m over the protobuf walker in Protobuf.m; the account requests it
-                  holds back go through while nobody is signed in and for 30 s after, checked by harness/ad-network/), with crossfade
-                  and automix switched on in the player core, the core and Settings both kept on the audio.crossfade
+                  holds back go through while nobody is signed in and for 30 s after, checked by harness/ad-network/). The core's ad
+                  config gets a valid answer with no ad slots, since the core asks again and again after an empty one, and the ad
+                  tracking it saved to send again is dropped at launch. Crossfade and automix are switched on in the player core, the core and Settings both kept on the audio.crossfade
                   prefs rather than the account's Playback Settings, and crossfade's switch kept in step with its
                   slider (Crossfade.x). The same rewrite switches music videos on: the core plays them without its
                   Premium check and the player draws Switch to video (the chip on 9.1.78 on the Simulator, the
@@ -534,7 +535,7 @@ Shared:
                   of the page and stays in it closed, below the screen: whenever the page and not the
                   player itself brings it up, its place says whether it is open), what the player is doing read through
                   one hook for every feature that wants it (PlayerState.x), the last track played for the settings
-                  pages' previews to show when nothing plays (SGLastTrack.m), Spotify's own now playing bar asked for as soon
+                  pages' previews to show when nothing plays (SGLastTrack.m, not after another account signed in), Spotify's own now playing bar asked for as soon
                   as the main screen is up and the player has a song, which Spotify does some 2 s later at launch
                   (BarAtLaunch.x: nothing is stored or drawn, and it asks once), the lock screen widget's flags, and in the
                   more button's menu Speed and pitch: both done to Spotify's audio by Apple's time and pitch unit, put
@@ -653,7 +654,8 @@ Shared:
                   Rewind after a pause (EpisodeStep.m, spotifyglass.episodeStep, on until switched off; its row is under Trim
                   silence): an episode (audiobook chapters too) starts 5 s earlier after 5 minutes, 10 s after an hour and
                   15 s after six. The last episode that stopped, its second and the time are stored
-                  (spotifyglass.episodePause), so it holds after a restart and with songs in between; it counts once,
+                  (spotifyglass.episodePause, with the account's hash: another account does not get it), so it holds after a
+                  restart and with songs in between; it counts once,
                   half a second into the play, as Spotify reports a paused video episode as playing for a moment. No step
                   after a seek during the pause, on another Connect device, or where the episode starts earlier by itself
                   (Spotify's core has audiobook_enable_smart_resumption, set by its server). SponsorBlock and End of chapter
@@ -899,7 +901,8 @@ Shared:
                   sheet teaches one's own nod and shake, five of each after a tone, a ring showing the head live (a dot
                   that moves with it, ticks lighting toward where it went; SGHeadMotionListen) and five dots counting
                   what landed, with Redo last; the threshold kept is the one that fires on all five but one at least, the nod
-                  stored before the shakes begin, so Cancel keeps it. Forget shows only while something is learned.
+                  stored before the shakes begin, so Cancel keeps it. Leaving Spotify stops the lesson, and Try again starts the
+                  gesture over. Forget shows only while something is learned.
                   The one CMHeadphoneMotionManager is lent to other features
                   (SGHeadMotionListen: the stage), and runs for them with the switch off, the detector then
                   unfed. The detector is
@@ -978,7 +981,10 @@ Shared:
                   unicast to each receiver's port 5353 instead, and each answer is passed to Spotify's socket over
                   loopback with recvfrom reporting the receiver as its source. Spotify asks the same question from four
                   sockets, two for each address family, every two seconds or so; it is relayed once every 3 s for each
-                  family (on a busy Wi-Fi with 21 receivers, 124 rounds a minute became 31), and a new question goes at once. No setting. Tested on the Mac against
+                  family (on a busy Wi-Fi with 21 receivers, 124 rounds a minute became 31), and a new question goes at once. In the
+                  background it is relayed once a minute, and never with no receiver known; a failed Bonjour browse, which is
+                  what a denied Local Network permission gives, is tried again five times in a minute and a half and then when
+                  Spotify next comes to the front. No setting. Tested on the Mac against
                   harness/connect/
     AppIcon/      the home screen icon, picked on the Appearance page from the alternate icons the IPA carries
                   (Vitrine's, which pipeline.sh adds from icons/, EeveeSpotify's with
