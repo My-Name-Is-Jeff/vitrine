@@ -211,6 +211,7 @@ UIImageView *SGRCreatorPicture(UIView *root) {
     _measuredWidth = -1;
     _titleImageMaxHeight = kLogoMaxHeight;
     _titleImageScale = 1;
+    _aboutLines = 2;
     _title = infoLabel(self, 2, NSTextAlignmentCenter);
     _title.accessibilityTraits = UIAccessibilityTraitHeader;
     _creator = infoLabel(self, 1, NSTextAlignmentCenter);
@@ -245,14 +246,19 @@ UIImageView *SGRCreatorPicture(UIView *root) {
 
 // The text's fonts and colors, which follow the text size, Bold Text and Increase Contrast.
 - (void)sgr_applyTextStyle {
-    _title.font = SGRFont(UIFontTextStyleTitle2, UIFontWeightBold, UIContentSizeCategoryExtraLarge);
+    // Each stops growing where the buttons under it would leave the screen, and takes more lines before it is cut.
+    BOOL huge = UIContentSizeCategoryIsAccessibilityCategory(UIApplication.sharedApplication.preferredContentSizeCategory);
+    _title.numberOfLines = huge ? 3 : 2;
+    _creator.numberOfLines = _length.numberOfLines = huge ? 2 : 1;
+    _about.numberOfLines = [self sgr_aboutLinesDrawn];
+    _title.font = SGRFont(UIFontTextStyleTitle2, UIFontWeightBold, UIContentSizeCategoryAccessibilityExtraLarge);
     _title.textColor = SGRPrimary();
     // An artist's page has "Verified" there.
-    _creator.font = SGRFont(_roundPlay ? UIFontTextStyleBody : UIFontTextStyleTitle3, UIFontWeightRegular, UIContentSizeCategoryExtraLarge);
+    _creator.font = SGRFont(_roundPlay ? UIFontTextStyleBody : UIFontTextStyleTitle3, UIFontWeightRegular, UIContentSizeCategoryAccessibilityMedium);
     _creator.textColor = _roundPlay ? SGRPageSecondary() : [UIColor colorWithWhite:1 alpha:SGRIncreaseContrast() ? 1 : 0.85];
-    _length.font = SGRFont(UIFontTextStyleFootnote, _roundPlay ? UIFontWeightRegular : UIFontWeightSemibold, UIContentSizeCategoryExtraLarge);
+    _length.font = SGRFont(UIFontTextStyleFootnote, _roundPlay ? UIFontWeightRegular : UIFontWeightSemibold, UIContentSizeCategoryAccessibilityMedium);
     _length.textColor = SGRPageSecondary();
-    _about.font = SGRFont(UIFontTextStyleFootnote, UIFontWeightRegular, UIContentSizeCategoryExtraLarge);
+    _about.font = SGRFont(UIFontTextStyleFootnote, UIFontWeightRegular, UIContentSizeCategoryAccessibilityMedium);
     _about.textColor = SGRPageSecondary();
     [self sgr_drawAbout];
 }
@@ -266,7 +272,7 @@ UIImageView *SGRCreatorPicture(UIView *root) {
         attributes:@{NSFontAttributeName: _about.font, NSForegroundColorAttributeName: SGRPageSecondary()}];
     // The space before it does not break, so the word is never alone in a line of its own.
     [text appendAttributedString:[[NSAttributedString alloc] initWithString:[@"\u00a0" stringByAppendingString:SGL(@"More")]
-        attributes:@{NSFontAttributeName: SGRFont(UIFontTextStyleFootnote, UIFontWeightSemibold, UIContentSizeCategoryExtraLarge), NSForegroundColorAttributeName: SGRPrimary()}]];
+        attributes:@{NSFontAttributeName: SGRFont(UIFontTextStyleFootnote, UIFontWeightSemibold, UIContentSizeCategoryAccessibilityMedium), NSForegroundColorAttributeName: SGRPrimary()}]];
     _about.attributedText = text;
 }
 
@@ -328,13 +334,16 @@ UIImageView *SGRCreatorPicture(UIView *root) {
     return _underRow ? [_underRow sizeThatFits:CGSizeMake(text, CGFLOAT_MAX)].height : 0;
 }
 
-- (NSInteger)aboutLines {
-    return _about.numberOfLines;
+// A description cut by its lines gets twice as many at the accessibility sizes.
+- (NSInteger)sgr_aboutLinesDrawn {
+    BOOL huge = UIContentSizeCategoryIsAccessibilityCategory(UIApplication.sharedApplication.preferredContentSizeCategory);
+    return huge ? 2 * _aboutLines : _aboutLines;
 }
 
 - (void)setAboutLines:(NSInteger)lines {
-    if (_about.numberOfLines == lines) return;
-    _about.numberOfLines = lines;
+    if (_aboutLines == lines) return;
+    _aboutLines = lines;
+    _about.numberOfLines = [self sgr_aboutLinesDrawn];
     _measuredWidth = -1;
     [self setNeedsLayout];
 }
