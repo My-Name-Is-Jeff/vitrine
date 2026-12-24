@@ -452,7 +452,7 @@ Shared:
                   answer of the catalog's own is kept. A new choice drops what was kept for that album, which is the
                   clip of the edition shown before. The list holds every edition with an animated cover, the one
                   shown by default too, so picking that one undoes a choice.
-                  After a 403 or 429 the catalog is not asked for 10 minutes. The clips are kept as local files (SGMotionStore.m, a download that
+                  After a 403 or 429, or a web player page or script with no token in it, the catalog is not asked for 10 minutes. The clips are kept as local files (SGMotionStore.m, a download that
                   fails on the way tried once more; 200 MB, the ones used longest ago go first, never one that a view plays or the lock screen has, SGMotionHold) and are, on iOS 26, the lock screen's full-screen
                   artwork (LockScreenMotion.x). With Every song, a song with neither gets its cover over copies of it
                   blurred and swaying, a seamless 8 s 3:4 loop drawn on the CPU only when the lock screen asks for it
@@ -939,8 +939,15 @@ Shared:
                   or half the track (ListeningStats.x; not while Spotify buffers, as at a song it does not get to play; the
                   time between two reports of the player counts as at most the track once through, as Spotify can be suspended while another device plays), Spotify's data export read in, either shape, loose or zipped, plays
                   already there skipped one for one, so quick repeats of a song stay (SGPlayLog.m; merge's comment in SGPlayLog.h
-                  says what makes two plays the same), and a page of the top tracks, artists and albums of a week, a month,
-                  a year and all time (ListeningStatsPage.m). Over the tops of a period a chart shows which place its first five
+                  says what makes two plays the same), and a page (ListeningStatsPage.m) that opens one for today, the past week, month and year,
+                  all time and two dates picked on it (SGPeriodPage.m): the listening time and plays, with those of as many days before
+                  up to the same time of day, once the plays on record go back that far; bars of the listening time by day, month
+                  or year, by weekday (the average of such a day, from two weeks on) and by hour (SGBarsChart.m); and the top tracks,
+                  artists or albums, by plays or by listening time. A line of a top list opens all there is on record of that song, artist or album
+                  (SGOnePage.m), and so does Your plays in the ⋯ menu of a song, album or artist when Your plays in menus is on (StatsMenu.x;
+                  what the menu is for is read off its rows, SheetSong.swift, and the row shares the menu's foot with the mod's others, Core/SGMenuFooter.m). Periods begin at midnight and are cut by the calendar, so a day the clock changes on is one day,
+                  the hours are those of the phone's time zone now, and a play counts as a whole at the moment it ended (SGTimes.m, which adds up 100,000 plays in a few ms). The log has no genres.
+                  Over the tops of a period a chart shows which place its first five
                   tracks, artists or albums had on the days before (SGPlacesChart.m), and a line of a top list has an arrow with
                   the places gained or lost since the chart's first day, or New. A day's place is the one the page would have shown
                   that day: SGStats.m adds up the period ending on each of the 7 to 13 days in one pass over the plays, off the main
@@ -1138,6 +1145,9 @@ Redesigned:
                   A pick finds its row in the sheet again by title and identifier, and shows Spotify's sheet if the row is
                   gone. A menu says that its options did not load when the sheet has no rows after 4 s.
                   Close dismisses the hidden sheet, and picks that open a Spotify sheet keep that presentation.
+                  On an iPad and an open iPhone Duo Spotify's sheets are popovers. UIKit presents a popover in the window of its
+                  source view, so a sheet that goes up in another window gets the ⋯ as its source there (the hook on
+                  NavigationUI_SheetImpl's TransitionController). On iPadOS 18 and older this is not done.
     Player/       the redesigned full screen player (Player.h lists its files); its more button opens the system
                   menu (ContextMenu/), Spotify's rows and then Speed, Pitch & Reverb, which opens the sliders and
                   Pitch follows speed in a popover from the ⋯ (SpeedPitchMenu.x; below iOS 26 its background is the ⋯ menu's
@@ -1345,7 +1355,11 @@ Redesigned:
                   chips are glass as the Library's are (LibraryHeader.x takes both rows). The search in the Library, the podcast
                   "Find in this show" page and "Find on this page" have their field and Cancel on glass the same way.
                   From iOS 26 the filter chips get the glass in place of Spotify's flat blur (SearchFilterGlass.x).
-                  There Cancel's glass also ends at the page's margin and in the middle of the field (SearchHeader.x). The results'
+                  There Cancel's glass also ends at the page's margin and in the middle of the field (SearchHeader.x). With the
+                  search field in the tab bar, a dock takes Spotify's field and Cancel in and draws the only glass: it clears
+                  the field's own (on 9.2.10 the field is a glass view, on 9.1.90 it holds a pane) and hides Cancel through
+                  alpha, since glass under a layer brought back from opacity 0 is not drawn again. The Library's and the
+                  playlist's dock (Kit/SGRSearchDock.m) hides the field's glass the same way. The results'
                   section headings have the 22 pt of the other pages, and "More releases" the page's margin (SearchResults.x).
                   The results page takes the color of its top result (SearchResultColor.x): a wash 480pt tall, the color the
                   first row's cover gives on Home's palette call, fading to clear at the top of the results list, crossfading
