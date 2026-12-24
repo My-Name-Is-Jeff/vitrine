@@ -387,8 +387,9 @@ UIImageView *SGRCreatorPicture(UIView *root) {
     _titleImageScale = scale;
     _measuredWidth = -1;
     [self setNeedsLayout];
-    // The page's header places its picture by this view's height, so it lays out again too.
+    // The page's header places this view by its height, so it lays out again too.
     [self.superview setNeedsLayout];
+    if (self.titleImageScaled) self.titleImageScaled();
 }
 
 - (void)setTitleImagePlace:(CGFloat)place {

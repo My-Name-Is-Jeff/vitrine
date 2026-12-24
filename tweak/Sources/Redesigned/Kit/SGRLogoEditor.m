@@ -143,7 +143,11 @@ static UIImage *swatch(NSInteger index, CGSize size) {
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemClose target:self action:@selector(cancel)];
-    UIBarButtonItem *done = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"checkmark"] style:UIBarButtonItemStyleDone target:self action:@selector(done)];
+    // Spotify's bars tint everything white, the fill of this button and the mark on it both.
+    UIColor *ink = SGBelowiOS26() ? SGRAccent() : SGRInkOnAccent(SGRAccent());
+    UIImage *mark = [[UIImage systemImageNamed:@"checkmark"] imageWithTintColor:ink renderingMode:UIImageRenderingModeAlwaysOriginal];
+    UIBarButtonItem *done = [[UIBarButtonItem alloc] initWithImage:mark style:UIBarButtonItemStyleDone target:self action:@selector(done)];
+    done.tintColor = SGRAccent();
     done.accessibilityLabel = SGL(@"Done");
     done.enabled = self.files != nil;
     self.navigationItem.rightBarButtonItem = done;

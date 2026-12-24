@@ -103,6 +103,7 @@ UIControl *SGRHeaderDownloadControl(UIView *header);
 // room; and where in the room beside it, -1 all the way left to 1 all the way right, but for one beside a cover (leading).
 @property (nonatomic) CGFloat titleImageScale, titleImagePlace;
 @property (nonatomic, readonly) CGFloat titleImageMostScale;
+@property (nonatomic, copy) void (^titleImageScaled)(void);   // for a page whose own picture ends at this view's top
 @property (nonatomic, readonly) UIImageView *titleImageView;   // what draws it
 @property (nonatomic, readonly) UIView *titleView;             // the name, or the picture in its place
 // A long press of the name, or of the picture in its place, shows this menu; nil from the block, or no block, leaves

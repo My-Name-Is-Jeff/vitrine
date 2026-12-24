@@ -434,6 +434,7 @@ static void applyHeader(UIView *header, BOOL full) {
         watch.info = info;
         objc_setAssociatedObject(info, &kPlayWatchKey, watch, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         SGAddPlayerStateObserver(watch);
+        info.titleImageScaled = ^{ [weakHeader setNeedsLayout]; };
         // A long press of the name or the logo: choose an own logo, or remove it. Only where the logos are on.
         info.titleMenu = ^UIMenu *{
             NSString *artistID = weakHeader ? artistIDOf(weakHeader) : nil;
