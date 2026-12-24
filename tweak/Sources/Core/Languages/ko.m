@@ -2545,5 +2545,8 @@ const char *const SGLanguage_ko[] = {
     "One from an earlier set first, then songs you know.", "먼저 예전 세트에서 한 곡, 그다음은 아는 곡들이에요.",
     "You heard this first one from me before. The rest you know.", "첫 곡은 전에 저한테서 들으셨어요. 나머지는 아는 곡들이에요.",
     "Songs you've heard before", "들어 본 곡",
+    "Spotify is not playing this song right now", "Spotify가 지금 이 곡을 재생하지 못하고 있어요",
+    "The DJ goes on when a song plays again", "곡이 다시 재생되면 DJ가 이어 가요",
+    "Press play to try again", "다시 시도하려면 재생을 누르세요",
     0,
 };

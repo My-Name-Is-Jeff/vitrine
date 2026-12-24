@@ -2545,5 +2545,8 @@ const char *const SGLanguage_de[] = {
     "One from an earlier set first, then songs you know.", "Zuerst einer aus einem früheren Set, dann Songs, die du kennst.",
     "You heard this first one from me before. The rest you know.", "Den ersten hast du schon mal von mir gehört. Den Rest kennst du.",
     "Songs you've heard before", "Songs, die du schon gehört hast",
+    "Spotify is not playing this song right now", "Spotify spielt diesen Song gerade nicht ab",
+    "The DJ goes on when a song plays again", "Der DJ macht weiter, wenn wieder ein Song läuft",
+    "Press play to try again", "Tippe auf „Play“, um es erneut zu versuchen",
     0,
 };

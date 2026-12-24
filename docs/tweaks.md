@@ -1105,7 +1105,8 @@ Redesigned:
                   app's, the title over the artists with no device line, drawn inside Spotify's own text on each swipe page
                   so it slides and fades with it; Spotify lays a page out as "title • artists" over the device line or as
                   title over artists, and both are read. Above the bar the card is as wide as the glass bar's row under it
-                  (SGRTabBarGlassRow, 21 pt in from each side where Spotify keeps 8), as the Music app's mini player is. In the minimized row
+                  (SGRTabBarGlassRow, 21 pt in from each side where Spotify keeps 8), as the Music app's mini player is. On an open iPhone Duo
+                  it is wider and in the middle, and half open it stays on the half where Spotify puts it, as wide as that leaves. In the minimized row
                   the card drops its device and add buttons, faded out as it heads there and back in as it leaves. The compact card keeps both lines in the row, the 56 pt one only the title. In a Jam the
                   glass stays on the track and Spotify's Jam strip gets a pane of the same glass above it, and the fade under
                   the bars reaches above the strip while the card is above the bar; in the minimized row the card docks as it does outside a Jam and the strip
@@ -1127,6 +1128,13 @@ Redesigned:
                   anchored transition with Legacy Glass enabled. Both read Spotify's hidden sheet for row titles,
                   glyphs, enabled states and actions. The player's menu opens immediately and fills More from
                   cached rows until the sheet has loaded. Entity menus open after Spotify supplies their sheet.
+                  From iOS 26 the ⋯ of a song or an episode in a list (albums, playlists, artists, shows, Search) opens the same
+                  menu, and its row is lit while it is up, or its whole card where the row sits in one. The songs of a page have
+                  the same rows, so the menu opens at the touch on those of the song before and takes its own 0.25 s later (9.2.10
+                  and 9.1.90, simulator); the first menu of a kind of page waits for them. A pick waits for the song's own rows. While
+                  one song's sheet is on its way, another song's ⋯ does nothing, or that sheet would be taken for its. If the
+                  rows never come, Spotify's sheet is shown after 3 s. Queue rows have no ⋯. The menu
+                  comes up over the ⋯, so a pick counts only 0.5 s after that: a second quick tap closes the menu.
                   A pick finds its row in the sheet again by title and identifier, and shows Spotify's sheet if the row is
                   gone. A menu says that its options did not load when the sheet has no rows after 4 s.
                   Close dismisses the hidden sheet, and picks that open a Spotify sheet keep that presentation.
@@ -1336,6 +1344,8 @@ Redesigned:
                   chips are glass as the Library's are (LibraryHeader.x takes both rows). The search in the Library, the podcast
                   "Find in this show" page and "Find on this page" have their field and Cancel on glass the same way.
                   From iOS 26 the filter chips get the glass in place of Spotify's flat blur (SearchFilterGlass.x).
+                  There Cancel's glass also ends at the page's margin and in the middle of the field (SearchHeader.x). The results'
+                  section headings have the 22 pt of the other pages, and "More releases" the page's margin (SearchResults.x).
                   The results page takes the color of its top result (SearchResultColor.x): a wash 480pt tall, the color the
                   first row's cover gives on Home's palette call, fading to clear at the top of the results list, crossfading
                   as the query or a filter changes item 0 and kept while that row is scrolled off. The first result is a
@@ -1460,7 +1470,8 @@ Redesigned:
                   like), its explicit badge drawn after the title instead, or left on the second line where the title is too long for it (AlbumCredits.m decides, checked on the Mac
                   by harness/album-credits/; a switch on the Albums page; from Spotify 9.1.90 the row's views are others, the
                   artists the label RetrievalRowElementUI.Subtitle.Label and the badge an ExplicitBadge, and
-                  AlbumRows.x reads those once a row has them). With the Albums page's Play counts switch on (off until
+                  AlbumRows.x reads those once a row has them). The title and the line under it are as close as in
+                  a playlist (RowLines.x, artist pages too). At the accessibility text sizes the row's ⋯ is at the end of the row. With the Albums page's Play counts switch on (off until
                   switched on), that second line has how often the track was played on Spotify, before the artists where
                   they still show (AlbumCounts.m; the counts are from Shared/SpotifyMetadata/, asked for once per album
                   and launch, and matched to a row by the track's id, which ends the identifier of the row's ⋯). Under the tracks
@@ -1845,8 +1856,10 @@ neither does a song from the listener's queue. The DJ's songs come in sets, most
   the session has run out it starts by itself.
 - **It is thrown away** after a request, with another account or other Song match settings, when one of its songs was played meanwhile, and when something else plays. With another language only the introduction is recorded again.
 - **When a session runs out,** as after many quick skips, Spotify goes back to the first song of the session and pauses it. The other songs then count as still to come, so the queue does not look empty.
-  Just before that Spotify reports the session without a song. The mod sees this, waits 0.3 s, and starts the next set. After three such starts with no song heard for 5 s, as with songs that do not load, or when no set is
+  Just before that Spotify reports the session without a song. The mod sees this, waits 0.3 s, and starts the next set. After three such starts with no song heard for 5 s, as with songs that play for a moment only, or when no set is
   found, a banner says so and the DJ stops. A finished session that Spotify brings back after a launch stays stopped.
+- **When a song does not play** (`reports:` in `SGDJShow.m`): Spotify can refuse a song, or load it slowly. Its player then says "playing" and "buffering" (`isBuffering`), stays where it is and never goes on by itself. After 5 s of that the DJ picks no set and starts none by itself, also when the session runs out.
+  After 25 s a banner says so once, or when the listener is back in Spotify. When the session runs out so, Spotify has paused, and the banner says to press play. A song that has had sound for 1.5 s ends all of it, and the DJ goes on. A song that was left before it had moved by 0.5 s is no skip: not for a search, not for a request, and not for what the DJ learns.
 
 Songs the listener queued before the DJ started wait until the session is over. Songs queued during the session play next. For
 example, A and B are queued, the DJ starts with songs 1 to 5, and then the listener queues C:

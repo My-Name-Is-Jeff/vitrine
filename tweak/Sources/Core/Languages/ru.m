@@ -2546,5 +2546,8 @@ const char *const SGLanguage_ru[] = {
     "One from an earlier set first, then songs you know.", "Сначала песня из одного из прошлых сетов, потом те, которые ты знаешь.",
     "You heard this first one from me before. The rest you know.", "Первая песня у меня уже звучала. Остальные ты знаешь.",
     "Songs you've heard before", "Песни, которые уже звучали",
+    "Spotify is not playing this song right now", "Spotify сейчас не воспроизводит эту песню",
+    "The DJ goes on when a song plays again", "DJ продолжит, когда песня снова заиграет",
+    "Press play to try again", "Чтобы попробовать ещё раз, нажмите «Воспроизвести»",
     0,
 };

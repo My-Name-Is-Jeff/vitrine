@@ -2545,5 +2545,8 @@ const char *const SGLanguage_vi[] = {
     "One from an earlier set first, then songs you know.", "Trước tiên là một bài từ một set trước đây, rồi đến những bài bạn biết.",
     "You heard this first one from me before. The rest you know.", "Bài đầu tiên bạn từng nghe ở đây. Những bài còn lại bạn đều biết.",
     "Songs you've heard before", "Những bài bạn từng nghe",
+    "Spotify is not playing this song right now", "Spotify hiện không phát bài hát này",
+    "The DJ goes on when a song plays again", "DJ sẽ tiếp tục khi có bài hát phát được trở lại",
+    "Press play to try again", "Nhấn phát để thử lại",
     0,
 };

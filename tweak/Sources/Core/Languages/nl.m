@@ -2545,5 +2545,8 @@ const char *const SGLanguage_nl[] = {
     "One from an earlier set first, then songs you know.", "Eerst een nummer uit een eerdere set, daarna nummers die je kent.",
     "You heard this first one from me before. The rest you know.", "Het eerste nummer heb je al eens van mij gehoord. De rest ken je.",
     "Songs you've heard before", "Nummers die je al eens hebt gehoord",
+    "Spotify is not playing this song right now", "Spotify speelt dit nummer nu niet af",
+    "The DJ goes on when a song plays again", "De DJ gaat verder als er weer een nummer speelt",
+    "Press play to try again", "Druk op afspelen om het opnieuw te proberen",
     0,
 };

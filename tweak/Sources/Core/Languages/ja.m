@@ -2545,5 +2545,8 @@ const char *const SGLanguage_ja[] = {
     "One from an earlier set first, then songs you know.", "まずは以前のセットから1曲、それから知っている曲です。",
     "You heard this first one from me before. The rest you know.", "最初の曲は前にここで聴きました。あとは知っている曲です。",
     "Songs you've heard before", "聴いたことのある曲",
+    "Spotify is not playing this song right now", "Spotifyは今この曲を再生できていません",
+    "The DJ goes on when a song plays again", "曲がまた再生されると、DJは続きます",
+    "Press play to try again", "再生ボタンを押すと、もう一度試します",
     0,
 };
