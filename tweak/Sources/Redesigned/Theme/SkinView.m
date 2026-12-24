@@ -155,6 +155,7 @@ static UILabel *label(UIView *host) {
 }
 
 - (void)lines:(NSArray<UILabel *> *)labels font:(UIFont *)font x:(CGFloat)x y:(CGFloat)y step:(CGFloat)step w:(CGFloat)w {
+    BOOL first = !_placedLines;
     _placedLines = labels;
     _lineFont = font;
     for (UILabel *label in labels) {
@@ -163,6 +164,7 @@ static UILabel *label(UIView *host) {
         y += step;
     }
     [self fitLines];
+    if (first) [self followLines];
 }
 
 - (void)fitLines {
@@ -405,11 +407,11 @@ static NSString *songTrack(void) {
     return index >= 0 && index < (NSInteger)_words.count ? SGKaraokeLineText(_words[(NSUInteger)index]) : @"";
 }
 
-// Woken when a line begins, never in between.
+// Woken when a line begins, never in between, and only for a style that has the lines on it.
 - (void)followLines {
     [_lineClock invalidate];
     _lineClock = nil;
-    if (!_words.count || !self.clockRuns) return;
+    if (!_placedLines || !_words.count || !self.clockRuns) return;
     SPTPlayerState *state = SGPlayerState();
     if (!state) return;
     NSInteger position = (NSInteger)((state.isPaused ? state.positionAsOfTimestamp : state.position) * 1000) - SGLyricsDelayMs() - SGLyricsTrackOffsetMs(songTrack());
