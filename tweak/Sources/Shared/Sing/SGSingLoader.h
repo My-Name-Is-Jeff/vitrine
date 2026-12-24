@@ -50,6 +50,8 @@ void SGSingLoaderWant(NSArray<NSURL *> *urls, BOOL neural);
 BOOL SGSingLoaderPrepareNeural(NSArray<NSURL *> *urls, void (^done)(BOOL loaded));
 // Seconds the compile ahead of the mic has run, -1 when none runs (or the mic's copy took it over).
 NSTimeInterval SGSingLoaderPreparingSeconds(void);
+// Lets go of the copy loading ahead of the mic as soon as Core ML gives it back, not warmed; it is prepared again another time.
+void SGSingLoaderStopPreparing(void);
 // The model last wanted, nil before the first want.
 NSArray<NSURL *> *SGSingLoaderURLs(void);
 // The mic is off: the copies are kept for SGSingLoaderKeepSeconds, then dropped unless wanted again by then.

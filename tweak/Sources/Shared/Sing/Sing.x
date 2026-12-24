@@ -1864,6 +1864,7 @@ static void readHeat(void) {
                 return;
             }
             SGSingLoaderPurge(@"iOS warned that memory is low");
+            SGSingLoaderStopPreparing();
             // Over a stop for falling behind, which would load the model again with the next track whatever the memory.
             if (!SGSingRuns() || (sg_stopped && sg_stopKind != SGSingStopBehind)) return;
             sg_stopKind = SGSingStopMemory;

@@ -284,6 +284,10 @@ static void abandon(SGSingLoad *load) {
     if (load && !load.finished) load.abandoned = YES;
 }
 
+void SGSingLoaderStopPreparing(void) {
+    if (sg_fastLoad != sg_prepareLoad) abandon(sg_prepareLoad);
+}
+
 void SGSingLoaderSetChanged(void (^block)(void)) {
     sg_changed = block;
 }
