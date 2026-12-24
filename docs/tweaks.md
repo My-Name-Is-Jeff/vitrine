@@ -412,7 +412,7 @@ Shared:
     LyricsPiP/    the song's lyrics in the system's Picture in Picture window, over other apps, under either look
                   (LyricsPiP.h). Started and closed from the player's ⋯
                   (PlayerMenu.m, and a row in SpeedPitchMenu.x's block where the sheet itself shows), offered only for a
-                  song with timed lyrics and no video. Start by itself (spotifyglass.lyricsPiP.auto, off) starts it when
+                  song with timed lyrics. Start by itself (spotifyglass.lyricsPiP.auto, off) starts it when
                   Spotify is left with the lyrics open: a window is held ready for that from the first play, through any
                   pause, with nothing running. However it was started, it closes when Spotify comes back to
                   the front. One started from the menu stays when Spotify was in front all along and only the phone was
@@ -427,8 +427,9 @@ Shared:
                   while the song is paused, has no timed lyrics, or the window is stowed away or the phone locked. Play
                   and pause go to Spotify's player, a turn of the main queue late: the close button says pause too, and the song
                   is to play on. A skip goes about as far as its button says, to the start of the
-                  line there. It touches neither the audio session nor the now playing info. A music video has the
-                  window first: it closes this one while Spotify is in front (SGPlayerVideoShowing, VideoPiP.x). An ad,
+                  line there. It touches neither the audio session nor the now playing info. A window that is up
+                  stays when the song is switched to its music video; none is held ready over a video, whose own window
+                  comes up as Spotify is left (SGPlayerVideoShowing, VideoPiP.x). An ad,
                   an episode, a song without lyrics and one without timing each say so. A song whose lyrics are not in and
                   not being looked for is asked for every 5 s while the window is seen and the song plays. What a line shows with it is the
                   lyrics' own setting; the Lyrics page's Lyrics in Picture in Picture page has the shape, background and
