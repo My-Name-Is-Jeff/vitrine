@@ -4,6 +4,7 @@
 //
 //     Speed, Pitch & Reverb   opens the sliders in a popover from the ⋯ (SGPlayerShowSpeedPitchPanel): speed,
 //                             pitch, reverb and Pitch follows speed, as on Spotify's sheet (issue #14)
+//     Customize Player        the player's look in a sheet under the cover (PlayerCustomize.m)
 //     Lyrics Source           a song's lyrics from another source than the one the order chose (issue #67), in a
 //                             popover from the ⋯ that asks every source and lists each as it answers
 //     Lyrics timing           this song's lyrics earlier or later than the Lyrics page's Delay has them, in steps
@@ -382,63 +383,9 @@ static UIMenuElement *downloadItem(void) {
     }];
 }
 
-static UIMenu *playerBackgroundMenu(void) {
-    SGRPlayerBackgroundKind current = SGRPlayerBackground();
-    BOOL hasPhoto = SGRPlayerHasPhoto();
-    NSString *currentTitle = SGL(@"Fluid");
-    NSArray<NSString *> *names = SGRPlayerBackgroundNames();
-    if ((NSUInteger)current < names.count) {
-        currentTitle = SGL(names[(NSUInteger)current]);
-    }
-
-    // Ordered exactly as in Settings (SGRPlayerBackgroundNames / SGRPlayerBackgroundKind)
-    NSArray<NSArray *> *backgrounds = @[
-        @[@(SGRPlayerBackgroundStill), SGL(@"Still"), @"photo.artframe"],
-        @[@(SGRPlayerBackgroundColours), SGL(@"Colors"), @"paintpalette"],
-        @[@(SGRPlayerBackgroundFluid), SGL(@"Fluid"), @"drop"],
-        @[@(SGRPlayerBackgroundAnimated), SGL(@"Animated"), @"play.rectangle.on.rectangle"],
-        @[@(SGRPlayerBackgroundVisualiser), SGL(@"Visualizer"), @"waveform"],
-        @[@(SGRPlayerBackgroundBlack), SGL(@"Black"), @"circle.lefthalf.filled"],
-        @[@(SGRPlayerBackgroundPhoto), SGL(@"Photo"), @"photo"],
-    ];
-
-    NSMutableArray<UIAction *> *actions = [NSMutableArray array];
-    for (NSArray *bg in backgrounds) {
-        SGRPlayerBackgroundKind kind = (SGRPlayerBackgroundKind)[bg[0] integerValue];
-        if (kind == SGRPlayerBackgroundPhoto && !hasPhoto && current != SGRPlayerBackgroundPhoto) {
-            continue;
-        }
-        NSString *title = bg[1];
-        NSString *symbolName = bg[2];
-        UIAction *act = [UIAction actionWithTitle:title image:symbol(symbolName) identifier:nil
-                                          handler:^(__unused UIAction *action) {
-            SGRPlayerMenuSetBackground(kind);
-        }];
-        if (kind == current) act.state = UIMenuElementStateOn;
-        [actions addObject:act];
-    }
-
-    UIAction *pickPhoto = [UIAction actionWithTitle:hasPhoto ? SGL(@"Change Photo…") : SGL(@"Choose Photo…")
-                                              image:symbol(@"photo.on.rectangle") identifier:nil
-                                            handler:^(__unused UIAction *action) {
-        SGRPlayerPickPhoto(^{
-            SGRPlayerMenuSetBackground(SGRPlayerBackgroundPhoto);
-        });
-    }];
-
-    NSArray<UIMenuElement *> *sections = @[
-        [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:actions],
-        [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[pickPhoto]],
-    ];
-    UIMenu *menu = [UIMenu menuWithTitle:SGL(@"Player Background") image:symbol(@"photo.on.rectangle.angled")
-                              identifier:@"com.vitrine.player.background" options:0 children:sections];
-    menu.subtitle = currentTitle;
-    return menu;
-}
-
 static NSArray<UIMenuElement *> *playerItems(UIView *more) {
     NSMutableArray<UIMenuElement *> *items = [NSMutableArray arrayWithObject:soundMenu(more)];
-    [items addObject:playerBackgroundMenu()];
+    [items addObject:SGRPlayerCustomizeItem(more)];
     UIAction *lyrics = lyricsSourceItem(more);
     if (lyrics) [items addObject:lyrics];
     UIMenu *timing = lyricsTimingItem(more, nil);
