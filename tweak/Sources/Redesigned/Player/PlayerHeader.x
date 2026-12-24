@@ -138,6 +138,8 @@ static void placeGrabber(UIView *header) {
     UIView *name = SGRFindByIdentifier(header, @"now-playing-navigation-unit-title-label", &kNameKey);
     CGAffineTransform drop = closes ? CGAffineTransformMakeTranslation(0, kNameDrop) : CGAffineTransformIdentity;
     if (name && !CGAffineTransformEqualToTransform(name.transform, drop)) name.transform = drop;
+    // At the accessibility text sizes the name is taller than the room under the bar.
+    if (name && !name.maximumContentSizeCategory) name.maximumContentSizeCategory = UIContentSizeCategoryExtraExtraExtraLarge;
 
     // The branch of Spotify's player view that the header is in; the touch goes just over it, under the open lyrics.
     UIView *player = playerOf(header), *branch = header;
