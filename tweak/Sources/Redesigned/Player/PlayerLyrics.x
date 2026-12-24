@@ -120,7 +120,8 @@ static BOOL keepsLyricsOnMinimize(void) {
     UIView *_thumb, *_stage;
     UIImageView *_cover;
     SGRKaraokeView *_lyrics;
-    __weak UIView *_hiddenCoverList, *_hiddenSmallCover;
+    __weak UIView *_hiddenCoverList;
+    __weak UIView *_hiddenSmallCover;
     CGFloat _coverListAlpha;
 }
 
