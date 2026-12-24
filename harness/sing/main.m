@@ -57,6 +57,9 @@
 #import <AVFoundation/AVFoundation.h>
 #import <CoreML/CoreML.h>
 #import <libproc.h>
+#import <mach/mach.h>
+#import <malloc/malloc.h>
+#import <objc/runtime.h>
 #import <pthread.h>
 #import <stdatomic.h>
 #import <sys/resource.h>
@@ -2340,6 +2343,59 @@ static void checkWakes(void) {
     CHECK(windows > 25 && least < 60, "separating, the threads switch %.0f times a second more than with the engine off (%.0f model runs a minute)", least, windows);
 }
 
+// A separator that fails every window, as a model Core ML has let go of can.
+@interface SGFailedSeparator : SGSingSeparator
+@property (atomic) int tries;
+@end
+
+@implementation SGFailedSeparator
+- (BOOL)separateLeft:(const float *)left right:(const float *)right vocalsLeft:(float *)vl vocalsRight:(float *)vr error:(NSError **)error {
+    self.tries++;
+    if (error) *error = [NSError errorWithDomain:@"harness" code:3 userInfo:@{NSLocalizedDescriptionKey: @"every window fails"}];
+    return NO;
+}
+@end
+
+// A model that fails is tried again about once a second of the song, and not at all while Spotify is paused, when nothing renders.
+static void checkFailing(void) {
+    Audio song = melody(12, kSGSingRate, 3);
+    SGFailedSeparator *separator = [[SGFailedSeparator alloc] initWithModel:nil];
+    SGSingEngine *engine = SGSingEngineCreate();
+    SGSingEngineSetSeparator(engine, separator);
+    SGSingEngineSetOn(engine, true);
+    Source source = {song, 0};
+    play(engine, song, &source, 1024, 8, ^(double at) {});
+    usleep(300000);
+    int playing = separator.tries;
+    usleep(3500000);
+    int paused = separator.tries - playing;
+    play(engine, song, &source, 1024, 2.5, ^(double at) {});
+    CHECK(playing >= 3 && playing <= 9 && paused == 0 && separator.tries > playing, "a model that fails is tried %d times in 8 s, %d times in 3.5 s of pause, and again after it (%d)",
+          playing, paused, separator.tries - playing);
+    SGSingEngineDestroy(engine);
+}
+
+// No memory for one of the engine's PCM buffers, each in turn: no engine, and no crash.
+static void checkNoBuffers(void) {
+    Method method = class_getInstanceMethod(AVAudioPCMBuffer.class, @selector(initWithPCMFormat:frameCapacity:));
+    id (*original)(id, SEL, AVAudioFormat *, AVAudioFrameCount) = (void *)method_getImplementation(method);
+    __block int left = 0, made = 0;
+    IMP failing = imp_implementationWithBlock(^id(id buffer, AVAudioFormat *format, AVAudioFrameCount frames) {
+        made++;
+        return left-- == 0 ? nil : original(buffer, @selector(initWithPCMFormat:frameCapacity:), format, frames);
+    });
+    method_setImplementation(method, failing);
+    int refused = 0, buffers = 6;
+    for (int i = 0; i < buffers; i++) {
+        left = i;
+        SGSingEngine *engine = SGSingEngineCreate();
+        refused += !engine;
+        SGSingEngineDestroy(engine);
+    }
+    method_setImplementation(method, (IMP)original);
+    CHECK(refused == buffers && made == buffers * buffers, "without one of its %d buffers no engine is made (%d times)", buffers, refused);
+}
+
 // A silence of 8 s in a song: no model runs in it, the vocals around it go as before, and it is kept with the rest of the
 // song, so that the song needs no model the next time.
 static void checkSilence(void) {
@@ -2396,7 +2452,7 @@ static const struct { const char *name; void (*run)(void); } sg_modelless[] = {
     {"behind", checkFallingBehind}, {"heat", checkHeat}, {"nan", checkNaN}, {"loading", checkFasterCopyLoading}, {"loadfails", checkFasterCopyFailing},
     {"faults", checkNeuralFaults}, {"models", checkCombined}, {"combined", checkCombined44}, {"combined48", checkCombined48}, {"both", checkCombinedBehind},
     {"stft", checkSTFT},
-    {"store", checkStore}, {"kept", checkKept}, {"kept-seek", checkKeptSeek}, {"kept-next", checkKeptNext}, {"kept-48", checkKept48}, {"kept-quiet", checkKeptQuiet}, {"kept-races", checkKeptRaces}, {"wakes", checkWakes}, {"silence", checkSilence},
+    {"store", checkStore}, {"kept", checkKept}, {"kept-seek", checkKeptSeek}, {"kept-next", checkKeptNext}, {"kept-48", checkKept48}, {"kept-quiet", checkKeptQuiet}, {"kept-races", checkKeptRaces}, {"wakes", checkWakes}, {"silence", checkSilence}, {"failing", checkFailing}, {"buffers", checkNoBuffers},
 };
 enum { kModelless = sizeof sg_modelless / sizeof *sg_modelless };
 

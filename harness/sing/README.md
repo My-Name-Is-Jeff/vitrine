@@ -78,6 +78,9 @@ the CPU copy and the Neural Engine copy. Each check prints a line:
   decoder at 1.5x: within each one's limit, and not back in after;
 - the worker's sleep, without a model: while it separates, the process switches threads fewer than 60 times a second more
   than with the engine off (it slept 10 ms at a time until 2026-12-24, 88 to 97 times a second more);
+- a model that fails every window, without a model: it is tried again after a second more of the song, and not while nothing
+  renders (Spotify paused);
+- an engine with no memory for one of its buffers, each in turn: none is made, and nothing crashes;
 - a silence of 8 s in a song, without a model: its windows pass without the separator, it plays as silence, it is kept with
   the song, and the song then plays without the separator;
 - a break (SGSingEngineSetBreak), without a model: the windows inside it pass without the model, the song whole, none

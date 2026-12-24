@@ -494,6 +494,17 @@ static void writeRing(float *ring, const float *stem, uint64_t start, uint64_t s
     }
 }
 
+// Asleep until a render brings the sound (due), not looking for it: a model runs once in 1.75 s, and each look woke the
+// processor (100 a second). A flush and the setters wake it too.
+static void sleepUntil(SGSingEngine *engine, unsigned generation, uint64_t full, uint64_t early, uint64_t at) {
+    atomic_store(&engine->dueFull, full);
+    atomic_store(&engine->dueEarly, early);
+    atomic_store(&engine->dueAt, at);
+    atomic_store(&engine->sleeping, true);
+    if (atomic_load(&engine->generation) == generation && !due(engine)) dispatch_semaphore_wait(engine->wake, DISPATCH_TIME_FOREVER);
+    atomic_store(&engine->sleeping, false);
+}
+
 static void *work(void *argument) {
     SGSingEngine *engine = argument;
     pthread_setname_np("spotifyglass.sing");
@@ -531,16 +542,11 @@ static void *work(void *argument) {
         bool missed = missedAt == start, hurry = hasSongs && !missed && (int64_t)start - (int64_t)played < (int64_t)(kLeastKept * rate);
         uint64_t least = hurry ? (uint64_t)(kLeastKept * rate) : span;
         if (written < start + least || (missed && !separator && played < lookAgain)) {
-            // Asleep until a render brings the sound, not looking for it: a model runs once in 1.75 s, and each look woke the
-            // processor (100 a second). Woken by a setter or a stray signal, it comes straight back here.
+            // Woken by a setter or a stray signal, it comes straight back here.
             bool again = missed && !separator, early = hasSongs && !missed;
             uint64_t second = (uint64_t)(kLeastKept * rate);
-            atomic_store(&engine->dueFull, again ? UINT64_MAX : start + span);
-            atomic_store(&engine->dueEarly, again ? start + span : early ? start + second : UINT64_MAX);
-            atomic_store(&engine->dueAt, again ? lookAgain : start < second ? 0 : start - second + 1);
-            atomic_store(&engine->sleeping, true);
-            if (atomic_load(&engine->generation) == generation && !due(engine)) dispatch_semaphore_wait(engine->wake, DISPATCH_TIME_FOREVER);
-            atomic_store(&engine->sleeping, false);
+            sleepUntil(engine, generation, again ? UINT64_MAX : start + span, again ? start + span : early ? start + second : UINT64_MAX,
+                       again ? lookAgain : start < second ? 0 : start - second + 1);
             continue;
         }
         // Fallen behind what plays, past the part this window would still be in time for: it starts where the sound is, with
@@ -610,7 +616,8 @@ static void *work(void *argument) {
         if (!separated) {
             atomic_fetch_add(&engine->failures, 1);
             setError(engine, error.localizedDescription ?: @"The model failed");
-            usleep(1000000);
+            // Tried again once a second more has played: not while Spotify is paused, when nothing would end the tries.
+            sleepUntil(engine, generation, UINT64_MAX, 0, atomic_load(&engine->played) + rate);
             continue;
         }
         setError(engine, nil);
