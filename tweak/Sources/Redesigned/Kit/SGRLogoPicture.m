@@ -93,7 +93,7 @@ SGRLogoLook SGRLogoLookFrom(NSDictionary *stored) {
     if (moved && self.hasWhole) moved = [files moveItemAtURL:_whole toURL:other.whole error:&failure];
     if (moved && self.isMoving) moved = [files moveItemAtURL:_moving toURL:other.moving error:&failure];
     if (moved) moved = [files moveItemAtURL:_picture toURL:other.picture error:&failure];
-    if (!moved) SGLog(@"redesign logo: not moved: %@ %ld", failure.domain, (long)failure.code);
+    if (!moved) SGLog(@"redesign logo: not moved: %@", SGErrorCode(failure));
     return moved;
 }
 
@@ -232,14 +232,14 @@ static CGImageRef newCutOut(CGImageRef picture) CF_RETURNS_RETAINED {
         VNGenerateForegroundInstanceMaskRequest *request = [VNGenerateForegroundInstanceMaskRequest new];
         NSError *failure = nil;
         if (![handler performRequests:@[request] error:&failure]) {
-            SGLog(@"redesign logo: no subject found: %@", failure.localizedDescription);
+            SGLog(@"redesign logo: no subject found: %@", SGErrorCode(failure));
             return NULL;
         }
         VNInstanceMaskObservation *mask = request.results.firstObject;
         if (!mask.allInstances.count) return NULL;
         CVPixelBufferRef masked = [mask generateMaskedImageOfInstances:mask.allInstances fromRequestHandler:handler croppedToInstancesExtent:NO error:&failure];
         if (!masked) {
-            SGLog(@"redesign logo: not cut out: %@", failure.localizedDescription);
+            SGLog(@"redesign logo: not cut out: %@", SGErrorCode(failure));
             return NULL;
         }
         static CIContext *context;
