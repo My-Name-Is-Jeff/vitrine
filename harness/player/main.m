@@ -2027,7 +2027,6 @@ static UIView *lyricsOverlay(UIView *host) {
         [NSLayoutConstraint activateConstraints:@[[content.topAnchor constraintEqualToAnchor:host.topAnchor constant:110], [units.heightAnchor constraintEqualToConstant:309]]];
         if (video) {
             NSLayoutConstraint *shape = [content.heightAnchor constraintEqualToAnchor:content.widthAnchor multiplier:9 / 16.0];
-            shape.priority = 999;
             [NSLayoutConstraint activateConstraints:@[shape, [content.bottomAnchor constraintEqualToAnchor:units.topAnchor], [units.bottomAnchor constraintEqualToAnchor:host.bottomAnchor constant:-16]]];
         } else {
             [NSLayoutConstraint activateConstraints:@[[content.heightAnchor constraintEqualToConstant:394], [units.topAnchor constraintEqualToAnchor:content.bottomAnchor]]];
