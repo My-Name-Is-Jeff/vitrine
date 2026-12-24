@@ -2540,5 +2540,7 @@ const char *const SGLanguage_ja[] = {
     "Here's more that goes with {request}.", "{request}に合う曲をもっとどうぞ。",
     "Close to {request}", "{request}に近い曲",
     "Close to what you asked for", "リクエストに近い曲",
+    "Spotify is not playing this song right now", "Spotifyは今この曲を再生できていません",
+    "The DJ goes on when a song plays again", "曲がまた再生されると、DJは続きます",
     0,
 };
