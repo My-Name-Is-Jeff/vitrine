@@ -1588,6 +1588,11 @@ static void scheduleHomeReflowForLoadedPage(UIView *loadedView) {
     %orig;
     [((UIViewController *)self).viewIfLoaded setNeedsLayout];
 }
+
+- (void)viewSafeAreaInsetsDidChange {
+    %orig;
+    SGRLayOutAgain(((UIViewController *)self).viewIfLoaded);
+}
 %end
 
 %ctor {

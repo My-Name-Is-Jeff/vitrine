@@ -53,6 +53,11 @@ UIEdgeInsets SGRSideInsets(UIView *view) {
     return UIEdgeInsetsMake(0, safe.left, 0, safe.right);
 }
 
+void SGRLayOutAgain(UIView *page) {
+    __weak UIView *weakPage = page;
+    dispatch_async(dispatch_get_main_queue(), ^{ [weakPage setNeedsLayout]; });
+}
+
 CGRect SGRHeaderRoom(UIView *header) {
     return SGRSideways(header) ? SGRSidewaysHeaderIn(header).text : UIEdgeInsetsInsetRect(header.bounds, SGRSideInsets(header));
 }
