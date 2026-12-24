@@ -933,7 +933,10 @@ Redesigned:
                   it, SGRHardTopEdge), AMOLED black (always on, SGRAmoled.x) and its own accent color (SGRAccent.x, stored
                   apart from the native look's). The playlist, album and artist pages take their field's color from the
                   cover's main color (checked on the Mac by harness/palette/), and come in whole: a black veil over the
-                  page until the cover has been read, at most SGRFieldHoldLimit (1 s), then faded away (SGRField.h)
+                  page until the cover has been read, at most SGRFieldHoldLimit (1 s), then faded away (SGRField.h).
+                  Those pages keep the color to the last song: a luminance of 0.08 at the top of the screen and 0.05 at its
+                  foot (0.04 at the top with Increase Contrast), and never black, a black cover's being a dark gray
+                  (SGRPageColorFor). Text under a title is SGRPageSecondary there, for 4.5:1. The player keeps its own limit
                   The whole app turns sideways with a phone when Landscape app on the Appearance page is on
                   (`spotifyglass.redesign.landscape`, off by default, read at launch; with it off nothing is hooked, and an
                   iPad, whose Spotify turns by itself, does not show the row). iOS asks two objects which way the app may

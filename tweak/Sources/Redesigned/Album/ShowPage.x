@@ -320,7 +320,7 @@ BOOL SGRShowDressRow(UICollectionViewCell *cell, UIView *row) {
     NSAttributedString *shown = withoutLength(dress.full, &length);
     dress.shown = shown.string;
     if (![label.text isEqualToString:shown.string]) label.attributedText = shown;
-    if (![label.textColor isEqual:SGRSecondary()]) label.textColor = SGRSecondary();
+    if (![label.textColor isEqual:SGRPageSecondary()]) label.textColor = SGRPageSecondary();
 
     BOOL rtl = row.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     UIView *art = SGRFindByIdentifier(row, @"Encore.ImageView", &kArtKey);
