@@ -2101,7 +2101,7 @@ The chosen circle wears a white ring, and its name, or a custom color's hex, rea
 Glass, Regular or Clear (`spotifyglass.redesign.glassStyle`, 0 Regular, 1 Clear), Tint glass (`spotifyglass.redesign.glassTint`, a 20% tint of the
 accent color) and Glass reacts to touch (`spotifyglass.redesign.glassTouch`, sets `UIGlassEffect.interactive`, which reacts only where the glass view itself takes touches: the SponsorBlock toast, the capsule that confirms an album added to the queue (`SGAlbumQueueNotice`) and the three tiles at the top of Spotify's settings (`SettingsTiles.x`); every other pane has `userInteractionEnabled` off); all default off or Regular.
 `Redesigned/Kit/SGRGlassLook.x` reads them once at launch, so a change shows after a restart, and passes them to
-`SGGlassSetLook` (`Core/SGGlass.h`), which `SGGlassEffect()` applies. Glass made outside `SGGlassEffect()` ignores them (the Search category cards, one pane of the welcome tour), and so does the tab bar, whose glass UIKit draws. Then comes the Font, under either look and on any
+`SGGlassSetLook` (`Core/SGGlass.h`), which `SGGlassEffect()` applies. Glass made outside `SGGlassEffect()` ignores them (the Search category cards, one pane of the welcome tour), and so does the tab bar, whose glass UIKit draws and whose color is set on the Tab bar page. Then comes the Font, under either look and on any
 iOS, below 26 too, a page of its own with each choice drawn in itself: Default (Spotify's), San Francisco, SF
 Rounded, New York and SF Mono; More fonts, the families iOS carries of a fixed few (Avenir Next to American
 Typewriter), each weight taken as the family's nearest face; and Your fonts, the files of one family (.ttf, .otf, .ttc or .otc, picked
@@ -2243,6 +2243,11 @@ Apple's SF Symbols in place of Spotify's tab icons: Home shows house, Search mag
 Premium crown. The selected tab shows the symbol's `.fill` variant; magnifyingglass and plus have none, so Search and Create look the same
 selected. Any other tab of Spotify's keeps Spotify's icon, and a tab you added keeps the icon you picked. It applies as soon as it is switched, with no restart. The
 row is there only when the bar is the redesign's glass bar, which needs iOS 26; below that the row is hidden and the setting is ignored.
+Glass color, under it, is a row of the accent's circles for the bar alone: None (the default, the system's own glass), the accent color
+whatever it is, Blue, Red, Orange, Purple and a custom one (`spotifyglass.redesign.tabbar.color`, -1, -2 or 0xRRGGBB). `TabBarColor.m`
+puts the color in the glass of UIKit's platter as its tint, so it moves and minimizes with it, and draws every tab in black or white, whichever
+has the higher contrast with the color and the darker bubble on it (3.7:1 or more, TabBarInk.h), by giving the bar the light or the dark appearance; the open tab keeps UIKit's bubble and its filled glyph. It applies at once, and is not
+there with an app look on or below iOS 26. Checked against harness/tabbar (`color`, `ink-check.c`).
 `appleTable` in TabBar.x holds the list, keyed by the name of the Encore glyph Spotify gave the tab (not by the tab's title, so it works in every language); to cover another tab, add its glyph's name there. Glyph names are the class methods of Spotify's `SPTEncoreIcon` (`home`, `search`, `collection`, `plus`, `spotifyLogo`), which the Add a tab sheet lists as its Encore icons. Checked
 in the simulator against harness/addtab/ (`navbar`, `icons`, `off`, `hide`, `edit`, `remove`, `links`).
 

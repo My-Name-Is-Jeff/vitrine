@@ -128,3 +128,10 @@ and the glass bar stood the difference above it, over the now playing bar.
 What it does not cover: Spotify's own chrome, which is Swift with no symbols (the constraints above
 are read from its code, not run), the real now playing bar's content and its page's inset, the tab
 bar hidden by a page, the player's open and close over the bars, and a regular width.
+
+`color` tints the glass (`Redesigned/Navbar/TabBarColor.m`): none, red, red minimized and expanded again, yellow, another
+tab picked, none again. Each step asks UIKit's platter for the glass it draws with and says ok or FAILED: the tint is there
+after every pass, a tab that is not open is drawn in the ink its color needs (white on yellow fails), and both are gone at the end. `show=<number>` keeps one color for a picture and
+`white` puts a light page under the bars. `ink-check.c` runs the choice of black or white over every color on the Mac:
+
+    cc -O2 -I../../tweak/Sources/Redesigned/Navbar ink-check.c -o build/ink-check && build/ink-check

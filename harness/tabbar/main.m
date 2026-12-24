@@ -2,7 +2,10 @@
 // screen, laid out with the constraints 9.1.78 makes (see the README for the addresses), under Spotify's
 // class names, with Spotify's message bar (Offline, Private Session) able to come in under the tab bar.
 #import <UIKit/UIKit.h>
+#import <objc/message.h>
+#import "Core/SGPrefs.h"
 #import "Core/SGViewTree.h"
+#import "Redesigned/Navbar/TabBarColor.h"
 
 #pragma mark - Spotify's classes, by the names the hooks look for
 
@@ -160,8 +163,10 @@ static __weak UIView *sgJamStrip;
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section { return 30; }
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)path {
     UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"row" forIndexPath:path];
-    cell.backgroundColor = path.row == 29 ? [UIColor colorWithRed:0.1 green:0.3 blue:0.6 alpha:1] : UIColor.blackColor;
-    cell.textLabel.textColor = UIColor.whiteColor;
+    // `white`: a light page under the bars.
+    BOOL white = [NSProcessInfo.processInfo.arguments containsObject:@"white"];
+    cell.backgroundColor = path.row == 29 ? [UIColor colorWithRed:0.1 green:0.3 blue:0.6 alpha:1] : white ? UIColor.whiteColor : UIColor.blackColor;
+    cell.textLabel.textColor = white && path.row != 29 ? UIColor.blackColor : UIColor.whiteColor;
     cell.textLabel.text = path.row == 29 ? @"Last row of the list" : [NSString stringWithFormat:@"Row %ld", (long)path.row + 1];
     return cell;
 }
@@ -489,6 +494,40 @@ static void report(SGHarnessChrome *chrome, NSString *moment) {
     for (UIView *v in stock.subviews) {
         if ([NSStringFromClass(v.class) isEqualToString:@"SGRBarFade"]) NSLog(@"[harness] %@ fade %@", moment, NSStringFromCGRect([v convertRect:v.bounds toView:window]));
     }
+}
+
+// The tint of the glass under each bar that shows, and the color its tabs were given: `rgb` and black or white, or with
+// -1 neither. The glass is asked for the way UIKit draws it, so a tint UIKit dropped on its own pass is seen.
+static void checkColor(SGHarnessChrome *chrome, NSInteger rgb, NSString *moment) {
+    for (UITabBar *bar in systemBarsIn(chrome.tabs.bar)) {
+        if (bar.hidden) continue;
+        id glass = ((id (*)(id, SEL))objc_msgSend)(platterIn(bar), NSSelectorFromString(@"_background"));
+        UIColor *tint = ((UIColor *(*)(id, SEL))objc_msgSend)(glass, @selector(tintColor));
+        CGFloat r = 0, g = 0, b = 0;
+        [tint getRed:&r green:&g blue:&b alpha:NULL];
+        NSInteger got = tint ? lround(r * 255) << 16 | lround(g * 255) << 8 | lround(b * 255) : -1;
+        // What a tab that is not open is drawn in: its label's color in the appearance the bar gives it.
+        UILabel *label = nil;
+        NSMutableArray<UIView *> *walk = [NSMutableArray arrayWithObject:bar];
+        while (walk.count && !label) {
+            UIView *v = walk.firstObject;
+            [walk removeObjectAtIndex:0];
+            [walk addObjectsFromArray:v.subviews];
+            if ([v isKindOfClass:UILabel.class] && v.window && ![((UILabel *)v).text isEqualToString:bar.selectedItem.title]) label = (UILabel *)v;
+        }
+        CGFloat shade = -1;
+        [[label.textColor resolvedColorWithTraitCollection:label.traitCollection] getRed:&shade green:NULL blue:NULL alpha:NULL];
+        BOOL black = rgb >= 0 && SGRTabBarInk() == UIColor.blackColor;
+        BOOL ink = (!label || (black ? shade < 0.2 : shade > 0.8)) && (rgb < 0 || [bar.tintColor isEqual:SGRTabBarInk()]);
+        NSLog(@"[harness] %@ %@: glass %@, tabs %@", got == rgb && ink ? @"  ok  " : @"FAILED", moment,
+              tint ? [NSString stringWithFormat:@"#%06lX", (long)got] : @"untinted", label ? [NSString stringWithFormat:@"%.2f of white", shade] : @"not named");
+    }
+}
+
+static void setColor(SGHarnessChrome *chrome, NSInteger rgb) {
+    SGSetInt(SGRKeyTabBarColor, rgb);
+    [chrome.tabs.bar setNeedsLayout];
+    [chrome.tabs.bar layoutIfNeeded];
 }
 
 // Every title the glass bars show, and whether UIKit cut it short: the width its text needs at the
@@ -867,6 +906,25 @@ static void after(double seconds, dispatch_block_t block) {
         after(3.5, ^{ pick(chrome, @"Home"); });
         after(4.5, ^{ reportSelection(chrome, @"after Home"); });
     }
+    // `color`: the glass tinted, minimized and expanded again, another color, a tab picked, and the tint taken off.
+    if ([mode isEqualToString:@"color"]) {
+        setColor(chrome, -1);
+        after(1.0, ^{ checkColor(chrome, -1, @"none picked"); });
+        after(1.1, ^{ setColor(chrome, 0xFA2D48); });
+        after(1.6, ^{ checkColor(chrome, 0xFA2D48, @"red"); });
+        after(1.7, ^{ SGRSetTabBarMinimized(YES, YES); });
+        after(3.0, ^{ checkColor(chrome, 0xFA2D48, @"red, minimized"); });
+        after(3.1, ^{ SGRSetTabBarMinimized(NO, YES); });
+        after(4.4, ^{ checkColor(chrome, 0xFA2D48, @"red, expanded again"); });
+        after(4.5, ^{ setColor(chrome, 0xFFE600); });
+        after(5.0, ^{ checkColor(chrome, 0xFFE600, @"yellow"); });
+        after(5.1, ^{ pick(chrome, @"Search"); });
+        after(6.0, ^{ checkColor(chrome, 0xFFE600, @"yellow, another tab"); });
+        after(6.1, ^{ setColor(chrome, -1); });
+        after(6.6, ^{ checkColor(chrome, -1, @"taken off again"); });
+    }
+    // `show=<rgb>`: that color (0xRRGGBB as a number) and nothing else, for a picture; with `mini`, minimized.
+    for (NSString *word in args) if ([word hasPrefix:@"show="]) setColor(chrome, [word substringFromIndex:5].integerValue);
     // `pick`: Search picked at 2 s and Home at 4 s, which bar selects what logged after each.
     if ([mode isEqualToString:@"pick"]) {
         after(2.0, ^{ pick(chrome, @"Search"); });
