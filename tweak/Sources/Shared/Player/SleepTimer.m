@@ -41,6 +41,7 @@ static BOOL sg_fading;
 static CFAbsoluteTime sg_skipUntil;
 static NSUInteger sg_lastNativeType;
 static NSDate *sg_ignoreNativeUntil;
+static BOOL sg_repeatHeld;   // repeat was on, and is off until End of album is done
 
 void SGSleepTimerNoteNativeCleared(void) {
     sg_ignoreNativeUntil = [NSDate dateWithTimeIntervalSinceNow:3.0];
@@ -104,6 +105,7 @@ static BOOL isContextTrack(id track) {
 }
 
 BOOL SGSleepTimerOnLastOfContext(SPTPlayerState *state) {
+    if (state.options.repeatingTrack) return YES;
     id future = [state respondsToSelector:@selector(future)] ? state.future : nil;
     SPTPlayerTrack *next = nil;
     for (id track in [future isKindOfClass:NSArray.class] ? future : @[]) {
@@ -113,16 +115,7 @@ BOOL SGSleepTimerOnLastOfContext(SPTPlayerState *state) {
             && [SGURIString([(SPTPlayerTrack *)track URI]) isEqualToString:@"spotify:delimiter"]) break;
         if (isContextTrack(track)) { next = track; break; }
     }
-    if (!next) return YES;
-    // Repeating, the album comes round again: the next track is this one or one already played.
-    if (!state.options.repeatingContext) return NO;
-    NSString *uri = SGURIString(next.URI);
-    if ([uri isEqualToString:SGURIString(state.track.URI)]) return YES;
-    id reverse = [state respondsToSelector:@selector(reverse)] ? state.reverse : nil;
-    for (id track in [reverse isKindOfClass:NSArray.class] ? reverse : @[]) {
-        if ([track isKindOfClass:NSClassFromString(@"SPTPlayerTrack")] && [SGURIString([(SPTPlayerTrack *)track URI]) isEqualToString:uri]) return YES;
-    }
-    return NO;
+    return !next;
 }
 
 static NSInteger positionMsFromState(SPTPlayerState *state) {
@@ -168,7 +161,19 @@ NSTimeInterval SGSleepTimerTrackLeft(SPTPlayerState *state) {
     return duration > 0 && position >= 0 ? MAX(0, duration - position / 1000.0) : -1;
 }
 
+// Repeating, the tracks to come go round without a mark where the album starts over (9.2.10: no delimiter, no index, the
+// same UIDs each round, tracks not yet played among the ones before). Without repeat they end where the round does,
+// shuffled or not, and turning it on again keeps the order.
+static void holdRepeat(SPTPlayerState *state) {
+    if (sg_mode != SGSleepTimerEndOfAlbum || !state.options.repeatingContext || state.options.repeatingTrack) return;
+    if (!sg_repeatHeld) SGLog(@"sleep timer: repeat is off until the end of the album");
+    sg_repeatHeld = YES;
+    [(id<SPTPlayer>)SGPlayer() setRepeatingContext:NO];
+}
+
 static void stopChecking(void) {
+    if (sg_repeatHeld) [(id<SPTPlayer>)SGPlayer() setRepeatingContext:YES];
+    sg_repeatHeld = NO;
     if (sg_timer) dispatch_source_cancel(sg_timer);
     sg_timer = nil;
     sg_mode = SGSleepTimerOff;
@@ -365,6 +370,7 @@ static void check(void) {
         if (!sg_track.length) sg_track = track;
         if (!sg_context.length) sg_context = context;
     }
+    holdRepeat(state);
     NSTimeInterval left = secondsLeft(state);
     double speed = (sg_mode != SGSleepTimerAtTime && [state respondsToSelector:@selector(playbackSpeed)] && state.playbackSpeed > 1)
         ? state.playbackSpeed : 1;
