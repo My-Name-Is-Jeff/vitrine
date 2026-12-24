@@ -737,7 +737,10 @@ Shared:
     SpotifyPrefs/ Spotify's preferences object, the one Settings > Playback writes, captured as Spotify makes it at
                   launch, for Lossless's streaming quality and AutoMix. Its user's settings read 0 until they are read
                   in, about 3 s into a launch, so SGSpotifyPreferences is nil until the playback speed (a percent, never
-                  0) is set; then what Lossless and AutoMix left to do is done
+                  0) is set; then what Lossless and AutoMix left to do is done.
+                  Each getter waits for Spotify's CoreThread, which can be held up while the sound starts: main then
+                  waited until CoreAudio aborted Spotify (once, simulator). So what comes with a song or a timer reads them on SGSpotifyPreferencesQueue, and the DJ and
+                  AutoMix's page and probe use the last Automix and Crossfade read (SGSpotifyKeptBlends)
     ModelDownload/ files a feature runs on, downloaded by choice: the store that downloads, checks, keeps and removes
                   them (SGModelStore.m), and the card that shows it (SGModelPicker.m). Karaoke's voice models and Vitrine DJ's match files use it.
                   iOS runs the requests (a background URLSession named after the app's own bundle id), all made at the start, as iOS puts off

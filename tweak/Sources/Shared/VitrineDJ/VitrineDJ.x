@@ -1387,9 +1387,10 @@ static BOOL comesIn(SPTPlayerState *state) {
         && SGSleepTimerCurrentMode() == SGSleepTimerOff && !([state respondsToSelector:@selector(sleepTimer)] && state.sleepTimer.type)
         && !SGDJSoundTaken();   // autoplay's song could not be kept silent until the DJ's begins
 }
-// With Crossfade on the end of the last song still plays under autoplay's. Not to be asked for at every report: Spotify answers on another thread, and this one waits.
-static BOOL fades(void) { return SGSpotifyPreferences().audioCrossfade; }
-static BOOL takesOver(SPTPlayerState *state) { return !sWaiting && !sWaits && comesIn(state) && !fades() && SGDJIsAutoplay((id<SGDJQueued>)state.track); }
+static BOOL takesOver(SPTPlayerState *state) {
+    SGSpotifyBlends blends = SGSpotifyKeptBlends();   // with Crossfade on the end of the last song still plays under autoplay's
+    return !sWaiting && !sWaits && comesIn(state) && blends.known && !blends.crossfade && SGDJIsAutoplay((id<SGDJQueued>)state.track);
+}
 
 // The song of Spotify's autoplay that comes after the one that plays: nothing of the album or the listener's queue is left, and Autoplay is on in
 // Spotify's settings. Nil otherwise: with it off Spotify names no such song, and the music stops as the listener wants.
@@ -1408,7 +1409,8 @@ static void prepare(SPTPlayerState *state) {
     if (!comes || sWaiting || sWaits || sShow.starts || !comesIn(state)) return;   // or the listener has asked for something
     sEnding = song;
     sComes = comes;
-    if (fades()) return;
+    SGSpotifyReadBlends();
+    if (SGSpotifyKeptBlends().crossfade) return;
     resumeRequest();   // or the first set of this launch would go on with it
     sRequest = nil;
     sKind = nil;
@@ -1436,7 +1438,7 @@ static void takeOver(SPTPlayerState *state, double left) {
     sEnding = nil;
     NSString *name = sGrows.seedName;
     BOOL ready = sShow.next.source && sShow.next.source == sGrows;
-    BOOL blends = left > kBlends && SGSpotifyPreferences().audioAutomix;
+    BOOL blends = left > kBlends && SGSpotifyKeptBlends().automix;
     sTakes = ready && !blends && [song isEqualToString:sComes] && takesOver(state);
     sTakesFrom = song;
     sTakesSince = CFAbsoluteTimeGetCurrent();
@@ -2085,6 +2087,7 @@ static SGDJNow *nowOf(SPTPlayerState *state) {
 
 - (void)pick:(void (^)(SGDJSet *))done {
     sPicks++;
+    SGSpotifyReadBlends();   // for -taken, when its introduction is to be said
     NSString *conditions = self.conditions;
     newSet(^(NSArray<NSString *> *songs, SGDJSource *source) {
         if (!songs) { done(nil); return; }
@@ -2148,7 +2151,7 @@ static SGDJNow *nowOf(SPTPlayerState *state) {
 
 - (NSString *)silence { return SGDJVoiceSilence(); }
 - (BOOL)startsLate { return SGHidden(SGKeyVitrineDJSinging); }
-- (NSString *)taken { return SGDJSoundTaken() ?: (SGSpotifyPreferences().audioCrossfade ? @"Crossfade is on" : nil); }
+- (NSString *)taken { return SGDJSoundTaken() ?: (SGSpotifyKeptBlends().crossfade ? @"Crossfade is on" : nil); }
 - (NSString *)speech { return SGLanguageInUse(); }
 - (double)speed { return SGPlayerSpeed(); }
 - (double)position { return SGPlayerState().position; }
