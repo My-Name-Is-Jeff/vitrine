@@ -27,7 +27,7 @@ static const NSTimeInterval kRestoreAfter = 1;
 static SGSleepTimerMode sg_mode;
 static NSDate *sg_end;
 // The track and the context playing when it was set, by URI.
-static NSString *sg_track, *sg_context, *sg_chapterTitle;
+static NSString *sg_track, *sg_context;
 static NSInteger sg_chapterStartMs = -1, sg_chapterEndMs = -1;
 static NSInteger sg_lastChapterPosMs = -1;
 static CFAbsoluteTime sg_lastChapterCheckTime = 0;
@@ -36,12 +36,19 @@ static double sg_lastChapterSpeed = 1.0;
 static dispatch_source_t sg_timer;
 // Whether this timer's fade has started, so the log says so once.
 static BOOL sg_fading;
+// Until when a jump past the chapter's end is the mod's own skip of a segment, not the listener's seek.
+static CFAbsoluteTime sg_skipUntil;
 static NSUInteger sg_lastNativeType;
 static NSDate *sg_ignoreNativeUntil;
 
 void SGSleepTimerNoteNativeCleared(void) {
     sg_ignoreNativeUntil = [NSDate dateWithTimeIntervalSinceNow:3.0];
 }
+
+void SGSleepTimerNoteSkip(void) {
+    sg_skipUntil = CFAbsoluteTimeGetCurrent() + 3;
+}
+
 // The gain this timer last set, -1 before its first check, which always sets it.
 static float sg_gainSet = -1;
 
@@ -165,7 +172,6 @@ static void stopChecking(void) {
     sg_context = nil;
     sg_chapterStartMs = -1;
     sg_chapterEndMs = -1;
-    sg_chapterTitle = nil;
     sg_lastChapterPosMs = -1;
     sg_lastChapterCheckTime = 0;
     sg_lastChapterPaused = NO;
@@ -191,20 +197,23 @@ static void resolveChapter(SPTPlayerState *state) {
             double playDt = sg_lastChapterPaused ? 0.0 : dt;
             double rate = MAX(speed, sg_lastChapterSpeed > 0 ? sg_lastChapterSpeed : 1.0);
             double maxAdvance = playDt * rate * 1000.0 + 1200.0;
-            seekedForward = (position - sg_lastChapterPosMs) > maxAdvance;
+            seekedForward = now > sg_skipUntil && (position - sg_lastChapterPosMs) > maxAdvance;
         }
         if (seekedBack || seekedForward) {
             SGPodcastChapterTrace(@"sleep timer: seeked %@ the chapter (%ldms -> %ldms)",
                                   seekedBack ? @"back before" : @"past", (long)sg_lastChapterPosMs, (long)position);
             sg_chapterStartMs = -1;
             sg_chapterEndMs = -1;
-            sg_chapterTitle = nil;
             sg_fading = NO;
         }
     }
 
     if (sg_chapterEndMs <= 0) {
         SGPodcastChapter *chapter = SGPodcastChapterAt(state, position);
+        // Where this timer paused the last time, the chapter is as good as over: the one after it is meant.
+        if (chapter.endMs > 0 && position >= 0 && chapter.endMs - position < (kBeforeEnd + 0.5) * 1000 * MAX(speed, 1)) {
+            chapter = SGPodcastChapterAt(state, chapter.endMs) ?: chapter;
+        }
         if (chapter) {
             double duration = [state respondsToSelector:@selector(duration)] ? state.duration : 0;
             NSInteger durationMs = duration > 0 ? llround(duration * 1000.0) : 0;
@@ -213,9 +222,8 @@ static void resolveChapter(SPTPlayerState *state) {
                 resolvedEnd = durationMs;
             }
             if (resolvedEnd > 0) {
-                sg_chapterStartMs = chapter.startMs;
+                sg_chapterStartMs = MIN(chapter.startMs, MAX(position, 0));
                 sg_chapterEndMs = resolvedEnd;
-                sg_chapterTitle = chapter.title;
                 SGPodcastChapterTrace(@"sleep timer: locked chapter [%ld..%ld]ms at %ldms (dur=%.1fs)",
                                       (long)sg_chapterStartMs, (long)sg_chapterEndMs, (long)position, duration);
             }
@@ -239,28 +247,6 @@ static NSTimeInterval clampChapterLeft(SPTPlayerState *state, NSInteger position
         return MIN(chapterLeft, trackLeft);
     }
     return chapterLeft;
-}
-
-NSTimeInterval SGSleepTimerChapterLeft(SPTPlayerState *state, NSString **titleOut) {
-    NSString *track = SGURIString(state.track.URI);
-    NSInteger position = currentPositionMs(state);
-    if (sg_mode == SGSleepTimerEndOfChapter && [track isEqualToString:sg_track]) {
-        resolveChapter(state);
-        if (sg_chapterEndMs > 0) {
-            if (titleOut) *titleOut = sg_chapterTitle;
-            return clampChapterLeft(state, position, sg_chapterEndMs);
-        }
-    }
-    SGPodcastChapter *chapter = SGPodcastChapterAt(state, position);
-    if (!chapter) {
-        if (titleOut) *titleOut = nil;
-        return -1;
-    }
-    if (titleOut) *titleOut = chapter.title;
-    if (chapter.endMs > 0) {
-        return clampChapterLeft(state, position, chapter.endMs);
-    }
-    return SGSleepTimerTrackLeft(state);
 }
 
 // Seconds until the pause, or -1 when it is not in sight yet (a track whose length is not known, or the
@@ -405,15 +391,7 @@ static void check(void) {
     NSInteger posMs = currentPositionMs(state);
     stopChecking();
     if (!state.isPaused) {
-        id target = player;
-        if (![target respondsToSelector:@selector(pause:)]) {
-            target = SGPlayer() ?: SGKaraokePlayer();
-        }
-        if ([target respondsToSelector:@selector(pause:)]) [target pause:nil];
-        id mainP = SGPlayer();
-        if (mainP && mainP != target && [mainP respondsToSelector:@selector(pause:)]) [mainP pause:nil];
-        id karP = SGKaraokePlayer();
-        if (karP && karP != target && karP != mainP && [karP respondsToSelector:@selector(pause:)]) [karP pause:nil];
+        [player pause:nil];
     }
     SGLog(@"sleep timer: up (mode %ld), %@%@", (long)mode, state.isPaused ? @"already paused" : @"paused",
           SGSleepTimerFade() > 0 ? @"" : @", no fade (Off)");

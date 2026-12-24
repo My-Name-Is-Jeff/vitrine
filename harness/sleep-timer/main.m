@@ -540,7 +540,7 @@ int main(void) {
         sg_positionMs = 119000;
         epPauses = sg_player.pauses;
         SGSetSleepTimer(SGSleepTimerEndOfChapter, 0);
-        CHECK(SGSleepTimerChapterLeft(sg_player.state, NULL) <= 1.05,
+        CHECK(SGSleepTimerCurrentMode() == SGSleepTimerEndOfChapter && near(sg_gain, SGSleepTimerGain(1, 60)),
               "end of chapter: overshooting chapter end clamps to episode duration");
         sg_positionMs = 119600;
         runFor(0.4);
@@ -591,9 +591,11 @@ int main(void) {
         sg_player.state.playbackSpeed = 2.5;
         sg_player.state.isPaused = NO;
         sg_player.state.isPlaying = YES;
-        sg_positionMs = 19200;
+        sg_positionMs = 15000;
         epPauses = sg_player.pauses;
         SGSetSleepTimer(SGSleepTimerEndOfChapter, 0);
+        sg_positionMs = 19200;
+        runFor(0.4);
         CHECK(sg_player.pauses == epPauses + 1 && SGSleepTimerCurrentMode() == SGSleepTimerOff,
               "2.5x playback pauses cleanly within scaled margin before chapter boundary");
         sg_player.state.playbackSpeed = 1.0;
@@ -604,7 +606,7 @@ int main(void) {
         sg_positionMs = -1;
         sg_player.state = state(ep4, @[], @[], NO);
         sg_player.state.duration = 120;
-        sg_player.state.position = 19.2;
+        sg_player.state.position = 18;
         sg_player.state.isPaused = NO;
         sg_player.state.isPlaying = YES;
         epPauses = sg_player.pauses;
@@ -649,20 +651,42 @@ int main(void) {
         SGSetSleepTimer(SGSleepTimerEndOfChapter, 0);
         sg_positionMs = 30000;
         runFor(0.4);
-        NSString *chTitle = nil;
-        NSTimeInterval chLeft = SGSleepTimerChapterLeft(sg_player.state, &chTitle);
-        CHECK(SGSleepTimerCurrentMode() == SGSleepTimerEndOfChapter && sg_player.pauses == epPauses
-              && [chTitle isEqualToString:@"Ch 2"] && chLeft > 85 && sg_gain == 1,
+        CHECK(SGSleepTimerCurrentMode() == SGSleepTimerEndOfChapter && sg_player.pauses == epPauses && sg_gain == 1,
               "seek past chapter end follows the new chapter instead of pausing");
         sg_positionMs = 10000;
         runFor(0.4);
-        chLeft = SGSleepTimerChapterLeft(sg_player.state, &chTitle);
-        CHECK(SGSleepTimerCurrentMode() == SGSleepTimerEndOfChapter && [chTitle isEqualToString:@"Ch 1"] && chLeft <= 10.5,
+        CHECK(SGSleepTimerCurrentMode() == SGSleepTimerEndOfChapter && near(sg_gain, SGSleepTimerGain(10, 20)),
               "seek back before chapter start follows the earlier chapter");
         sg_positionMs = 19700;
         runFor(0.4);
         CHECK(sg_player.pauses == epPauses + 1 && SGSleepTimerCurrentMode() == SGSleepTimerOff,
               "natural arrival at chapter end still pauses");
+        runFor(1.2);
+
+        // Set again where it paused, as the next evening: the chapter after is the one whose end it is.
+        epPauses = sg_player.pauses;
+        SGSetSleepTimer(SGSleepTimerEndOfChapter, 0);
+        CHECK(sg_player.state.isPaused && SGSleepTimerCurrentMode() == SGSleepTimerEndOfChapter && sg_gain == 1,
+              "set where the last one paused: stays on, for the next chapter");
+        sg_player.state.isPaused = NO;
+        sg_positionMs = 20500;
+        runFor(0.4);
+        CHECK(SGSleepTimerCurrentMode() == SGSleepTimerEndOfChapter && sg_player.pauses == epPauses, "and plays on into it");
+        sg_positionMs = 119600;
+        runFor(0.4);
+        CHECK(sg_player.pauses == epPauses + 1, "and pauses at its end");
+        runFor(1.2);
+
+        // A segment skipped by the mod past the chapter's end pauses there, where the listener's seek is followed.
+        sg_player.state.isPaused = NO;
+        sg_positionMs = 10000;
+        epPauses = sg_player.pauses;
+        SGSetSleepTimer(SGSleepTimerEndOfChapter, 0);
+        SGSleepTimerNoteSkip();
+        sg_positionMs = 30000;
+        runFor(0.4);
+        CHECK(sg_player.pauses == epPauses + 1 && SGSleepTimerCurrentMode() == SGSleepTimerOff,
+              "a segment skipped past the chapter's end: paused");
         runFor(1.2);
 
         // Failed chapter fetch downgrades EndOfChapter so "End of chapter" does not stay shown.

@@ -42,6 +42,9 @@ NSDate *SGSleepTimerEnd(void);
 void SGSetSleepTimer(SGSleepTimerMode mode, NSTimeInterval seconds);
 // Gives an in-flight async clear of Spotify's native timer a short grace period so it cannot cancel ours.
 void SGSleepTimerNoteNativeCleared(void);
+// The mod is about to skip a segment by itself: End of chapter pauses if that passes the chapter's end, where it
+// follows the listener's own seek into the next one.
+void SGSleepTimerNoteSkip(void);
 // Moves an SGSleepTimerAtTime timer's end `seconds` on; starts one from now when none is set or another kind is.
 void SGSleepTimerAdd(NSTimeInterval seconds);
 
@@ -68,6 +71,3 @@ BOOL SGSleepTimerOnLastOfContext(SPTPlayerState *state);
 // Seconds of the playing track left, by the player's position and the track's length; -1 when either is
 // not known. Spotify's own timer's End of track fades by it too (SpotifySleepTimer.m).
 NSTimeInterval SGSleepTimerTrackLeft(SPTPlayerState *state);
-// Seconds left in the chapter locked by SGSleepTimerEndOfChapter, or the chapter at the playing position
-// otherwise; -1 when no chapter applies. Writes the chapter's title (maybe @"") to `titleOut` when non-NULL.
-NSTimeInterval SGSleepTimerChapterLeft(SPTPlayerState *state, NSString **titleOut);
