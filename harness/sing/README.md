@@ -81,6 +81,8 @@ the CPU copy and the Neural Engine copy. Each check prints a line:
 - a model that fails every window, without a model: it is tried again after a second more of the song, and not while nothing
   renders (Spotify paused);
 - an engine with no memory for one of its buffers, each in turn: none is made, and nothing crashes;
+- the loads, without a model: with the first hanging, the model wanted last waits for it, those wanted between never begin,
+  and the last begins once the hung one is past its deadline and Spotify is in front;
 - a silence of 8 s in a song, without a model: its windows pass without the separator, it plays as silence, it is kept with
   the song, and the song then plays without the separator;
 - a break (SGSingEngineSetBreak), without a model: the windows inside it pass without the model, the song whole, none
@@ -111,6 +113,9 @@ second apart over 30 seconds.
 
     ./check.sh                                                              (the same without a model, side by side: a minute)
     ./build.sh && build/sing start                                          (one of them: `build/sing names` lists them)
+    ./build.sh && build/sing cost                                           (model runs, thread switches and CPU, against the engine off)
+    ./build.sh && build/sing skipped <separator-stems.mlmodelc>             (a Neural Engine copy with no memory for it at first)
+    ./build.sh && build/sing memory <model> <another> ...                   (what changing the model leaves in memory)
     ./build.sh && build/sing stems <separator-stems.mlmodelc> <song> <out dir> [ane|cpu]   (a song split into vocals.wav, drums.wav and bass.wav)
     ./build.sh && build/sing both <separator-ane.mlmodelc> <separator-stems.mlmodelc> <folder of stems> [ane|cpu]   (Combined scored beside Instruments)
 

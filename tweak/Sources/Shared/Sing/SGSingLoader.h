@@ -11,10 +11,12 @@
 // Combined runs two models for each window (SGSingSeparator.h). Both make one copy: one load brings them one after the
 // other, under one deadline, and they are ready, dropped and given up together.
 //
-// Core ML cannot cancel a load, and on an iPhone 15 Pro one has never come back. So each load runs on a queue of its
-// own, has a deadline, and is abandoned when the deadline passes or the model is dropped: abandoned, it is left to
-// finish or hang where it is, and whatever it brings back later is let go. A CPU copy past its deadline makes Sing
-// Failed until the mic is switched off and on; a Neural Engine copy past its deadline leaves Sing on the CPU's.
+// Core ML cannot cancel a load, and on an iPhone 15 Pro one has never come back. So each load has a deadline from when
+// it begins, and is abandoned when the deadline passes or the model is dropped: abandoned, it is left to finish or hang
+// where it is, and whatever it brings back later is let go. One load of each copy runs at a time: the next waits until
+// the one before is back or past its deadline and Spotify is in front, and one abandoned while it waits never begins.
+// A CPU copy past its deadline makes Sing Failed until the mic is switched off and on; a Neural Engine copy past its
+// deadline leaves Sing on the CPU's.
 //
 // Threading: main thread, but for SGSingLoaderSeparator's separator, which the engine's worker runs.
 #import <CoreML/CoreML.h>
