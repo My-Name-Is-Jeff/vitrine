@@ -484,7 +484,7 @@ Shared:
                   (LocalCover.m) in the image fields of its metadata or, while the titles and artists agree, in the
                   system's now playing artwork, which the lock screen shows; the native look puts it into the front
                   cover's empty image view (Native/LocalFiles/LocalCover.x), the redesign's artwork bridge takes it
-                  as the picture of a local file whose metadata names none. A cover picked in Edit info wins.
+                  as the picture of a local file whose metadata names none. The covers used last are kept in memory, the playing song's always. A cover picked in Edit info wins.
                   The model and the LRC and TTML reading are checked on the Mac against harness/local-files/, the row and
                   the editor in the simulator against its sim/
     Navigation/   the page transition fix (PageTransition.x), opening a spotify: link (Links.x), and either look's
@@ -1519,7 +1519,7 @@ The code is in `Shared/VitrineDJ/`:
     never makes a radio.
 - **Where the lists come from:** a source's songs are at `context-resolve/v1/<uri>` on Spotify's server. On Repeat, Repeat Rewind,
   Discover Weekly, Release Radar, all of Mix and the 2026 playlists are found through section ids
-  (`playlist/v2/section/<id>`), which were read on one account. On an account where these ids do not work, daylist,
+  (`playlist/v2/section/<id>`). The lists are read again before the first set after 24 hours, and daylist when its part of the day is over: every three hours by the clock, as Spotify does not say when it changes. The section ids were read on one account. On an account where these ids do not work, daylist,
   Today's Top Hits, Mega Hit Mix, Your Top Songs, the most played songs and the radios remain. Your Top Songs is found by searching
   for that name, and so is Your All-Time Top Songs. Other people share copies of theirs, so only ids that start with `37i9dQZEVX` count.
 - **When a source fails:** the set comes from another one. A source that the server says does not exist, or that has under
