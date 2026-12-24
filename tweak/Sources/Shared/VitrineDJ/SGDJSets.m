@@ -101,6 +101,25 @@ NSArray<NSString *> *SGDJPickSongs(SGDJSource *source, NSSet<NSString *> *recent
     return songs;
 }
 
+NSArray<NSString *> *SGDJPickAsked(SGDJSource *request, NSArray<NSString *> *recent, NSSet<NSString *> *given, NSUInteger most) {
+    if (request.ordered) return SGDJPickSongs(request, NSSet.set, most, ^{ return 0.0; });
+    NSMutableOrderedSet<NSString *> *all = [NSMutableOrderedSet orderedSetWithArray:request.tracks ?: @[]];
+    [all minusSet:given];
+    NSMutableOrderedSet<NSString *> *songs = [all mutableCopy];
+    [songs minusSet:[NSSet setWithArray:recent]];
+    if (request.first) [songs insertObject:request.first atIndex:0];   // it stays where it is when it is there
+    if (request.first) [songs moveObjectsAtIndexes:[NSIndexSet indexSetWithIndex:[songs indexOfObject:request.first]] toIndex:0];
+    NSMutableOrderedSet<NSString *> *newest = [NSMutableOrderedSet orderedSet];   // each where it was played last
+    for (NSString *song in recent.reverseObjectEnumerator) if ([all containsObject:song]) [newest addObject:song];
+    for (NSString *song in newest.reverseObjectEnumerator) {
+        if (songs.count >= MIN(most, (NSUInteger)SGDJAskedLeast)) break;
+        [songs addObject:song];
+    }
+    if (given.count && !request.first && songs.count < SGDJSetMinimum) return @[];
+    request.first = nil;
+    return [songs.array subarrayWithRange:NSMakeRange(0, MIN(songs.count, most))];
+}
+
 NSArray<NSString *> *SGDJSetOf(NSArray<NSString *> *songs, NSDictionary<NSString *, NSNumber *> *lengths, BOOL asked, double (^random)(void)) {
     double target = (asked ? 30 + 10 * random() : 14 + 6 * random()) * 60, sum = 0, nearest = INFINITY;
     NSUInteger least = MIN(songs.count, (NSUInteger)(asked ? SGDJAskedLeast : SGDJSetLeast)), most = MIN(songs.count, (NSUInteger)(asked ? SGDJAskedMost : SGDJSetMost)), count = least;

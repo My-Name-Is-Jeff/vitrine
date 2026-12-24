@@ -65,6 +65,10 @@ void SGDJJudge(SGDJSource *mix, NSMutableArray<SGDJSource *> *sources, BOOL comp
 // Up to `most` of the source's songs, none of them in `recent`; empty when fewer than SGDJSetMinimum are left. Takes what
 // `first` and `ordered` ask for off the source.
 NSArray<NSString *> *SGDJPickSongs(SGDJSource *source, NSSet<NSString *> *recent, NSUInteger most, double (^random)(void));
+// The same for what the listener asked for in words, from its top. `recent` has the oldest first, and `given` the songs that this request has
+// brought. Songs played lately fit the words as well as they did then, so a request made again plays them, those of longest ago
+// first, where fewer than SGDJAskedLeast others are left. Empty when nothing is, for a request that brought songs already.
+NSArray<NSString *> *SGDJPickAsked(SGDJSource *request, NSArray<NSString *> *recent, NSSet<NSString *> *given, NSUInteger most);
 // As many of the picked `songs`, from the front, as come nearest to a length that chance draws: 14 to 20 minutes, or 30 to 40 for a set that the
 // listener `asked` for, within the numbers of songs above. `lengths` has the seconds of those that are known, and the others count as 3.5 minutes.
 NSArray<NSString *> *SGDJSetOf(NSArray<NSString *> *songs, NSDictionary<NSString *, NSNumber *> *lengths, BOOL asked, double (^random)(void));

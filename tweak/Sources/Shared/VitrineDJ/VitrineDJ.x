@@ -83,6 +83,7 @@ static NSString *sWithout;                            // the artist the user doe
 static NSUInteger sSet, sStart, sPicks;               // sets picked since launch, starts asked for, and times a set was to be picked
 static NSSet<NSString *> *sNamed;                     // the songs that the listener asked for by name, or by their album or artist
 static BOOL sGoesOn;                                  // a set of what was asked for was picked
+static NSMutableSet<NSString *> *sGiven;              // the songs of its sets
 static NSString *sTitle, *sDetail;                    // what was understood of a request, for the banner when it plays
 static NSString *sHeard;                              // the last song of an ordinary set that played to its end, this session
 static SGDJSource *sRadio;                            // the radio made from it, from another familiar song or from an artist
@@ -423,14 +424,16 @@ static void setFrom(SGDJSource *source, NSUInteger failures, SetDone done) {
     NSArray *recent = kept[@"recent"] ?: @[];
     // What was asked for says nothing about what the listener likes at other times, so it is not scored (learn).
     BOOL asked = source == sRequest || sKind;
-    // It plays from its top: the first songs of a playlist fit the words better than any others of it.
+    // A request plays from its top: the first songs of a playlist fit the words better than any others of it.
     NSString *first = source.first;
-    NSArray *songs = SGDJPickSongs(source, [NSSet setWithArray:recent], asked ? SGDJAskedMost : SGDJSetMost, ^{ return source == sRequest ? 0 : chance(); });
+    NSArray *songs = source == sRequest ? SGDJPickAsked(source, recent, sGiven, SGDJAskedMost) : SGDJPickSongs(source, [NSSet setWithArray:recent], asked ? SGDJAskedMost : SGDJSetMost, chance);
     if (!songs.count) {
         source.spent = YES;
         if (source == sRequest) {
             sRequest = nil;
-            newSet(done);
+            // Its songs have all played. When none did, as with an album by blocked artists, another set would pass for what was asked for.
+            if (sGoesOn) newSet(done);
+            else done(nil, nil);
         } else {
             nextSet(failures, done);
         }
@@ -449,7 +452,9 @@ static void setFrom(SGDJSource *source, NSUInteger failures, SetDone done) {
         NSArray<NSString *> *set = (source.ordered ? kept : SGDJSetOf(kept, lengths, asked, chance)) ?: @[];
         // Those that the set has no room for were not heard, and can play later. Those of an unwanted artist cannot.
         NSArray *spare = [kept subarrayWithRange:NSMakeRange(set.count, kept.count - set.count)];
-        remember([memory()[@"recent"] ?: @[] arrayByAddingObjectsFromArray:[songs filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"NOT SELF IN %@", spare ?: @[]]]]);
+        NSArray *taken = [songs filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"NOT SELF IN %@", spare ?: @[]]];
+        remember([memory()[@"recent"] ?: @[] arrayByAddingObjectsFromArray:taken]);
+        if (source == sRequest) [sGiven addObjectsFromArray:taken];
         for (NSString *song in set) sFrom[song] = asked ? kRequest : source.uri;
         sLast = source.uri;
         sSet++;
@@ -468,6 +473,18 @@ static void nextSet(NSUInteger failures, SetDone done) {
     SGDJSource *source = sRequest;
     if (!source && sKind) {
         source = SGDJNextSource([sSources filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"kind == %@", sKind]], sSet, sLast, kept[@"taste"], chance);
+        if (!source && !sGoesOn) {
+            // Asked for again while all of its songs were played lately: they play again. Another kind would pass for what was asked for.
+            NSArray<SGDJSource *> *spent = [sSources filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"kind == %@ AND spent == YES", sKind]];
+            if (!spent.count) { sKind = nil; done(nil, nil); return; }
+            NSMutableOrderedSet *recent = [NSMutableOrderedSet orderedSetWithArray:kept[@"recent"] ?: @[]];
+            for (SGDJSource *one in spent) {
+                [recent minusSet:[NSSet setWithArray:one.tracks ?: @[]]];
+                one.spent = NO;
+            }
+            remember(recent.array);
+            source = SGDJNextSource(spent, sSet, sLast, kept[@"taste"], chance);
+        }
         if (!source) sKind = nil;
     }
     if (!source) source = SGDJNextSource(sSources, sSet, sLast, kept[@"taste"], chance);
@@ -564,6 +581,9 @@ static void playRequest(NSUInteger start, NSArray<NSString *> *songs, SGDJChoice
     sRequest = [SGDJSource source:kRequest kind:SGDJKindNow];
     sRequest.tracks = songs;
     sRequest.name = asked;
+    static NSUInteger given;   // the start that sGiven is of: another match for the same words does not bring its songs again
+    if (given != start) sGiven = [NSMutableSet set];
+    given = start;
     if (choice.heard == SGDJHeardLike) {
         sRequest.seed = [choice.sources.firstObject stringByReplacingOccurrencesOfString:@"spotify:station:" withString:@"spotify:"];
         sRequest.seedName = choice.name;
@@ -1050,6 +1070,7 @@ static SGDJNow *nowOf(SPTPlayerState *state) {
 - (void)unpick:(SGDJSet *)set {
     if (set.source.ordered) set.source.tracks = [set.songs arrayByAddingObjectsFromArray:set.source.tracks];   // an album has its songs taken off it
     remember([memory()[@"recent"] filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"NOT SELF IN %@", set.songs]] ?: @[]);
+    if ([set.source.uri isEqualToString:kRequest]) [sGiven minusSet:[NSSet setWithArray:set.songs]];
 }
 - (void)left:(void (^)(NSUInteger))done { [SGDJQueueKeeper() left:done]; }
 - (void)add:(SGDJSet *)set to:(NSString *)context done:(void (^)(BOOL))done {
