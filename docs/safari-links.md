@@ -58,3 +58,5 @@ It works in Safari only. Other apps that show pages in a view of their own do no
 ## Testing
 
 `harness/safari-links/build.sh` checks which addresses are handed over and what the app makes of them.
+In a simulator slimmed with simslim, On or Off and Open Settings do not answer until `com.apple.WebBookmarks.webbookmarksd`
+runs again; the links themselves work without it.
