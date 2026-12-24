@@ -359,7 +359,7 @@ BOOL SGModelInBackground;
     }
     NSData *resume = error.userInfo[NSURLSessionDownloadTaskResumeData];
     if (++piece.attempts <= kRetries) {
-        SGLog(@"%@: %@ stopped (%@), trying again%@", self.store.tag, piece.file.path, error.localizedDescription, resume ? @" from where it was" : @"");
+        SGLog(@"%@: %@ stopped (%@ %ld), trying again%@", self.store.tag, piece.file.path, error.domain, (long)error.code, resume ? @" from where it was" : @"");
         [self ask:piece resumeData:resume];
         return;
     }

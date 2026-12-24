@@ -1,5 +1,5 @@
-// The plays Listening stats counts, kept on the phone: recorded as they happen, merged in from Spotify's own
-// data export, and added up into tops for a period. Foundation only, so the Mac harness
+// The plays Listening stats counts, kept on the phone: recorded as they happen and merged in from Spotify's
+// own data export (SGStats.h adds them up). Foundation only, so the Mac harness
 // (harness/listening-stats) builds it as the tweak does.
 //
 // The log is a text file of one play per line, appended to as plays end, so recording costs one write:
@@ -65,20 +65,3 @@ NSArray<NSData *> *SGJSONFilesInZip(NSData *zip);
 // Lets go of the plays read from the file; the next ask reads it again. The file is untouched.
 - (void)forget;
 @end
-
-// One line of a top list: a track (detail is its artist), an artist (no detail) or an album (its artist).
-@interface SGStatEntry : NSObject
-@property (nonatomic, copy) NSString *name, *detail;
-@property (nonatomic) NSUInteger plays;
-@property (nonatomic) int64_t ms;
-@end
-
-@interface SGStats : NSObject
-@property (nonatomic) NSUInteger plays;
-@property (nonatomic) int64_t ms;
-// Most played first, then most listened to; at most `top` of each.
-@property (nonatomic, copy) NSArray<SGStatEntry *> *tracks, *artists, *albums;
-@end
-
-// The plays that ended at or after `since` (Unix seconds; 0 for all of them), added up.
-SGStats *SGStatsSince(NSArray<SGPlay *> *plays, int64_t since, NSUInteger top);
