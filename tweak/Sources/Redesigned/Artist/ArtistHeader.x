@@ -161,19 +161,19 @@ static void showLogo(SGRHeaderInfo *info, NSString *name, UIView *header) {
     id token = [NSObject new];
     objc_setAssociatedObject(info, &kLogoTokenKey, token, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     __weak SGRHeaderInfo *weakInfo = info;
-    void (^show)(UIImage *, NSString *) = ^(UIImage *logo, NSString *whose) {
+    void (^show)(SGRLogo *, NSString *) = ^(SGRLogo *logo, NSString *whose) {
         SGRHeaderInfo *shown = weakInfo;
         if (!shown || objc_getAssociatedObject(shown, &kLogoTokenKey) != token) return;
-        [shown showTitleImage:logo];
+        SGRShowLogo(shown, logo);
         if (logo) SGLog(@"redesign artist: %@ logo for %@", whose, name);
     };
     void (^apple)(void) = ^{
         CGFloat pixels = UIScreen.mainScreen.bounds.size.width * UIScreen.mainScreen.scale;
-        SGMotionArtistLogo(name, pixels, ^(UIImage *logo) { show(logo, @"Apple Music's"); });
+        SGMotionArtistLogo(name, pixels, ^(UIImage *logo) { show(logo ? [SGRLogo logoWithImage:logo] : nil, @"Apple Music's"); });
     };
     if (!artistID || !SGRHasLogo(artistID)) return apple();
     // A file that cannot be read leaves Apple's logo.
-    SGRLoadLogo(artistID, ^(UIImage *own) { if (own) show(own, @"the own"); else apple(); });
+    SGRLoadLogo(artistID, ^(SGRLogo *own) { if (own) show(own, @"the own"); else apple(); });
 }
 
 static NSString *firstText(UIView *root) {
@@ -434,6 +434,7 @@ static void applyHeader(UIView *header, BOOL full) {
         watch.info = info;
         objc_setAssociatedObject(info, &kPlayWatchKey, watch, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         SGAddPlayerStateObserver(watch);
+        info.titleImageScaled = ^{ [weakHeader setNeedsLayout]; };
         // A long press of the name or the logo: choose an own logo, or remove it. Only where the logos are on.
         info.titleMenu = ^UIMenu *{
             NSString *artistID = weakHeader ? artistIDOf(weakHeader) : nil;
@@ -442,7 +443,7 @@ static void applyHeader(UIView *header, BOOL full) {
                 objc_setAssociatedObject(weakInfo, &kLogoNameKey, nil, OBJC_ASSOCIATION_COPY_NONATOMIC);
                 if (weakHeader) applyHeader(weakHeader, YES);
             };
-            return SGRLogoMenu(artistID, changed);
+            return SGRLogoMenu(artistID, weakInfo, changed);
         };
         info.trailingOffSymbol = @"person.badge.plus";
         info.trailingOnSymbol = @"person.fill.checkmark";
@@ -479,10 +480,13 @@ static void applyHeader(UIView *header, BOOL full) {
 
     // Collapsing, the text would pass over Spotify's bar with the name in it: it goes over the last kFade of
     // the collapse, from the header's own height, which this pass runs on every step of. More stays: it is
-    // outside the header and has nothing to pass over.
+    // outside the header and has nothing to pass over. Upright from iOS 26 on nothing fades: it goes under the shade of
+    // the page's own bar title (SGRBarTitle.h).
     CGFloat alpha = MAX(0, MIN(1, (header.bounds.size.height - (sideways ? kSidewaysBar : kBar)) / (sideways ? kSidewaysFade : kFade)));
+    if (!sideways && !SGBelowiOS26()) alpha = 1;
     if (fabs(info.alpha - alpha) > 0.01) info.alpha = alpha;
     if (sideways && alpha > 0) [info fadeUnderBarOf:page];
+    SGRBarTitleFollow(page, info, nil, !SGEnabled(SGRKeyArtistHideTabs));
 
     // The picture reaches to where the content's top is at rest, plus the name. The container keeps its
     // height as the header collapses, and only ever grows as the page loads. Not while the page is pulled down
@@ -580,6 +584,7 @@ static void clearNavigationBar(UIView *header) {
     %orig;
     UIView *bar = (UIView *)self;
     if (!SGRArtistPageOf(bar)) return;
+    SGRBarTitleReplace(bar);
     for (UIView *sub in bar.subviews) maskGradient(sub);
 }
 

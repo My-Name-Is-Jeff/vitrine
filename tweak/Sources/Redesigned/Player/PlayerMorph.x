@@ -784,9 +784,9 @@ static CGRect coverTarget(UIView *overlay) {
                     : CGRectMake(coverSheetRect.origin.x + flying.origin.x / coverSX,
                                  coverSheetRect.origin.y + flying.origin.y / coverSY,
                                  flying.size.width / coverSX, flying.size.height / coverSY);
-                // Interpolate from the bar artwork's shape to the active player target (8pt lyrics thumbnail vs 12pt scaled cover).
+                // Interpolate from the bar artwork's shape to the active player target (8pt lyrics thumbnail vs the scaled cover).
                 CGFloat barRadius = SGRNowPlayingArtworkCornerRadius(from.size.width);
-                CGFloat targetRadius = (lyricsOpen ? SGRRadiusCover : SGRRadiusArtwork * SGRPlayerCoverScale()) * scale;
+                CGFloat targetRadius = (lyricsOpen ? SGRRadiusCover : SGRPlayerCoverRadius() * SGRPlayerCoverScale()) * scale;
                 self->_cover.layer.cornerRadius = lerp(barRadius, targetRadius, t) / coverAvgScale;
                 // When lyrics are open, the 72pt thumbnail stays visible even over animated artwork unless controls auto-hid it.
                 BOOL hidesAtTop = lyricsOpen ? !SGRPlayerLyricsThumbShown() : SGRPlayerMotionShowing();
@@ -1015,6 +1015,7 @@ static void runAtSpeed(CALayer *layer, float speed) {
         layer.speed = 1;
         layer.beginTime = layer.timeOffset = 0;
     } else if (self.sped) runAtSpeed(self.container.layer, 1);
+    SGRPlayerLyricLineUpdate();   // its clock was laid against the held one
     // Whether a close in a Jam ends at t 0: Spotify parks the player at its bar frame's top, the strip's, and restY is the card's.
     if (self.closing && self.morph.masksStrip) {
         static dispatch_once_t once;
