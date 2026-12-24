@@ -3,6 +3,7 @@
 #import <sys/utsname.h>
 #import "Core/SGCore.h"
 #import "Shared/AdBlock/AdBlock.h"
+#import "Shared/AudioEffects/AudioEffectsPresets.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "Settings/SGPageStyle.h"
 #import "About.h"
@@ -157,6 +158,8 @@ static void importSettings(NSDictionary *settings) {
         if (fits) [store setObject:value forKey:key];
         else skipped++;
     }
+    // The file's headphone corrections are for its own last output: the next launch counts as a move to this phone's.
+    [store removeObjectForKey:SGKeyDSPOutputLast];
     SGLog(@"import: set %lu keys, skipped %lu", (unsigned long)(settings.count - skipped), (unsigned long)skipped);
     SGRestartSpotify();
 }
