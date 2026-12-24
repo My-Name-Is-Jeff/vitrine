@@ -188,6 +188,7 @@ static NSArray<SGPin *> *pinsOf(UICollectionView *view) {
 @interface SGPinDrag : NSObject
 @property (nonatomic) NSArray<SGPin *> *pins;
 @property (nonatomic) NSInteger from;
+@property (nonatomic) UIView *picture;   // the item as it stood before it lifted
 @end
 @implementation SGPinDrag
 @end
@@ -197,13 +198,14 @@ static SGPinDrag *dragIn(id<UIDropSession> session) {
     return [drag isKindOfClass:SGPinDrag.class] ? drag : nil;
 }
 
-static void moveTo(NSArray<SGPin *> *pins, NSInteger from, NSInteger to) {
-    if (from == to) return;
-    NSMutableArray<NSString *> *shown = [[pins valueForKey:@"uri"] mutableCopy];
-    NSString *uri = shown[from];
+// The pins in their new order.
+static NSArray<SGPin *> *moveTo(NSArray<SGPin *> *pins, NSInteger from, NSInteger to) {
+    NSMutableArray<SGPin *> *shown = [pins mutableCopy];
+    SGPin *pin = shown[from];
     [shown removeObjectAtIndex:from];
-    [shown insertObject:uri atIndex:to];
-    move(shown, uri);
+    [shown insertObject:pin atIndex:to];
+    if (from != to) move([shown valueForKey:@"uri"], pin.uri);
+    return shown;
 }
 
 // What a pin lies on while it is dragged, so that the text under it does not mix with its own.
@@ -213,17 +215,66 @@ static UIView *rowIn(UICollectionViewCell *cell) {
     return SGFindRemembered(cell.contentView, &kRowKey, ^BOOL(UIView *view) { return [view.accessibilityIdentifier hasSuffix:@".Row.Library"] && ![view.accessibilityIdentifier hasPrefix:@"Artwork."]; });
 }
 
+// What a pin's cells lie in: the list, or the redesign's row, which UIKit scrolls sideways in a view of its own.
+static UIView *bedOf(UICollectionView *view) {
+    for (UICollectionViewCell *cell in view.visibleCells) if (![view indexPathForCell:cell].section) return cell.superview;
+    return view;
+}
+// A pin's place in the list's coordinates, as far as the row was scrolled.
+static CGRect placeOf(UICollectionView *view, NSInteger item) {
+    CGRect place = [view layoutAttributesForItemAtIndexPath:[NSIndexPath indexPathForItem:item inSection:0]].frame;
+    UIView *bed = bedOf(view);
+    return bed != view && [bed isKindOfClass:UIScrollView.class] ? CGRectOffset(place, -((UIScrollView *)bed).contentOffset.x, 0) : place;
+}
+
 // UIKit closes the gap it made at once, and Spotify's rows come in the new order a moment later. The list is shown as
-// it stood at the drop until both are done.
-static void holdStill(UICollectionView *view) {
+// the drop left it, the dropped item in its gap, until its cells show the new order and have stopped moving.
+static UIView *holdStill(UICollectionView *view, SGPinDrag *drag, NSIndexPath *to) {
     UIView *picture = [view snapshotViewAfterScreenUpdates:NO];
-    if (!picture) return;
+    if (!picture) return nil;
     UIControl *still = [[UIControl alloc] initWithFrame:view.bounds];   // a control keeps a tap from the rows moving under it
     still.accessibilityElementsHidden = YES;
     still.layer.zPosition = CGFLOAT_MAX;
-    [still addSubview:picture];
     [view addSubview:still];
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+    CGRect pins = CGRectNull;
+    for (NSUInteger i = 0; i < drag.pins.count; i++) pins = CGRectUnion(pins, placeOf(view, i));
+    UIView *back = [[UIView alloc] initWithFrame:[view convertRect:pins toView:still]];   // the picture is clear where the list is
+    UIView *under = view;
+    while (under.superview && CGColorGetAlpha(under.backgroundColor.CGColor) < 1) under = under.superview;
+    back.backgroundColor = under.backgroundColor;
+    [still addSubview:back];
+    [still addSubview:picture];
+    CGRect gap = [view convertRect:placeOf(view, to.item) toView:still];
+    drag.picture.center = CGPointMake(CGRectGetMidX(gap), CGRectGetMinY(gap) + drag.picture.bounds.size.height / 2);   // two tiles can differ in height
+    if (drag.picture) [still addSubview:drag.picture];
+    return still;
+}
+// Whether each pin on screen stands still in its place. By where the cells are drawn: UIKit gives them the new order's
+// index paths as the drop starts.
+static BOOL stands(UICollectionView *view, NSArray<SGPin *> *pins) {
+    UIView *bed = bedOf(view);
+    for (NSIndexPath *path in view.indexPathsForVisibleItems) {
+        if (path.section || path.item >= (NSInteger)pins.count) continue;
+        CGRect place = [view convertRect:placeOf(view, path.item) toView:bed];
+        CGPoint middle = CGPointMake(CGRectGetMidX(place), CGRectGetMidY(place));
+        BOOL found = NO;
+        for (UIView *cell in bed.subviews) {
+            CALayer *drawn = cell.layer.presentationLayer;
+            if (![cell isKindOfClass:UICollectionViewCell.class] || cell.hidden || !drawn || !CGRectContainsPoint(drawn.frame, middle)) continue;
+            if (drawn.opacity < 0.99 || hypot(drawn.position.x - middle.x, drawn.position.y - middle.y) > 1) return NO;
+            if (!shows(cell, pins[path.item].name) && !namedOnScreen(pins[path.item])) return NO;
+            found = YES;
+        }
+        if (!found) return NO;
+    }
+    return YES;
+}
+// Looks every 0.1 s until the pins stood still four times. The first looks count for nothing: the pins stand as the drop
+// left them until Spotify's new list comes, 0.5 to 0.6 s later on the simulator.
+static void letGo(UIView *still, UICollectionView *view, NSArray<SGPin *> *pins, NSInteger looks, NSInteger stood) {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.1 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        NSInteger now = looks < 15 && stands(view, pins) ? stood + 1 : 0;
+        if (looks && now < 4) { letGo(still, view, pins, looks - 1, now); return; }
         [UIView animateWithDuration:0.12 animations:^{ still.alpha = 0; } completion:^(BOOL done) { [still removeFromSuperview]; }];
     });
 }
@@ -236,6 +287,10 @@ static void holdStill(UICollectionView *view) {
     SGPinDrag *drag = [SGPinDrag new];
     drag.pins = pins;
     drag.from = path.item;
+    UIView *cell = [view cellForItemAtIndexPath:path];
+    drag.picture = [cell snapshotViewAfterScreenUpdates:NO];
+    UIView *pressed = SGFirstView(cell, ^BOOL(UIView *under) { return under.transform.a > 0.8 && under.transform.a < 1; });   // Spotify shrinks a cover under the finger
+    if (pressed) drag.picture.transform = CGAffineTransformInvert(pressed.transform);
     UIDragItem *item = [[UIDragItem alloc] initWithItemProvider:[NSItemProvider new]];
     item.localObject = drag;
     return @[item];
@@ -262,9 +317,9 @@ static void holdStill(UICollectionView *view) {
     if (!drag) { %orig; return; }
     NSIndexPath *path = coordinator.destinationIndexPath;
     if (!path || path.section || path.item >= (NSInteger)drag.pins.count) return;
-    holdStill(view);
+    UIView *still = holdStill(view, drag, path);
     [coordinator dropItem:coordinator.items.firstObject.dragItem toItemAtIndexPath:path];
-    moveTo(drag.pins, drag.from, path.item);
+    letGo(still, view, moveTo(drag.pins, drag.from, path.item), 20, 0);
 }
 %end
 
