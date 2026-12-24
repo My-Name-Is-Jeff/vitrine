@@ -1096,14 +1096,14 @@ static void grow(NSString *song, NSString *title, SGDJCause cause) {
 }
 
 // The player went on from one song to another, whoever chose them.
-static void learn(SPTPlayerState *left, SPTPlayerState *now) {
+static void learn(SPTPlayerState *left, double position, SPTPlayerState *now) {
     static NSMutableSet<NSString *> *passed;   // the uids of the session's songs that were left
     BOOL same = [SGURIString(left.contextURI) isEqualToString:SGURIString(now.contextURI)];
     if (!same || !passed) passed = [NSMutableSet set];
     if (left.track.UID) [passed addObject:left.track.UID];
     NSString *song = SGURIString(left.track.URI);
     if (![song hasPrefix:@"spotify:track:"]) return;
-    double length = left.duration, heard = length > 0 ? MIN(left.position, length) : left.position;
+    double length = left.duration, heard = length > 0 ? MIN(position, length) : position;
     SGDJEnd end = SGDJEndAt(heard, length);
     NSString *artist = SGURIString(left.track.artistURI);
     BOOL blocked = SGSongBlocked(song) || [blockedArtists() containsObject:artist ?: @""];
@@ -1179,9 +1179,9 @@ static void saved(SGDJSave *save) {
 
 // A song of what was asked for was left. Two skips in a row mean it was understood wrong: the next thing that fits
 // plays, and after two such the listener is asked for other words.
-static void judge(SPTPlayerState *left) {
+static void judge(SPTPlayerState *left, double position) {
     if (![sFrom[SGURIString(left.track.URI) ?: @""] isEqualToString:kRequest]) return;
-    sSkips = SGPlayCounts(left.position, left.duration) ? 0 : sSkips + 1;
+    sSkips = SGPlayCounts(position, left.duration) ? 0 : sSkips + 1;
     if (sSkips < 2 || !sNext) return;
     sSkips = 0;
     SGLog(@"vitrine dj: two songs of a request skipped");
@@ -1238,16 +1238,20 @@ static SGDJNow *nowOf(SPTPlayerState *state) {
 - (void)playerStateDidChange:(SPTPlayerState *)state {
     if (!state.track) { [sShow now:nowOf(state) left:0]; return; }   // between two songs, or nothing plays
     dispatch_async(dispatch_get_main_queue(), ^{ SGVitrineDJReasonChanged(); });   // once the show knows of it
-    SPTPlayerState *before = sPlaying, *on = sOn;
+    SPTPlayerState *before = sPlaying, *on = sOn;   // the same one, when the DJ played
+    // Read once, and before the new song's: at another speed than 1x the mod counts the position itself, and starts over for each other song that is read (SpeedPitch.x).
+    double position = on.position;
     sOn = state;
     if (on && on.isPaused != state.isPaused) sAlone = 0;
     sPlaying = isOurs(state) ? state : nil;
     NSString *song = SGURIString(state.track.URI);
     [self chose:[state.track.UID hasPrefix:SGDJMark] && !([sNamed containsObject:song] && [sFrom[song] isEqualToString:kRequest]) ? song : nil];
     otherMusic(state);
-    [sShow now:nowOf(state) left:before.position];
-    if (sPlaying && before && ![SGURIString(before.track.URI) isEqualToString:SGURIString(state.track.URI)]) judge(before);
-    if (on && ![SGURIString(on.track.URI) isEqualToString:SGURIString(state.track.URI)]) learn(on, state);
+    [sShow now:nowOf(state) left:before ? position : 0];
+    if (![SGURIString(on.track.URI) ?: song isEqualToString:song]) {
+        if (sPlaying && before) judge(before, position);
+        learn(on, position, state);
+    }
 }
 
 - (double)clock { return CFAbsoluteTimeGetCurrent(); }
