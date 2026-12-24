@@ -637,7 +637,7 @@ static UIViewController *playerPage(void) {
     UIView *header = box(host, UIStackView.class, CGRectMake(0, headerTop, W, headerHeight), nil);
     glyphButton(header, CGRectMake(12, 0, 48, 48), @"chevron.down", @"now-playing-minimize-button");
     glyphButton(header, CGRectMake(W - 60, 0, 48, 48), @"ellipsis", @"Context menu");
-    headerName(header, env[@"HARNESS_DJ"] ? @"" : env[@"HARNESS_NAME"] ?: @"Discovery");
+    headerName(header, env[@"HARNESS_NAME"] ?: (env[@"HARNESS_DJ"] ? @"" : @"Discovery"));
 
     // the bottom stack: information, duration, controls, volume, footer
     UIView *bottom = box(host, UIStackView.class, CGRectMake(0, bottomTop, W, bottomHeight), @"npv.bottomStackView");

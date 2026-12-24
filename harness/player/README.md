@@ -133,7 +133,7 @@ come late, out of order, or not at all.
   VoiceOver, where a finger reaches it and that a tap at its lower edge opens the menu. The log ends with
   `dj checks: n of 9 right -- PASS` or `FAIL`, 8 in the native look (`-spotifyglass.redesign 0` after the bundle's name).
 - `still` does nothing to the player, for a picture of it. `HARNESS_TOP` is where the header begins (59 on an iPhone 15 Pro, 62 if unset),
-  `HARNESS_SONG`, `HARNESS_BY` and `HARNESS_NAME` the title, the artist and what plays, `HARNESS_REASON` why the DJ picked the set,
+  `HARNESS_SONG`, `HARNESS_BY` and `HARNESS_NAME` the title, the artist and what plays (Spotify writes "Queue" or nothing over the DJ's songs), `HARNESS_REASON` why the DJ picked the set,
   `HARNESS_COVER=light` a light cover and `HARNESS_LYRICS=0` a song without lyrics. They work in every scenario.
 - `title` is the title's and the artist's type (`PlayerTitle.x`) over a mock of Encore's marquee label, which writes a new
   text in a font of its own only when it is asked for its height or laid out. It checks SF 20 semibold and regular with
