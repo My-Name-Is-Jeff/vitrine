@@ -568,7 +568,9 @@ Shared:
                   each account by SGAccount.x's hash, 100 albums, six weeks, never exported), and its page offers to go on:
                   a line under the redesign's header buttons (Redesigned/Album/AlbumContinue.m), a notice in the native look
                   (Native/Album/AlbumContinue.x). The rules are SGFollowing.m, tested on the Mac by harness/go-back/.
-                  SGPlayPlace (SGPlace.h) starts a context at a song and second, for any caller
+                  Every play command passes SPTEsperantoCosmosTransport's callSingle: with the method Play (a playlist's rows
+                  reach no method of the player), and one that names the song which then plays is a tapped row.
+                  SGPlayPlace (SGPlace.h) starts a context at a song and second, for any caller.
                   The sleep timer (SleepTimer.m, set from the Live Activity) pauses Spotify at a time, at the end of
                   the track or at the end of the album or playlist, the last track of it found by the tracks to come
                   that are neither queued by hand nor autoplay's (SPTPlayerTrack's provider), or by the next one
