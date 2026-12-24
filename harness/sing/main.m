@@ -323,6 +323,40 @@ static SGSingSeparator *checkLoader(NSString *path, bool neural) {
     return separator;
 }
 
+// `sing skipped <model.mlmodelc>`: too little memory for the Neural Engine copy as the CPU's comes in, and enough later. Each
+// return to Spotify looks again, and a want alone does not.
+static int runSkipped(NSString *path) {
+    NSArray<NSURL *> *urls = @[[NSURL fileURLWithPath:path]];
+    __block int told = 0;
+    SGSingLoaderSetChanged(^{ told++; });
+    SGSingLoaderSetForeground(YES);
+    SGSingLoaderMemoryLeft = 100ull * 1000 * 1000;
+    SGSingLoaderWant(urls, YES);
+    CHECK(SGSingLoaderCurrentState() == SGSingLoaderFailed, "with 0.1 GB left no copy loads");
+    SGSingLoaderRelease();
+    SGSingLoaderMemoryLeft = 0;
+    SGSingLoaderWant(urls, YES);
+    SGSingLoaderMemoryLeft = 100ull * 1000 * 1000;
+    waitFor(300, ^bool { return SGSingLoaderCurrentState() != SGSingLoaderLoading; });
+    waitFor(0.5, ^bool { return false; });
+    CHECK(SGSingLoaderCurrentState() == SGSingLoaderReady && SGSingLoaderFastState() == SGSingFastSkipped, "with too little left after the CPU copy, no Neural Engine copy loads");
+    int before = told;
+    for (int i = 0; i < 5; i++) SGSingLoaderWant(urls, YES);
+    waitFor(0.5, ^bool { return false; });
+    CHECK(told == before && SGSingLoaderFastState() == SGSingFastSkipped, "wanted again, nothing loads and nobody is told (%d times)", told - before);
+    SGSingLoaderSetForeground(NO);
+    SGSingLoaderSetForeground(YES);
+    waitFor(0.5, ^bool { return false; });
+    CHECK(SGSingLoaderFastState() == SGSingFastSkipped && SGSingLoaderOutstanding() == 0, "back in Spotify with as little, nothing loads");
+    SGSingLoaderMemoryLeft = 4000ull * 1000 * 1000;
+    SGSingLoaderSetForeground(NO);
+    SGSingLoaderSetForeground(YES);
+    waitFor(600, ^bool { return SGSingLoaderFastState() != SGSingFastLoading; });
+    CHECK(SGSingLoaderFastState() == SGSingFastReady, "with the memory back, the return to Spotify loads the Neural Engine copy (state %ld)", (long)SGSingLoaderFastState());
+    SGSingLoaderPurge(nil);
+    return sg_failures ? 1 : 0;
+}
+
 // Each window on the faster copy while it is in; a failed one done again on the CPU's, which keeps the rest until
 // another faster copy is handed over.
 static void checkCopies(SGSingSeparator *separator, Audio mix, bool hasFast) {
@@ -2386,6 +2420,7 @@ int main(int argc, char **argv) {
             printf("%s\n", sg_failures ? "FAILED" : "all passed");
             return sg_failures ? 1 : 0;
         }
+        if (argc == 3 && !strcmp(argv[1], "skipped")) return runSkipped(@(argv[2]));
         if (argc > 4 && !strcmp(argv[1], "stems")) {
             sg_outDir = @(argv[4]);
             [NSFileManager.defaultManager createDirectoryAtPath:sg_outDir withIntermediateDirectories:YES attributes:nil error:nil];

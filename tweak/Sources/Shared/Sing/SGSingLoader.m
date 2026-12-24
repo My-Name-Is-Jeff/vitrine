@@ -94,12 +94,16 @@ static void changed(void) {
     });
 }
 
+#if !TARGET_OS_IPHONE
+unsigned long long SGSingLoaderMemoryLeft;
+#endif
+
 // The memory the process has left before iOS closes it; 0 where the OS does not say (the Mac).
 static unsigned long long memoryLeft(void) {
 #if TARGET_OS_IPHONE
     return os_proc_available_memory();
 #else
-    return 0;
+    return SGSingLoaderMemoryLeft;
 #endif
 }
 
@@ -336,7 +340,10 @@ void SGSingLoaderRelease(void) {
 
 void SGSingLoaderSetForeground(BOOL foreground) {
     sg_foreground = foreground;
-    if (foreground) startFast();
+    if (!foreground) return;
+    // Skipped for want of memory, it is looked at again: on the CPU copy alone each window takes over twice as long.
+    if (sg_fastState == SGSingFastSkipped) sg_fastState = SGSingFastNone;
+    startFast();
 }
 
 BOOL SGSingLoaderHasRoom(void) {

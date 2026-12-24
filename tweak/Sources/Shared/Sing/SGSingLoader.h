@@ -5,7 +5,8 @@
 // copy of the same model on the CPU and Neural Engine loads beside it, warms the same way and is handed to the
 // separator, which runs the windows on it from then on, in the background too. Its first load compiles the model for
 // the Neural Engine (32-46 s on an iPhone 15 Pro, after every install, as an install moves the app's container; then
-// 0.4 s), so it has a deadline of its own; it loads only when the process has the memory left for it.
+// 0.4 s), so it has a deadline of its own; it loads only when the process has the memory left for it, looked
+// at again at each return to Spotify.
 //
 // Combined runs two models for each window (SGSingSeparator.h). Both make one copy: one load brings them one after the
 // other, under one deadline, and they are ready, dropped and given up together.
@@ -80,3 +81,7 @@ unsigned SGSingLoaderOutstanding(void);
 // The deadlines (the Neural Engine copy's covers its first compile) and the minute kept, in seconds; changed only by the
 // harness.
 extern double SGSingLoaderCPUDeadline, SGSingLoaderNeuralDeadline, SGSingLoaderKeepSeconds;
+#if !TARGET_OS_IPHONE
+// The memory the process has left as the harness has it, 0 for unknown.
+extern unsigned long long SGSingLoaderMemoryLeft;
+#endif
