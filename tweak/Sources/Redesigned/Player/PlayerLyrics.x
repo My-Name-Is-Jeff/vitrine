@@ -1050,9 +1050,15 @@ static void replace(void) {
 }
 %end
 
+// Both are alive after a change of mode: the one on screen counts, as for PlayerHeader.x.
+static BOOL offScreenBeside(UIViewController *unit, UIViewController *held) {
+    return !unit.viewIfLoaded.window && held.viewIfLoaded.window;
+}
+
 // The ordinary player's units and the AI DJ's (DJMInformationUnitViewController, DJMDurationElementsUnit, which
 // hold the same title row and progress bar) are measured the same way, so the DJ's player has these lyrics too.
 static void informationUnitLaidOut(UIViewController *unit) {
+    if (offScreenBeside(unit, sg_info)) return;
     sg_info = unit;
     UIView *host = unit.viewIfLoaded;
     // The title and the artist are two labels of one arranged element view, which is what moves.
@@ -1071,7 +1077,14 @@ static void informationUnitLaidOut(UIViewController *unit) {
 }
 
 static void durationUnitLaidOut(UIViewController *unit) {
+    if (offScreenBeside(unit, sg_duration)) return;
     sg_duration = unit;
+    replace();
+}
+
+static void headerUnitLaidOut(UIViewController *unit) {
+    if (offScreenBeside(unit, sg_header)) return;
+    sg_header = unit;
     replace();
 }
 
@@ -1094,8 +1107,7 @@ static void durationUnitLaidOut(UIViewController *unit) {
 %hook _TtC20NowPlaying_ModesImpl18HeaderElementsUnit
 - (void)viewDidLayoutSubviews {
     %orig;
-    sg_header = (UIViewController *)self;
-    replace();
+    headerUnitLaidOut((UIViewController *)self);
 }
 %end
 
@@ -1112,8 +1124,7 @@ static void durationUnitLaidOut(UIViewController *unit) {
 %hook SGRDJHeaderFadeUnit
 - (void)viewDidLayoutSubviews {
     %orig;
-    sg_header = (UIViewController *)self;
-    replace();
+    headerUnitLaidOut((UIViewController *)self);
 }
 %end
 %end
