@@ -896,7 +896,8 @@ Native:
                   (LocalLyrics.h lists its files); the file's metadata says has_lyrics. Checked in the simulator
                   against harness/local-files/lyrics/. And the file's own cover where the player shows
                   Spotify's placeholder (LocalCover.x)
-    Home/         the Home gradient, Home's sections and pills hidden (HomeDeclutter.x), the Home & Library page
+    Home/         the Home gradient, Home's sections and pills hidden (HomeDeclutter.x; the previews are taken out of the feed, as the
+                  redesign's are: Shared/AdBlock/HomePreviews.m), the Home & Library page
     Playlist/     the playlist header and pills, hidden one switch each
     Artist/       Pixie's optional artist picker opens from the header when its presenter is loaded, the artist
                   URI resolves and there is room beside More. The redesign checks the same presenter in its own
