@@ -82,15 +82,15 @@ void SGEpisodeTimerKept(NSDictionary *place) {
 #pragma mark - pause and play
 
 void SGEpisodeSeeked(void) {
-    if (sStepping || sPlaying || ![sPause[@"episode"] isEqualToString:episodeIn(sLast)]) return;
+    if (sStepping || sPlays || ![sPause[@"episode"] isEqualToString:episodeIn(sLast)]) return;
     NSMutableDictionary *pause = [sPause mutableCopy];
     pause[@"seconds"] = nil;
     keep(pause);
 }
 
 static void stopped(NSString *episode, SPTPlayerState *at) {
-    // At the end of an episode Spotify's timer can let the next one begin before it pauses.
-    NSDictionary *timer = justStopped() ? sPause[@"timer"] : nil;
+    // Still there when it was not offered: at the end of an episode Spotify's timer can let the next one begin before it pauses.
+    NSDictionary *timer = sPause[@"timer"];
     keep(@{@"episode": episode, @"seconds": @(secondsIn(at)), @"at": @(now())});
     if (sTimerPlace && now() - sTimerEnded < kTimerPause) timer = sTimerPlace;
     if (timer) endedBy(timer);
@@ -143,7 +143,7 @@ static void started(NSString *episode, SPTPlayerState *state) {
     sLast = state;
     sPlaying = playing;
     if (before == playing || [before isEqualToString:playing]) return;
-    if (sPlays) stopped(before, [before isEqualToString:episode] ? state : last);
+    if (sPlays || (before && sTimerPlace && now() - sTimerEnded < kTimerPause)) stopped(before, [before isEqualToString:episode] ? state : last);
     sPlays = NO;
     static NSUInteger plays;
     NSUInteger play = ++plays;

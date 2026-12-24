@@ -256,6 +256,11 @@ static void steps(void) {
     check(is(seeksIn(^{ report(kA, NO, 600, NO); runFor(0.08); pauseAt(kA, 600); runFor(0.6); }), @""), @"no step in a pause that Spotify reports as playing for a moment");
     check(is(seeksIn(^{ play(kA, 600); }), @"585"), @"and the pause is as long as it was");
 
+    check(is(resumed(kA, 600, 30000, 600), @"585"), @"another night");
+    pauseAt(kA, 600);
+    sAhead += 30000;
+    check(is(seeksIn(^{ report(kA, NO, 600, NO); [sPlayer seekTo:605]; runFor(0.6); }), @"605"), @"no step after a seek just as it plays");
+
     sElsewhere = YES;
     check(is(resumed(kA, 600, 30000, 600), @""), @"another device plays: left alone");
     sElsewhere = NO;
@@ -349,6 +354,17 @@ static void timers(void) {
     seeksIn(^{ play(kA, 600); });
     check(!sOffer, @"none for a place that is as good as here");
 
+    play(kA, 600);
+    SGSetSleepTimer(SGSleepTimerAtTime, 0.2);
+    pauseAt(kA, 1500);
+    sAhead += 60;
+    report(kA, NO, 1500, NO);
+    runFor(0.45);
+    check(sState.isPaused, @"a timer up just after a resume");
+    sAhead += 30000;
+    seeksIn(^{ play(kA, 1600); });
+    check(sOffer != nil, @"has its way back too");
+
     play(kSong, 1);
     SGSetSleepTimer(SGSleepTimerAtTime, 0.3);
     runFor(0.6);
@@ -375,6 +391,10 @@ static void timers(void) {
     seeksIn(^{ report(kB, NO, 0, NO); SGEpisodeTimerEnded(); runFor(0.3); });
     check(!sOffer, @"nothing is offered at night");
     sNative = nil;
+    pauseAt(kB, 0.4);
+    seeksIn(^{ play(kB, 0.4); });
+    check(!sOffer, @"nor while the listener is still awake");
+    sAhead += 60;
     pauseAt(kB, 0.4);
     runFor(0.3);
     sAhead += 30000;
@@ -410,6 +430,6 @@ int main(int argc, char **argv) {
             [NSUserDefaults.standardUserDefaults setObject:left forKey:SGKeyEpisodePause];
         }
         printf("%d checks, %d failed\n", checks, failed);
-        return failed || checks != (restarted ? 3 : 39);
+        return failed || checks != (restarted ? 3 : 44);
     }
 }
