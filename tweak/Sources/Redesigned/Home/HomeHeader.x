@@ -120,6 +120,7 @@ static __weak UIView *sg_header;
 static __weak UIStackView *sg_stack;
 // The stack's place the header was last laid out for.
 static CGRect sg_stackPlace;
+static CGFloat sg_headerWidth;   // the header's width at that pass
 // Spotify's feed chip can finish its state transition after the menu is
 // dismissed. Remember the selection made *through this menu* so reopening it
 // immediately shows one checked action even while the hidden chip is stale.
@@ -1435,6 +1436,7 @@ static void layoutHeader(UIViewController *page) {
     CGFloat height = ceil(font.lineHeight);
     CGFloat leading = SGRSideMargin + SGRSideInsets(header).left;
     sg_stackPlace = untransformed(stack);
+    sg_headerWidth = header.bounds.size.width;
     CGRect frame = CGRectMake(leading, round(CGRectGetMidY(sg_stackPlace) - height / 2), MAX(0, trailing - leading), height);
     place(title, frame);
     // Turning an iPad, and opening its player beside the page, size the header after the page's own pass. The title
@@ -1442,7 +1444,15 @@ static void layoutHeader(UIViewController *page) {
     __weak UIViewController *weakPage = page;
     SGRWatchLayout(title, ^(UIView *laidOut) {
         UIViewController *shown = weakPage;
-        if (shown && sg_stack && laidOut.superview == sg_header && !CGRectEqualToRect(untransformed(sg_stack), sg_stackPlace)) layoutHeader(shown);
+        if (!shown || !sg_stack || laidOut.superview != sg_header) return;
+        if (!CGRectEqualToRect(untransformed(sg_stack), sg_stackPlace)) layoutHeader(shown);
+        // Right to left, the stack gets its new place after the title.
+        else if (sg_header.bounds.size.width != sg_headerWidth) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                UIViewController *still = weakPage;
+                if (still && sg_header.bounds.size.width != sg_headerWidth) layoutHeader(still);
+            });
+        }
     });
     follow(view);
 
@@ -1550,10 +1560,8 @@ static void scheduleHomeReflowForLoadedPage(UIView *loadedView) {
     });
 }
 
-%hook _TtC16Home_EvoPageImpl33EvoLoadableResourceViewController
-- (void)viewDidLayoutSubviews {
-    %orig;
-    UIView *view = ((UIViewController *)self).viewIfLoaded;
+static void feedLaidOut(UIViewController *page) {
+    UIView *view = page.viewIfLoaded;
     if (!sg_pageView || !view.window || ![view isDescendantOfView:sg_pageView]) return;
     if (legacyFridayEvidence()) scheduleHomeReflowForLoadedPage(view);
     else probeFridayContent(sg_pageView);
@@ -1564,6 +1572,22 @@ static void scheduleHomeReflowForLoadedPage(UIView *loadedView) {
         }
     }
 }
+
+%hook _TtC16Home_EvoPageImpl33EvoLoadableResourceViewController
+- (void)viewDidLayoutSubviews {
+    %orig;
+    feedLaidOut((UIViewController *)self);
+}
+%end
+
+// 9.2.10 has a second class for Home's page, with the same methods.
+%group HomeIA
+%hook _TtC16Home_EvoPageImpl39HomeIAEvoLoadableResourceViewController
+- (void)viewDidLayoutSubviews {
+    %orig;
+    feedLaidOut((UIViewController *)self);
+}
+%end
 %end
 
 %hook _TtC19Home_FunkisPageImpl20FunkisViewController
@@ -1578,11 +1602,17 @@ static void scheduleHomeReflowForLoadedPage(UIView *loadedView) {
     %orig;
     [((UIViewController *)self).viewIfLoaded setNeedsLayout];
 }
+
+- (void)viewSafeAreaInsetsDidChange {
+    %orig;
+    SGRLayOutAgain(((UIViewController *)self).viewIfLoaded);
+}
 %end
 
 %ctor {
     if (!SGRedesignedUI()) return;
     %init;
+    if (objc_getClass("_TtC16Home_EvoPageImpl39HomeIAEvoLoadableResourceViewController")) %init(HomeIA);
     sg_followsPlayer = SGRHomeLook() && SGHidden(SGRKeyHomePlayingColour);
     if (sg_followsPlayer) {
         [NSNotificationCenter.defaultCenter addObserverForName:SGRPlayingColourDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {

@@ -600,6 +600,16 @@ Shared:
                   (PlayerGestures.x) returns before Spotify's, as it does while Double tap the player is on. Spotify's own flag
                   (cover_art_tilt_enabled) is left alone: with it off the cover is built without CoverArtTiltView,
                   and every hook on that view (the redesign's rounding and shadow, the hold to 2x) has nothing to reach.
+                  Going back after a stray tap (GoBack.x): a tapped song of another album or playlist ends what played, and a
+                  notice (SGAlbumQueueNotice with an action) goes back to the song and second for 6 s. It needs 30 s of
+                  listening since the last choice, and stays away for Play buttons, episodes, songs from a search, the DJ, a Jam,
+                  another device and an ad. An album left part way is kept there too (SGAlbumPlaces.h: on this iPhone, for
+                  each account by SGAccount.x's hash, 100 albums, six weeks, never exported), and its page offers to go on:
+                  a line under the redesign's header buttons (Redesigned/Album/AlbumContinue.m), a notice in the native look
+                  (Native/Album/AlbumContinue.x). The rules are SGFollowing.m, tested on the Mac by harness/go-back/.
+                  Every play command passes SPTEsperantoCosmosTransport's callSingle: with the method Play (a playlist's rows
+                  reach no method of the player), and one that names the song which then plays is a tapped row.
+                  SGPlayPlace (SGPlace.h) starts a context at a song and second, for any caller.
                   The sleep timer (SleepTimer.m, set from the Live Activity, PlayerMenu.m's Sleep Timer menu, or
                   PodcastSleepTimerSheet.x's End of chapter row on Spotify's sleep timer sheet) pauses Spotify at a time,
                   at the end of the track, at the end of the podcast chapter (PodcastChapters.m reads DisplaySegments,
@@ -608,8 +618,8 @@ Shared:
                   when the timer was set (where the last one paused), but pauses when SponsorBlock's own skip passes it, hides End of chapter and
                   falls back to end of episode if chapters are absent or fail to load, and toggles off on a second tap in
                   Spotify's sheet), or at the end of the album or playlist, the last track of it found by the tracks to come
-                  that are neither queued by hand nor autoplay's (SPTPlayerTrack's provider), or by the next one
-                  having played already when it repeats. Over the last seconds (the Live Activity page's Fade out: Off,
+                  that are neither queued by hand nor autoplay's (SPTPlayerTrack's provider), with repeat off while
+                  it waits and on again after, since a repeating queue does not mark its end. Over the last seconds (the Live Activity page's Fade out: Off,
                   10 s, 30 s, 1 minute or 2 minutes, 30 s unless picked; at the end of a track, over the whole track
                   when it is shorter) it fades the sound 60 dB through a gain of the mod's own, applied by SpeedPitch.x's notify on the music's RemoteIO unit (never the system
                   volume), and puts the gain back a second after the pause. Both timers check on a strict GCD timer, since
@@ -638,6 +648,20 @@ Shared:
                   What is left out moves the position with no report, so SpeedPitch.x's own clock runs at 1x too while it
                   is on, reports go to the mod's observers again (SGReportPlayerStateAgain) and the lock screen is sent its
                   elapsed time once it is 2 s behind. Tested on the Mac against harness/trim-silence/.
+                  Rewind after a pause (EpisodeStep.m, spotifyglass.episodeStep, on until switched off; its row is under Trim
+                  silence): an episode (audiobook chapters too) starts 5 s earlier after 5 minutes, 10 s after an hour and
+                  15 s after six. The last episode that stopped, its second and the time are stored
+                  (spotifyglass.episodePause), so it holds after a restart and with songs in between; it counts once,
+                  half a second into the play, as Spotify reports a paused video episode as playing for a moment. No step
+                  after a seek during the pause, on another Connect device, or where the episode starts earlier by itself
+                  (Spotify's core has audiobook_enable_smart_resumption, set by its server). SponsorBlock and End of chapter
+                  are told, so neither takes it for the listener's seek, and it never goes back into a skipped segment.
+                  When a sleep timer, the mod's or Spotify's, ended an episode, the next play offers the way back to
+                  where the timer was set (EpisodeOffer.x, the notice of SGAlbumQueueNotice with an action): by a seek, or
+                  with SGPlayPlace once another episode plays. With Spotify out of sight it waits ten minutes for it to come
+                  to the front. It waits while the notice of a stray tap is up, comes back when another notice took its
+                  place, and with a song playing by then it is kept for the next episode. Tested on the Mac by
+                  harness/episode-step/.
     AudioEffects/ the audio effects on Spotify's sound (AudioEffects.h has the keys and the page's calls): a render
                   notify on the music's RemoteIO unit (SGPlayerMusicOutput, Shared/Player) runs each finished buffer through the mod's own engine, re-blocked to 1024 frames one block late,
                   in place (AudioEffects.x, SGDSPEngine.m), then hands it, mixed to mono, to one reader that only
@@ -1140,6 +1164,10 @@ Redesigned:
                   their stacks at alpha 0 and do the work, so the styles, the landscape player and the menu still find
                   them. The room for the ⋯ is a margin in the title row's stack. The styles and the landscape player
                   keep buttons of their own. Checked against harness/player/ (`header`).
+                  The title and the artist are in the Music app's type (PlayerTitle.x): SF 20 semibold over 20 regular,
+                  the artist in a light tint of the player's color, and 17 over 15 beside the lyrics' cover. The type goes
+                  onto the label inside each of Spotify's marquees right after Spotify writes it and before it measures it,
+                  so its height, glide and fade follow; beside the lyrics' cover a mask ends the line sooner than the glide knows. The styles keep their own type. Checked against harness/player/ (`title`).
                   The player turns sideways with the phone onto a screen of its own (PlayerLandscape.x). That screen
                   is a separate window above Spotify's, and only it allows landscape, so Spotify's own windows stay
                   upright (unless Landscape app is on; see Kit/ above). The cover or its clip is on the leading side from edge to edge and fades into the field
@@ -2377,7 +2405,7 @@ applying as it changes; Output control's Balance slider (L 100 to R 100, catchin
 the gradient (the wash behind the top of Home, its color, at three strengths and four heights), a switch for each part of
 Home, on while it shows, and the Home flags; Playlists, the same for the playlist header, buttons and pills; Albums and Artists, the same for
 their parts; and Library, its flags. The DJ button and its badge are on the DJ page. Podcasts, under either look, has SponsorBlock and its SponsorBlock settings page, and Trim
-silence and the time it saved. Then Premium, ads & privacy
+silence and the time it saved, and Rewind after a pause. Then Premium, ads & privacy
 (EeveeSpotify's Hide ads and its Hide upsells, here Hide Premium offers, in the native look hiding the video carousel in Search, and
 an Ad and offer flags page under them, every switch there but Reduce interventions forcing a flag Spotify ships on to off;
 Spoof Premium; Block telemetry; Clean shared links; then Blocked so far, a page of what the ad
