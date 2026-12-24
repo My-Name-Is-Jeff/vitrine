@@ -28,7 +28,6 @@ static const Line kSet[] = {
     {SGDJFactMostPlayed, @"These are the ones you keep coming back to."},
     {SGDJFactMostPlayed, @"You've had these on a lot lately."},
     {SGDJFactMostPlayed, @"Let's hear the songs you play the most."},
-    {SGDJFactBefore, @"You haven't played these for a while."},
     {SGDJFactBefore, @"Here are some songs you used to play a lot."},
     {SGDJFactBefore, @"Let's go back to songs you played a lot before."},
     {SGDJFactBefore, @"Do you remember these?"},
@@ -188,27 +187,38 @@ NSArray<SGPlay *> *SGDJOwnPlays(NSArray<SGPlay *> *plays, NSArray<SGPlay *> *cho
     }]];
 }
 
-static NSArray<NSString *> *mostOf(NSCountedSet<NSString *> *counted, NSUInteger most) {
-    NSArray *uris = [counted.allObjects sortedArrayUsingComparator:^NSComparisonResult(NSString *a, NSString *b) {
+// Those counted `least` times or more, the most counted first.
+static NSArray<NSString *> *mostOf(NSCountedSet<NSString *> *counted, NSUInteger least) {
+    NSSet *enough = [counted objectsPassingTest:^BOOL(NSString *uri, BOOL *stop) { return [counted countForObject:uri] >= least; }];
+    return [enough.allObjects sortedArrayUsingComparator:^NSComparisonResult(NSString *a, NSString *b) {
         return [@([counted countForObject:b]) compare:@([counted countForObject:a])];
     }];
-    return [uris subarrayWithRange:NSMakeRange(0, MIN(uris.count, most))];
 }
 
 NSArray<NSString *> *SGDJTopSongs(NSArray<SGPlay *> *plays, int64_t now, NSUInteger most) {
     NSCountedSet<NSString *> *counted = [NSCountedSet set];
     for (SGPlay *play in plays) if (play.end >= now - 30 * 86400 && [play.uri hasPrefix:@"spotify:track:"]) [counted addObject:play.uri];
-    return mostOf(counted, most);
+    NSArray<NSString *> *uris = mostOf(counted, 1);
+    return [uris subarrayWithRange:NSMakeRange(0, MIN(uris.count, most))];
 }
 
 NSArray<NSString *> *SGDJThrowbacks(NSArray<SGPlay *> *own, NSArray<SGPlay *> *all, int64_t now, NSUInteger most) {
     enum { kPlays = 5, kDays = 180 };
-    NSMutableSet<NSString *> *lately = [NSMutableSet set];
-    for (SGPlay *play in all) if (play.end >= now - kDays * 86400) [lately addObject:play.uri];
     NSCountedSet<NSString *> *counted = [NSCountedSet set];
-    for (SGPlay *play in own) if ([play.uri hasPrefix:@"spotify:track:"] && ![lately containsObject:play.uri]) [counted addObject:play.uri];
-    NSMutableArray<NSString *> *songs = [mostOf(counted, most) mutableCopy];
-    while (songs.count && [counted countForObject:songs.lastObject] < kPlays) [songs removeLastObject];
+    NSMutableDictionary<NSString *, SGPlay *> *any = [NSMutableDictionary dictionary];
+    for (SGPlay *play in own) if ([play.uri hasPrefix:@"spotify:track:"]) {
+        [counted addObject:play.uri];
+        any[play.uri] = play;
+    }
+    // By name too: a play from the short history has no address, and a single and its album are two addresses.
+    NSString *(^name)(SGPlay *) = ^(SGPlay *play) { return [NSString stringWithFormat:@"%@\n%@", play.title, play.artist].lowercaseString; };
+    NSMutableSet<NSString *> *lately = [NSMutableSet set];
+    for (SGPlay *play in all) if (play.end >= now - kDays * 86400) [lately addObjectsFromArray:@[play.uri, name(play)]];
+    NSMutableArray<NSString *> *songs = [NSMutableArray array];
+    for (NSString *song in mostOf(counted, kPlays)) {
+        if (songs.count == most) break;
+        if (![lately containsObject:song] && ![lately containsObject:name(any[song])]) [songs addObject:song];
+    }
     return songs;
 }
 

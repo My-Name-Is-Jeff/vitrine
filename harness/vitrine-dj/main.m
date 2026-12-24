@@ -373,7 +373,7 @@ int main(int argc, const char **argv) {
         // Three plays by the DJ and three by the listener, and one song that both played.
         NSMutableArray<SGPlay *> *byDJ = [NSMutableArray array], *log = [NSMutableArray array];
         SGPlay *(^play)(NSString *, NSString *, int64_t, int64_t) = ^(NSString *uri, NSString *artist, int64_t end, int64_t ms) {
-            SGPlay *one = [SGPlay new]; one.uri = uri; one.artist = artist; one.title = artist; one.album = @""; one.end = end; one.ms = ms;
+            SGPlay *one = [SGPlay new]; one.uri = one.title = uri; one.artist = artist; one.album = @""; one.end = end; one.ms = ms;
             return one;
         };
         const int64_t today = 100 * 86400;
@@ -406,6 +406,10 @@ int main(int argc, const char **argv) {
         CHECK([SGDJThrowbacks(years, years, today, 1) isEqual:@[@"spotify:track:loved"]], "and are not more than asked for");
         NSArray *byDJToo = [years arrayByAddingObject:play(@"spotify:track:loved", @"Old", today - 86400, 200000)];
         CHECK([SGDJThrowbacks(years, byDJToo, today, 50) isEqual:@[@"spotify:track:old"]], "one that the DJ played since is none for a while");
+        SGPlay *(^titled)(NSString *, NSString *, int) = ^(NSString *uri, NSString *title, int daysAgo) { SGPlay *one = play(uri, @"Band", today - daysAgo * 86400ll, 200000); one.title = title; return one; };
+        NSMutableArray<SGPlay *> *single_ = [NSMutableArray arrayWithObject:titled(@"", @"hit", 30)];
+        for (int i = 0; i < 6; i++) [single_ addObjectsFromArray:@[titled(@"spotify:track:single", @"Hit", 400 + i), titled(@"spotify:track:gone", @"Gone", 400 + i)]];
+        CHECK([SGDJThrowbacks(single_, single_, today, 50) isEqual:@[@"spotify:track:gone"]], "nor one that played lately under its name alone");
         CHECK(!SGDJThrowbacks(@[], @[], today, 50).count, "without plays there are none");
         SGDJSource *throwback = [SGDJSource source:SGDJThrowback kind:SGDJKindFamiliar];
         SGDJFacts ofBefore = SGDJFactsOf(throwback, NO, @"spotify:track:old", nil, 2026, [NSMutableDictionary dictionary]);

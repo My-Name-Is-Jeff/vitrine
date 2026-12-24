@@ -1841,7 +1841,6 @@ const char *const SGLanguage_fr[] = {
     "These are the ones you keep coming back to.", "Ceux-là, tu y reviens toujours.",
     "You've had these on a lot lately.", "Tu les as beaucoup écoutés ces derniers temps.",
     "Let's hear the songs you play the most.", "Écoutons les titres que tu passes le plus.",
-    "You haven't played these for a while.", "Tu n’as pas écouté ces titres depuis un moment.",
     "Here are some songs you used to play a lot.", "Voici des titres que tu écoutais beaucoup avant.",
     "Let's go back to songs you played a lot before.", "Revenons à des titres que tu écoutais beaucoup avant.",
     "Do you remember these?", "Tu te souviens de ces titres ?",

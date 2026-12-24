@@ -1841,7 +1841,6 @@ const char *const SGLanguage_vi[] = {
     "These are the ones you keep coming back to.", "Đây là những bài bạn hay nghe lại.",
     "You've had these on a lot lately.", "Dạo này bạn nghe mấy bài này nhiều đấy.",
     "Let's hear the songs you play the most.", "Hãy nghe những bài bạn phát nhiều nhất.",
-    "You haven't played these for a while.", "Đã lâu bạn chưa nghe những bài này.",
     "Here are some songs you used to play a lot.", "Đây là những bài trước đây bạn nghe rất nhiều.",
     "Let's go back to songs you played a lot before.", "Hãy quay lại những bài trước đây bạn nghe rất nhiều.",
     "Do you remember these?", "Bạn còn nhớ những bài này không?",

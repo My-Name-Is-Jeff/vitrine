@@ -1841,7 +1841,6 @@ const char *const SGLanguage_nl[] = {
     "These are the ones you keep coming back to.", "Bij deze kom je steeds weer terug.",
     "You've had these on a lot lately.", "Deze heb je de laatste tijd vaak opgezet.",
     "Let's hear the songs you play the most.", "We luisteren naar de nummers die je het meest speelt.",
-    "You haven't played these for a while.", "Deze heb je al een tijdje niet gehoord.",
     "Here are some songs you used to play a lot.", "Hier zijn nummers die je vroeger veel speelde.",
     "Let's go back to songs you played a lot before.", "We gaan terug naar nummers die je vroeger veel speelde.",
     "Do you remember these?", "Ken je deze nog?",

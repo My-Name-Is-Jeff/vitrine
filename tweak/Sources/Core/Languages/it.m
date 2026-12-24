@@ -1841,7 +1841,6 @@ const char *const SGLanguage_it[] = {
     "These are the ones you keep coming back to.", "A questi torni sempre.",
     "You've had these on a lot lately.", "Questi li hai messi spesso ultimamente.",
     "Let's hear the songs you play the most.", "Ascoltiamo i brani che metti di più.",
-    "You haven't played these for a while.", "Non ascolti questi brani da un po’.",
     "Here are some songs you used to play a lot.", "Ecco alcuni brani che prima ascoltavi spesso.",
     "Let's go back to songs you played a lot before.", "Torniamo ai brani che prima ascoltavi spesso.",
     "Do you remember these?", "Ti ricordi di questi?",

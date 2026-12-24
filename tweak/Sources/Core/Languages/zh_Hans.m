@@ -1841,7 +1841,6 @@ const char *const SGLanguage_zh_Hans[] = {
     "These are the ones you keep coming back to.", "这些歌你总会回来听。",
     "You've had these on a lot lately.", "这些歌你最近常放。",
     "Let's hear the songs you play the most.", "听听你放得最多的歌。",
-    "You haven't played these for a while.", "这些歌你有一阵子没听了。",
     "Here are some songs you used to play a lot.", "这些是你以前常听的歌。",
     "Let's go back to songs you played a lot before.", "我们再听听你以前常听的歌。",
     "Do you remember these?", "还记得这些歌吗？",
