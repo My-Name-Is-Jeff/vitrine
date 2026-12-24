@@ -20,7 +20,7 @@ BOOL SGRAppTurns(void);   // read once, at launch
 BOOL SGRSideways(UIView *view);
 BOOL SGRSidewaysWidth(CGFloat width);
 // The sides of its safe area sideways, the Dynamic Island's and the one opposite, and on an iPhone Duo, whose clock, back
-// button and tabs are down one side; zero where nothing is kept free at the sides.
+// button and tabs are down one side and whose player can lie over the other; zero where nothing is kept free at the sides.
 UIEdgeInsets SGRSideInsets(UIView *view);
 
 // A header sideways, in its own coordinates with its top at the top of the screen: the cover and, beside it, the block
