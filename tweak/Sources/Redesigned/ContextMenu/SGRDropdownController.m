@@ -487,10 +487,11 @@ static CGFloat quickHeight(NSUInteger count) {
 // UIKit 26 leaves 11pt after the quick tile group, 21pt before a
 // standalone submenu, and 10pt at the foot. Those gaps are part of the
 // menu layout, not padding supplied by a screen-wide overlay.
+// Under a submenu's header the groups close up, but for the submenus whose
+// groups are choices of different kinds.
 static BOOL submenuSkipsSectionGaps(UIMenu *menu) {
-    NSString *identifier = menu.identifier;
-    return [identifier isEqualToString:@"com.vitrine.systemmenu.more"] ||
-           [identifier hasPrefix:@"com.vitrine.systemmenu.page."];
+    return ![menu.identifier isEqualToString:@"com.vitrine.player.background"] &&
+           ![menu.identifier isEqualToString:@"spotifyglass.sleepTimer"];
 }
 
 static CGFloat gapBeforeGroup(NSArray<NSArray<SGRDropdownItem *> *> *groups, NSUInteger index, BOOL suppressGaps) {
