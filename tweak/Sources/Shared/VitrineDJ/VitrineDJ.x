@@ -105,6 +105,8 @@ static NSString *sHeard;                              // the last song of an ord
 static SGDJSource *sRadio;                            // the radio made from it, from another familiar song or from an artist
 static NSMutableDictionary<NSString *, NSString *> *sNames, *sBy;   // of songs and artists, by address; and the name of a song's artist
 static NSSet<NSString *> *sListened;                  // SGDJListened's, of when the sources were found
+static NSSet<NSString *> *sFound;                     // good finds (SGDJTaste.h) that the listener has played by themselves, before the DJ or after; nil when that is not known
+static NSMutableSet<NSString *> *sBrought;            // those picked in this launch: their set may not have played, and one by a blocked artist never does
 static NSUInteger sLooks;                             // mixes judged for the set being picked
 static NSString *sArtist;                             // whose radio came last
 static NSString *sLast;                               // the source of the last set
@@ -256,6 +258,7 @@ static void findSources(void (^done)(void)) {
         dispatch_group_enter(group);
         NSArray<NSDictionary *> *others = nights();
         NSMutableArray<SGDJSource *> *sources = sSources;
+        NSSet<NSString *> *finds = SGDJTasteNow().finds;
         [SGListeningLog() read:^(NSArray<SGPlay *> *all) {
             [SGListeningChosenLog() read:^(NSArray<SGPlay *> *chosen) {
                 // An imported history can hold years of plays.
@@ -265,8 +268,11 @@ static void findSources(void (^done)(void)) {
                     NSSet<NSString *> *listened = SGDJListened(log, now);
                     NSArray<NSString *> *played = SGDJTopSongs(log, now, kMostPlayed);
                     NSArray<NSString *> *before = SGDJThrowbacks(log, all, now, kMostPlayed);
+                    NSMutableSet<NSString *> *found = [NSMutableSet set];
+                    if (finds.count) for (SGPlay *play in log) if (play.uri && [finds containsObject:play.uri]) [found addObject:play.uri];
                     dispatch_async(dispatch_get_main_queue(), ^{
                         sListened = listened;
+                        sFound = finds ? found : nil;
                         if (sSources == sources && played.count >= SGDJSetMinimum) addSource(SGDJMostPlayed, SGDJKindFamiliar, 1).tracks = played;
                         if (sSources == sources && before.count >= SGDJSetMinimum && SGEnabled(SGKeyListeningStats)) addSource(SGDJThrowback, SGDJKindFamiliar, 1).tracks = before;
                         dispatch_group_leave(group);
@@ -657,6 +663,18 @@ static void resumeRequest(void) {
     SGLog(@"vitrine dj: a request goes on after a relaunch");
 }
 
+// A good find to start a set of songs that the listener knows, nil when none is due. Not with "Not me tonight" or without learning, as
+// nothing would be written down of how it ended.
+static NSString *findToBring(void) {
+    if (!sFound || nightEnds() || !SGEnabled(SGKeyVitrineDJLearns)) return nil;
+    for (NSString *song in [SGDJTasteNow() findsDueAt:unixNow()]) {
+        BOOL known = [sFound containsObject:song] || [sBrought containsObject:song];
+        for (SGDJSource *source in sSources) known |= source.kind == SGDJKindFamiliar && [source.tracks containsObject:song];
+        if (!known) return song;
+    }
+    return nil;
+}
+
 // A set from `source`, or from the next one when it has too few songs left or did not load.
 static void setFrom(SGDJSource *source, NSUInteger failures, SetDone done) {
     if (!source.tracks) {
@@ -705,12 +723,17 @@ static void setFrom(SGDJSource *source, NSUInteger failures, SetDone done) {
         }
         return;
     }
+    NSString *find = source.kind == SGDJKindFamiliar && !asked && !first ? findToBring() : nil;
+    if (find) {
+        first = find;
+        songs = [@[find] arrayByAddingObjectsFromArray:songs];   // none of a familiar source (findToBring)
+    }
     NSUInteger pick = sPicks;
     lookUp(songs, sWithout, asked, !source.ordered, ^(NSArray<NSString *> *kept, NSDictionary<NSString *, NSNumber *> *lengths, NSDictionary<NSString *, SGDJSound *> *sounds) {
         if (pick != sPicks) return;
         if (!kept) {   // Spotify did not say whose songs they are: none of them plays, and all can play later
             if (source.ordered) source.tracks = [songs arrayByAddingObjectsFromArray:source.tracks];
-            source.first = first;
+            if (!find) source.first = first;
             nextSet(failures + 1, done);
             return;
         }
@@ -721,6 +744,10 @@ static void setFrom(SGDJSource *source, NSUInteger failures, SetDone done) {
         NSArray<NSString *> *set = (source.ordered ? able : SGDJSetOf(able, lengths, asked, chance)) ?: @[];
         // A request starts with what fits it best, and a song's radio with that song.
         if (!source.ordered) set = SGDJInOrder(set, sounds, source == sRequest || first);
+        if (find) {
+            [sBrought = sBrought ?: [NSMutableSet set] addObject:find];
+            if ([set.firstObject isEqualToString:find]) SGLog(@"vitrine dj: a good find comes back");
+        }
         // Those that the set has no room for were not heard, and can play later. Those of an unwanted artist cannot.
         NSArray *spare = [kept filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"NOT SELF IN %@", set]];
         NSArray *taken = [songs filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"NOT SELF IN %@", spare ?: @[]]];
@@ -1932,6 +1959,7 @@ static SGDJNow *nowOf(SPTPlayerState *state) {
     NSInteger year = [[NSCalendar calendarWithIdentifier:NSCalendarIdentifierGregorian] component:NSCalendarUnitYear fromDate:NSDate.date];
     BOOL request = [set.source.uri isEqualToString:kRequest];
     SGDJFacts facts = set.goesOn ? SGDJFactsOfMore(set.source, request, names) : SGDJFactsOf(set.source, request, song, sListened, year, names);
+    if (set.source.kind == SGDJKindFamiliar && !set.goesOn && [SGDJTasteNow().finds containsObject:song]) facts = SGDJFactFind;
     names[@"song"] = sNames[song];
     names[@"artist"] = sBy[song];
     SGDJRecord(set, facts, names, done);

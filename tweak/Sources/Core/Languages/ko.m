@@ -2540,5 +2540,9 @@ const char *const SGLanguage_ko[] = {
     "Here's more that goes with {request}.", "함께 듣기 좋은 곡을 더 준비했어요: {request}.",
     "Close to {request}", "비슷한 음악: {request}",
     "Close to what you asked for", "요청하신 것과 비슷한 음악",
+    "Let's start with one I played you before.", "전에 틀어 드린 곡으로 시작할게요.",
+    "I played you this first one before. After it, songs you know.", "첫 곡은 전에 틀어 드렸어요. 그다음은 아는 곡들이에요.",
+    "One from an earlier set first, then songs you know.", "먼저 이전 세트에서 한 곡, 그다음은 아는 곡들이에요.",
+    "You heard this first one from me before. The rest you know.", "첫 곡은 전에 저한테서 들으셨어요. 나머지는 아는 곡들이에요.",
     0,
 };

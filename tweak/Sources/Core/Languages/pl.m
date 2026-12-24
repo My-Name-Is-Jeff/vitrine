@@ -2540,5 +2540,9 @@ const char *const SGLanguage_pl[] = {
     "Here's more that goes with {request}.", "Oto więcej utworów, które tu pasują: {request}.",
     "Close to {request}", "W podobnym stylu: {request}",
     "Close to what you asked for", "Podobne do Twojej prośby",
+    "Let's start with one I played you before.", "Zacznijmy od utworu, który już ci puszczałem.",
+    "I played you this first one before. After it, songs you know.", "Pierwszy już ci puszczałem. Potem utwory, które znasz.",
+    "One from an earlier set first, then songs you know.", "Najpierw jeden z wcześniejszego seta, potem utwory, które znasz.",
+    "You heard this first one from me before. The rest you know.", "Pierwszy już u mnie słyszałeś. Resztę znasz.",
     0,
 };

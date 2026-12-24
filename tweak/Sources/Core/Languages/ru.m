@@ -2541,5 +2541,9 @@ const char *const SGLanguage_ru[] = {
     "Here's more that goes with {request}.", "Вот ещё в том же духе: {request}.",
     "Close to {request}", "Близко к запросу: {request}",
     "Close to what you asked for", "Близко к вашей просьбе",
+    "Let's start with one I played you before.", "Начнём с песни, которую я уже ставил.",
+    "I played you this first one before. After it, songs you know.", "Первую песню я уже ставил. Потом песни, которые ты знаешь.",
+    "One from an earlier set first, then songs you know.", "Сначала песня из прошлого сета, потом те, которые ты знаешь.",
+    "You heard this first one from me before. The rest you know.", "Первая песня у меня уже звучала. Остальные ты знаешь.",
     0,
 };

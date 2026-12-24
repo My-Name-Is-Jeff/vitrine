@@ -2540,5 +2540,9 @@ const char *const SGLanguage_ja[] = {
     "Here's more that goes with {request}.", "{request}に合う曲をもっとどうぞ。",
     "Close to {request}", "{request}に近い曲",
     "Close to what you asked for", "リクエストに近い曲",
+    "Let's start with one I played you before.", "前にもかけた曲から始めましょう。",
+    "I played you this first one before. After it, songs you know.", "最初の曲は前にもかけました。そのあとは知っている曲です。",
+    "One from an earlier set first, then songs you know.", "まずは前のセットから1曲、それから知っている曲です。",
+    "You heard this first one from me before. The rest you know.", "最初の曲は前にここで聴きました。あとは知っている曲です。",
     0,
 };

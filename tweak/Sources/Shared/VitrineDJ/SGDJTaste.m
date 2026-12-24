@@ -75,6 +75,9 @@ enum { kThoughtSongs = 5, kAlone = 3 };
     SGDJScore *_overall;
     NSMutableDictionary<NSString *, SGDJScore *> *_scores;   // by subject
     NSMutableSet<NSString *> *_hidden, *_played;
+    NSMutableDictionary<NSString *, NSNumber *> *_finds;       // when a good find ended last
+    NSMutableSet<NSString *> *_returned;                       // those that came back once
+    NSMutableSet<NSString *> *_met;                            // every song that something was written down of
     NSMutableArray<SGDJNote *> *_quick;   // skips in a row that can turn out to be a search, which counts for nothing
     BOOL _searches;
 }
@@ -88,6 +91,9 @@ enum { kThoughtSongs = 5, kAlone = 3 };
     _scores = [NSMutableDictionary dictionary];
     _hidden = [NSMutableSet set];
     _played = [NSMutableSet set];
+    _finds = [NSMutableDictionary dictionary];
+    _returned = [NSMutableSet set];
+    _met = [NSMutableSet set];
     _quick = [NSMutableArray array];
     return self;
 }
@@ -195,7 +201,33 @@ static void learn(BOOL heard, double weight, NSArray<SGDJScore *> *scores, NSArr
     for (SGDJScore *score in traits) move(score, score->doubt / traits.count);
 }
 
+// Only the first thing written down of a song makes it a find.
+- (void)find:(SGDJNote *)note {
+    BOOL known = !_finds[note.song] && [_met containsObject:note.song], plays = note.what == SGDJNotePlayed && !note.asked;
+    BOOL new = note.kind == SGDJKindNew || note.kind == SGDJKindMix || note.kind == SGDJKindPopular || note.kind == SGDJKindRadio || note.kind == SGDJKindYear;
+    BOOL ends = note.end == SGDJEndSkipped || note.end == SGDJEndSearched;
+    if (known || !plays || ends || [_returned containsObject:note.song]) _finds[note.song] = nil;
+    else if (_finds[note.song]) {
+        [_returned addObject:note.song];
+        _finds[note.song] = @(note.at);
+    }
+    else if (new && note.end == SGDJEndFinished && note.alone < kAlone) _finds[note.song] = @(note.at);
+    [_met addObject:note.song];
+}
+
+- (NSSet<NSString *> *)finds { return [NSSet setWithArray:_finds.allKeys]; }
+
+- (NSArray<NSString *> *)findsDueAt:(double)now {
+    enum { kFirst = 5, kAgain = 14, kLost = 60 };   // days
+    NSArray<NSString *> *due = [_finds.allKeys filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSString *song, NSDictionary *bindings) {
+        double days = (now - self->_finds[song].doubleValue) / 86400;
+        return days >= ([self->_returned containsObject:song] ? kAgain : kFirst) && days < kLost;
+    }]];
+    return [due sortedArrayUsingComparator:^NSComparisonResult(NSString *a, NSString *b) { return [self->_finds[a] compare:self->_finds[b]] ?: [a compare:b]; }];
+}
+
 - (void)take:(SGDJNote *)note {
+    [self find:note];
     switch (note.what) {
         case SGDJNoteLiked:
         case SGDJNoteAdded: [self save:note up:YES counts:YES]; return;

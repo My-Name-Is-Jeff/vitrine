@@ -2540,5 +2540,9 @@ const char *const SGLanguage_nl[] = {
     "Here's more that goes with {request}.", "Hier is meer dat past bij {request}.",
     "Close to {request}", "In de stijl van {request}",
     "Close to what you asked for", "Lijkt op wat je vroeg",
+    "Let's start with one I played you before.", "We beginnen met een nummer dat ik al eens voor je heb gedraaid.",
+    "I played you this first one before. After it, songs you know.", "Het eerste nummer heb ik al eens voor je gedraaid. Daarna komen nummers die je kent.",
+    "One from an earlier set first, then songs you know.", "Eerst een nummer uit een eerdere set, daarna nummers die je kent.",
+    "You heard this first one from me before. The rest you know.", "Het eerste nummer heb je al eens van mij gehoord. De rest ken je.",
     0,
 };

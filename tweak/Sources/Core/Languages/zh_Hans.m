@@ -2540,5 +2540,9 @@ const char *const SGLanguage_zh_Hans[] = {
     "Here's more that goes with {request}.", "再来一些和{request}很搭的歌。",
     "Close to {request}", "与{request}相近",
     "Close to what you asked for", "与你点的相近",
+    "Let's start with one I played you before.", "先来一首我以前给你放过的。",
+    "I played you this first one before. After it, songs you know.", "第一首我以前给你放过。后面是你熟悉的歌。",
+    "One from an earlier set first, then songs you know.", "先来一首之前放过的，然后是你熟悉的歌。",
+    "You heard this first one from me before. The rest you know.", "第一首你在我这里听过。其余的你都熟悉。",
     0,
 };
