@@ -909,7 +909,7 @@ const char *const SGLanguage_fr[] = {
     "Recommendations", "Recommandations",
     "Record plays", "Enregistrer les lectures",
     "Plays from other devices", "Écoutes sur d'autres appareils",
-    "From Spotify's list of your recent plays. Listening times are estimates, and only songs heard to the end have one.", "D'après la liste de tes écoutes récentes chez Spotify. Les temps d'écoute sont estimés, et seuls les titres écoutés jusqu'au bout en ont un.",
+    "From Spotify's list of your recent plays. Listening times are estimates.", "D'après la liste de tes écoutes récentes chez Spotify. Les temps d'écoute sont estimés.",
     "Vitrine asks Spotify for this list when you open this page, at most once an hour. The list has no listening times. A song counts with its full length when the next one began as it ended, and otherwise as a play with no time. Songs you repeated can be missing. Plays on this phone from before Vitrine recorded them count too. These plays are not in the export.", "Vitrine demande cette liste à Spotify quand tu ouvres cette page, au plus une fois par heure. La liste ne contient pas de temps d'écoute. Un titre compte pour toute sa durée si le suivant a commencé quand il s'est terminé, sinon comme une écoute sans durée. Des titres répétés peuvent manquer. Les écoutes sur ce téléphone d'avant leur enregistrement par Vitrine comptent aussi. Ces écoutes ne figurent pas dans l'export.",
     "Recorded rooms and speakers", "Pièces et enceintes enregistrées",
     "Red", "Rouge",

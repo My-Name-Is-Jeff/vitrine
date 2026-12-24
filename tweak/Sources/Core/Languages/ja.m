@@ -909,7 +909,7 @@ const char *const SGLanguage_ja[] = {
     "Recommendations", "おすすめ",
     "Record plays", "再生回数を記録",
     "Plays from other devices", "ほかのデバイスでの再生",
-    "From Spotify's list of your recent plays. Listening times are estimates, and only songs heard to the end have one.", "Spotifyにある最近の再生リストから取得します。再生時間は推定で、最後まで聴いた曲にだけ付きます。",
+    "From Spotify's list of your recent plays. Listening times are estimates.", "Spotifyにある最近の再生リストから取得します。再生時間は推定です。",
     "Vitrine asks Spotify for this list when you open this page, at most once an hour. The list has no listening times. A song counts with its full length when the next one began as it ended, and otherwise as a play with no time. Songs you repeated can be missing. Plays on this phone from before Vitrine recorded them count too. These plays are not in the export.", "このページを開いたときに、VitrineがこのリストをSpotifyに問い合わせます（1時間に1回まで）。リストには再生時間がありません。曲の終わりと同時に次の曲が始まった場合は曲の長さで数え、それ以外は時間なしの再生として数えます。繰り返し再生した曲は含まれないことがあります。Vitrineが記録を始める前のこのiPhoneでの再生も数えます。これらの再生は書き出しには含まれません。",
     "Recorded rooms and speakers", "録音された部屋とスピーカー",
     "Red", "レッド",

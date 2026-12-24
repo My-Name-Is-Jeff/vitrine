@@ -909,7 +909,7 @@ const char *const SGLanguage_zh_Hans[] = {
     "Recommendations", "推荐",
     "Record plays", "记录播放",
     "Plays from other devices", "其他设备上的播放",
-    "From Spotify's list of your recent plays. Listening times are estimates, and only songs heard to the end have one.", "来自 Spotify 的最近播放列表。收听时长为估算值，只有听到结尾的歌曲才有。",
+    "From Spotify's list of your recent plays. Listening times are estimates.", "来自 Spotify 的最近播放列表。收听时长为估算值。",
     "Vitrine asks Spotify for this list when you open this page, at most once an hour. The list has no listening times. A song counts with its full length when the next one began as it ended, and otherwise as a play with no time. Songs you repeated can be missing. Plays on this phone from before Vitrine recorded them count too. These plays are not in the export.", "打开此页面时，Vitrine 会向 Spotify 请求这份列表，每小时最多一次。列表中没有收听时长。如果下一首在这首结束时开始，就按整首时长计算，否则计为一次播放但不计时长。重复播放的歌曲可能会缺失。Vitrine 开始记录之前在这部手机上的播放也会计入。这些播放不包含在导出文件中。",
     "Recorded rooms and speakers", "录制的房间和扬声器",
     "Red", "红色",

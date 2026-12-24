@@ -910,7 +910,7 @@ const char *const SGLanguage_ru[] = {
     "Recommendations", "Рекомендации",
     "Record plays", "Записывать прослушивания",
     "Plays from other devices", "Прослушивания с других устройств",
-    "From Spotify's list of your recent plays. Listening times are estimates, and only songs heard to the end have one.", "Из списка ваших недавних прослушиваний в Spotify. Время прослушивания приблизительное и есть только у треков, дослушанных до конца.",
+    "From Spotify's list of your recent plays. Listening times are estimates.", "Из списка ваших недавних прослушиваний в Spotify. Время прослушивания приблизительное.",
     "Vitrine asks Spotify for this list when you open this page, at most once an hour. The list has no listening times. A song counts with its full length when the next one began as it ended, and otherwise as a play with no time. Songs you repeated can be missing. Plays on this phone from before Vitrine recorded them count too. These plays are not in the export.", "Vitrine запрашивает этот список у Spotify, когда вы открываете эту страницу, не чаще раза в час. Времени прослушивания в нём нет. Трек засчитывается с полной длительностью, если следующий начался, когда он закончился, а иначе — как прослушивание без времени. Повторённых треков может не быть. Прослушивания на этом iPhone до того, как Vitrine начал их записывать, тоже учитываются. Эти прослушивания не попадают в экспорт.",
     "Recorded rooms and speakers", "Записанные помещения и акустика",
     "Red", "Красный",

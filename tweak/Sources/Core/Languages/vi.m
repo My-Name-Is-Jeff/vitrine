@@ -909,7 +909,7 @@ const char *const SGLanguage_vi[] = {
     "Recommendations", "Đề xuất",
     "Record plays", "Ghi lượt phát",
     "Plays from other devices", "Lượt phát từ thiết bị khác",
-    "From Spotify's list of your recent plays. Listening times are estimates, and only songs heard to the end have one.", "Từ danh sách lượt phát gần đây của bạn trên Spotify. Thời gian nghe là ước tính, và chỉ những bài nghe đến hết mới có.",
+    "From Spotify's list of your recent plays. Listening times are estimates.", "Từ danh sách lượt phát gần đây của bạn trên Spotify. Thời gian nghe là ước tính.",
     "Vitrine asks Spotify for this list when you open this page, at most once an hour. The list has no listening times. A song counts with its full length when the next one began as it ended, and otherwise as a play with no time. Songs you repeated can be missing. Plays on this phone from before Vitrine recorded them count too. These plays are not in the export.", "Vitrine yêu cầu Spotify gửi danh sách này khi bạn mở trang này, nhiều nhất mỗi giờ một lần. Danh sách không có thời gian nghe. Một bài được tính đủ thời lượng nếu bài tiếp theo bắt đầu đúng lúc nó kết thúc, nếu không thì là một lượt phát không có thời gian. Những bài bạn phát lại có thể bị thiếu. Các lượt phát trên điện thoại này từ trước khi Vitrine ghi lại cũng được tính. Các lượt phát này không có trong tệp xuất.",
     "Recorded rooms and speakers", "Phòng và loa đã thu",
     "Red", "Đỏ",

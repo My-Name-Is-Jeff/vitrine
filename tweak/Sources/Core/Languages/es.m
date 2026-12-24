@@ -909,7 +909,7 @@ const char *const SGLanguage_es[] = {
     "Recommendations", "Recomendaciones",
     "Record plays", "Registrar reproducciones",
     "Plays from other devices", "Reproducciones de otros dispositivos",
-    "From Spotify's list of your recent plays. Listening times are estimates, and only songs heard to the end have one.", "De la lista de Spotify con tus reproducciones recientes. Los tiempos de escucha son estimados, y solo los tienen las canciones escuchadas hasta el final.",
+    "From Spotify's list of your recent plays. Listening times are estimates.", "De la lista de Spotify con tus reproducciones recientes. Los tiempos de escucha son estimados.",
     "Vitrine asks Spotify for this list when you open this page, at most once an hour. The list has no listening times. A song counts with its full length when the next one began as it ended, and otherwise as a play with no time. Songs you repeated can be missing. Plays on this phone from before Vitrine recorded them count too. These plays are not in the export.", "Vitrine le pide esta lista a Spotify cuando abres esta página, como máximo una vez por hora. La lista no incluye tiempos de escucha. Una canción cuenta con su duración completa si la siguiente empezó cuando terminó, y si no, como reproducción sin tiempo. Pueden faltar canciones que repetiste. También cuentan las reproducciones en este iPhone de antes de que Vitrine las registrara. Estas reproducciones no se incluyen en la exportación.",
     "Recorded rooms and speakers", "Salas y altavoces grabados",
     "Red", "Rojo",

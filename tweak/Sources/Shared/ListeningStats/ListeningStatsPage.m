@@ -204,7 +204,7 @@ UIViewController *SGListeningStatsPage(void) {
         // The song that plays is this phone's from now on.
         if (on) SGListeningForgetPlay();
     };
-    SGModRow *others = SGOptionRow(@"Plays from other devices", @"From Spotify's list of your recent plays. Listening times are estimates, and only songs heard to the end have one.", SGKeyOtherPlays);
+    SGModRow *others = SGOptionRow(@"Plays from other devices", @"From Spotify's list of your recent plays. Listening times are estimates.", SGKeyOtherPlays);
     others.waitsOn = SGKeyListeningStats;
     others.info = @"Vitrine asks Spotify for this list when you open this page, at most once an hour. The list has no listening times. A song counts with its full length when the next one began as it ended, and otherwise as a play with no time. Songs you repeated can be missing. Plays on this phone from before Vitrine recorded them count too. These plays are not in the export.";
     SGModRow *import = SGWithSymbol(SGStatActionRow(@"Import Spotify's data export", nil,

@@ -909,7 +909,7 @@ const char *const SGLanguage_ko[] = {
     "Recommendations", "추천",
     "Record plays", "재생 기록 저장",
     "Plays from other devices", "다른 기기에서 재생한 기록",
-    "From Spotify's list of your recent plays. Listening times are estimates, and only songs heard to the end have one.", "Spotify의 최근 재생 목록에서 가져와요. 청취 시간은 추정치이고, 끝까지 들은 곡에만 있어요.",
+    "From Spotify's list of your recent plays. Listening times are estimates.", "Spotify의 최근 재생 목록에서 가져와요. 청취 시간은 추정치예요.",
     "Vitrine asks Spotify for this list when you open this page, at most once an hour. The list has no listening times. A song counts with its full length when the next one began as it ended, and otherwise as a play with no time. Songs you repeated can be missing. Plays on this phone from before Vitrine recorded them count too. These plays are not in the export.", "이 페이지를 열 때 Vitrine이 Spotify에 이 목록을 요청해요. 최대 한 시간에 한 번이에요. 목록에는 청취 시간이 없어요. 곡이 끝날 때 다음 곡이 시작됐다면 곡 전체 길이로 세고, 아니면 시간 없이 재생 횟수로만 세요. 반복해서 들은 곡은 빠질 수 있어요. Vitrine이 기록하기 전에 이 iPhone에서 재생한 것도 세요. 이 재생 기록은 내보내기에 포함되지 않아요.",
     "Recorded rooms and speakers", "녹음된 공간과 스피커",
     "Red", "빨간색",

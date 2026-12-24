@@ -909,7 +909,7 @@ const char *const SGLanguage_nl[] = {
     "Recommendations", "Aanbevelingen",
     "Record plays", "Registreer weergaven",
     "Plays from other devices", "Weergaven van andere apparaten",
-    "From Spotify's list of your recent plays. Listening times are estimates, and only songs heard to the end have one.", "Uit Spotifys lijst met je recente weergaven. De luistertijden zijn schattingen, en alleen nummers die je tot het einde hoorde hebben er een.",
+    "From Spotify's list of your recent plays. Listening times are estimates.", "Uit Spotifys lijst met je recente weergaven. De luistertijden zijn schattingen.",
     "Vitrine asks Spotify for this list when you open this page, at most once an hour. The list has no listening times. A song counts with its full length when the next one began as it ended, and otherwise as a play with no time. Songs you repeated can be missing. Plays on this phone from before Vitrine recorded them count too. These plays are not in the export.", "Vitrine vraagt Spotify om deze lijst als je deze pagina opent, hooguit één keer per uur. Er staan geen luistertijden in. Een nummer telt met de volledige lengte als het volgende begon toen het eindigde, en anders als weergave zonder tijd. Nummers die je herhaalde, kunnen ontbreken. Weergaven op deze telefoon van voordat Vitrine ze registreerde, tellen ook mee. Deze weergaven staan niet in de export.",
     "Recorded rooms and speakers", "Opgenomen ruimtes en speakers",
     "Red", "Rood",
