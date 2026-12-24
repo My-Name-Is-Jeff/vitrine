@@ -287,6 +287,12 @@ static void checkTimes(void) {
     SGTimes *there = SGTimesOver(@[heardAt(evening)], SGSpanOfPastDays(1, evening, york), evening, york), *here = SGTimesOver(@[heardAt(evening)], SGSpanOfPastDays(1, evening, prague), evening, prague);
     CHECK([there.hours[21] isEqual:@60000] && [here.hours[3] isEqual:@60000], "time zone: the same play is at 21 in New York and at 3 in Prague");
 
+    // In Cairo 24 April 2026 begins at one in the morning, and the days after it at midnight again.
+    NSCalendar *cairo = calendarIn(@"Africa/Cairo");
+    int64_t late = at(cairo, 2026, 4, 28, 12, 0);
+    SGTimes *summer = SGTimesOver(@[play(at(cairo, 2026, 4, 28, 0, 30), 60000, @"Song", @"Artist", @"Record")], SGSpanOfPastDays(5, late, cairo), late, cairo);
+    CHECK([row(summer.parts) isEqualToString:@"0 0 0 0 60000"], "clock change at midnight: the bars after that day begin at midnight: %s", row(summer.parts).UTF8String);
+
     // Weekdays, Sunday first, on average: 30 days have five of two weekdays and four of the others.
     NSMutableArray<SGPlay *> *daily = [NSMutableArray array];
     for (int d = 0; d < 90; d++) [daily addObject:heardAt(at(prague, 2026, 12, 24 - d, 12, 0))];
@@ -330,6 +336,7 @@ static void checkTimes(void) {
     NSArray<SGPlay *> *menu = [mine arrayByAddingObjectsFromArray:@[renamed, play(first, 1000, @"Other", @"Tyler", @"Record")]];
     CHECK(SGStatsOfOne(menu, SGStatTrack, nil, @"Song", @"Artist, Guest", now, prague, 10).plays == 2, "one song: found with its guest named as well");
     CHECK([SGStatsOfOne(menu, SGStatAlbum, nil, @"Record", @"Tyler, The Creator, Guest", now, prague, 10).artist isEqualToString:@"Tyler, The Creator"], "one album: an artist with a comma in the name is one artist");
+    CHECK(SGStatsOfOne(menu, SGStatAlbum, nil, @"Record", @"Single • Tyler, The Creator", now, prague, 10).plays == 1, "one album: found when the menu says what it is before the artist");
     SGOneStats *old = SGStatsOfOne(menu, SGStatTrack, @"spotify:track:renamed", @"New Title", @"Tyler, The Creator", now, prague, 10);
     CHECK(old.plays == 1 && [old.name isEqualToString:@"Old Title"], "one song: found by its address under the title it was played with");
     CHECK(!never.plays && !never.first && !never.starts && never.since == first - 86400, "one song never played: no plays, and where the record starts");

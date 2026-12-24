@@ -14,6 +14,7 @@
 
 @interface SGSheetSong : NSObject
 + (NSString *)uri:(NSObject *)binder;
++ (NSString *)collection:(NSObject *)binder;
 @end
 
 static char kRowKey, kDecidedKey;
@@ -74,9 +75,20 @@ NSArray<NSString *> *SGMenuHeading(UIViewController *menu) {
     return texts;
 }
 
+// Spotify's rows of the menu, as Swift keeps them.
+static NSObject *binderOf(UIViewController *menu) {
+    id rows = tableIn(menu.viewIfLoaded).dataSource;
+    return [rows isKindOfClass:NSObject.class] ? rows : nil;
+}
+
+NSString *SGMenuCollection(UIViewController *menu) {
+    NSObject *rows = binderOf(menu);
+    return rows ? [NSClassFromString(@"SGSheetSong") collection:rows] : nil;
+}
+
 NSDictionary *SGMenuSong(UIViewController *menu) {
-    UITableView *table = tableIn(menu.viewIfLoaded);
-    NSString *uri = [(id)table.dataSource isKindOfClass:NSObject.class] ? [NSClassFromString(@"SGSheetSong") uri:(NSObject *)table.dataSource] : nil;
+    NSObject *rows = binderOf(menu);
+    NSString *uri = rows ? [NSClassFromString(@"SGSheetSong") uri:rows] : nil;
     NSDictionary *playing = SGPlayingSong();
     if (!uri) return SGPlayerMenuIsPlayers(menu) ? playing : nil;
     if ([uri isEqualToString:playing[SGArtistURI]]) return playing;

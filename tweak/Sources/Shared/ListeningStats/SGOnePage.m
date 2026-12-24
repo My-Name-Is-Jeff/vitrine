@@ -32,7 +32,7 @@ static NSArray<SGModSection *> *sectionsOf(SGStatKind kind, NSString *name, NSSt
 
     NSString *note = one.since ? [[NSString stringWithFormat:SGL(@"History on this phone starts on %@."), SGStatsDate(one.since, @"dMMMMy")] stringByReplacingOccurrencesOfString:@".." withString:@"."] : nil;
     if (one && !one.plays) {
-        [sections addObject:SGNotedSection(nil, @[SGStatRow(@"No plays yet", nil)], note)];
+        [sections addObject:SGNotedSection(nil, @[SGStatRow(@"No plays found", nil)], note)];
         return sections;
     }
     NSString *(^shown)(NSString *) = ^NSString *(NSString *value) { return one ? value : SGStatsLoading; };

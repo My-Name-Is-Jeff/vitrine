@@ -64,7 +64,7 @@ static NSArray<NSNumber *> *startsOf(int64_t from, int64_t now, SGStep least, NS
         NSDate *first;
         [calendar rangeOfUnit:units[unit] startDate:&first interval:NULL forDate:dateOf(from)];
         for (NSInteger i = 1; starts.count <= most[unit]; i++) {
-            int64_t next = secondsOf([calendar dateByAddingUnit:units[unit] value:i toDate:first options:0]);
+            int64_t next = dayStart(secondsOf([calendar dateByAddingUnit:units[unit] value:i toDate:first options:0]), calendar);
             if (next > now) break;
             [starts addObject:@(next)];
         }
@@ -195,7 +195,9 @@ static SGPlay *playOf(NSString *uri, NSArray<SGPlay *> *plays) {
 }
 
 // The artist in the log whom `credit` names, alone or before others ("Tyler, The Creator, Kali Uchis"): the longest that fits.
+// A menu can say what the album is before that ("Single • Artist").
 static NSString *firstArtist(NSString *credit, NSArray<SGPlay *> *plays) {
+    credit = [credit componentsSeparatedByString:@" • "].lastObject;
     NSString *all = [credit stringByAppendingString:@", "].lowercaseString, *found;
     if ([credit rangeOfString:@", "].location == NSNotFound) return credit;
     NSMutableSet<NSString *> *seen = [NSMutableSet set];

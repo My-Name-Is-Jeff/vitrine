@@ -69,7 +69,7 @@ int main(void) {
         expect(table.tableFooterView == footer && footer.subviews.count == 2, @"a footer taken away comes back with both");
         table.bounds = CGRectMake(0, 0, 440, 400);
         SGMenuFooterPlace(table, a);
-        expect(a.bounds.size.width == 440 && b.bounds.size.width == 440, @"a new width reaches both");
+        expect(a.bounds.size.width == 440 && b.bounds.size.width == 440 && b.frame.origin.y == 56, @"a new width reaches both, and they keep their order");
         UITableView *other = [[UITableView alloc] initWithFrame:table.frame];
         other.tableFooterView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 402, 30)];
         UIView *theirs = other.tableFooterView;

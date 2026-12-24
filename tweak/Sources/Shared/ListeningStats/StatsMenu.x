@@ -5,16 +5,12 @@
 // (Shared/ArtistBlock/SheetSong.swift), and the names, by which the log is searched, from its heading.
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
-#import "Core/SGGlass.h"
+#import "Settings/SGPageStyle.h"
 #import "Core/SGMenuFooter.h"
 #import "Shared/ArtistBlock/ArtistBlock.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "ListeningStats.h"
 #import "StatsPages.h"
-
-@interface SGSheetSong : NSObject
-+ (NSString *)collection:(NSObject *)binder;
-@end
 
 static char kRowKey, kDecidedKey;
 
@@ -33,8 +29,7 @@ static char kRowKey, kDecidedKey;
     __weak UINavigationController *weakNav = nav;
     page.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemClose
         primaryAction:[UIAction actionWithHandler:^(UIAction *action) { [weakNav dismissViewControllerAnimated:YES completion:nil]; }]];
-    SGPresentDark(nav);
-    void (^open)(void) = ^{ [SGTopController() presentViewController:nav animated:YES completion:nil]; };
+    void (^open)(void) = ^{ SGPresentAfterMenu(nav); };
     UIViewController *menu = self.menu;
     if (menu.presentingViewController) [menu dismissViewControllerAnimated:YES completion:open];
     else open();
@@ -42,9 +37,9 @@ static char kRowKey, kDecidedKey;
 
 @end
 
-static SGStatsMenuRow *rowFor(UIViewController *menu, UITableView *table) {
+static SGStatsMenuRow *rowFor(UIViewController *menu) {
     NSDictionary *song = SGMenuSong(menu);
-    NSString *uri = song[SGArtistURI] ?: [NSClassFromString(@"SGSheetSong") collection:(NSObject *)table.dataSource];
+    NSString *uri = song[SGArtistURI] ?: SGMenuCollection(menu);
     NSArray<NSString *> *heading = song ? nil : SGMenuHeading(menu);
     NSString *name = song ? song[SGArtistName] : heading.firstObject;
     if (!uri || !name.length) return nil;
@@ -74,7 +69,7 @@ void SGStatsMenuInstall(UIViewController *menu) {
     if (!rows) return;
     // Speed and pitch takes the player's header, or the footer when Spotify has a header there: it goes first.
     if (SGPlayerMenuIsPlayers(menu) && !SGPlayerMenuReplaced(menu) && !SGClassStartsWith(table.tableHeaderView.class, @"SG")) return;
-    row = rowFor(menu, table);
+    row = rowFor(menu);
     // Kept first: placing it lays the menu out, which comes back here.
     objc_setAssociatedObject(menu, &kRowKey, row, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     BOOL offered = row && SGMenuFooterPlace(table, row);

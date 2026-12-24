@@ -41,6 +41,8 @@ void SGSkipIfPlaying(NSString *uri);
 void SGSongBlockInstall(UIViewController *menu);
 // The song Spotify's menu is for, with the keys above, or nil. Asked once its rows are there.
 NSDictionary *SGMenuSong(UIViewController *menu);
+// The URI of the album or artist it is for, or nil, asked at the same time.
+NSString *SGMenuCollection(UIViewController *menu);
 // The lines of the sheet's heading: the title, then the artists.
 NSArray<NSString *> *SGMenuHeading(UIViewController *menu);
 

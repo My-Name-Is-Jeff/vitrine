@@ -74,7 +74,7 @@ BOOL SGMenuFooterPlace(UITableView *table, UIControl *row) {
     }
     // The row's own width: the table widens its footer by itself, and not what stands in it.
     if (footer == placed && row.superview == footer && fabs(row.bounds.size.width - width) < 0.5) return YES;
-    [footer addSubview:row];
+    if (row.superview != footer) [footer addSubview:row];
     CGFloat y = 0;
     for (UIView *view in footer.subviews) {
         view.frame = CGRectMake(0, y, width, view.bounds.size.height);

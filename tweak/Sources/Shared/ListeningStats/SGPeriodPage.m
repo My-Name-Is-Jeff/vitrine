@@ -10,12 +10,14 @@
 static const int64_t kDay = 86400;
 enum { kTop = 25 };
 
-// What a page showed last, kept while no play came in since, for ten minutes: by then plays may have passed out of the period.
+// What a page showed last, kept while no play came in since and the day is the same, for ten minutes.
 @interface SGPeriodSums : NSObject
 @property (nonatomic) SGStats *stats;
 @property (nonatomic) SGTimes *times;
 @property (nonatomic) NSUInteger changes;
 @property (nonatomic) int64_t at;
+@property (nonatomic) SGSpan span;
+@property (nonatomic) BOOL byTime;
 @end
 
 @implementation SGPeriodSums
@@ -29,7 +31,7 @@ typedef NS_ENUM(NSInteger, SGWhenKind) { SGWhenParts, SGWhenWeekdays, SGWhenHour
 @implementation SGPeriodPage {
     NSInteger _days;
     int64_t _first, _last;   // the days picked, any second of each
-    int64_t _oldest;         // the first play on record, 0 while it is not known
+    int64_t _oldest;         // the first play on record, 0 while it is not known; no day before it can be picked
     NSInteger _list;         // tracks, artists or albums
     NSInteger _when;         // into -whens
     SGPeriodSums *_sums;
@@ -122,7 +124,7 @@ static UITableViewCell *fittedPicker(UITableViewCell *cell) {
 }
 
 - (void)fitPickers {
-    int64_t shown[] = {_first, _last};
+    int64_t shown[] = {MAX(_first, _oldest), MAX(_last, _oldest)};
     for (NSUInteger i = 0; i < 2; i++) {
         UIDatePicker *picker = [_pickers[i] viewWithTag:kPickerTag];
         picker.maximumDate = NSDate.date;
@@ -135,7 +137,7 @@ static UITableViewCell *fittedPicker(UITableViewCell *cell) {
 
 - (SGSpan)span {
     int64_t now = (int64_t)time(NULL);
-    return _days == SGStatsPickedDates ? SGSpanOfDays(_first, _last, SGTimesCalendar()) : SGSpanOfPastDays(_days, now, SGTimesCalendar());
+    return _days == SGStatsPickedDates ? SGSpanOfDays(MAX(_first, _oldest), MAX(_last, _oldest), SGTimesCalendar()) : SGSpanOfPastDays(_days, now, SGTimesCalendar());
 }
 
 // What is on the page stays there until the new sums are in.
@@ -146,8 +148,9 @@ static UITableViewCell *fittedPicker(UITableViewCell *cell) {
     int64_t now = (int64_t)time(NULL);
     BOOL byTime = SGHidden(SGKeyStatsByTime), picks = _days == SGStatsPickedDates;
     NSString *key = picks ? nil : [NSString stringWithFormat:@"%ld %d", (long)_days, byTime];
+    SGSpan span = self.span;
     SGPeriodSums *last = key ? kept[key] : nil;
-    if (last && last.changes == log.changes && llabs(now - last.at) <= 600) {
+    if (last && last.changes == log.changes && last.span.from == span.from && llabs(now - last.at) <= 600) {
         _asked++;
         [self show:last];
         return;
@@ -155,8 +158,9 @@ static UITableViewCell *fittedPicker(UITableViewCell *cell) {
     SGPeriodSums *next = [SGPeriodSums new];
     next.changes = log.changes;
     next.at = now;
+    next.span = span;
+    next.byTime = byTime;
     NSUInteger asked = ++_asked;
-    SGSpan span = self.span;
     // A chart of places is there for the periods of a week and more.
     int64_t length = picks || _days == 1 ? -1 : _days;
     NSCalendar *calendar = SGTimesCalendar();
@@ -173,6 +177,7 @@ static UITableViewCell *fittedPicker(UITableViewCell *cell) {
             if (picks && oldest != INT64_MAX) {
                 page->_oldest = oldest;
                 [page fitPickers];
+                if (page.span.from != span.from || page.span.to != span.to) return [page add];
             }
             [page show:next];
         });
@@ -193,8 +198,8 @@ static UITableViewCell *fittedPicker(UITableViewCell *cell) {
 - (SGModRow *)totalRow:(NSString *)title value:(NSString *)value before:(NSString *)before {
     NSString *under = nil;
     if (_sums.times.compared) {
-        NSInteger days = SGSpanDays(self.span, _sums.at, SGTimesCalendar());
-        under = _days == 1 ? [NSString stringWithFormat:SGL(@"%@ yesterday by this time"), before]
+        NSInteger days = SGSpanDays(_sums.span, _sums.at, SGTimesCalendar());
+        under = days == 1 && _sums.span.to > _sums.at ? [NSString stringWithFormat:SGL(@"%@ yesterday by this time"), before]
             : days == 1 ? [NSString stringWithFormat:SGL(@"%@ on the day before"), before]
             : [NSString stringWithFormat:SGL(@"%@ in the %lu days before"), before, (unsigned long)days];
     }
@@ -326,8 +331,7 @@ static NSString *const kListNames[] = {@"Top tracks", @"Top artists", @"Top albu
 static NSString *endingInDay(NSString *text) { return [text stringByReplacingOccurrencesOfString:@".." withString:@"."]; }
 
 // The value a list goes by, as its lines and the chart say it.
-static NSString *(^written(void))(int64_t) {
-    BOOL byTime = SGHidden(SGKeyStatsByTime);
+static NSString *(^written(BOOL byTime))(int64_t) {
     return ^NSString *(int64_t value) { return byTime ? SGStatsDuration(value) : SGStatsPlays((NSUInteger)value); };
 }
 
@@ -344,10 +348,11 @@ static NSString *(^written(void))(int64_t) {
         return SGSection(nil, @[row]);
     }
     SGPlacesChart *chart = _places;
+    BOOL byTime = _sums.byTime;
     NSArray<SGStatEntry *> *entries = self.entries;
     SGModRow *drawn = SGStatRow(nil, nil);
     drawn.cell = ^UITableViewCell *(UITableView *table) {
-        [chart showEntries:entries days:stats.days written:written()];
+        [chart showEntries:entries days:stats.days written:written(byTime)];
         return chart;
     };
     NSString *note = !_days ? SGL(@"Drag across the chart to see earlier days. Each day counts all plays up to it.")
@@ -375,7 +380,7 @@ static NSAttributedString *movedText(SGStatEntry *entry) {
 
 - (SGModSection *)topSection {
     // The first day of all time has next to nothing to compare with.
-    BOOL moves = _sums.stats.days && _days, byTime = SGHidden(SGKeyStatsByTime);
+    BOOL moves = _sums.stats.days && _days, byTime = _sums.byTime;
     SGStatKind kind = _list == 0 ? SGStatTrack : _list == 1 ? SGStatArtist : SGStatAlbum;
     NSMutableArray<SGModRow *> *rows = [NSMutableArray array];
     [self.entries enumerateObjectsUsingBlock:^(SGStatEntry *entry, NSUInteger i, BOOL *stop) {
