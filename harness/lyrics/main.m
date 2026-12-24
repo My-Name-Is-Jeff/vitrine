@@ -287,7 +287,7 @@ static CGFloat anchorMiss(SGRKaraokeView *karaoke) {
     NSInteger focus = [[karaoke valueForKey:@"focus"] integerValue];
     UIView *view = [karaoke valueForKey:@"shown"][@(focus)];
     if (!view) return CGFLOAT_MAX;
-    return fabs(view.center.y - view.bounds.size.height / 2 - karaoke.bounds.size.height * 0.28);
+    return fabs(view.center.y - view.bounds.size.height / 2 - SGKaraokeAnchorIn(karaoke.bounds.size.height));
 }
 
 static NSString *textsOf(NSArray<SGKaraokeLine *> *lines) {
@@ -498,9 +498,9 @@ static void runChecks(SGRKaraokeView *karaoke, UIView *host) {
         }
         return read;
     };
-    for (NSArray *wrap in @[@[@"The kettle sits by the win +dow, on, off", @365, @"The kettle sits by the/window, on, off"],
+    for (NSArray *wrap in @[@[@"The kettle sits by the win +dow, on, off", @365, @"The kettle sits by/the window, on, off"],
                             @[@"cold wa +ter", @130, @"cold/water"],
-                            @[@"oh un +be +liev +a +ble", @110, @"oh un/believa/ble"],
+                            @[@"oh un +be +liev +a +ble", @110, @"oh un/believ/able"],
                             @[@"너를 사 +랑 +해 +요", @140, @"너를/사랑해요"],
                             @[@"君 +の +名 +前 +を", @100, @"君の名/前を"],
                             @[@"สวัสดี +ครับ +ฉัน", @130, @"สวัสดีครับ/ฉัน"]]) {
@@ -521,7 +521,7 @@ static void runChecks(SGRKaraokeView *karaoke, UIView *host) {
     // The player's lines alone and back: the host names the anchor with the new frame, and the sung line stays where it
     // was on screen, following the song and scrolled by hand alike.
     CGRect alone = CGRectMake(frame.origin.x, frame.origin.y - 75, frame.size.width, frame.size.height + 300);
-    CGFloat rest = frame.size.height * SGKaraokeAnchor;
+    CGFloat rest = SGKaraokeAnchorIn(frame.size.height);
     UIView *sung = [karaoke valueForKey:@"shown"][[karaoke valueForKey:@"focus"]];
     CGFloat (^onScreen)(void) = ^CGFloat { return [sung.superview convertPoint:sung.center toView:nil].y; };
     CGFloat was = onScreen();
