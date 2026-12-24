@@ -1151,6 +1151,8 @@ static SGRGlyphButton *wideButton(NSString *symbol, CGFloat size, NSString *titl
 static void orderButtons(UIView *bar) {
     NSArray<SGRGlyphButton *> *wide = objc_getAssociatedObject(bar, &kWideButtonsKey);
     if (!sg_wide && wide) {
+        UIStackView *old = (UIStackView *)wide[0].superview;
+        for (UIView *view in old.arrangedSubviews) [old setCustomSpacing:UIStackViewSpacingUseDefault afterView:view];
         for (UIView *button in wide) [button removeFromSuperview];
         objc_setAssociatedObject(bar, &kWideButtonsKey, wide = nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
@@ -1176,9 +1178,9 @@ static void orderButtons(UIView *bar) {
     NSMutableArray<UIView *> *row = [stack.arrangedSubviews mutableCopy];
     [row removeObjectsInArray:last];
     // The three of the playback stand together, a little apart from the others.
-    UIView *before = row.lastObject, *after = wide ? last[2] : nil;
-    for (UIView *view in stack.arrangedSubviews) {
-        CGFloat gap = !wide ? UIStackViewSpacingUseDefault : view == before ? 10 : view == after ? 6 : UIStackViewSpacingUseDefault;
+    UIView *before = row.lastObject;
+    if (wide) for (UIView *view in stack.arrangedSubviews) {
+        CGFloat gap = view == before ? 10 : view == last[2] ? 6 : UIStackViewSpacingUseDefault;
         if ([stack customSpacingAfterView:view] != gap) [stack setCustomSpacing:gap afterView:view];
     }
     [row addObjectsFromArray:last];
@@ -1520,10 +1522,10 @@ static CGAffineTransform uninlineTransform(UIView *bar) {
     UIView *view = bar.superview;
     CGRect tabs = SGRTabBarGlassBeside(view.superview);
     if (!CGRectIsNull(tabs)) {
-        // Beside the tab bar the card is level with it. A larger way is one of the two sliding in or out.
+        // Beside the tab bar the card is level with it. A larger way is a card above the bar, or one of them on its way.
         CGRect track = CGRectIsNull(sg_trackFrame) ? bar.frame : sg_trackFrame;
         CGFloat level = CGRectGetMidY(tabs) - (view.center.y - view.bounds.size.height / 2 + CGRectGetMidY(track));
-        dy = fabs(level) < 20 ? round(level) : 0;
+        if (fabs(level) < 20) dy = round(level);
     }
     BOOL squishActive = !sg_inline && !SGRLegacyTabBarOn() && SGHidden(SGRKeyNavbarScrollSquish) && !SGRReduceMotion() && sg_scrollSquish > 0;
     return SGRTabBarSquishTransform(squishActive ? sg_scrollSquish : 0, dy);
@@ -1544,7 +1546,7 @@ void SGRNowPlayingBarSetScrollSquish(CGFloat progress) {
 
 // The card in a wide window, in the slot's coordinates: on an iPad grown to the tab bar beside it, its outer edge where
 // Spotify has it. An open iPhone Duo on its side has its tabs at the side and the card alone in the middle, where it
-// grows both ways.
+// grows both ways, and stands a little to the end so that no button is on the fold.
 static CGRect wideCard(UIView *bar, UIView *view, CGPoint origin) {
     CGSize window = view.window.bounds.size;
     if (bar.superview != view || MIN(window.width, window.height) < 500) return CGRectNull;
@@ -1553,7 +1555,7 @@ static CGRect wideCard(UIView *bar, UIView *view, CGPoint origin) {
         if (UIDevice.currentDevice.userInterfaceIdiom != UIUserInterfaceIdiomPhone) return CGRectNull;
         UIEdgeInsets safe = view.window.safeAreaInsets;
         CGFloat width = SGRWideCardWidth(view.bounds.size.width, window.width - 2 * MAX(safe.left, safe.right), window.width, window.height);
-        return width > 0 ? CGRectMake(origin.x + (view.bounds.size.width - width) / 2, 0, width, 1) : CGRectNull;
+        return width > 0 ? CGRectMake(origin.x + (view.bounds.size.width - width) / 2 + (SGRIsRTL(view) ? -24 : 24), 0, width, 1) : CGRectNull;
     }
     BOOL rtl = SGRIsRTL(view);
     CGFloat all = view.bounds.size.width;

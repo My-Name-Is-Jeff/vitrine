@@ -643,8 +643,8 @@ static void logBarOnce(UITabBar *bar) {
 }
 
 - (void)fit:(UIView *)page from:(CGFloat)top to:(CGFloat)foot {
-    // Out of the bar the constraints are gone with it.
-    if (_page != page || !_top.active) {
+    // Out of the bar, or the bar out of the page, constraints are gone.
+    if (_page != page || !_top.active || !_sides.firstObject.active) {
         self.translatesAutoresizingMaskIntoConstraints = NO;
         _page = page;
         _top = [self.topAnchor constraintEqualToAnchor:self.superview.topAnchor];
