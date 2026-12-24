@@ -586,8 +586,14 @@ Shared:
                   (PlayerGestures.x) returns before Spotify's, as it does while Gestures is on. Spotify's own flag
                   (cover_art_tilt_enabled) is left alone: with it off the cover is built without CoverArtTiltView,
                   and every hook on that view (the redesign's rounding and shadow, the hold to 2x) has nothing to reach.
-                  The sleep timer (SleepTimer.m, set from the Live Activity) pauses Spotify at a time, at the end of
-                  the track or at the end of the album or playlist, the last track of it found by the tracks to come
+                  The sleep timer (SleepTimer.m, set from the Live Activity, PlayerMenu.m's Sleep Timer menu, or
+                  PodcastSleepTimerSheet.x's End of chapter row on Spotify's sleep timer sheet) pauses Spotify at a time,
+                  at the end of the track, at the end of the podcast chapter (PodcastChapters.m reads DisplaySegments,
+                  PodcastSegments, and description timestamps via SGSpotifyMetadata only when the menu or sheet opens,
+                  follows a new chapter if the listener seeks past the current chapter's end, or was within a second of it
+                  when the timer was set (where the last one paused), but pauses when SponsorBlock's own skip passes it, hides End of chapter and
+                  falls back to end of episode if chapters are absent or fail to load, and toggles off on a second tap in
+                  Spotify's sheet), or at the end of the album or playlist, the last track of it found by the tracks to come
                   that are neither queued by hand nor autoplay's (SPTPlayerTrack's provider), or by the next one
                   having played already when it repeats. Over the last seconds (the Live Activity page's Fade out: Off,
                   10 s, 30 s, 1 minute or 2 minutes, 30 s unless picked; at the end of a track, over the whole track
@@ -798,6 +804,19 @@ Shared:
                   rest. The stage took over Spatial voice, whose switch, distance, room, front and width keys it keeps: at
                   launch Sing.x's takeOverSpatialVoice stores what that had on by default for a user who had it on (or
                   switches the stage off where Karaoke was off, as it was not heard then).
+                  What the model finds in a song is kept (SGSingCache.m, always on), so a song sung again plays without it:
+                  no sound, but how the model turned the song's spectrum into each part (592 bands every 23 ms, loudness
+                  and phase in a byte) beside a print of the sound, in one file a song and model under Caches/Vitrine/Sing,
+                  about 2.5 MB for four minutes. SGSingMasks.m finds the place in the song by the print, to the sample,
+                  within 3 s of Spotify's position, and gives nothing where the sound does not match it, so another
+                  recording under the same track, or a crossfade, goes to the model. Each window looks there first, and the
+                  model runs for the gaps only, which are kept in turn. The model is loaded only when sound that is not kept
+                  comes within 25 s, and let go once none does for 60 s; as Spotify leaves the front it is loaded unless the
+                  song is kept and the queue's last, since no load starts in the background. Written every 40 s of new song,
+                  at a pause and as Spotify leaves the front, at QOS_CLASS_UTILITY; a damaged end is cut off; past 500 MB
+                  the songs played longest ago go. Windows rested through in long breaks are not kept. Heat holds Karaoke
+                  for a kept song too. "sing: 212 of 240 s from the cache" in the log, once a track. The Karaoke page's
+                  Saved Karaoke row shows the count and size and deletes them.
                   The mic is on the redesign's lyrics (Redesigned/Lyrics/SGRSingButton.m). Tested on the Mac
                   against harness/sing/ (the lead, its cap, a slow decoder, a track boundary, the stage and its front without the model: `build/sing spatial`, or `check.sh` for the same checks side by side; who sings when: `parts/run.sh`; the
                   model as both copies with `ane`, as the CPU's alone with `cpu`), the download against its download/
@@ -806,7 +825,8 @@ Shared:
                   playing bar's controls, the scrubber's tenths, chorus starts and ends, the ends of the redesigned player's volume slider
                   (Redesigned/Player/PlayerVolume.m), the redesign's landscape player's play, previous, next and progress bar,
                   which carry no identifier of Spotify's and play their own (PlayerLandscape.x, PlayerScrubber.m), cover swipes, gestures and the lyrics page's tap to
-                  seek, at the strength set for them (ControlHaptics.x, SGFeedback.m); and Music Haptics, Core Haptics
+                  seek, at the strength set for them (ControlHaptics.x, SGFeedback.m), with a light one as a
+                  finger opens another tab or taps the open one to go to the top of its list (TabHaptics.m); and Music Haptics, Core Haptics
                   playing along with the song: the music's RemoteIO output unit (SGPlayerMusicOutput, Shared/Player)
                   gets a render notify, the samples, in the unit's output format (the hardware's), go through a drum
                   and bass analyzer on the render thread, one thread at a time as in AudioEffects/ (SGMusicAnalyzer.m,
@@ -1980,8 +2000,8 @@ NSTimer with no tolerance set within 15 lines or a repeating dispatch timer with
 through objc_msgSend without a `void *(*)` cast and `CFBridgingRelease`, a display link capped at 60 Hz, a
 controller presented without `SGPresentDark` earlier in the same function (the system's pickers and share sheet are left
 alone, and a controller that came in as an argument is its caller's to set), and an `SGLog` line that prints an `NSError`, or a file's
-name in Lossless, LocalFiles, Fonts or AudioEffects. Those last two do not read Shared/Sing yet. A
-line that is right as it is says why in a comment on the line before, in the form the message gives:
+name in Lossless, LocalFiles, Fonts or AudioEffects.
+A line that is right as it is says why in a comment on the line before, in the form the message gives:
 `// posted on main: <who posts it>`, `// timer: exact (<why>)`, `// alloc: <why>`, `// display link: 60 Hz (<why>)`,
 `// appearance: <why not dark>` or `// logged: <why it is safe>`.
 
@@ -2150,7 +2170,7 @@ The chosen circle wears a white ring, and its name, or a custom color's hex, rea
 Glass, Regular or Clear (`spotifyglass.redesign.glassStyle`, 0 Regular, 1 Clear), Tint glass (`spotifyglass.redesign.glassTint`, a 20% tint of the
 accent color) and Glass reacts to touch (`spotifyglass.redesign.glassTouch`, sets `UIGlassEffect.interactive`, which reacts only where the glass view itself takes touches: the SponsorBlock toast, the capsule that confirms an album added to the queue (`SGAlbumQueueNotice`) and the three tiles at the top of Spotify's settings (`SettingsTiles.x`); every other pane has `userInteractionEnabled` off); all default off or Regular.
 `Redesigned/Kit/SGRGlassLook.x` reads them once at launch, so a change shows after a restart, and passes them to
-`SGGlassSetLook` (`Core/SGGlass.h`), which `SGGlassEffect()` applies. Glass made outside `SGGlassEffect()` ignores them (the Search category cards, one pane of the welcome tour), and so does the tab bar, whose glass UIKit draws. Then comes the Font, under either look and on any
+`SGGlassSetLook` (`Core/SGGlass.h`), which `SGGlassEffect()` applies. Glass made outside `SGGlassEffect()` ignores them (the Search category cards, one pane of the welcome tour), and so does the tab bar, whose glass UIKit draws and whose color is set on the Tab bar page. Then comes the Font, under either look and on any
 iOS, below 26 too, a page of its own with each choice drawn in itself: Default (Spotify's), San Francisco, SF
 Rounded, New York and SF Mono; More fonts, the families iOS carries of a fixed few (Avenir Next to American
 Typewriter), each weight taken as the family's nearest face; and Your fonts, the files of one family (.ttf, .otf, .ttc or .otc, picked
@@ -2175,7 +2195,7 @@ from gone through as sung to the vocals alone, with Sing along, Original and Voc
 venue chosen, each part drawn and named in its own light and dragged to where it is heard, its own picture faint at its home while it is held,
 double-tapped back, moved by VoiceOver in steps, the listener (You) turning with AirPods; no name may cover a drawing or another name; under it one line, Put every part back once a part was moved; then its
 switch, a Status row only where something is wrong, Venue as pictures, Echo, Stereo width, Head tracking and
-Recenter where the iPhone reads headphone motion, the same Voice model card, and a link to Karaoke), a Voice model section (Shared/Sing/SGSingModelPicker.m on Shared/ModelDownload's card: Best quality,
+Recenter where the iPhone reads headphone motion, the same Voice model card, and a link to Karaoke), a Voice model section with Saved Karaoke under it (what is kept of the songs sung before, its size, deleted by a tap; the models are in Shared/Sing/SGSingModelPicker.m on Shared/ModelDownload's card: Best quality,
 Light, Instruments and Combined on a segmented control over one card for the chosen one, with what it is for, how clean it takes the
 voice out in three steps (no speed, which is not measured on an iPhone), its size, a button that reads Download, Pause,
 Use cellular, Resume, Update or Downloaded, its removal, and Remove the other models, with their size, while one not
@@ -2222,7 +2242,8 @@ Controls (on until switched off) and one for Music Haptics, which holds two swit
 each with an ⓘ: Music Haptics, the mod's own from the sound while Spotify is in front, and In the background
 (left out below iOS 18), the song named to iOS's own Music Haptics. The one choice of before moves to them once
 (Generated to Music Haptics, Native iOS to In the background, None to neither). Controls
-has its Strength under it, grayed out while the switch is off (10 to 100%, a tap at the new strength with each step);
+has its Strength under it, grayed out while the switch is off (10 to 100%, a tap at the new strength with each step), and
+Switching tabs, on until switched off, grayed out the same way (`spotifyglass.haptics.controls.tabs`);
 Music Haptics its Strength (20 to 200%, 100% being how it first shipped, a kick at the new strength with each step) and
 Follows, grayed out the same way, Everything (a tap on each kick and snare and a rumble under the bass), Beat (the
 taps without the rumble) or Bass (the kicks' taps and the rumble); In the background a Status row (Paused, Waiting,
@@ -2293,6 +2314,11 @@ Apple's SF Symbols in place of Spotify's tab icons: Home shows house, Search mag
 Premium crown. The selected tab shows the symbol's `.fill` variant; magnifyingglass and plus have none, so Search and Create look the same
 selected. Any other tab of Spotify's keeps Spotify's icon, and a tab you added keeps the icon you picked. It applies as soon as it is switched, with no restart. The
 row is there only when the bar is the redesign's glass bar, which needs iOS 26; below that the row is hidden and the setting is ignored.
+Glass color, under it, is a row of the accent's circles for the bar alone: None (the default, the system's own glass), the accent color
+whatever it is, Blue, Red, Orange, Purple and a custom one (`spotifyglass.redesign.tabbar.color`, -1, -2 or 0xRRGGBB). `TabBarColor.m`
+puts the color in the glass of UIKit's platter as its tint, so it moves and minimizes with it, and draws every tab in black or white, whichever
+has the higher contrast with the color and the darker bubble on it (3.7:1 or more, TabBarInk.h), by giving the bar the light or the dark appearance; the open tab keeps UIKit's bubble and its filled glyph. It applies at once, and is not
+there with an app look on or below iOS 26. Checked against harness/tabbar (`color`, `ink-check.c`).
 `appleTable` in TabBar.x holds the list, keyed by the name of the Encore glyph Spotify gave the tab (not by the tab's title, so it works in every language); to cover another tab, add its glyph's name there. Glyph names are the class methods of Spotify's `SPTEncoreIcon` (`home`, `search`, `collection`, `plus`, `spotifyLogo`), which the Add a tab sheet lists as its Encore icons. Checked
 in the simulator against harness/addtab/ (`navbar`, `icons`, `off`, `hide`, `edit`, `remove`, `links`).
 
