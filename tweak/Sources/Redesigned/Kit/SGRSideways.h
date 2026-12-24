@@ -19,8 +19,11 @@ BOOL SGRAppTurns(void);   // read once, at launch
 // in the middle of a turn a view and its window do not agree.
 BOOL SGRSideways(UIView *view);
 BOOL SGRSidewaysWidth(CGFloat width);
-// The sides of its safe area sideways, the Dynamic Island's and the one opposite; zero upright.
+// The sides of its safe area sideways, the Dynamic Island's and the one opposite, and on an iPhone Duo, whose clock, back
+// button and tabs are down one side; zero where nothing is kept free at the sides.
 UIEdgeInsets SGRSideInsets(UIView *view);
+// The width a header under its cover has for its text and buttons, between those sides.
+CGRect SGRHeaderRoom(UIView *header);
 
 // A header sideways, in its own coordinates with its top at the top of the screen: the cover and, beside it, the block
 // of text and buttons (SGRHeaderInfo with `leading`), both ending on the same line.

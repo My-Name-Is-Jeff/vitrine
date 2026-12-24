@@ -30,8 +30,13 @@ BOOL SGRSideways(UIView *view) {
 
 UIEdgeInsets SGRSideInsets(UIView *view) {
     // The window's: a page that turned under the player has its own only after its last pass.
-    UIEdgeInsets safe = SGRSideways(view) ? view.window.safeAreaInsets : UIEdgeInsetsZero;
+    UIEdgeInsets safe = view.window.safeAreaInsets;
+    if (!SGRSideways(view) && fabs(safe.left - safe.right) < 1) return UIEdgeInsetsZero;
     return UIEdgeInsetsMake(0, safe.left, 0, safe.right);
+}
+
+CGRect SGRHeaderRoom(UIView *header) {
+    return UIEdgeInsetsInsetRect(header.bounds, SGRSideInsets(header));
 }
 
 CGFloat SGRSidewaysCornerSide(UIView *page) {

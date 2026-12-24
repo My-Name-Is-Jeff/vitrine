@@ -1396,6 +1396,13 @@ static void layoutHeader(UIViewController *page) {
         stack.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;
         [stack setNeedsLayout];
     }
+    // Spotify keeps the avatar 16pt from the page's edge, which on a closed iPhone Duo is under the clock.
+    CGFloat side = SGRSideways(header) ? 0 : SGRSideInsets(header).right;
+    if (stack.layoutMarginsRelativeArrangement != (side > 0) || (side > 0 && stack.layoutMargins.right != side)) {
+        stack.insetsLayoutMarginsFromSafeArea = NO;
+        stack.layoutMargins = UIEdgeInsetsMake(0, 0, 0, side);
+        stack.layoutMarginsRelativeArrangement = side > 0;
+    }
     [stack layoutIfNeeded];
     // With the Home look off, the avatar stands alone in the stack and the title ends before it; it rises and fades
     // with the title either way.
