@@ -197,6 +197,7 @@ static id<SPTPlayer> player(void) {
     _scrubber.seeked = ^(double seconds) { SGKaraokeSeek(lround(seconds * 1000)); };
     [_controls addSubview:_scrubber];
     _chorus = [SGRChorusButton new];
+    [_chorus addTarget:_scrubber action:@selector(forgetSeek) forControlEvents:UIControlEventTouchUpInside];
     [_controls addSubview:_chorus];
     _shuffle = [self button:@"shuffle" size:kModeSize label:@"Shuffle" in:_controls tap:^(SGRLandscapeLyricsController *screen) {
         SGRActivate(shuffleControl());
