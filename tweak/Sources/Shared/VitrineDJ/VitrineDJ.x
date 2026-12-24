@@ -1639,6 +1639,13 @@ void SGVitrineDJShortcut(NSString *ask, NSMutableDictionary *reply) {
 
 #pragma mark - The set that plays
 
+// The listener wants no more of the set that plays: nor the radio of a song they liked in it.
+static void refuses(SGDJSet *set) {
+    if (!sGrows || ![set.songs containsObject:sGrows.seed]) return;
+    SGLog(@"vitrine dj: the radio of a song of the refused set does not come");
+    sGrows = nil;
+}
+
 // "More like this" and "less like this". They change what is picked next, and no score of a song, an artist or a playlist.
 static void tap(BOOL more) {
     SGDJSet *set = sShow.playing;
@@ -1651,6 +1658,7 @@ static void tap(BOOL more) {
         tell(SGL(@"More like this"), SGL(@"The next sets lean towards it"), @"hand.thumbsup.fill");
         return;
     }
+    refuses(set);
     // Another set at once. It is picked now: the one that is ready, or being picked, can be of the same kind.
     startOwn(newStart(), YES);
 }
@@ -1750,6 +1758,7 @@ static void savePlaylist(void) {
 
 static void noHoliday(void) {
     [NSUserDefaults.standardUserDefaults setInteger:SGDJHolidayOff forKey:SGKeyVitrineDJHoliday];
+    refuses(sShow.playing);
     startOwn(newStart(), YES);
     tell(SGL(@"No holiday music"), SGL(@"You can turn it on again in the DJ's settings"), @"checkmark.circle");
 }
@@ -1952,7 +1961,9 @@ static void saved(SGDJSave *save) {
 // A song of what was asked for was left. Two skips in a row mean it was understood wrong: the next thing that fits
 // plays, and after two such the listener is asked for other words.
 static void judge(SPTPlayerState *left, double position) {
-    if (sShow.unheard || ![sFrom[SGURIString(left.track.URI) ?: @""] isEqualToString:kRequest]) return;
+    // By the set, which is kept when Spotify is closed.
+    if (sShow.unheard || !setOf(SGURIString(left.track.URI)).asked) return;
+    resumeRequest();
     sSkips = SGPlayCounts(position, left.duration) ? 0 : sSkips + 1;
     if (sSkips < 2 || !(sNext || sRequest) || sShow.ends) return;
     sSkips = 0;
