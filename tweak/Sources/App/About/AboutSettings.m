@@ -39,6 +39,7 @@ static void confirmReset(void) {
                                                            preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Reset and restart") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) { resetAll(); }]];
     [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    SGPresentDark(alert);
     [SGTopController() presentViewController:alert animated:YES completion:nil];
 }
 
@@ -54,6 +55,7 @@ static void confirmClearKeychain(void) {
         SGLog(@"reset: keychain cleared");
     }]];
     [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    SGPresentDark(alert);
     [SGTopController() presentViewController:alert animated:YES completion:nil];
 }
 
@@ -91,15 +93,19 @@ UIViewController *SGAboutPage(void) {
         SGStatRow(@"Spotify", ^NSString *{ return spotify; }), nil];
     SGModRow *signedUntil = SGSigningExpiryRow();
     if (signedUntil) [build addObject:signedUntil];
-    return [[SGModPage alloc] initWithTitle:@"About" intro:nil sections:@[
+    __block __weak SGModPage *weakPage;
+    SGModPage *page = [[SGModPage alloc] initWithTitle:@"About" intro:nil sections:@[
         SGSection(nil, build),
         SGSection(nil, links),
         SGSection(nil, @[
             withSymbol(SGActionRow(@"Export settings", nil, ^{ SGExportSettings(); }), @"square.and.arrow.up"),
             withSymbol(SGActionRow(@"Import settings", nil, ^{ SGImportSettings(); }), @"square.and.arrow.down"),
-            withSymbol(SGActionRow(@"Share diagnostics", @"For a bug report: versions, ad counts, this launch's log and Spotify's config. Song names can show.",
-                                   ^{ SGShareDiagnostics(); }), @"stethoscope"),
+            withSymbol(SGStatActionRow(@"Share diagnostics", @"For a bug report: versions, ad counts, this launch's log and Spotify's config. Song names can show.",
+                                       ^NSString *{ return SGPreparingDiagnostics() ? @"Preparing…" : nil; },
+                                       ^{ SGShareDiagnostics(^{ [weakPage readValues]; }); }), @"stethoscope"),
         ]),
         SGSection(nil, @[clearKeys, reset]),
     ] footer:nil];
+    weakPage = page;
+    return page;
 }

@@ -590,7 +590,7 @@ UIView *SGRPlayerMotionPreview(void (^arrived)(void)) {
     sg_previewFile = nil;
     sg_previewPoster = nil;
     SGLog(@"redesign player: the Player page looks up the clip of %@%@", track, shown.current ? @"" : @", the last played");
-    SGMotionClipFor(track, shown.canvasURL, shown.artist, shown.album, SGMotionTall, SGMotionPixels(),
+    SGMotionClipFor(track, shown.canvasURL, shown.artist, shown.album, SGMotionTall, SGMotionPixels(), NO,
                     ^(NSURL *file, NSString *source) {
         if (![track isEqualToString:sg_previewTrack]) return;
         // Nothing found is not kept: the page asks again the next time it shows Animated.
@@ -685,8 +685,10 @@ static void show(NSString *track, NSURL *file) {
         sg_motion = [[SGRPlayerMotionView alloc] initWithFrame:CGRectZero];
         sg_shown = track;
         SGRPlayerMotionView *motion = sg_motion;
+        // Weak: the view keeps this block, and a view that keeps itself never lets go of its video.
+        __weak SGRPlayerMotionView *weakMotion = motion;
         motion.gaveUp = ^{
-            if (sg_motion != motion) return;
+            if (!weakMotion || sg_motion != weakMotion) return;
             SGLog(@"redesign player: animated artwork %@ drew nothing in %.0f s, given up", file.lastPathComponent, kGiveUp);
             clear(YES);
         };

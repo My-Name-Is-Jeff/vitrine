@@ -710,12 +710,12 @@ static void riseOverApp(UIWindow *window, UIWindowScene *scene) {
     });
 }
 
-static void requestOrientations(UIWindowScene *scene, UIInterfaceOrientationMask mask) {
-    __weak UIWindow *window = sg_window;
+// refused: what to do when iOS does not turn the scene. Main queue.
+static void requestOrientations(UIWindowScene *scene, UIInterfaceOrientationMask mask, dispatch_block_t refused) {
     UIWindowSceneGeometryPreferencesIOS *preferences = [[UIWindowSceneGeometryPreferencesIOS alloc] initWithInterfaceOrientations:mask];
     [scene requestGeometryUpdateWithPreferences:preferences errorHandler:^(NSError *error) {
         SGLog(@"redesign player: the scene did not turn: %@", error.localizedDescription);
-        dispatch_async(dispatch_get_main_queue(), ^{ reveal(window); });
+        if (refused) dispatch_async(dispatch_get_main_queue(), refused);
     }];
 }
 
@@ -747,9 +747,16 @@ static UIWindow *giveKeyBack(UIWindowScene *scene, UIWindow *from) {
     return nil;
 }
 
+static UIWindowScene *appScene(void) {
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if ([scene isKindOfClass:UIWindowScene.class]) return (UIWindowScene *)scene;
+    }
+    return nil;
+}
+
 void SGRPlayerShowLandscape(BOOL show) {
-    UIWindowScene *scene = (UIWindowScene *)UIApplication.sharedApplication.connectedScenes.anyObject;
-    if (![scene isKindOfClass:UIWindowScene.class]) return;
+    UIWindowScene *scene = sg_window ? sg_window.windowScene : appScene();
+    if (!scene) return;
     if (show && !sg_window) {
         answerForOrientations();
         sg_window = [[SGRLandscapeWindow alloc] initWithWindowScene:scene];
@@ -759,7 +766,18 @@ void SGRPlayerShowLandscape(BOOL show) {
         sg_window.alpha = 0;
         sg_window.rootViewController = [SGRLandscapeLyricsController new];
         [sg_window makeKeyAndVisible];
-        requestOrientations(scene, UIInterfaceOrientationMaskLandscape);
+        // In a phone's scene that stays upright the screen has no place: it goes, and is shut until the phone has stood
+        // upright, or it would be asked for again at once. An iPad's scene turns by itself, whatever this request came to.
+        __weak UIWindow *asked = sg_window;
+        requestOrientations(scene, UIInterfaceOrientationMaskLandscape, ^{
+            if (!asked || asked != sg_window) return;
+            if (isPad() || UIInterfaceOrientationIsLandscape(scene.interfaceOrientation)) {
+                reveal(asked);
+                return;
+            }
+            sg_shut = YES;
+            SGRPlayerShowLandscape(NO);
+        });
         if (UIInterfaceOrientationIsLandscape(scene.interfaceOrientation)) {
             if (SGRAppTurns()) riseOverApp(sg_window, scene);
             else reveal(sg_window);
@@ -773,7 +791,7 @@ void SGRPlayerShowLandscape(BOOL show) {
         // A sheet up over the lines (a line's meanings) goes with them, or it would be left on a hidden window.
         [window.rootViewController dismissViewControllerAnimated:NO completion:nil];
         [window.rootViewController setNeedsUpdateOfSupportedInterfaceOrientations];
-        requestOrientations(scene, wayBack());
+        requestOrientations(scene, wayBack(), nil);
         // Spotify's window turns as it becomes key. Onto an app on its side that has to be under this one, not after it.
         if (closedOntoTurningApp()) {
             [giveKeyBack(scene, window) layoutIfNeeded];
@@ -807,8 +825,7 @@ static BOOL onItsSide(void) {
     UIDeviceOrientation orientation = UIDevice.currentDevice.orientation;
     if (UIDeviceOrientationIsLandscape(orientation)) return YES;
     if (!SGRAppTurns() || orientation == UIDeviceOrientationPortrait) return NO;
-    UIWindowScene *scene = (UIWindowScene *)UIApplication.sharedApplication.connectedScenes.anyObject;
-    return [scene isKindOfClass:UIWindowScene.class] && UIInterfaceOrientationIsLandscape(scene.interfaceOrientation);
+    return UIInterfaceOrientationIsLandscape(appScene().interfaceOrientation);
 }
 
 // The screen goes with what it has no place for, and comes on a phone already on its side once the player is open and

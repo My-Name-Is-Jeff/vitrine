@@ -18,7 +18,7 @@
 
 // How much further down a playlist's title sits than Liked Songs' on a 402pt screen (screenshots,
 // 2026-12-13: 344pt and 129pt). The cover's square grows with the screen's width, and this with it.
-static const CGFloat kCoverRoom = 215, kCoverRoomWidth = 402, kMaxCoverRoom = 260;
+static const CGFloat kCoverRoom = 215, kCoverRoomWidth = 402;
 
 // The artist page's title sits this much higher in its header than Liked Songs' does (block at 115 against 123), and
 // the count under the name, which Spotify's own header has no line for, takes 18 more.
@@ -50,7 +50,7 @@ static NSString *const kArtworkURL = @"https://misc.scdn.co/liked-songs/liked-so
 
 static UIImage *sArtwork;
 static NSDate *sAsked;
-// The headers without their picture, or with Liked Songs', each laid out again when one arrives or its colors change.
+// The headers without their picture, or with one whose color is still to be read, each laid out again when one arrives or its colors change.
 static NSHashTable<UIView *> *sWaiting;
 
 static void waitForPicture(UIView *layout) {
@@ -148,6 +148,10 @@ UIImage *SGRLikedSongsPicture(NSInteger index, CGFloat side) {
     }];
 }
 
+UIImage *SGRLikedSongsCover(void) {
+    return gradientCover(SGInt(SGRKeyLikedColors, 0));
+}
+
 // Until Spotify's picture is in, and for as long as there is no network, the same thing is drawn here.
 static UIImage *likedArtwork(UIView *layout) {
     waitForPicture(layout);
@@ -175,7 +179,7 @@ static UIImage *likedArtwork(UIView *layout) {
 // address, only the artist's id in its link (spotify:user:<name>:collection:artist:<id>, on the page's host; simulator,
 // 9.2.10, 2026-12-22), and Spotify's public oEmbed answers an artist's link with the photo's address, with no login.
 static NSCache<NSString *, UIImage *> *sPhotos;
-static NSMutableSet<NSString *> *sPhotosAsked;                   // being downloaded
+static NSMutableSet<NSString *> *sPhotosAsked;                   // being read or downloaded
 static NSMutableDictionary<NSString *, NSDate *> *sPhotosFailed;
 static const NSTimeInterval kPhotoAge = 7 * 24 * 60 * 60;        // then the kept one is shown and a new one asked for
 
@@ -210,7 +214,6 @@ static NSURL *photoURL(NSData *json) {
 }
 
 static void askForPhoto(NSString *artist, NSString *path) {
-    [sPhotosAsked addObject:artist];
     void (^done)(UIImage *, NSData *) = ^(UIImage *image, NSData *data) {
         [sPhotosAsked removeObject:artist];
         sPhotosFailed[artist] = image ? nil : [NSDate date];
@@ -232,8 +235,27 @@ static void askForPhoto(NSString *artist, NSString *path) {
     }] resume];
 }
 
+// The photo kept from another time, read and decoded off the main thread; one there is none of, or an old one, is asked for.
+static void readPhoto(NSString *artist) {
+    [sPhotosAsked addObject:artist];
+    NSString *path = cachePath([NSString stringWithFormat:@"SGR-artists/%@.jpg", artist]);
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        UIImage *photo = [[UIImage imageWithContentsOfFile:path] imageByPreparingForDisplay];
+        NSDate *written = photo ? [NSFileManager.defaultManager attributesOfItemAtPath:path error:NULL].fileModificationDate : nil;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (photo) {
+                [sPhotos setObject:photo forKey:artist];
+                SGRLikedSongsCoverChanged();
+            }
+            if (photo && -written.timeIntervalSinceNow <= kPhotoAge) [sPhotosAsked removeObject:artist];
+            else askForPhoto(artist, path);
+        });
+    });
+}
+
 // nil while the photo is on its way. Without one to be had, Liked Songs' picture.
 UIImage *SGRPlaylistArtistPhoto(UIView *root, UIView *layout) {
+    waitForPicture(layout);
     NSString *artist = artistIDOf(root);
     if (!artist) return likedArtwork(layout);
     if (!sPhotos) {
@@ -244,17 +266,9 @@ UIImage *SGRPlaylistArtistPhoto(UIView *root, UIView *layout) {
     UIImage *photo = [sPhotos objectForKey:artist];
     if (photo) return photo;
     NSDate *failed = sPhotosFailed[artist];
-    BOOL asked = [sPhotosAsked containsObject:artist];
-    if (!asked && (!failed || -failed.timeIntervalSinceNow > 60)) {
-        NSString *path = cachePath([NSString stringWithFormat:@"SGR-artists/%@.jpg", artist]);
-        photo = [UIImage imageWithContentsOfFile:path];
-        if (photo) [sPhotos setObject:photo forKey:artist];
-        NSDate *written = photo ? [NSFileManager.defaultManager attributesOfItemAtPath:path error:NULL].fileModificationDate : nil;
-        if (!photo || -written.timeIntervalSinceNow > kPhotoAge) askForPhoto(artist, path);
-        if (photo) return photo;
-        asked = YES;
+    if (![sPhotosAsked containsObject:artist] && (!failed || -failed.timeIntervalSinceNow > 60)) {
+        readPhoto(artist);
     }
-    if (asked) waitForPicture(layout);
     return failed ? likedArtwork(layout) : nil;
 }
 
@@ -283,7 +297,7 @@ static BOOL isImpl(Class cls, const char *impl) {
 
 static CGFloat coverRoom(void) {
     CGSize screen = UIScreen.mainScreen.bounds.size;
-    return MIN(kMaxCoverRoom, kCoverRoom + MIN(screen.width, screen.height) - kCoverRoomWidth);
+    return kCoverRoom + SGRSquareCoverSide(MIN(screen.width, screen.height)) - SGRSquareCoverSide(kCoverRoomWidth);
 }
 
 static CGFloat roomierHeight(CGFloat height) {

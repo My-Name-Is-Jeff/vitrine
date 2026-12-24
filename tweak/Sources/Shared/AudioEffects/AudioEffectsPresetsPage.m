@@ -141,6 +141,8 @@ static NSArray<NSString *> *userPresetNames(void) {
     UIContextualAction *delete = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleDestructive title:SGL(@"Delete")
         handler:^(UIContextualAction *action, UIView *view, void (^done)(BOOL)) {
             SGDSPDeleteUserPreset(name);
+            // Without it the next pick has no way back, so that pick saves one again.
+            if ([name isEqualToString:SGDSPBeforePresets]) self->_kept = NO;
             self->_mine = userPresetNames();
             NSIndexPath *picked = self->_picked;
             if (picked.section == 1 && picked.row == path.row) self->_picked = nil;
@@ -171,6 +173,7 @@ static NSArray<NSString *> *userPresetNames(void) {
         self->_picked = [NSIndexPath indexPathForRow:(NSInteger)[self->_mine indexOfObject:name] inSection:1];
         [self.tableView reloadSections:[NSIndexSet indexSetWithIndexesInRange:NSMakeRange(0, 2)] withRowAnimation:UITableViewRowAnimationFade];
     }]];
+    SGPresentDark(alert);
     [self presentViewController:alert animated:YES completion:nil];
 }
 
@@ -211,6 +214,7 @@ typedef NS_ENUM(NSInteger, SGDSPHeadphoneSection) {
     UISearchBar *_search;
     UIView *_searchHeader, *_header, *_footer;
     BOOL _searching;             // the field in use, so only the list shows under it
+    NSUInteger _searches;        // counts the searches asked, so an older one's answer is dropped
 }
 
 - (instancetype)init {
@@ -293,8 +297,21 @@ typedef NS_ENUM(NSInteger, SGDSPHeadphoneSection) {
     });
 }
 
+// The list has thousands of headphones, so it is searched off the main thread; only the last search asked is shown.
 - (void)filter {
-    _shown = SGAutoEqSearch(_all ?: @[], _search.text);
+    NSArray<SGAutoEqHeadphone *> *all = _all ?: @[];
+    NSString *text = _search.text;
+    NSUInteger search = ++_searches;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSArray<SGAutoEqHeadphone *> *found = SGAutoEqSearch(all, text);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (search == self->_searches) [self show:found];
+        });
+    });
+}
+
+- (void)show:(NSArray<SGAutoEqHeadphone *> *)found {
+    _shown = found;
     BOOL searching = _search.isFirstResponder || _search.text.length > 0;
     BOOL changed = searching != _searching;
     _searching = searching;

@@ -26,6 +26,9 @@ static const NSUInteger kSeenSlack = 50;
 // A track whose request was lost may be asked for again after this long, twice as long after each loss
 // in a row up to the most: soon enough for the song still playing, not so soon that a busy server is pressed.
 static const NSTimeInterval kRetryPause = 10, kRetryPauseMost = 60;
+// The most when Spotify answered with nothing and a source could not say: each time asks every source again, and one
+// that never answers would have a song without lyrics asked for all the while it plays.
+static const NSTimeInterval kUnsurePauseMost = 600;
 // A look that ended with nothing, and no way to ask Spotify, is not made again sooner than this: a reader that asks from
 // inside SGKaraokeLinesKeptNotification would go on without end. Under the 5 s after which the readers look again.
 static const CFTimeInterval kNothingPause = 4;
@@ -50,7 +53,7 @@ static __weak id sg_player;
 // and its id behind it, since the player hands out a fresh object with every state it reports.
 static SGLRU<NSString *, SPTPlayerTrack *> *sg_seenTracks;
 static SPTPlayerTrack *sg_lastSeen;
-static NSString *sg_lastSeenID;
+static NSString *sg_lastSeenID, *sg_lastSeenNames;
 static BOOL sg_ownSources;   // a source of the mod's answers the color-lyrics request, not Spotify
 static char kBodyKey;
 
@@ -206,6 +209,16 @@ void SGKaraokeKeepLines(NSString *track, NSArray<SGKaraokeLine *> *lines) {
     dispatch_async(dispatch_get_main_queue(), ^{ keep(track, lines); });
 }
 
+void SGKaraokeTakeWords(NSString *track, NSArray<SGKaraokeLine *> *from, NSArray<SGKaraokeLine *> *to) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        NSArray<SGKaraokeLine *> *taken = SGKaraokeLinesTakingWords(sg_lyrics[track], from, to);
+        if (!taken) return;
+        sg_lyrics[track] = taken;
+        translate(track);
+        announce(track);
+    });
+}
+
 static void received(NSURLSession *session, NSURLSessionTask *task, NSData *data) {
     rememberHeaders(session, task);
     if (sg_ownSources || !trackInURL(task.currentRequest.URL)) return;
@@ -237,10 +250,10 @@ NSArray<SGKaraokeLine *> *SGKaraokeLinesForTrack(NSString *trackID) {
 
 // Main queue only. The track stays asked for through the pause, so the readers asking on every tick
 // send nothing until it is over.
-static void askAgainLater(NSString *trackID) {
+static void askAgainLater(NSString *trackID, NSTimeInterval most) {
     NSUInteger losses = sg_losses[trackID].unsignedIntegerValue;
     sg_losses[trackID] = @(losses + 1);
-    NSTimeInterval pause = MIN(kRetryPause * pow(2, losses), kRetryPauseMost);
+    NSTimeInterval pause = MIN(kRetryPause * pow(2, losses), most);
     SGLog(@"karaoke: lyrics for %@ not answered, may ask again in %.0fs", trackID, pause);
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(pause * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         [sg_asking removeObject:trackID];
@@ -329,8 +342,11 @@ static BOOL requestFromSpotify(NSString *trackID) {
         BOOL lost = SGLyricsReplyFailed(response, error) || status == 401 || status == 403;
         dispatch_async(dispatch_get_main_queue(), ^{
             [sg_looking removeObject:trackID];
-            if (lost) {
-                askAgainLater(trackID);
+            // The sources' answer is kept when all of them could say, "none" as well. Without it nothing is certain, and
+            // left asked for the track would show no lyrics until Spotify was restarted.
+            BOOL unsure = sg_ownSources && !lines && !sg_lyrics[trackID] && !SGLyricsKeptAnswer(trackID);
+            if (lost || unsure) {
+                askAgainLater(trackID, lost ? kRetryPauseMost : kUnsurePauseMost);
             } else {
                 [sg_asking removeObject:trackID];
                 [sg_losses removeObjectForKey:trackID];
@@ -366,6 +382,16 @@ void SGKaraokeAskAgain(NSString *trackID) {
     [sg_losses removeObjectForKey:trackID];
     if ([trackID isEqualToString:SGKaraokePlayingTrack()]) SGKaraokeRequestLyrics(trackID);
     announce(trackID);
+}
+
+void SGKaraokeAskAllAgain(NSSet<NSString *> *but) {
+    // EeveeSpotify's answers to Spotify's own requests cannot be asked for from here, so their lines stay.
+    if (SGLyricsStandAsideForEevee()) return;
+    for (NSString *trackID in sg_lyrics.allKeys) {
+        // A walk under way has just been started over (SGLyricsDropKept), and its answer comes here by itself.
+        if ([but containsObject:trackID] || ([sg_looking containsObject:trackID] && SGLyricsFetching(trackID))) continue;
+        SGKaraokeAskAgain(trackID);
+    }
 }
 
 void SGKaraokeAskSpotifyForTiming(NSString *trackID) {
@@ -434,6 +460,15 @@ void SGKaraokeRequestLyrics(NSString *trackID) {
     [sg_asking addObject:trackID];
     [sg_looking addObject:trackID];
     void (^answered)(SGLyricsResult *) = ^(SGLyricsResult *lyrics) {
+        // Spotify's own timed lines may have been kept meanwhile (LyricsHook.x does not have them wait for a slow
+        // source). They stand over plain text or nothing, and there is nothing more to ask Spotify for.
+        if (!lyrics.picked && SGKaraokeLinesTiming(sg_lyrics[trackID]) < SGKaraokeLinesTiming(lyrics.karaokeLines)) {
+            [sg_looking removeObject:trackID];
+            [sg_asking removeObject:trackID];
+            [sg_losses removeObjectForKey:trackID];
+            announce(trackID);
+            return;
+        }
         // The look is over here, except while Pixie's saved lines are read below: the track stays in sg_looking
         // until their callback runs, so SGKaraokeAskAgain waits for them.
         if (lyrics.karaokeLines || local) [sg_looking removeObject:trackID];
@@ -448,7 +483,7 @@ void SGKaraokeRequestLyrics(NSString *trackID) {
             // Asked again after a pause; a miss the sources keep answers at once then. An instrumental, or
             // a file out of tries, is left asked for: the readers ask on every tick, and an edit of its
             // names gives it a new key.
-            if (!lyrics.instrumental && sg_losses[trackID].unsignedIntegerValue < kLocalTries) askAgainLater(trackID);
+            if (!lyrics.instrumental && sg_losses[trackID].unsignedIntegerValue < kLocalTries) askAgainLater(trackID, kRetryPauseMost);
             else [sg_asking removeObject:trackID];
             announce(trackID);
             return;
@@ -516,7 +551,8 @@ static NSString *sg_offsetTrack;
 static NSInteger sg_offsetMs;
 
 static NSInteger storedOffset(NSString *trackID) {
-    return [[NSUserDefaults.standardUserDefaults dictionaryForKey:SGKeyLyricsTrackOffsets][trackID] integerValue];
+    id ms = [NSUserDefaults.standardUserDefaults dictionaryForKey:SGKeyLyricsTrackOffsets][trackID];
+    return [ms isKindOfClass:NSNumber.class] ? [ms integerValue] : 0;
 }
 
 NSInteger SGLyricsTrackOffsetMs(NSString *trackID) {
@@ -553,10 +589,11 @@ void SGLyricsSetTrackOffsetMs(NSString *trackID, NSInteger ms) {
     sg_offsetMs = ms;
     os_unfair_lock_unlock(&sg_offsetLock);
     [defaults setObject:offsets forKey:SGKeyLyricsTrackOffsets];
+    SGLyricsDelayMoved();
 }
 
 NSInteger SGKaraokeDelayMs(void) {
-    return SGInt(SGKeyLyricsDelay, 0) + SGLyricsTrackOffsetMs(SGKaraokePlayingTrack());
+    return SGLyricsDelayMs() + SGLyricsTrackOffsetMs(SGKaraokePlayingTrack());
 }
 
 void SGKaraokeSeek(NSInteger ms) {
@@ -609,7 +646,12 @@ SPTPlayerTrack *SGKaraokeTrackFor(NSString *trackID) {
 }
 
 void SGKaraokeRememberTrack(SPTPlayerTrack *track, NSString *trackID) {
-    if (sg_seenTracks && trackID) remember(track, trackID);
+    if (!sg_seenTracks || !trackID) return;
+    // The track playing goes by the names the player gave it (seen): a list can hold it under another version's.
+    @synchronized (sg_seenTracks) {
+        if ([trackID isEqualToString:sg_lastSeenID] && sg_seenTracks[trackID]) return;
+    }
+    remember(track, trackID);
 }
 
 // With a source of the mod's on, the walk for a track starts the moment the player moves to it and,
@@ -624,7 +666,7 @@ static void prefetch(SPTPlayerTrack *track, NSString *trackID, SPTPlayerState *s
     if (local) dispatch_async(dispatch_get_main_queue(), ^{ SGKaraokeRequestLyrics(trackID); });
     if (!sg_ownSources) return;
     if (!local) {
-        SGLyricsPrefetch(trackID);
+        SGLyricsPlaying(trackID, track);
         // Spotify asks for lyrics only online: offline it reads a downloaded song's from its own table and sends
         // nothing for LyricsHook to answer, so the lines (and the lyrics button) never came. The track playing is
         // asked for here, as when the app comes back (askForPlaying); it joins the walk just begun. Only with Pixie's
@@ -639,21 +681,28 @@ static void prefetch(SPTPlayerTrack *track, NSString *trackID, SPTPlayerState *s
 }
 
 // A state the player reported or was asked for: a new track is remembered and its walk begun. From the
-// -state hook on any thread, and from the player's own reports on the main one.
+// -state hook on any thread, and from the player's own reports on the main one. The same track comes under another
+// name and length when Spotify plays another recording than it had listed, a moment after it starts.
 static void seen(SPTPlayerState *state) {
     SPTPlayerTrack *track = state.track;
     if (!track || track == sg_lastSeen) return;
     NSString *trackID = nil;
+    BOOL renamed = NO;
     @synchronized (sg_seenTracks) {
         if (track == sg_lastSeen) return;
         sg_lastSeen = track;
         trackID = idOf(track);
-        if (!trackID || [trackID isEqualToString:sg_lastSeenID]) return;
+        if (!trackID) return;
+        NSString *names = [NSString stringWithFormat:@"%@\n%@\n%.0f", track.trackTitle, track.artistName, state.duration];
+        renamed = [trackID isEqualToString:sg_lastSeenID];
+        if (renamed && [names isEqualToString:sg_lastSeenNames]) return;
         sg_lastSeenID = trackID;
+        sg_lastSeenNames = names;
         SGLRUSetPlaying(trackID);
     }
     remember(track, trackID);
-    prefetch(track, trackID, state);
+    if (!renamed) prefetch(track, trackID, state);
+    else if (sg_ownSources && !SGLocalFileIs(trackID)) SGLyricsPlaying(trackID, track);
 }
 
 // The -state hook runs only when something asks the player, which nothing may do with the app in the

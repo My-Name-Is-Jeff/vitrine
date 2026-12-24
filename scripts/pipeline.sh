@@ -14,10 +14,10 @@
 #
 # --install hands the result to install.sh (sign with your certificate, push to the plugged-in iPhone).
 #
-# The IPA is yours to supply: drop a decrypted Spotify .ipa in ipa/ and the Makefile finds it.
+# The IPA is yours to supply: drop a decrypted Spotify .ipa in ipa/ and the Makefile finds it (find-ipa.sh).
 #
 # Needs: Theos in $THEOS (default ~/theos), an iPhoneOS 26+ SDK from the selected Xcode or in $THEOS/sdks,
-# gmake, ldid, dpkg-deb (brew) and cyan (uv tool install "cyan @ git+https://github.com/asdfzxcvbn/pyzule-rw").
+# gmake, ldid, xz (brew) and cyan (uv tool install "cyan @ git+https://github.com/asdfzxcvbn/pyzule-rw").
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -55,7 +55,7 @@ done
 need() { command -v "$1" >/dev/null 2>&1 || { echo "missing $1 -> $2" >&2; exit 1; }; }
 need gmake "brew install make"
 need ldid "brew install ldid"
-need dpkg-deb "brew install dpkg"
+need lzma "brew install xz"
 need cyan "uv tool install 'cyan @ git+https://github.com/asdfzxcvbn/pyzule-rw'"
 { ls -d "$THEOS"/sdks/iPhoneOS*.sdk "$(xcode-select -p 2>/dev/null)"/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS*.sdk 2>/dev/null || true; } \
   | grep -qE 'iPhoneOS(2[6-9]|[3-9][0-9])\.' \
@@ -67,7 +67,7 @@ if [ -n "$ICON" ]; then
     || { echo "cyan has no Pillow for --icon -> uv tool install --force --with pillow 'cyan @ git+https://github.com/asdfzxcvbn/pyzule-rw'" >&2; exit 1; }
 fi
 
-APP_DIR="$(unzip -Z1 "$IN" | grep -oE '^Payload/[^/]+\.app/' | sort -u | head -1)"
+APP_DIR="$(unzip -Z1 "$IN" | grep -oE '^Payload/[^/]+\.app/' | sort -u | head -1 || true)"
 [ -n "$APP_DIR" ] || { echo "no Payload/*.app in $IN" >&2; exit 1; }
 SPOTIFY_VERSION="$(unzip -p "$IN" "${APP_DIR}Info.plist" > "$ROOT/out/.info.plist" && plutil -extract CFBundleShortVersionString raw -o - "$ROOT/out/.info.plist")"
 rm -f "$ROOT/out/.info.plist"
@@ -157,7 +157,12 @@ fi
 # the app and its extensions, puts them all on groups the signature does have.
 echo "==> building the App Group shim"
 GROUPS_DYLIB="$ROOT/out/SpotifyGlassAppGroups.dylib"
-xcrun --sdk iphoneos clang -target arm64-apple-ios16.0 -dynamiclib -fobjc-arc -Os -framework Foundation -framework Security \
+# Without Xcode, xcrun finds no iphoneos SDK, so the newest one in Theos's folder is named.
+SHIM_CC=(xcrun --sdk iphoneos clang)
+if ! xcrun --sdk iphoneos --show-sdk-path >/dev/null 2>&1; then
+  SHIM_CC=(clang -isysroot "$(ls -d "$THEOS"/sdks/iPhoneOS*.sdk | sort -V | tail -1)")
+fi
+"${SHIM_CC[@]}" -target arm64-apple-ios16.0 -dynamiclib -fobjc-arc -Os -framework Foundation -framework Security \
   -install_name @rpath/SpotifyGlassAppGroups.dylib -o "$GROUPS_DYLIB" "$ROOT/extension/AppGroups/AppGroups.m"
 FILES+=("$GROUPS_DYLIB")
 

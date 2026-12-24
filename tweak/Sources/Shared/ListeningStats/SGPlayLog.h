@@ -6,8 +6,10 @@
 //     end <tab> ms <tab> uri <tab> title <tab> artist <tab> album
 // `end` is when the play stopped, in Unix seconds, which is what both of Spotify's export shapes record.
 //
-// Threading: an SGPlayLog is used from one thread (the main one in the tweak). The parsers are pure and
-// run on any.
+// Threading: the plays belong to the log's own serial queue, which reads the file, writes it and changes the plays
+// kept from it. An SGPlayLog is told from one thread (the main one in the tweak), which waits for none of that but
+// in flush. What is asked happens in the order asked, so a play recorded while the file is read or an import merged
+// lands after it. The parsers are pure and run on any thread.
 #import <Foundation/Foundation.h>
 
 @interface SGPlay : NSObject
@@ -19,6 +21,9 @@
 // A play counts once it has run 30 s, or half of a track shorter than a minute.
 enum { SGPlayMinimumMs = 30000 };
 BOOL SGPlayCounts(double listenedSeconds, double durationSeconds);
+// How much of the seconds between two reports of the player was listened to: at most the track once through at its speed. With
+// another device playing, Spotify can be suspended for hours between the two. A duration of 0 is not known, and caps nothing.
+double SGPlayHeard(double elapsedSeconds, double durationSeconds, double speed);
 
 // The plays in one of the export's JSON files, either shape: StreamingHistory_music_*.json (endTime,
 // artistName, trackName, msPlayed) or the extended Streaming_History_Audio_*.json (ts, ms_played,
@@ -36,17 +41,20 @@ NSArray<NSData *> *SGJSONFilesInZip(NSData *zip);
 
 @interface SGPlayLog : NSObject
 - (instancetype)initWithPath:(NSString *)path;
-// Every play, read from the file the first time it is asked for.
-@property (nonatomic, readonly) NSArray<SGPlay *> *plays;
-// The same, read off the main thread and not kept. `done` runs on the main queue.
+// Runs `use` on the log's queue with every play, read from the file the first time and kept until forget. The array
+// is the log's own: copy it to hold on to it.
+- (void)withPlays:(void (^)(NSArray<SGPlay *> *plays))use;
+// Every play, read without being kept. `done` runs on the main queue.
 - (void)read:(void (^)(NSArray<SGPlay *> *plays))done;
+// Goes up with each record, merge and erase, so sums of the plays are known to be old. Read where those are called.
+@property (nonatomic, readonly) NSUInteger changes;
 - (void)record:(SGPlay *)play;
-// Waits for the writes record, merge and erase queued: the app is about to exit.
+// Waits for everything asked so far: the app is about to exit.
 - (void)flush;
 // Adds the plays the log does not have yet, and answers how many that was: a play it has is the same
 // track and artist ending within 90 s of it, which covers the basic export's whole minutes and a
-// clock's drift, so importing a file twice, or both shapes of one export, adds nothing.
-- (NSUInteger)merge:(NSArray<SGPlay *> *)plays;
+// clock's drift, so importing a file twice, or both shapes of one export, adds nothing. `done` runs on the main queue.
+- (void)merge:(NSArray<SGPlay *> *)plays then:(void (^)(NSUInteger added))done;
 - (void)erase;
 // Lets go of the plays read from the file; the next ask reads it again. The file is untouched.
 - (void)forget;

@@ -62,6 +62,10 @@ static const NSTimeInterval kRefresh = 20;
 // background, where none can start, the card is ended at kEndAfter, just short of the 8 h, so it goes rather than freezes.
 static const NSTimeInterval kRenewAfter = 60 * 60;
 static const NSTimeInterval kEndAfter = 8 * 60 * 60 - 5 * 60;
+// With nothing playing for this long the card ends. Shorter, it may be the gap between two songs, and in the background
+// an ended card cannot be started again.
+static const NSTimeInterval kEmptyFor = 10;
+static const NSTimeInterval kEmptyLate = 2;   // over the timer's leeway, a tenth of the wait
 // Tracks up next: the queue view shows three on the lock screen and in the Dynamic Island, the
 // control menu's queue tab three.
 static const NSUInteger kUpNextQueue = 3;
@@ -103,6 +107,7 @@ static NSDate *sg_lastStart;
 // When a start was refused (activities off, or the request failed), leaving none showing.
 static NSDate *sg_refusedAt;
 static NSDate *sg_lastSent;
+static NSDate *sg_emptySince;   // when the player was first seen with no track under a card sent; nil with one
 static SGLiveActivityTab sg_tab;
 
 static void tick(void) API_AVAILABLE(ios(17.0));
@@ -197,7 +202,8 @@ static NSString *lyricsLine(NSString *trackID, NSString **next, NSString **trans
     // Plain text has no line being sung: the note, as for a track with no lyrics.
     if (lines && SGKaraokeLinesTiming(lines) == SGKaraokeTimingNone) lines = nil;
     if (lines && SGFlag(SGKeyLiveActivityTranslation, NO)) SGLyricsSyncSavedTranslationOnce(trackID, lines);
-    *none = !lines && [sg_lookEnded containsObject:trackID] && !SGKaraokeLooking(trackID);
+    // What has no track ID, an episode, is never looked up.
+    *none = !lines && (!trackID || ([sg_lookEnded containsObject:trackID] && !SGKaraokeLooking(trackID)));
     NSInteger position = SGKaraokePositionMs();
     BOOL known = position >= 0;
     if (known && !SGPlayerState().isPaused) position += kRenderLeadMs;
@@ -229,7 +235,8 @@ static NSString *lyricsLine(NSString *trackID, NSString **next, NSString **trans
 // before Spotify hands over the new artwork, so it is read only once the now playing title is the
 // track's (as Shared/LockScreenLyrics/LyricsArtwork.x does); until then the last track's stays. Spotify
 // hands over a placeholder first and the cover after it, a new artwork object each time, so a new
-// object for the same track is read again.
+// object for the same track is read again. What has no track ID, an episode, goes by its URI, and shows
+// no cover until its own is in.
 static NSString *sg_artTrack, *sg_tint, *sg_accent;
 static NSData *sg_cover;
 static __weak id sg_artObject;
@@ -279,12 +286,22 @@ static NSString *accentOf(double red, double green, double blue) {
             (int)(blue + (255 - blue) * white)];
 }
 
-static void readArtwork(SPTPlayerState *state, NSString *trackID) {
-    if (!trackID) return;
+// What the cover of the track playing is kept under.
+static NSString *artKey(SPTPlayerState *state) {
+    return SGKaraokePlayingTrack() ?: uriOf(state.track);
+}
+
+static void readArtwork(SPTPlayerState *state) {
+    NSString *key = artKey(state);
+    if (!SGKaraokePlayingTrack() && ![key isEqualToString:sg_artTrack]) {
+        sg_artTrack = sg_tint = sg_accent = nil;
+        sg_cover = nil;
+    }
+    if (!key) return;
     NSDictionary *info = MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo;
     if (![info[MPMediaItemPropertyTitle] isEqual:state.track.trackTitle]) return;
     MPMediaItemArtwork *artwork = info[MPMediaItemPropertyArtwork];
-    if ([trackID isEqualToString:sg_artTrack] && artwork == sg_artObject) return;
+    if ([key isEqualToString:sg_artTrack] && artwork == sg_artObject) return;
     sg_artObject = artwork;
     UIImage *image = [artwork isKindOfClass:MPMediaItemArtwork.class] ? [artwork imageWithSize:CGSizeMake(64, 64)] : nil;
     if (!image.CGImage) return;
@@ -296,12 +313,12 @@ static void readArtwork(SPTPlayerState *state, NSString *trackID) {
     CGContextSetInterpolationQuality(context, kCGInterpolationMedium);
     CGContextDrawImage(context, CGRectMake(0, 0, 1, 1), image.CGImage);
     CGContextRelease(context);
-    sg_artTrack = trackID;
+    sg_artTrack = key;
     sg_tint = tintOf(pixel[0], pixel[1], pixel[2]);
     sg_accent = accentOf(pixel[0], pixel[1], pixel[2]);
     sg_cover = coverJPEG(image.CGImage);
     static int logged;
-    if (logged++ < 6) SGLog(@"live activity: cover of %@, %lu bytes", trackID, (unsigned long)sg_cover.length);
+    if (logged++ < 6) SGLog(@"live activity: cover of %@, %lu bytes", key, (unsigned long)sg_cover.length);
 }
 
 // The repeat mode and the URIs of the tracks up next that the queue and panel views show, as one string; @"" in the
@@ -314,11 +331,11 @@ static NSString *queueMark(SPTPlayerState *state) {
 }
 
 // Whether the cover is still to be read for the track playing: looked for each kLooseTick, for kStartRetry at most a
-// track, so a track whose cover never comes (no artwork, no track ID) does not keep waking the phone.
+// track, so a track whose cover never comes (no artwork, no URI) does not keep waking the phone.
 static BOOL awaitingCover(void) {
     static NSString *track;
     static CFAbsoluteTime since;
-    NSString *playing = SGKaraokePlayingTrack();
+    NSString *playing = artKey([(id<SPTPlayer>)SGKaraokePlayer() state]);
     if (playing == sg_artTrack || [playing isEqualToString:sg_artTrack]) return NO;
     if (!(playing == track || [playing isEqualToString:track])) {
         track = playing;
@@ -338,6 +355,7 @@ static void arm(NSInteger changeMs) API_AVAILABLE(ios(17.0)) {
     if (sleepIn > 0) wait = MIN(wait, sleepIn + 0.5);
     BOOL front = UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
     if (front || awaitingCover()) wait = MIN(wait, kLooseTick);
+    if (sg_emptySince) wait = MIN(wait, MAX(0, kEmptyFor + sg_emptySince.timeIntervalSinceNow));
     // A ms on, past the truncation of the position; the line is the one wake that has to be on time.
     NSTimeInterval line = changeMs > 0 ? (changeMs + 1) / 1000.0 / speed : -1;
     BOOL exact = line > 0 && line < wait;
@@ -350,12 +368,37 @@ static void arm(NSInteger changeMs) API_AVAILABLE(ios(17.0)) {
                               (uint64_t)((exact ? 0.05 : wait / 10) * NSEC_PER_SEC));
 }
 
+// The player has no track: the card would keep the last song up. Only one sent by this launch ends: before that the
+// player's track is not in yet, and a card left from the launch before waits for it.
+static void endWhenEmpty(void) API_AVAILABLE(ios(17.0)) {
+    if (!sg_shown) return;
+    NSTimeInterval empty = -sg_emptySince.timeIntervalSinceNow;
+    // Well past the tick arm() set for it, Spotify was suspended meanwhile and may be waking to play: counted again.
+    if (!sg_emptySince || empty > kEmptyFor + kEmptyLate) {
+        sg_emptySince = [NSDate date];
+        return;
+    }
+    if (empty < kEmptyFor) return;
+    [SGLiveActivityBridge end];
+    SGLog(@"live activity: ended, nothing playing for %.0f s", kEmptyFor);
+    sg_shown = nil;
+    sg_shownFields = nil;
+    sg_lastStart = nil;
+    sg_emptySince = nil;
+}
+
 // Answers the song ms until the lyrics' line can next change, -1 for none.
 static NSInteger update(void) API_AVAILABLE(ios(17.0)) {
     NSInteger changeMs = -1;
     id<SPTPlayer> player = SGKaraokePlayer();
     SPTPlayerState *state = player.state;
     SPTPlayerTrack *track = state.track;
+    // Not without a state, or with a track whose title is still to come: neither says that nothing plays.
+    if (state && !track) {
+        endWhenEmpty();
+        return changeMs;
+    }
+    sg_emptySince = nil;
     if (!track.trackTitle.length) return changeMs;
     NSString *trackID = SGKaraokePlayingTrack();
 
@@ -374,7 +417,7 @@ static NSInteger update(void) API_AVAILABLE(ios(17.0)) {
     NSInteger textSize = view == SGLiveActivityLyrics ? SGInt(SGKeyLiveActivityTextSize, SGLiveActivityTextMedium) : SGLiveActivityTextMedium;
     NSInteger alignment = SGInt(SGKeyLiveActivityAlignment, SGLiveActivityAlignCenter);
     NSInteger withoutLyrics = SGInt(SGKeyLiveActivityWithoutLyrics, SGLiveActivityWithoutLyricsNote);
-    readArtwork(state, trackID);
+    readArtwork(state);
     NSString *tint = sg_tint;
     // Artwork off: no cover anywhere, the Dynamic Island's note in its place; the color is still the cover's.
     NSData *cover = SGEnabled(SGKeyLiveActivityArtwork) ? sg_cover : nil;
@@ -390,7 +433,7 @@ static NSInteger update(void) API_AVAILABLE(ios(17.0)) {
     if (duration > 0 && position >= 0) {
         // The bar runs by the clock, so at another speed the track's times are scaled to it: the start then stays
         // where it is as the track plays, and is not sent again every few seconds.
-        double played = position / 1000.0, speed = SGPlayerSpeed() > 0 ? SGPlayerSpeed() : 1;
+        double played = position / 1000.0, speed = state.playbackSpeed > 0 ? state.playbackSpeed : 1;
         trackStart = [NSDate dateWithTimeIntervalSinceNow:-played / speed];
         trackStart = [NSDate dateWithTimeIntervalSince1970:round(trackStart.timeIntervalSince1970)];
         // Playing, the start only moves on a seek or a new track; paused, it creeps on with the clock and
@@ -641,6 +684,7 @@ void SGSetLiveActivityEnabled(BOOL on) {
         sg_shownFields = nil;
         sg_lastStart = nil;
         sg_refusedAt = nil;
+        sg_emptySince = nil;
         // A sleep timer runs on its own clock (SleepTimer.m) and stays set: the shortcut and the control set it
         // with the card off, and a card switched back on shows it from its first tick.
         if (!on) {
@@ -658,6 +702,10 @@ void SGSetLiveActivityEnabled(BOOL on) {
             [center addObserverForName:SGLyricsTranslationsDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
                 dispatch_async(dispatch_get_main_queue(), ^{ tickSoon(); });
             }];
+            // A song with a speed of its own, whose bar runs at that one, and an output with a delay of its own.
+            for (NSNotificationName name in @[SGPlayerSongSpeedDidChangeNotification, SGLyricsDelayDidChangeNotification]) {
+                [center addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) { tickSoon(); }];
+            }
             // The card's intents post from a background thread. With a queue, the post would wait for main, which
             // waits on Spotify's core at a launch in the background: no queue, and on to main without waiting.
             [center addObserverForName:@"SGLiveActivityPlay" object:nil queue:nil usingBlock:^(NSNotification *note) {
