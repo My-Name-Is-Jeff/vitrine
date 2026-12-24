@@ -287,6 +287,8 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
 - (void)start:(SGDJStart *)start with:(SGDJSet *)set {
     start.set = set;
     start.picked = _studio.clock;
+    set.hurries = YES;
+    if (set.hurry) set.hurry();
     if (!start.itself && !_lead) {
         if (start.greets) [self say:SGDJLeadGreeting over:NO];   // it was not recorded yet at the tap
         else if (!set.asked && !set.quiet && [self changesTo:set asked:YES]) set.acknowledged = [self say:SGDJLeadChange over:NO];
