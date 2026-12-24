@@ -203,6 +203,7 @@ static id<SPTPlayer> player(void) {
         [_controls insertSubview:_line belowSubview:_scrubber];
     }
     _chorus = [SGRChorusButton new];
+    [_chorus addTarget:_scrubber action:@selector(forgetSeek) forControlEvents:UIControlEventTouchUpInside];
     [_controls addSubview:_chorus];
     _shuffle = [self button:@"shuffle" size:kModeSize label:@"Shuffle" in:_controls tap:^(SGRLandscapeLyricsController *screen) {
         SGRActivate(shuffleControl());
@@ -333,7 +334,7 @@ static id<SPTPlayer> player(void) {
     CGFloat left = round(width * kColumnLeft), column = [self columnRight] - left;
     // The lines have a margin of their own inside their view, so their text starts at the column's edge. On their own
     // they take the screen's height, the sung line staying where it is.
-    CGFloat top = round(kLinesTop * rows), bottom = round(height - (1 - kLinesBottom) * rows), sung = top + (bottom - top) * SGKaraokeAnchor;
+    CGFloat top = round(kLinesTop * rows), bottom = round(height - (1 - kLinesBottom) * rows), sung = top + SGKaraokeAnchorIn(bottom - top);
     CGFloat stageTop = _alone && SGRLyricsHideMode() != SGRLyricsHideControls ? round(kAloneTop * height) : top;
     CGFloat stageBottom = _alone ? round(kAloneBottom * height) : bottom;
     _stage.frame = CGRectMake(left - SGKaraokeMargin, stageTop, column + 2 * SGKaraokeMargin, stageBottom - stageTop);
