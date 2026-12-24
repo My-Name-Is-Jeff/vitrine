@@ -957,10 +957,10 @@ Shared:
                   Spotify's Recents page shows (GET playlist/v2/list/recents/page) is asked for as the page opens, at most once an hour, and
                   kept in Vitrine/OtherDevices.tsv, never in the log. An entry is a song and the moment the next one began; it names no
                   device and no listened time. SGOtherPlays.h has the rules: which entries are the phone's own plays, what an export
-                  takes over, and the time, which is the gap to the song before. A gap longer than the song is a pause or a break, and the
-                  play counts with no time. A song played again in one sitting is listed once, so repeats are missing. With the switch on,
-                  the moment each song ends on this phone is kept too, to know its entry by. The export and Vitrine DJ take only the
-                  log's own plays.
+                  takes over, and the time: a song whose gap to the one before is its length was heard whole, and every other play counts
+                  with no time, as a pause cannot be told from listening. A song played again in one sitting is listed once, so repeats are missing.
+                  The file also keeps when this phone left a song it did not count or had paused, to know its entry by, and when Record
+                  plays was off. The export and Vitrine DJ take only the log's own plays.
                   The plays are not in the settings backup, so the page's Export
                   listening history shares them as a Streaming_History_Audio file of Spotify's extended streaming history
                   shape, oldest first (SGExtendedHistoryJSON, built off the main thread; a play the recorder counted

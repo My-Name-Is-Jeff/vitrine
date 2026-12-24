@@ -6,6 +6,7 @@
 // play cut off by Spotify being killed is lost; position polling would catch both.
 #import "Core/SGCore.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Player/EpisodeStep.h"
 #import "ListeningStats.h"
 #import "SGPlayLog.h"
 #import "SGOtherPlays.h"
@@ -77,17 +78,19 @@ static BOOL isMusic(NSString *uri) {
     _since = 0;
 }
 
-// Another song takes over now, or Spotify exits. Spotify's list will have this song at this moment, whether or not it
-// counted here, so the moment is kept to know it by.
+// Another song takes over now, or Spotify exits. Spotify's list will have this song at this moment. A play that ended now
+// is known by its end; for one that did not count here, or was paused last, the moment is kept. Not for a song that played
+// on another device: that one is the list's to tell of, however little of it was seen here.
 - (void)finish {
-    if (_play && SGListeningCountsOthers()) {
-        int64_t now = (int64_t)time(NULL);
+    int64_t now = (int64_t)time(NULL);
+    BOOL counts = _play && _play.title.length && _play.artist.length && SGPlayCounts(_listened, _duration) && SGEnabled(SGKeyListeningStats);
+    if (_play && SGListeningCountsOthers() && (!counts || now > _play.end + 1) && !SGPlaysElsewhere()) {
         [SGListeningLog() withOthers:^BOOL(SGOtherPlays *others) {
             [others leftAt:now];
             return NO;
         } then:nil];
     }
-    if (_play && _play.title.length && _play.artist.length && SGPlayCounts(_listened, _duration) && SGEnabled(SGKeyListeningStats)) {
+    if (counts) {
         _play.ms = (int64_t)(_listened * 1000);
         [SGListeningLog() record:_play];
     }

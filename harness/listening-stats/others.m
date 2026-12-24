@@ -51,7 +51,7 @@ static SGPlay *own(int64_t end, int64_t seconds, NSString *name) {
 }
 
 static NSString *path(void) {
-    return [NSTemporaryDirectory() stringByAppendingPathComponent:@"vitrine-others.tsv"];
+    return @"build/others.tsv";   // build.sh starts it in its own folder
 }
 
 // 200 s songs A to F, one after the other from 1000 on: A ends at 1200, B at 1400...
@@ -80,10 +80,11 @@ static void checkReply(void) {
         item(@"spotify:album:x", 1700000300999, @[@"group_id_0", @"children_group_id", @"recent_type_played"]),
         item(track(@"b"), 1700000300999, music), item(track(@"a"), 1700000100000, music),
         item(@"spotify:episode:e", 1700000200000, @[@"group_id_0", @"recent_type_played", @"content_type_podcasts"]),
-        item(track(@"saved"), 1700000400000, @[@"recent_type_saved"]), item(track(@"never"), 0, music)])]);
+        item(track(@"saved"), 1700000400000, @[@"recent_type_saved"]), item(track(@"never"), 0, music),
+        item(track(@"seconds"), 1700000400, music), item(track(@"far"), 95617584000000, music), item(@"spotify:track:a\nerased\t2000000000", 1700000400000, music)])]);
     NSArray<SGListedPlay *> *list = SGListedPlaysIn(reply);
     CHECK(list.count == 3 && list[0].at == 1700000300 && [list[0].uri isEqualToString:track(@"b")] && [list[2].uri isEqualToString:@"spotify:episode:e"],
-          "the reply's songs and episodes are read, not albums, what was saved, or a row with no time: %lu", (unsigned long)list.count);
+          "the reply's songs and episodes are read, not albums, what was saved, or a row with an impossible time or address: %lu", (unsigned long)list.count);
     CHECK(!SGListedPlaysIn(nil) && !SGListedPlaysIn([NSData data]) && !SGListedPlaysIn([@"<html>busy</html>" dataUsingEncoding:NSUTF8StringEncoding])
               && !SGListedPlaysIn([reply subdataWithRange:NSMakeRange(0, reply.length - 9)]) && !SGListedPlaysIn(SGPBSerialize(@[SGPBVarint(2, 0)])),
           "no reply, an odd one, one cut short and an empty list are no list");
@@ -108,7 +109,7 @@ static void checkRules(void) {
     [others take:@[listed(101210, @"Skipped"), listed(101310, @"E"), listed(105000, @"D"), listed(105250, @"spotify:episode:x"), listed(105450, @"C")]];
     CHECK(others.unnamed.count == 1, "a song left within 30 s needs no name");
     plays = [others playsBeside:@[]];
-    CHECK(plays.count == 9 && plays[6].ms == 100000, "a song left early has the time until it was left, a skipped one is no play");
+    CHECK(plays.count == 9 && plays[6].ms == 0 && plays[6].end == 101310, "a song left early, or paused, is a play with no time, a skipped one is no play");
     CHECK(plays[7].ms == 0 && plays[7].end == 101510, "a song with a break in it counts with no time, on the day it was begun");
     CHECK([plays[8].title isEqualToString:@"C"] && plays[8].ms == 200000, "a song after an episode has its own time");
 
@@ -121,6 +122,8 @@ static void checkRules(void) {
     untitled.uri = @"";
     CHECK([namesOf([six() playsBeside:@[untitled]]) isEqualToString:@"BCDEF"], "a play with no address is known by its title");
     CHECK([namesOf([six() playsBeside:@[own(100200 - 7200, 200, @"A")]]) isEqualToString:@"ABCDEF"], "the same song two hours before is another play");
+
+    CHECK([namesOf([six() playsBeside:@[own(100330, 200, @"A")]]) isEqualToString:@"BCDEF"], "nor one the log saw in the middle, on another device, and let run on");
 
     SGPlay *from = own(100400, 200, @"B"), *to = own(100800, 200, @"Else");
     from.fromSpotify = to.fromSpotify = YES;
@@ -139,10 +142,21 @@ static void checkRules(void) {
     [again name:@{track(@"D"): song(@"D", 200), track(@"E"): song(@"E", 200), track(@"F"): song(@"F", 200)}];
     [again forget];
     CHECK([namesOf([again playsBeside:@[]]) isEqualToString:@"EF"], "what was erased does not come back with the list");
+    [again eraseAt:200000];
+    [again name:@{track(@"E"): song(@"E", 200)}];
+    NSString *kept = [NSString stringWithContentsOfFile:path() encoding:NSUTF8StringEncoding error:nil];
+    CHECK([kept isEqualToString:@"erased\t200000\n"], "nor does a name that comes in after the erase");
+
+    others = six();
+    [others recording:NO at:100500];
+    [others recording:YES at:100900];
+    [others recording:NO at:101100];
+    [others forget];
+    CHECK([namesOf([others playsBeside:@[]]) isEqualToString:@"ABE"], "nothing counts from while Record plays was off");
 }
 
 static void checkLog(void) {
-    NSString *file = [NSTemporaryDirectory() stringByAppendingPathComponent:@"vitrine-others-log.tsv"];
+    NSString *file = @"build/others-log.tsv";
     [NSFileManager.defaultManager removeItemAtPath:file error:nil];
     SGPlayLog *log = [[SGPlayLog alloc] initWithPath:file];
     log.others = six();

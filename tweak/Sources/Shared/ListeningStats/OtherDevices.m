@@ -26,13 +26,17 @@ static void nameSongs(NSArray<NSString *> *uris, dispatch_block_t changed) {
         NSDictionary<NSString *, SGSongName *> *songs = status == 200 ? SGSongNamesIn(data) : nil;
         dispatch_async(dispatch_get_main_queue(), ^{
             if (songs.count < now.count) SGLog(@"stats: other devices, %lu of %lu songs named, status %ld", (unsigned long)songs.count, (unsigned long)now.count, (long)status);
-            if (!songs.count) return;
+            // Songs Spotify no longer has get no name, and must not stop those after them.
+            if (!songs) return;
+            __block NSSet<NSString *> *wanted;
             [SGListeningLog() withOthers:^BOOL(SGOtherPlays *others) {
                 [others name:songs];
+                // After an erase none of them are wanted.
+                wanted = [NSSet setWithArray:others.unnamed];
                 return YES;
             } then:^(BOOL more) {
                 changed();
-                nameSongs(later, changed);
+                nameSongs([later filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF IN %@", wanted]], changed);
             }];
         });
     });
@@ -48,6 +52,8 @@ void SGListeningAskOthers(dispatch_block_t changed) {
     SGSpotifyList(@"recents/page", ^(NSData *reply, NSInteger status) {
         NSArray<SGListedPlay *> *listed = SGListedPlaysIn(reply);
         if (!listed) {
+            // Never reached Spotify, so the next time the page opens may ask.
+            if (!status) SGPrefsWriteUnmemoized(^{ [store removeObjectForKey:kAsked]; });
             SGLog(@"stats: other devices, no list in %lu bytes, status %ld", (unsigned long)reply.length, (long)status);
             return;
         }

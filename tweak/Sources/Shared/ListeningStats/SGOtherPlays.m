@@ -19,10 +19,13 @@ static const int64_t kSameMoment = 3;
 static const int64_t kReach = 90;
 // How far a song heard whole can be from its length: a crossfade, or the wait for the next one.
 static const int64_t kWholeSlack = 5000;
+// Spotify's first year, and how far ahead a clock may be.
+static const int64_t kFirst = 1199145600, kAhead = 86400;
 
 // The list also has what was saved, or made for the listener, and rows for the albums and playlists the songs are of.
 NSArray<SGListedPlay *> *SGListedPlaysIn(NSData *reply) {
     NSMutableArray<SGListedPlay *> *listed = [NSMutableArray array];
+    int64_t latest = (int64_t)time(NULL) + kAhead;
     for (SGPBField *item in SGPBParse(SGPBFirst(SGPBParse(reply), kListContents).payload)) {
         if (item.number != kContentsItem || item.wire != 2) continue;
         NSArray<SGPBField *> *fields = SGPBParse(item.payload);
@@ -35,7 +38,7 @@ NSArray<SGListedPlay *> *SGListedPlaysIn(NSData *reply) {
             if (format.number != kAttributeFormat || format.wire != 2) continue;
             if ([SGPBText(SGPBFirst(SGPBParse(format.payload), kFormatKey)) isEqualToString:@"recent_type_played"]) played = YES;
         }
-        if (!played || at <= 0) continue;
+        if (!played || at < kFirst || at > latest || ![SGLogField(uri) isEqualToString:uri]) continue;
         SGListedPlay *play = [SGListedPlay new];
         play.at = at;
         play.uri = uri;
@@ -79,7 +82,7 @@ static BOOL anyBetween(NSArray<NSNumber *> *times, int64_t from, int64_t to) {
     NSMutableArray<SGListedPlay *> *_listed;   // oldest first; nil until the file is read
     NSMutableSet<NSString *> *_known;
     NSMutableDictionary<NSString *, SGSongName *> *_songs;
-    NSMutableArray<NSNumber *> *_left;
+    NSMutableArray<NSNumber *> *_left, *_offs, *_ons;   // each off has the on after it at the same place
     int64_t _erased;
 }
 
@@ -93,6 +96,8 @@ static BOOL anyBetween(NSArray<NSNumber *> *times, int64_t from, int64_t to) {
     _known = nil;
     _songs = nil;
     _left = nil;
+    _offs = nil;
+    _ons = nil;
 }
 
 - (void)load {
@@ -101,6 +106,8 @@ static BOOL anyBetween(NSArray<NSNumber *> *times, int64_t from, int64_t to) {
     _known = [NSMutableSet set];
     _songs = [NSMutableDictionary dictionary];
     _left = [NSMutableArray array];
+    _offs = [NSMutableArray array];
+    _ons = [NSMutableArray array];
     _erased = 0;
     // Line by line, as the log is read: an append cut short spoils its own line.
     NSData *data = [NSData dataWithContentsOfFile:_path];
@@ -113,6 +120,7 @@ static BOOL anyBetween(NSArray<NSNumber *> *times, int64_t from, int64_t to) {
         NSString *what = f.firstObject;
         if ([what isEqualToString:@"played"] && f.count == 3) [self add:f[1].longLongValue uri:f[2]];
         else if ([what isEqualToString:@"left"] && f.count == 2) [_left addObject:@(f[1].longLongValue)];
+        else if ([@[@"off", @"on"] containsObject:what] && f.count == 2) [self noteRecording:what.length == 2 at:f[1].longLongValue];
         else if ([what isEqualToString:@"erased"] && f.count == 2) _erased = f[1].longLongValue;
         else if ([what isEqualToString:@"song"] && f.count == 6) {
             SGSongName *song = [SGSongName new];
@@ -174,7 +182,9 @@ static BOOL anyBetween(NSArray<NSNumber *> *times, int64_t from, int64_t to) {
 - (void)name:(NSDictionary<NSString *, SGSongName *> *)songs {
     [self load];
     NSMutableString *text = [NSMutableString string];
+    NSSet<NSString *> *listed = [NSSet setWithArray:[_listed valueForKey:@"uri"]];
     for (NSString *uri in songs) {
+        if (![listed containsObject:uri]) continue;
         SGSongName *song = songs[uri];
         _songs[uri] = song;
         [text appendFormat:@"song\t%@\t%lld\t%@\t%@\t%@\n", uri, song.ms, SGLogField(song.title), SGLogField(song.artist), SGLogField(song.album)];
@@ -186,6 +196,25 @@ static BOOL anyBetween(NSArray<NSNumber *> *times, int64_t from, int64_t to) {
     // The newest, so they stay in order.
     [_left addObject:@(at)];
     SGAppendText([NSString stringWithFormat:@"left\t%lld\n", at], _path);
+}
+
+- (void)recording:(BOOL)on at:(int64_t)at {
+    [self load];
+    [self noteRecording:on at:at];
+    SGAppendText([NSString stringWithFormat:@"%@\t%lld\n", on ? @"on" : @"off", at], _path);
+}
+
+- (void)noteRecording:(BOOL)on at:(int64_t)at {
+    BOOL open = _offs.count > _ons.count;
+    if (on && open) [_ons addObject:@(at)];
+    else if (!on && !open) [_offs addObject:@(at)];
+}
+
+- (BOOL)wasOffAt:(int64_t)at {
+    for (NSUInteger i = 0; i < _offs.count; i++) {
+        if (at >= _offs[i].longLongValue && (i >= _ons.count || at <= _ons[i].longLongValue)) return YES;
+    }
+    return NO;
 }
 
 - (NSArray<SGPlay *> *)playsBeside:(NSArray<SGPlay *> *)own {
@@ -216,10 +245,10 @@ static BOOL anyBetween(NSArray<NSNumber *> *times, int64_t from, int64_t to) {
         SGListedPlay *listed = _listed[i];
         SGSongName *song = isSong(listed.uri) ? _songs[listed.uri] : nil;
         int64_t gap = [self gapAt:i], at = listed.at;
-        if (!song || (gap >= 0 && gap * 1000 < SGPlayMinimumMs) || (at >= from && at <= to)) continue;
+        if (!song || (gap >= 0 && gap * 1000 < SGPlayMinimumMs) || (at >= from && at <= to) || [self wasOffAt:at]) continue;
         if (anyBetween(_left, at - kSameMoment, at + kSameMoment) || anyBetween(ends, at - kSameMoment, at + kSameMoment)) continue;
-        int64_t since = MIN(at - kReach, gap < 0 ? at : at - gap - kSameMoment);
-        if (anyBetween(endsOf[listed.uri], since, at + kReach) || anyBetween(endsOf[song.title.lowercaseString], since, at + kReach)) continue;
+        int64_t since = MIN(at - kReach, gap < 0 ? at : at - gap - kSameMoment), until = at + MAX(kReach, song.ms / 1000);
+        if (anyBetween(endsOf[listed.uri], since, until) || anyBetween(endsOf[song.title.lowercaseString], since, until)) continue;
 
         SGPlay *play = [SGPlay new];
         play.uri = listed.uri;
@@ -227,19 +256,21 @@ static BOOL anyBetween(NSArray<NSNumber *> *times, int64_t from, int64_t to) {
         play.artist = song.artist;
         play.album = song.album;
         play.end = at;
-        BOOL whole = gap >= 0 && song.ms > 0 && llabs(gap * 1000 - song.ms) <= kWholeSlack;
-        if (whole) play.ms = song.ms;
-        else if (gap >= 0 && gap * 1000 < song.ms) play.ms = gap * 1000;
-        else if (gap >= 0 && song.ms > 0) play.end = at - gap + song.ms / 1000;
+        if (gap >= 0 && song.ms > 0) {
+            if (llabs(gap * 1000 - song.ms) <= kWholeSlack) play.ms = song.ms;
+            else if (gap * 1000 > song.ms) play.end = at - gap + song.ms / 1000;
+        }
         [others addObject:play];
     }
     return others;
 }
 
 - (void)eraseAt:(int64_t)now {
+    [self load];
+    BOOL off = _offs.count > _ons.count;
     [self forget];
     [NSFileManager.defaultManager removeItemAtPath:_path error:nil];
-    SGAppendText([NSString stringWithFormat:@"erased\t%lld\n", now], _path);
+    SGAppendText([NSString stringWithFormat:@"erased\t%lld\n%@", now, off ? [NSString stringWithFormat:@"off\t%lld\n", now] : @""], _path);
 }
 
 @end
