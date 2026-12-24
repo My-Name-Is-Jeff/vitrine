@@ -101,8 +101,8 @@ static void *encoreIconKept(id object) {
 // The SPTEncoreIcon of one of the table's glyphs, by the Encore.Icon it wraps, which has no name Objective-C can ask
 // for: +[SPTEncoreIcon home] and the rest wrap the same Encore.Icon objects, one per glyph. The item's accessibility
 // identifier is no use for this: Spotify builds it from the localized title. Nil for a glyph that is not in the table.
-// An outline one keeps its filled one under kFilledKey: its own -active wraps an Encore.Icon other than +homeActive's
-// (9.2.10), so both count as the filled one.
+// An outline one keeps its filled one under kFilledKey: its own -active wraps a new Encore.Icon each time, which this
+// table cannot know.
 static id wrappedIcon(void *shown) {
     // Read once, as the bar asks on every pass. The wrappers are kept, so no other object gets these addresses.
     static NSMutableDictionary<NSValue *, id> *wrappers;
@@ -120,14 +120,7 @@ static id wrappedIcon(void *shown) {
         };
         for (NSString *glyph in appleTable()) {
             id outline = named(glyph), filled = named([glyph stringByAppendingString:@"Active"]);
-            if (!outline || !filled) continue;
-            objc_setAssociatedObject(outline, &kFilledKey, filled, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-            SEL active = NSSelectorFromString(@"active");
-            id own = [outline respondsToSelector:active] ? ((id (*)(id, SEL))objc_msgSend)(outline, active) : nil;
-            void *kept = [own isKindOfClass:wrapperClass] ? encoreIconKept(own) : NULL;
-            if (!kept || wrappers[[NSValue valueWithPointer:kept]]) continue;
-            wrappers[[NSValue valueWithPointer:kept]] = filled;
-            objc_setAssociatedObject(filled, &kFilledKey, own, OBJC_ASSOCIATION_RETAIN_NONATOMIC);   // kept for its address
+            if (outline && filled) objc_setAssociatedObject(outline, &kFilledKey, filled, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
     }
     return shown ? wrappers[[NSValue valueWithPointer:shown]] : nil;
