@@ -451,6 +451,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     _due = [_now.song isEqualToString:set.songs[0]] && !set.quiet ? set : nil;
     _first = first;
     _heardAt = 0;
+    if (_due && set.hurry) set.hurry();
     if (_due) [_studio after:kLatestStart + 0.5 do:^{ [self speak]; }];   // the log says when it came too late
     [self settle];
 }

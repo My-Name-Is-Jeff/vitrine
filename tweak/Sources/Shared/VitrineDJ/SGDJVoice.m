@@ -142,11 +142,12 @@ static void reword(SGDJSet *set, NSString *line, NSDictionary<NSString *, NSStri
     NSString *language = set.spoken, *asked = SGDJWritingAsked(SGDJFilled(line, names), [[NSLocale localeWithLocaleIdentifier:@"en"] localizedStringForLanguageCode:language] ?: @"English");
     CFAbsoluteTime began = CFAbsoluteTimeGetCurrent();
     __block BOOL over = NO;
-    __block dispatch_block_t stop = nil;
+    __block dispatch_block_t stop = nil, hurry = nil;
     void (^once)(NSString *, NSString *) = ^(NSString *text, NSString *how) {
         if (over) return;
         over = YES;
-        set.hurry = nil;
+        if (set.hurry == hurry) set.hurry = nil;   // not that of a newer recording
+        hurry = nil;
         if (stop) stop();
         SGLog(@"vitrine dj: %@ after %.1f s", how, CFAbsoluteTimeGetCurrent() - began);
         done(text);
@@ -155,7 +156,7 @@ static void reword(SGDJSet *set, NSString *line, NSDictionary<NSString *, NSStri
         NSString *text = answer ? SGDJWritten(answer, line, names, language) : nil;
         once(text, text ? @"an AI worded the introduction" : answer ? @"an AI's words were not used" : @"an AI gave no words");
     };
-    set.hurry = ^{ once(nil, @"the set plays before an AI answered"); };
+    set.hurry = hurry = [^{ once(nil, @"the set plays before an AI answered"); } copy];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kLatest * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ once(nil, @"an AI took too long"); });
     if ([writer isEqualToString:SGDJWordsApple]) stop = [NSClassFromString(@"SGDJWriting") write:asked done:^(NSString *text, NSError *error) {
         if (error) SGLog(@"vitrine dj: Apple Intelligence: %@", SGErrorCode(error));

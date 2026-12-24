@@ -172,6 +172,9 @@ static void tell(NSString *title, NSString *detail, NSString *symbol) {
 }
 static void notice(NSString *title) { tell(SGL(title), nil, kFails); }
 
+// What a shortcut asked for does not come any more, because the listener chose something else. That is no failure.
+static void dropsOutcome(void) { sOutcome = sOutcome ?: @{@"said": @""}; }
+
 static NSString *filled(NSString *format, NSString *name) { return [SGL(format) stringByReplacingOccurrencesOfString:@"%@" withString:name]; }
 
 #pragma mark - Sources
@@ -1185,6 +1188,7 @@ void SGDJAccountTurned(void) {
     sGrows = nil;
     newStart();
     sBegins++;   // nor does what was picked or looked up for it play
+    dropsOutcome();
     sPicks++;
     waitsNoMore();
     sTitle = sDetail = nil;
@@ -1204,6 +1208,7 @@ static void otherMusic(SPTPlayerState *state) {
     if (isOurs(state) || SGDJIsAutoplay((id<SGDJQueued>)state.track)) return;
     newStart();
     sBegins++;
+    dropsOutcome();
     waitsNoMore();
     sTitle = sDetail = nil;
     sGrows = nil;
@@ -1374,15 +1379,19 @@ void SGVitrineDJStart(NSString *said) {
 }
 
 void SGVitrineDJShortcut(NSString *ask, NSMutableDictionary *reply) {
-    static NSString *asked;
-    if (![ask isEqualToString:asked]) {
+    static NSMutableArray<NSString *> *asked;   // the last few, the newest last
+    if (![asked containsObject:ask]) {
         if (sDJ && (!SGDJAccount() || !SGPlayer())) return;   // a launch in the background takes a moment for both
-        asked = [ask copy];
+        asked = asked ?: [NSMutableArray array];
+        [asked addObject:[ask copy]];
+        enum { kAskers = 8 };   // each asks for 20 s at most
+        if (asked.count > kAskers) [asked removeObjectAtIndex:0];
         sOutcome = nil;
         NSRange space = [ask rangeOfString:@" "];
         SGVitrineDJStart(space.length ? [ask substringFromIndex:NSMaxRange(space)] : nil);
     }
-    [reply addEntriesFromDictionary:sOutcome ?: @{}];
+    // One that another came after has nothing left to wait for.
+    [reply addEntriesFromDictionary:![ask isEqualToString:asked.lastObject] ? @{@"said": @""} : sOutcome ?: @{}];
 }
 
 #pragma mark - The set that plays
@@ -1807,7 +1816,7 @@ static SGDJNow *nowOf(SPTPlayerState *state) {
     });
 }
 - (void)began:(SGDJSet *)set again:(BOOL)again sets:(NSArray<SGDJSet *> *)sets {
-    sOutcome = @{@"said": @""};
+    if (set.hurries || again) sOutcome = @{@"said": @""};   // not the next set of a session, while a request is looked up
     if (!again) {
         set.began = unixNow();
         if (set.source == sGrows) sGrows = nil;

@@ -404,8 +404,12 @@ NSString *SGDJWritten(NSString *answer, NSString *line, NSDictionary<NSString *,
     unichar mark = 0xE000;   // of no script
     for (NSString *key in places) {
         NSString *pattern = [NSRegularExpression escapedPatternForString:names[key]];
-        // As a whole word, and with the quotation marks around it, which are not said.
-        if (!unspaced) pattern = [NSString stringWithFormat:@"[\"“”„«»‘’']?(?<![\\p{L}\\p{N}])%@(?![\\p{L}\\p{N}])[\"“”«»]?", pattern];
+        if (!unspaced) {
+            // As a whole word ("90s" and "90er" hold the decade), and with the quotation marks around it, which are not said. The apostrophe of
+            // "d'Angèle" is none.
+            pattern = [NSString stringWithFormat:@"(?<![\\p{L}\\p{N}])%@(?!%@)", pattern, [key isEqualToString:@"decade"] ? @"\\p{N}" : @"[\\p{L}\\p{N}]"];
+            pattern = [NSString stringWithFormat:@"(?<![\\p{L}\\p{N}])['‘’]%@['’](?!\\p{L})|(?:«\\s|[\"“”„«»])?%@(?:\\s»|[\"“”«»])?", pattern, pattern];
+        }
         NSRange found = [text rangeOfString:pattern options:NSRegularExpressionSearch | NSCaseInsensitiveSearch];
         if (found.location == NSNotFound) return nil;
         [text replaceCharactersInRange:found withString:[NSString stringWithCharacters:&mark length:1]];

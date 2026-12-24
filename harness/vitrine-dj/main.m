@@ -173,6 +173,12 @@ static void writing(void) {
     CHECK([SGDJWritten(@"Zuerst Blue Lamp von The Paper Kites Club, deine meistgespielten Lieder.", @"Als Erstes {song} von {artist}.", names, @"de") hasPrefix:@"Zuerst {song} von {artist}"], "German nouns have capitals");
     CHECK([SGDJWritten(@"最初は青いランプ、雨の会の曲です。", @"最初は{artist}の{song}です。", @{@"song": @"青いランプ", @"artist": @"雨の会"}, @"ja") isEqualToString:@"最初は{song}、{artist}の曲です。"], "and names in a language without spaces are found");
     CHECK([SGDJWritten(@"Here we go: Hello by Hello.", @"{song} by {artist}.", @{@"song": @"Hello", @"artist": @"Hello"}, @"en") containsString:@"{song}"], "also a song named as its artist");
+    NSDictionary *french = @{@"song": @"La Lampe", @"artist": @"Angèle", @"decade": @"90"};
+    NSString *(^inFrench)(NSString *) = ^(NSString *answer) { return SGDJWritten(answer, @"Voici {song} de {artist}.", french, @"fr"); };
+    CHECK([inFrench(@"On écoute un titre d'Angèle : « La Lampe ».") isEqualToString:@"On écoute un titre d'{artist} : {song}."], "an apostrophe before a name stays, French quotation marks do not");
+    CHECK([inFrench(@"Voici d’abord ‘La Lampe’ d’Angèle.") isEqualToString:@"Voici d’abord {song} d’{artist}."], "nor single ones");
+    CHECK([SGDJWritten(@"Back to the 90s with Blue Lamp by The Paper Kites Club.", @"From the {decade}s: {song} by {artist}.", names, @"en") isEqualToString:@"Back to the {decade}s with {song} by {artist}."]
+        && !SGDJWritten(@"Back to 1990 with Blue Lamp by The Paper Kites Club.", @"From the {decade}s: {song} by {artist}.", names, @"en"), "a decade is found with its ending, and not in a year");
     CHECK([SGDJWritingAsked(@"X", @"French") containsString:@"in French"] && [SGDJWritingAsked(@"X", @"French") hasSuffix:@": X"], "it is asked in the listener's language");
 }
 

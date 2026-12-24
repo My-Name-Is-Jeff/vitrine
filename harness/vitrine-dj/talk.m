@@ -464,6 +464,10 @@ static void checkShow(void) {
     live(5); from = sNow;
     [sShow start:NO]; live(3);
     CHECK(sMade == 2 && heardAt(@"voice", from, NULL) >= 0 && heardAt(@"voice", from, NULL) < 1, "and one that is asked for while the AI is at it plays at once with the ready-made words, after %.1f s", heardAt(@"voice", from, NULL));
+    fresh();
+    [sShow start:NO]; live(10); from = sNow;
+    skips(5, 1.5); live(6);
+    CHECK([heard(from) containsString:@"s2a voice"] || [heard(from) containsString:@"voice s2a"], "nor does a set that begins by itself lose its introduction to an AI (%s)", heard(from).UTF8String);
     sWriter = NO;
 
     fresh(); from = sNow;
