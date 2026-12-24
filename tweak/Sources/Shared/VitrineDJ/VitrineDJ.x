@@ -1585,7 +1585,7 @@ NSArray<UIMenuElement *> *SGVitrineDJMenu(void) {
     UIAction *last = item(@"Stop after this set", @"stop.circle", SGVitrineDJPlays(), ^{ endAfterSet(); });
     last.state = sShow.ends ? UIMenuElementStateOn : UIMenuElementStateOff;
     NSArray<UIAction *> *season = sShow.playing.source.kind == SGDJKindHoliday ? @[item(@"No holiday music", @"xmark.circle", YES, ^{ noHoliday(); })] : @[];
-    // The reason once more, in full: the player's line has room for a short one.
+    // The only place on the screen that says why the set was picked.
     return @[[UIMenu menuWithTitle:SGVitrineDJReason() ?: @"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:[@[
                  item(@"More like this", @"hand.thumbsup", plays && SGDJLeans(sShow.playing.source), ^{ tap(YES); }), item(@"Less like this", @"hand.thumbsdown", plays, ^{ tap(NO); }),
                  item(@"Previous set", @"arrow.uturn.backward", sShow.before != nil, ^{ goBack(); }),
