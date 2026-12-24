@@ -1657,6 +1657,7 @@ else is played.
 | DJ talks | `spotifyglass.vitrineDJ.talks` | how much it says with DJ voice on: 0 every set (the default), 1 now and then, 2 only on requests |
 | DJ's words | `spotifyglass.vitrineDJ.words` | who words the introductions: Ready-made (the default), Apple Intelligence where the iPhone has it, or an AI service with a key. See [Words by an AI](#words-by-an-ai) |
 | Your name | `spotifyglass.vitrineDJ.name` | empty until typed: about half of the greetings then say it. It is sent to nobody, also not to an AI, and is left out of exported settings |
+| Continue when your music ends | `spotifyglass.vitrineDJ.after` | off until switched on: the DJ goes on after an album or playlist, in place of Spotify's Autoplay. See [After the listener's own music](#after-the-listeners-own-music) |
 | Start near the singing | `spotifyglass.vitrineDJ.singing` | off until switched on: a song with a long intro, in a set that nobody asked for by name, starts 6 s before its singing |
 | Holiday music | `spotifyglass.vitrineDJ.holiday` | whether some sets are of Christmas or Halloween music close to the day: 0 automatic (the default), 1 on, 2 off |
 | Not me tonight | in `spotifyglass.vitrineDJ.memory` | off; once on, it ends at 6:00. See [More, less, back, and not me](#more-less-back-and-not-me) |
@@ -1938,6 +1939,16 @@ Special cases:
   - When Spotify is closed on both phones and the session ends on a third device, the songs come back when Spotify is opened on one of the phones.
   - When Spotify takes more than 15 s to add a song that the mod puts back, the mod tries again and the song can come twice.
   - Two phones that put the same songs back at the same time put them in twice.
+
+### After the listener's own music
+
+With **Continue when your music ends** on, the DJ goes on where Spotify's Autoplay would: after the last song of an album, a playlist, Liked Songs or an artist's songs, and after what the listener queued. The set is the radio of the album,
+or of the last song when it was a list, without the songs that were just played. "That was {seed}. Here's more like it." It is a session like any other, so "Stop after this set" ends it.
+
+- **When it knows** (`isLast` in `VitrineDJ.x`): the next song that the player lists is one of Autoplay's. So the DJ comes only where Spotify would have gone on by itself. With Autoplay off in Spotify's settings no such song is listed, and the music stops.
+- **It never cuts off anything.** The set is picked, and its introduction recorded, during the last song. It starts in Autoplay's first moment, with the sound silent for the second that the start takes, or not at all: when the listener skips that song before the set is ready, Autoplay goes on. No banner tells of a set that was not found.
+- **It stays out** while a sleep timer runs (the mod's or Spotify's), in a Jam, while another device plays, when the music is paused, after an episode, after a single song from a search, and while the DJ still looks for something that was asked for. After "Stop after this set" the session has no Autoplay song after it, so it stays over.
+- An ad between the last song and Autoplay's makes it miss its moment.
 
 ### More, less, back, and not me
 

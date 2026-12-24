@@ -2549,5 +2549,10 @@ const char *const SGLanguage_es[] = {
     "The DJ goes on when a song plays again", "El DJ seguirá cuando vuelva a sonar una canción",
     "Press play to try again", "Pulsa reproducir para volver a intentarlo",
     "Back to {name}", "Volver a «{name}»",
+    "That was {seed}. Here's more like it.", "Eso fue {seed}. Aquí tienes más de ese estilo.",
+    "That was {seed}, and these go well with it.", "Eso fue {seed}, y estas canciones le van bien.",
+    "You just heard {seed}. Let's stay with that sound.", "Acabas de escuchar {seed}. Sigamos con ese sonido.",
+    "Continue when your music ends", "Continuar cuando termine tu música",
+    "When an album or playlist is over, the DJ plays songs like it in place of Spotify's Autoplay. It stays out if Autoplay is off in Spotify, in a Jam and while a sleep timer runs.", "Cuando termina un álbum o una playlist, el DJ pone canciones parecidas en lugar del Autoplay de Spotify. No entra si Autoplay está desactivado en Spotify, en una Jam ni mientras hay un temporizador de sueño activo.",
     0,
 };

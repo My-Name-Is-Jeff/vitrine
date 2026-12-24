@@ -2549,5 +2549,10 @@ const char *const SGLanguage_nl[] = {
     "The DJ goes on when a song plays again", "De DJ gaat verder als er weer een nummer speelt",
     "Press play to try again", "Druk op afspelen om het opnieuw te proberen",
     "Back to {name}", "Terug naar ‘{name}’",
+    "That was {seed}. Here's more like it.", "Dat was {seed}. Hier is meer in die stijl.",
+    "That was {seed}, and these go well with it.", "Dat was {seed}, en deze passen er goed bij.",
+    "You just heard {seed}. Let's stay with that sound.", "Je hoorde net {seed}. We blijven bij dat geluid.",
+    "Continue when your music ends", "Doorgaan als je muziek afloopt",
+    "When an album or playlist is over, the DJ plays songs like it in place of Spotify's Autoplay. It stays out if Autoplay is off in Spotify, in a Jam and while a sleep timer runs.", "Als een album of playlist is afgelopen, speelt de DJ vergelijkbare nummers in plaats van Autoplay van Spotify. Hij doet dat niet als Autoplay in Spotify uit staat, in een Jam of zolang een slaaptimer loopt.",
     0,
 };

@@ -2549,5 +2549,10 @@ const char *const SGLanguage_zh_Hans[] = {
     "The DJ goes on when a song plays again", "有歌曲重新播放时，DJ 会继续",
     "Press play to try again", "按播放键重试",
     "Back to {name}", "返回“{name}”",
+    "That was {seed}. Here's more like it.", "刚才是{seed}。再来一些类似的。",
+    "That was {seed}, and these go well with it.", "刚才是{seed}，这些歌和它很搭。",
+    "You just heard {seed}. Let's stay with that sound.", "你刚听完{seed}。我们继续这种感觉。",
+    "Continue when your music ends", "音乐结束后继续播放",
+    "When an album or playlist is over, the DJ plays songs like it in place of Spotify's Autoplay. It stays out if Autoplay is off in Spotify, in a Jam and while a sleep timer runs.", "专辑或歌单播完后，DJ 会代替 Spotify 的自动播放，播放类似的歌曲。如果 Spotify 的自动播放已关闭、正在 Jam 中或睡眠定时器正在运行，DJ 不会播放。",
     0,
 };
