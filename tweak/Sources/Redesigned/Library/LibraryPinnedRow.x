@@ -5,7 +5,7 @@
 // or a list past that. The flag is forced, and the section's layout (section 0 of YourLibraryCompositionalLayout while
 // anything is pinned; the list's own sections take the safe area as their inset reference and it does not) is replaced
 // by one that scrolls sideways. With nothing pinned Spotify makes no such section, so there is no gap,
-// and on 9.2.10 none either while Pins section is off in the sheet Library layout, as it is until someone switches it on.
+// and none either while the listener has Pins section off in Spotify's sheet Library layout.
 //
 // The cells stay Spotify's, so a tap, a hold, a drag (Shared/PinOrder) and the sort order are the list's.
 // What a cell holds differs: on 9.1.90 a compact tile (id=Shortcut.Card.Home), a small cover beside its name, on 9.2.10
@@ -97,6 +97,7 @@ static BOOL isPlayingColor(UIColor *color) {
 @implementation SGRPinnedCard {
     UIView *_holder;
     UIImageView *_cover;
+    UIImageView *_icon;   // Spotify's own for an item without a picture, a folder for one
     UILabel *_title;
     __weak UIView *_tile;
     __weak UIImageView *_source;   // the item's own cover
@@ -117,6 +118,8 @@ static BOOL isPlayingColor(UIColor *color) {
     _cover.contentMode = UIViewContentModeScaleAspectFill;
     _cover.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     [_holder addSubview:_cover];
+    _icon = [UIImageView new];
+    [_holder addSubview:_icon];
     _title = [UILabel new];
     _title.numberOfLines = 2;
     [self addSubview:_holder];
@@ -170,12 +173,26 @@ static BOOL isPlayingColor(UIColor *color) {
     [self setNeedsLayout];
 }
 
+// Drawn in this pass and not in readTile, which can run before Spotify has given the item its icon.
+- (void)showIcon {
+    static char kIconKey;
+    UIView *artwork = _source.superview;
+    UIView *icon = _source.image || !artwork ? nil : SGFindRemembered(artwork, &kIconKey, ^BOOL(UIView *view) { return SGClassEndsWith(view.class, @"SPTEncoreIconView"); });
+    CGSize size = icon.bounds.size;
+    _icon.hidden = size.width < 1 || size.height < 1;
+    if (_icon.hidden) return;
+    _icon.image = [[[UIGraphicsImageRenderer alloc] initWithSize:size] imageWithActions:^(UIGraphicsImageRendererContext *context) { [icon.layer renderInContext:context.CGContext]; }];
+    _icon.bounds = (CGRect){CGPointZero, size};
+    _icon.center = CGPointMake(CGRectGetMidX(_holder.bounds), CGRectGetMidY(_holder.bounds));
+}
+
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGFloat side = self.bounds.size.width;
     _holder.frame = CGRectMake(0, 0, side, side);
     // An app look may have made a circle of any cover (Theme/LookPages.x).
     if (_round || _holder.layer.cornerRadius < side / 2 - 0.5) _holder.layer.cornerRadius = _round ? side / 2 : SGRRadiusCover;
+    [self showIcon];
     CGSize text = [_title sizeThatFits:CGSizeMake(side, CGFLOAT_MAX)];
     _title.frame = CGRectMake(0, side + kTextGap, side, MIN(text.height, MAX(0, self.bounds.size.height - side - kTextGap)));
 }
@@ -244,13 +261,25 @@ static void readAgain(UIView *view) {
 }
 %end
 
-// Spotify's button for its other layouts, shown past four pins: a grid and a list that this row has no room for.
+// The button in the pins' heading. On 9.1.90, past four pins, it changes to a grid or a list that this row has no room
+// for, and goes; the list has its own beside its sort order. On 9.2.10 it opens the sheet Library layout, and the list's
+// is hidden as long as there are pins: it stays, being the only way there.
+static void dressHeadings(UIView *list) {
+    static char kToggleKey, kListToggleKey;
+    UIView *toggle = nil, *listToggle = nil;
+    for (UIView *view in list.subviews) {
+        // A hidden one is kept for reuse.
+        if (view.hidden || !SGClassEndsWith(view.class, @"YourLibraryCollectionReusableViewSupplementaryElementContainer")) continue;
+        toggle = toggle ?: SGRFindByIdentifier(view, @"YourLibraryPinnedGrid.layoutToggle", &kToggleKey);
+        listToggle = listToggle ?: SGRFindByIdentifier(view, @"YourLibraryContent.gridToggle", &kListToggleKey);
+    }
+    if (toggle && listToggle) hide(toggle, !listToggle.hidden);
+}
+
 %hook _TtC21YourLibrary_CommonKit62YourLibraryCollectionReusableViewSupplementaryElementContainer
 - (void)layoutSubviews {
     %orig;
-    static char kToggleKey;
-    UIView *toggle = SGRFindByIdentifier((UIView *)self, @"YourLibraryPinnedGrid.layoutToggle", &kToggleKey);
-    if (toggle) SGRSuppress(toggle);
+    dressHeadings(((UIView *)self).superview);
 }
 %end
 
@@ -261,6 +290,16 @@ static void readAgain(UIView *view) {
         if (section > 0 || !isPins(made)) return made;
         return rowOf(made, environment);
     }, configuration);
+}
+%end
+
+// Spotify's own switch for the section, Pins section in the sheet Library layout, is kept for each login. With nothing
+// stored 9.1.90 reads it as on and 9.2.10 as off. Here it is on for both, and nothing is written: the listener's own
+// choice comes first, the sheet shows what is in effect, and with the row off Spotify's answer is back.
+%hook NSUserDefaults
+- (id)objectForKey:(NSString *)key {
+    id stored = %orig;
+    return !stored && [key hasSuffix:@"-yourlibrary.pinsSectionEnabled"] ? @YES : stored;
 }
 %end
 
