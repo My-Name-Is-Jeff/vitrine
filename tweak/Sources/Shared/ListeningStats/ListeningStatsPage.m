@@ -201,6 +201,8 @@ UIViewController *SGListeningStatsPage(void) {
     record.changed = ^(BOOL on) {
         int64_t now = (int64_t)time(NULL);
         [SGListeningLog() withOthers:^BOOL(SGOtherPlays *kept) { [kept recording:on at:now]; return YES; } then:nil];
+        // The song that plays is this phone's from now on.
+        if (on) SGListeningForgetPlay();
     };
     SGModRow *others = SGOptionRow(@"Plays from other devices", @"From Spotify's list of your recent plays. Listening times are estimates, and only songs heard to the end have one.", SGKeyOtherPlays);
     others.waitsOn = SGKeyListeningStats;

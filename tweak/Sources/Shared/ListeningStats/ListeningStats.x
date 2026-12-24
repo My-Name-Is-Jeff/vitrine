@@ -50,6 +50,7 @@ static NSString *stringIn(id value) {
     SGPlay *_play;
     double _duration, _listened, _speed;
     CFAbsoluteTime _since;   // when it started playing, 0 while it is not
+    BOOL _here;              // it sounded with no other device playing
 }
 
 // Songs and local files; not ads, episodes or the silence between.
@@ -79,12 +80,12 @@ static BOOL isMusic(NSString *uri) {
 }
 
 // Another song takes over now, or Spotify exits. Spotify's list will have this song at this moment. A play that ended now
-// is known by its end; for one that did not count here, or was paused last, the moment is kept. Not for a song that played
-// on another device: that one is the list's to tell of, however little of it was seen here.
+// is known by its end; for one that did not count here, or was paused last, the moment is kept. Not for a song that only
+// played on another device: that one is the list's to tell of, however little of it was seen here.
 - (void)finish {
     int64_t now = (int64_t)time(NULL);
     BOOL counts = _play && _play.title.length && _play.artist.length && SGPlayCounts(_listened, _duration) && SGEnabled(SGKeyListeningStats);
-    if (_play && SGListeningCountsOthers() && (!counts || now > _play.end + 1) && !SGPlaysElsewhere()) {
+    if (_play && SGListeningCountsOthers() && (!counts || now > _play.end + 1) && _here) {
         [SGListeningLog() withOthers:^BOOL(SGOtherPlays *others) {
             [others leftAt:now];
             return NO;
@@ -105,6 +106,7 @@ static BOOL sounds(SPTPlayerState *state) {
 }
 
 - (void)start:(SPTPlayerState *)state at:(CFAbsoluteTime)now {
+    if (!SGPlaysElsewhere()) _here = YES;
     _since = now;
     _speed = state.playbackSpeed;
 }
@@ -133,6 +135,7 @@ static BOOL sounds(SPTPlayerState *state) {
             _play = [SGPlay new];
             _play.uri = uri;
             _duration = _listened = 0;
+            _here = NO;
         }
     }
     if (!_play) return;

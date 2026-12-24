@@ -153,6 +153,12 @@ static void checkRules(void) {
     [others recording:NO at:101100];
     [others forget];
     CHECK([namesOf([others playsBeside:@[]]) isEqualToString:@"ABE"], "nothing counts from while Record plays was off");
+    others = [[SGOtherPlays alloc] initWithPath:path()];
+    [others eraseAt:0];
+    [others recording:NO at:100500];
+    [others recording:YES at:100900];
+    [others take:@[listed(100800, @"D"), listed(101100, @"E")]];
+    CHECK([others.unnamed isEqualToArray:@[track(@"E")]], "nor is a name asked for from then");
 }
 
 static void checkLog(void) {

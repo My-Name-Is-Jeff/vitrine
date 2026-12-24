@@ -174,7 +174,7 @@ static BOOL anyBetween(NSArray<NSNumber *> *times, int64_t from, int64_t to) {
     NSMutableOrderedSet<NSString *> *uris = [NSMutableOrderedSet orderedSet];
     [_listed enumerateObjectsUsingBlock:^(SGListedPlay *play, NSUInteger i, BOOL *stop) {
         int64_t gap = [self gapAt:i];
-        if (isSong(play.uri) && !self->_songs[play.uri] && (gap < 0 || gap * 1000 >= SGPlayMinimumMs)) [uris addObject:play.uri];
+        if (isSong(play.uri) && !self->_songs[play.uri] && (gap < 0 || gap * 1000 >= SGPlayMinimumMs) && ![self wasOffAt:play.at]) [uris addObject:play.uri];
     }];
     return uris.array;
 }

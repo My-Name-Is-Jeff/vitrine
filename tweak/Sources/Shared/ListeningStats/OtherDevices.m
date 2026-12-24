@@ -17,6 +17,11 @@ BOOL SGListeningCountsOthers(void) {
     return SGHidden(SGKeyOtherPlays);
 }
 
+// A request never reached Spotify, so the next time the page opens may ask.
+static void mayAskAgain(void) {
+    SGPrefsWriteUnmemoized(^{ [NSUserDefaults.standardUserDefaults removeObjectForKey:kAsked]; });
+}
+
 // One request after the other, until every song has its name or one fails; the next ask goes on from there.
 static void nameSongs(NSArray<NSString *> *uris, dispatch_block_t changed) {
     if (!uris.count || !SGListeningCountsOthers()) return;
@@ -27,7 +32,10 @@ static void nameSongs(NSArray<NSString *> *uris, dispatch_block_t changed) {
         dispatch_async(dispatch_get_main_queue(), ^{
             if (songs.count < now.count) SGLog(@"stats: other devices, %lu of %lu songs named, status %ld", (unsigned long)songs.count, (unsigned long)now.count, (long)status);
             // Songs Spotify no longer has get no name, and must not stop those after them.
-            if (!songs) return;
+            if (!songs) {
+                if (!status) mayAskAgain();
+                return;
+            }
             __block NSSet<NSString *> *wanted;
             [SGListeningLog() withOthers:^BOOL(SGOtherPlays *others) {
                 [others name:songs];
@@ -52,8 +60,7 @@ void SGListeningAskOthers(dispatch_block_t changed) {
     SGSpotifyList(@"recents/page", ^(NSData *reply, NSInteger status) {
         NSArray<SGListedPlay *> *listed = SGListedPlaysIn(reply);
         if (!listed) {
-            // Never reached Spotify, so the next time the page opens may ask.
-            if (!status) SGPrefsWriteUnmemoized(^{ [store removeObjectForKey:kAsked]; });
+            if (!status) mayAskAgain();
             SGLog(@"stats: other devices, no list in %lu bytes, status %ld", (unsigned long)reply.length, (long)status);
             return;
         }

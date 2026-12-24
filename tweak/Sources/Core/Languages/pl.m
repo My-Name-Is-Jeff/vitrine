@@ -1708,7 +1708,7 @@ const char *const SGLanguage_pl[] = {
     "Translation under the line", "Tłumaczenie pod wersem",
     "A line with a translation shows it dimmed under it, in the next line's place", "Wers z tłumaczeniem pokazuje je przygaszone pod spodem, w miejscu następnego wersu",
     "Export listening history", "Eksportuj historię słuchania",
-    "Every play recorded or imported here, as a Streaming_History_Audio file that this page imports again", "Wszystkie odtworzenia zapisane lub zaimportowane tutaj jako plik Streaming_History_Audio, który można zaimportować na tej stronie",
+    "Every play recorded or imported here, as a Streaming_History_Audio file that this page imports again", "Wszystkie zapisane lub zaimportowane tutaj odtworzenia w pliku Streaming_History_Audio, który można zaimportować na tej stronie",
     "Exporting…", "Eksportowanie…",
     "Nothing to export", "Nie ma czego eksportować",
     "Ranking over time", "Ranking w czasie",
