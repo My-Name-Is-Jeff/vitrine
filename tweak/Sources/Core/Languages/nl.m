@@ -2553,6 +2553,6 @@ const char *const SGLanguage_nl[] = {
     "That was {seed}, and these go well with it.", "Dat was {seed}, en deze passen er goed bij.",
     "You just heard {seed}. Let's stay with that sound.", "Je hoorde net {seed}. We blijven bij dat geluid.",
     "Continue when your music ends", "Doorgaan als je muziek afloopt",
-    "When an album or playlist is over, the DJ plays songs like it in place of Spotify's Autoplay. It stays out if Autoplay is off in Spotify, in a Jam and while a sleep timer runs.", "Als een album of playlist is afgelopen, speelt de DJ vergelijkbare nummers in plaats van Autoplay van Spotify. Hij doet dat niet als Autoplay in Spotify uit staat, in een Jam of zolang een slaaptimer loopt.",
+    "When an album or playlist is over, the DJ plays songs like it in place of Spotify's Autoplay. It stays out if Autoplay is off in Spotify, in a Jam, while a sleep timer runs and with Crossfade on.", "Als een album of playlist is afgelopen, speelt de DJ vergelijkbare nummers in plaats van Autoplay van Spotify. Hij doet dat niet als Autoplay in Spotify uit staat, in een Jam, zolang een slaaptimer loopt of als Crossfade aan staat.",
     0,
 };

@@ -981,9 +981,16 @@ static void checkAfter(void) {
     CHECK(!sLed.count && [heard(from) isEqualToString:@"silence voice s1a"], "nobody called the DJ, so it greets nobody");
 
     fresh(); sLeads = YES; [sShow prepare]; live(0.2); [sShow start:NO]; live(12);
-    CHECK(sLed.count == 1 && sPlayed == 1 && sMade == 1 && [sSong isEqualToString:@"s1a"], "a listener who starts the DJ meanwhile gets a set of their own, and is greeted");
+    CHECK([sLed isEqual:@[@(SGDJLeadGreeting)]] && sPlayed == 1 && [sSong isEqualToString:@"s1a"], "a listener who starts the DJ meanwhile gets a set of their own, and is greeted");
     fresh(); [sShow prepare]; live(20); [sShow start:NO]; live(12);
     CHECK(sPlayed == 1 && [sSong isEqualToString:@"s2a"] && sUnpicked == 1, "also when the one for after the song was ready");
+
+    fresh(); sPlayTakes = 2.8; [sShow prepare]; live(20); from = sNow; ends(); live(9);
+    CHECK([heard(from) isEqualToString:@"silence voice s1a"], "a start that takes 2.8 s lets nothing of autoplay through (%s)", heard(from).UTF8String);
+    fresh(); sRecords = 60; [sShow prepare]; live(20); takes = ends(); live(10);
+    CHECK(!takes && !sPlayed && [sSong isEqualToString:@"auto"], "without its introduction the set is not ready");
+    fresh(); sLeads = YES; sPlayTakes = 2; [sShow prepare]; live(20); ends(); live(0.5); from = sNow; [sShow start:NO]; live(12);
+    CHECK(sLed.count == 1 && spokenSince(from) > 5.5, "a listener who starts the DJ just then hears the whole greeting (%.1f s)", spokenSince(from));
 
     fresh(); sPicks = 5; [sShow prepare]; live(2); from = sNow; takes = ends(); live(20);
     CHECK(!takes && !sPlayed && sUnpicked == 1 && [heard(from) isEqualToString:@"auto"], "a set that is not ready in time never cuts off what plays");
@@ -994,7 +1001,7 @@ static void checkAfter(void) {
     fresh(); [sShow prepare]; live(20); sSettings = @"other"; takes = ends(); live(10);
     CHECK(!takes && !sPlayed, "nor does a set play that does not fit any more");
     fresh(); [sShow prepare]; live(20); sPlayFails = YES; from = sNow; takes = ends(); live(10);
-    CHECK(takes && !sPlayed && !sNothing && !sShow.starts && [sSong isEqualToString:@"auto"] && sOut > kSong * 0.99f, "a start that comes to nothing leaves autoplay playing, and loud");
+    CHECK(takes && !sPlayed && sUnpicked == 1 && !sNothing && !sShow.starts && [sSong isEqualToString:@"auto"] && sOut > kSong * 0.99f, "a start that comes to nothing leaves autoplay playing, and loud");
     fresh(); CHECK(!ends() && !sPlayed, "and without -prepare nothing is taken over");
     fresh(); [sShow start:NO]; live(20); [sShow end:YES]; live(2); skips(4, 12); skip(); live(5);
     int played = sPlayed;

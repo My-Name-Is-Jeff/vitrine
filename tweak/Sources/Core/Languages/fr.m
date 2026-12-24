@@ -2553,6 +2553,6 @@ const char *const SGLanguage_fr[] = {
     "That was {seed}, and these go well with it.", "C'était {seed}, et ces titres vont bien avec.",
     "You just heard {seed}. Let's stay with that sound.", "Tu viens d'écouter {seed}. Restons dans ce style.",
     "Continue when your music ends", "Continuer quand ta musique se termine",
-    "When an album or playlist is over, the DJ plays songs like it in place of Spotify's Autoplay. It stays out if Autoplay is off in Spotify, in a Jam and while a sleep timer runs.", "À la fin d'un album ou d'une playlist, le DJ joue des titres similaires à la place de la lecture automatique de Spotify. Il n'intervient pas si la lecture automatique est désactivée dans Spotify, dans un Jam ou quand un minuteur est en cours.",
+    "When an album or playlist is over, the DJ plays songs like it in place of Spotify's Autoplay. It stays out if Autoplay is off in Spotify, in a Jam, while a sleep timer runs and with Crossfade on.", "À la fin d'un album ou d'une playlist, le DJ joue des titres similaires à la place de la lecture automatique de Spotify. Il n'intervient pas si la lecture automatique est désactivée dans Spotify, dans un Jam, quand un minuteur de sommeil est en cours ou si Fondu enchaîné est activé.",
     0,
 };

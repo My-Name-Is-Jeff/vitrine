@@ -2553,6 +2553,6 @@ const char *const SGLanguage_vi[] = {
     "That was {seed}, and these go well with it.", "Vừa rồi là {seed}, và những bài này rất hợp.",
     "You just heard {seed}. Let's stay with that sound.", "Bạn vừa nghe {seed}. Mình tiếp tục với chất nhạc đó nhé.",
     "Continue when your music ends", "Tiếp tục khi nhạc của bạn kết thúc",
-    "When an album or playlist is over, the DJ plays songs like it in place of Spotify's Autoplay. It stays out if Autoplay is off in Spotify, in a Jam and while a sleep timer runs.", "Khi một album hoặc playlist kết thúc, DJ phát các bài tương tự thay cho Tự động phát của Spotify. DJ không phát nếu Tự động phát đang tắt trong Spotify, khi đang ở trong Jam hoặc khi hẹn giờ ngủ đang chạy.",
+    "When an album or playlist is over, the DJ plays songs like it in place of Spotify's Autoplay. It stays out if Autoplay is off in Spotify, in a Jam, while a sleep timer runs and with Crossfade on.", "Khi một album hoặc playlist kết thúc, DJ phát các bài tương tự thay cho Tự động phát của Spotify. DJ không phát nếu Tự động phát đang tắt trong Spotify, khi đang ở trong Jam, khi hẹn giờ ngủ đang chạy hoặc khi bật Crossfade.",
     0,
 };

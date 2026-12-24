@@ -127,6 +127,9 @@ static SGDJSource *sGrows;                            // the radio of a song tha
 static NSString *sEnding;                             // the last song of the listener's album or playlist, which the DJ is ready to go on after
 static NSSet<NSString *> *sEnded;                     // the songs of it that were played
 static BOOL sTakes;                                   // the DJ takes over from Spotify's autoplay, and the player was not told yet
+static NSString *sTakesFrom;                          // which song of autoplay's, and since when
+static double sTakesSince;
+static const double kTakesWithin = 3;                 // the song is silent for a little longer (kHush in SGDJShow.m), and is not cut off once it is heard
 
 static __weak SPTEsperantoCosmosTransport *sTransport;   // the one that Spotify's own calls about playlists take. Any thread.
 
@@ -995,15 +998,18 @@ static void begin(NSArray<NSString *> *songs, void (^done)(BOOL starts)) {
     [SGDJQueueKeeper() start:songs.count play:^(NSString *address) {
         if (number != sBegins) { done(NO); return; }   // another one was asked for since, or other music
         // Nobody asked for this one: the listener can have paused meanwhile.
-        if (takes && !takesOver(SGPlayerState())) {
-            SGLog(@"vitrine dj: does not take over after all");
+        if (takes && !(takesOver(SGPlayerState()) && [SGURIString(SGPlayerState().track.URI) isEqualToString:sTakesFrom] && CFAbsoluteTimeGetCurrent() - sTakesSince < kTakesWithin)) {
+            SGLog(@"vitrine dj: does not take over after all, %.1f s after autoplay began", CFAbsoluteTimeGetCurrent() - sTakesSince);
+            sGrows = nil;
+            sTitle = sDetail = nil;
             done(NO);
             return;
         }
         id<SGVitrineDJPlayer> player = SGPlayer();
         if (!address || !player) {
             SGLog(@"vitrine dj: does not start, %s", SGDJAccount() ? "the queue could not be read" : "Spotify has not said which account is signed in");
-            if (!takes) notice(@"Spotify did not answer");
+            if (takes) sGrows = nil;
+            else notice(@"Spotify did not answer");
             sTitle = sDetail = nil;
             done(NO);
             return;
@@ -1023,7 +1029,7 @@ static void begin(NSArray<NSString *> *songs, void (^done)(BOOL starts)) {
         sPlaying = nil;   // the song a new set cuts off was not skipped
         sSkips = 0;
         // Not when nothing of the kind asked for was left, and the set is another kind's.
-        if (sTitle && (sRequest || sKind || sWithout)) tell(sTitle, sDetail, kPlays);
+        if (sTitle && (takes || sRequest || sKind || sWithout)) tell(sTitle, sDetail, kPlays);
         else waitsNoMore();
         sTitle = sDetail = nil;
         [player playContext:context options:options];
@@ -1369,9 +1375,10 @@ static BOOL isList(NSString *context) {
 // Whether the DJ can come in by itself now: it is switched on, and no sleep timer, no Jam and no other device is.
 static BOOL comesIn(SPTPlayerState *state) {
     return SGHidden(SGKeyVitrineDJAfter) && state.isPlaying && !state.isPaused && !inJam(state) && !SGPlaysElsewhere()
-        && SGSleepTimerCurrentMode() == SGSleepTimerOff && !state.sleepTimer.type;
+        && SGSleepTimerCurrentMode() == SGSleepTimerOff && !([state respondsToSelector:@selector(sleepTimer)] && state.sleepTimer.type)
+        && !SGSpotifyPreferences().audioCrossfade;   // the end of the last song still plays under autoplay's
 }
-static BOOL takesOver(SPTPlayerState *state) { return comesIn(state) && SGDJIsAutoplay((id<SGDJQueued>)state.track); }
+static BOOL takesOver(SPTPlayerState *state) { return !sWaiting && !sWaits && comesIn(state) && SGDJIsAutoplay((id<SGDJQueued>)state.track); }
 
 // Whether Spotify's autoplay comes after the song that plays: nothing of the album or the listener's queue is left, and Autoplay is on in
 // Spotify's settings. With it off Spotify names no such song, and the music stops as the listener wants.
@@ -1413,11 +1420,18 @@ static void takeOver(SPTPlayerState *state) {
     NSString *name = sGrows.seedName;
     BOOL ready = sShow.next.source && sShow.next.source == sGrows;
     sTakes = ready && takesOver(state);
+    sTakesFrom = song;
+    sTakesSince = CFAbsoluteTimeGetCurrent();
+    // A banner says so once it plays, and not later, when the app comes to the front.
+    if (sTakes && name && UIApplication.sharedApplication.applicationState == UIApplicationStateActive) {
+        sTitle = filled(@"Playing songs like %@", name);
+        sDetail = SGDJName;
+    }
     if (sTakes && [sShow takeOver]) {
         SGLog(@"vitrine dj: the listener's music is over, and the DJ goes on");
-        if (name && UIApplication.sharedApplication.applicationState == UIApplicationStateActive) tell(filled(@"Playing songs like %@", name), SGDJName, kPlays);
         return;
     }
+    if (sTakes) sTitle = sDetail = nil;
     sTakes = NO;
     SGLog(@"vitrine dj: does not go on after the last song, %s", ready ? "something else plays or a timer runs" : "no set was ready");
     if (sGrows.cause == SGDJCauseEnded) sGrows = nil;
@@ -2289,7 +2303,7 @@ SGModSection *SGVitrineDJSettingsSection(void) {
     SGModRow *singing = SGOptionRow(@"Start near the singing", @"In the DJ's own sets, a song with a long intro starts a few seconds before the singing. Not with Crossfade on.", SGKeyVitrineDJSinging);
     singing.changed = ^(BOOL on) { [sShow look]; };   // the set that is ready is picked again (stands:)
     singing.appliesAtOnce = voice.appliesAtOnce = YES;
-    SGModRow *after = SGOptionRow(@"Continue when your music ends", @"When an album or playlist is over, the DJ plays songs like it in place of Spotify's Autoplay. It stays out if Autoplay is off in Spotify, in a Jam and while a sleep timer runs.", SGKeyVitrineDJAfter);
+    SGModRow *after = SGOptionRow(@"Continue when your music ends", @"When an album or playlist is over, the DJ plays songs like it in place of Spotify's Autoplay. It stays out if Autoplay is off in Spotify, in a Jam, while a sleep timer runs and with Crossfade on.", SGKeyVitrineDJAfter);
     after.appliesAtOnce = YES;
     start.waitsOn = after.waitsOn = singing.waitsOn = holiday.waitsOn = requests.waitsOn = voice.waitsOn = night.waitsOn = SGKeyVitrineDJ;
     SGModRow *on = SGNeedsRestart(SGOptionRow(SGDJName, @"A DJ made on your phone, in place of Spotify's", SGKeyVitrineDJ));

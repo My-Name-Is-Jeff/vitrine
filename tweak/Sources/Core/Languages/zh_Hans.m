@@ -2553,6 +2553,6 @@ const char *const SGLanguage_zh_Hans[] = {
     "That was {seed}, and these go well with it.", "刚才是{seed}，这些歌和它很搭。",
     "You just heard {seed}. Let's stay with that sound.", "你刚听完{seed}。我们继续这种感觉。",
     "Continue when your music ends", "音乐结束后继续播放",
-    "When an album or playlist is over, the DJ plays songs like it in place of Spotify's Autoplay. It stays out if Autoplay is off in Spotify, in a Jam and while a sleep timer runs.", "专辑或歌单播完后，DJ 会代替 Spotify 的自动播放，播放类似的歌曲。如果 Spotify 的自动播放已关闭、正在 Jam 中或睡眠定时器正在运行，DJ 不会播放。",
+    "When an album or playlist is over, the DJ plays songs like it in place of Spotify's Autoplay. It stays out if Autoplay is off in Spotify, in a Jam, while a sleep timer runs and with Crossfade on.", "专辑或歌单播完后，DJ 会代替 Spotify 的自动播放，播放类似的歌曲。如果 Spotify 的自动播放已关闭、正在 Jam 中、睡眠定时器正在运行或淡入淡出已打开，DJ 不会播放。",
     0,
 };
