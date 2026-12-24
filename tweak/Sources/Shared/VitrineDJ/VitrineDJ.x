@@ -117,6 +117,7 @@ static SPTPlayerState *sOn;                           // and of whatever plays
 static NSInteger sAlone;                              // songs that ended by themselves since the listener last touched anything
 static SGPlace *sBack;                                // what the DJ cut off, nil when nothing can go back to it
 static NSString *sBackTo;                             // the album or playlist, nil when its name is not known
+static __weak SPTPlayerState *sLeft;                  // the player's last report for the account before
 static double sBackUntil;                             // when it is offered no longer, in Unix seconds
 static const double kBackFor = 5 * 60;                // the DJ can start by accident, by a hold on a tab or the mini player
 static SGDJSource *sGrows;                            // the radio of a song that the listener showed they want more of: the next set, until it plays
@@ -966,7 +967,9 @@ static NSUInteger sBegins;
 // Not a session of the DJ's: more sets in the first minutes leave the way back as it is.
 static void keepPlace(SPTPlayerState *state) {
     if (isOurs(state)) return;
-    sBack = [SGPlace placeIn:state];
+    // Not a Jam's, where others choose, nor what the account before played: the player keeps its last report.
+    NSString *jam = state.options.modes[@"jam"];
+    sBack = (jam && ![jam isEqualToString:@"off"]) || (state && state == sLeft) ? nil : [SGPlace placeIn:state];
     sBackUntil = unixNow() + kBackFor;
     NSString *name = [state.contextMetadata isKindOfClass:NSDictionary.class] ? state.contextMetadata[@"context_description"] : nil;
     // A song of another album can play in an album, and would name that one.
@@ -1295,6 +1298,7 @@ void SGDJAccountTurned(void) {
     sSources = nil;   // its mixes, Liked Songs and artists
     sOn = nil;
     sBack = nil;
+    sLeft = SGPlayerState();
     sAlone = 0;
     sGrows = nil;
     newStart();
@@ -1311,20 +1315,25 @@ void SGDJAccountTurned(void) {
     [sShow leave];
 }
 
-// Other music than the DJ's started. What is still looked up or loaded would cut it off, so that is dropped. Spotify's autoplay, which
-// starts by itself when an album has ended, is nobody's choice: the DJ still comes.
-static void otherMusic(SPTPlayerState *state) {
-    if (!state.isPlaying || state.isPaused || [SGURIString(state.contextURI) ?: @"" isEqualToString:sContext]) return;
-    sContext = SGURIString(state.contextURI) ?: @"";
-    if (isOurs(state) || SGDJIsAutoplay((id<SGDJQueued>)state.track)) return;
+// The listener chose other music. What is still looked up or loaded for the DJ would cut it off, so that is dropped.
+static void dropsStart(void) {
     newStart();
     sBegins++;
     dropsOutcome();
     waitsNoMore();
     sTitle = sDetail = nil;
+    [sShow drop];
+}
+
+// Other music than the DJ's started. Spotify's autoplay, which starts by itself when an album has ended, is nobody's
+// choice: the DJ still comes.
+static void otherMusic(SPTPlayerState *state) {
+    if (!state.isPlaying || state.isPaused || [SGURIString(state.contextURI) ?: @"" isEqualToString:sContext]) return;
+    sContext = SGURIString(state.contextURI) ?: @"";
+    if (isOurs(state) || SGDJIsAutoplay((id<SGDJQueued>)state.track)) return;
+    dropsStart();
     sGrows = nil;
     sBack = nil;
-    [sShow drop];
 }
 
 // A long request would cover the player's two header buttons for as long as it is looked up.
@@ -1541,7 +1550,8 @@ static NSArray<UIAction *> *waysBack(UIAction *previous) {
     NSString *title = sBackTo ? SGDJFilled(SGL(@"Back to {name}"), @{@"name": sBackTo}) : SGPlaceTitle(place);
     UIAction *back = [UIAction actionWithTitle:title image:[UIImage systemImageNamed:@"arrow.uturn.backward"] identifier:nil handler:^(UIAction *action) {
         SGLog(@"vitrine dj: back to what it cut off");
-        SGGoToPlace(place);   // the DJ ends as with any other music (otherMusic)
+        dropsStart();   // not only when it plays (otherMusic), which can take a while
+        SGGoToPlace(place);
     }];
     back.subtitle = SGPlaceLine(place);
     return sShow.before ? @[back, previous] : @[back];
