@@ -200,8 +200,8 @@ static void learn(BOOL heard, double weight, NSArray<SGDJScore *> *scores) {
     for (NSString *subject in [_scores.allKeys arrayByAddingObjectsFromArray:_told.allKeys ?: @[]])
         if (!isArtist(subject) && !isKind(subject)) weights[subject] = @(2 * [self scoreFor:subject at:now]);
     double best = -INFINITY;
-    for (NSInteger kind = 0; kind < SGDJKinds; kind++) if (kind != SGDJKindHoliday) best = MAX(best, [self scoreFor:SGDJKindSubject(kind) at:now]);
-    // Holiday music says nothing about the others, which play all year.
+    for (NSInteger kind = 0; kind < SGDJKindHoliday; kind++) best = MAX(best, [self scoreFor:SGDJKindSubject(kind) at:now]);
+    // What comes for a few weeks says nothing about the kinds that play all year.
     // A kind that is skipped a lot still comes, or nothing could change the DJ's mind. New music comes at least half as often as it would.
     for (NSInteger kind = 0; kind < SGDJKinds; kind++) {
         NSString *subject = SGDJKindSubject(kind);

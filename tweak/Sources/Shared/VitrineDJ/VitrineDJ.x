@@ -39,7 +39,7 @@
 static NSString *const kDaylist = @"spotify:playlist:37i9dQZF1EP6YuccBxUcC1";
 static NSString *const kSearch = @"spotify:search:";
 #define kRequest SGDJRequested
-enum { kRecent = 300, kMostPlayed = 50, kGiveUpAfter = 3, kAISongs = 15, kMatchedOfList = 50, kCrossfade = 15, kTrackName = 2, kTrackArtist = 4, kTrackDuration = 7, kArtistID = 1, kArtistName = 2 };
+enum { kRecent = 300, kMostPlayed = 50, kGiveUpAfter = 3, kAISongs = 15, kMatchedOfList = 50, kCrossfade = 15, kYearSongs = 60, kTrackName = 2, kTrackArtist = 4, kTrackDuration = 7, kArtistID = 1, kArtistName = 2 };
 
 @interface SGDJReading : NSObject   // SGDJReading.swift
 @property (class, nonatomic, readonly) BOOL available;
@@ -673,11 +673,42 @@ static void findHoliday(void) {
     });
 }
 
+// Gives the DJ the best songs of the year in the genres of the listener's familiar songs, once some of those are loaded. No set waits for it.
+static void findYear(void) {
+    static NSMutableArray<SGDJSource *> *into;   // the sources that have them, or for which they are looked up
+    NSInteger year = SGDJYearAt(unixNow(), NSTimeZone.localTimeZone);
+    if (!year || into == sSources) return;
+    NSMutableOrderedSet<NSString *> *known = [NSMutableOrderedSet orderedSet];
+    for (SGDJSource *source in sSources) if (source.kind == SGDJKindFamiliar && ![source.uri isEqualToString:SGDJThrowback]) [known addObjectsFromArray:source.tracks ?: @[]];
+    if (known.count < kYearSongs / 2) return;
+    NSMutableArray<SGDJSource *> *sources = into = sSources;
+    NSArray *songs = [known.array subarrayWithRange:NSMakeRange(0, MIN(known.count, (NSUInteger)kYearSongs))];
+    SGSpotifyMetadata(SGMetadataRequest(songs, @[@(SGDJMetadataWords)]), ^(NSData *data, NSInteger status, NSError *error) {
+        NSMutableArray *words = [NSMutableArray array];
+        SGMetadataEach(data, ^(NSString *uri, uint64_t kind, NSArray<SGPBField *> *message) { [words addObject:SGDJWordsIn(message)]; });
+        NSArray<NSString *> *genres = SGDJGenresOf(words);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (sources != sSources) return;
+            if (!data) { into = nil; return; }   // asked again before the next set
+            for (NSString *genre in genres) SGSpotifySearch(@"playlist", [NSString stringWithFormat:@"Best %@ Songs of %ld", genre, (long)year], ^(NSData *answer) {
+                if (sources != sSources) return;
+                for (SGDJFound *one in SGDJFoundIn(answer)) {
+                    if (![SGDJBestOf(one.name) isEqual:(@[genre, @(year).stringValue])] || !SGDJEditorial(@[one.uri]).count) continue;
+                    addSource(one.uri, SGDJKindYear, 1);
+                    SGLog(@"vitrine dj: the best of %ld in one of the listener's genres is %@", (long)year, one.uri);
+                    break;
+                }
+            });
+        });
+    });
+}
+
 static void newSet(SetDone done) {
     // The songs of a request are known, and wait for no list.
     if (sRequest) { nextSet(0, done); return; }
     findSources(unlessAnew(^{
         findHoliday();
+        findYear();
         sLooks = 0;
         NSString *without = SGLyricsFoldedText(sWithout);
         for (SGDJSource *source in sSources) source.missed = without.length && source.seedName && [SGLyricsFoldedText(source.seedName) isEqualToString:without];

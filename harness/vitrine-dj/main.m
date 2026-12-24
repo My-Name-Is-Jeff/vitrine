@@ -231,6 +231,29 @@ int main(int argc, const char **argv) {
             previous = next.uri;
         }
         CHECK(merry > 850 && merry < 1150 && !row_, "about one set of five is of the season, never two in a row (%lu of 5000)", (unsigned long)merry);
+        NSTimeZone *there = [NSTimeZone timeZoneWithName:@"America/New_York"];
+        CHECK(!SGDJYearAt(on(11, 24, 23), there) && SGDJYearAt(on(11, 25, 0), there) == 2026 && SGDJYearAt(on(12, 31, 23), there) == 2026 && SGDJYearAt(on(1, 1, 0), there) == 2025 && SGDJYearAt(on(1, 31, 23), there) == 2025 && !SGDJYearAt(on(2, 1, 0), there),
+              "the year is looked back on from the 25th of November to the end of January");
+        NSDictionary *names_ = @{@"RapCaviar Presents: Best Hip-Hop Songs of 2026": @"Hip-Hop", @"Editors' Picks: Best Rock & Alt Songs of 2026": @"Rock", @"State of Jazz Presents: Best Jazz of 2026": @"Jazz", @"Kickass Metal presents Best Heavy Songs of 2026": @"Metal",
+                                 @"Best R&B Songs of 2026": @"R&B", @"Editors' Picks: Best Songs of 2026": @"", @"Fresh Finds Rock Best of 2026": @"", @"Best of Frequency 2026": @"", @"Top Tracks of 2026 USA": @"", @"Editors' Picks: Best Albums of 2026": @"", @"TOP POP 2026": @""};
+        BOOL reads = !SGDJBestOf(nil);
+        for (NSString *name in names_) reads &= [SGDJBestOf(name) ?: @[@"", @"2026"] isEqual:(@[names_[name], @"2026"])];
+        CHECK(reads, "the genre is read from the names that Spotify's editors gave their lists of 2026, and from no others");
+        NSArray *heard_ = @[@{@"pop": @0.9, @"dance": @0.5}, @{@"pop": @0.6, @"rap": @0.9, @"calm": @1}, @{@"hip hop": @0.8}, @{@"trap": @0.8}, @{@"dance pop": @0.7}, @{@"jazz": @0.9}, @{@"calm": @0.9}, @{}, @{}, @{}];
+        CHECK([SGDJGenresOf(heard_) isEqual:(@[@"Hip-Hop", @"Pop"])] && [SGDJGenresOf(@[]) isEqual:@[]], "the genres are those of a fifth of the songs or more");
+        SGDJSource *bestOf = source(@"best", SGDJKindYear);
+        bestOf.name = @"RapCaviar Presents: Best Hip-Hop Songs of 2026";
+        NSMutableDictionary *said_ = [NSMutableDictionary dictionary];
+        CHECK(SGDJFactsOf(bestOf, NO, @"spotify:track:a", nil, 2026, said_) == SGDJFactBest && [SGDJFilled(SGDJReason(bestOf, NO, said_), said_) isEqual:@"The best Hip-Hop songs of 2026"], "a set of them says what it is");
+        NSUInteger bests = 0, both_ = 0;
+        previous = nil;
+        for (NSUInteger set = 0; set < 5000; set++) {
+            SGDJSource *next = SGDJNextSource([festive arrayByAddingObject:bestOf], set, previous, nil, ^{ return drand48(); });
+            bests += next == bestOf;
+            both_ += next == bestOf && [previous isEqual:bestOf.uri];
+            previous = next.uri;
+        }
+        CHECK(bests > 400 && bests < 700 && !both_, "with holiday music too, about one set of ten is of the year (%lu of 5000)", (unsigned long)bests);
         double (^always)(void) = ^{ return 0.0; };
         CHECK(SGDJNextSource(festive, 0, nil, nil, always).kind == SGDJKindHoliday && SGDJNextSource(festive, 0, @"carols", nil, always).kind != SGDJKindHoliday, "by chance, so not always at the same place in a session");
         carol.held = winter.held = YES;

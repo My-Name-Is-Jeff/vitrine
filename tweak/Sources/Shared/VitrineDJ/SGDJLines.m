@@ -1,4 +1,5 @@
 #import "SGDJLines.h"
+#import "SGDJSeason.h"
 #import <NaturalLanguage/NaturalLanguage.h>
 #import "Shared/ListeningStats/SGPlayLog.h"
 
@@ -75,6 +76,10 @@ static const Line kSet[] = {
     {SGDJFactLiked, @"You liked {seed}, so here's more like it."},
     {SGDJFactLiked, @"Since you liked {seed}, try these."},
     {SGDJFactLiked, @"I saw you liked {seed}. Here's more of that."},
+    {SGDJFactBest, @"Here are some of the best {genre} songs of {year}."},
+    {SGDJFactBest, @"Let's look back at the {genre} songs of {year}."},
+    {SGDJFactBest, @"These {genre} songs stood out in {year}."},
+    {SGDJFactBest, @"Did you hear these {genre} songs in {year}?"},
     {SGDJFactChristmas, @"It's December, so here's some Christmas music."},
     {SGDJFactChristmas, @"How about some Christmas songs?"},
     {SGDJFactChristmas, @"Let's put on some Christmas music."},
@@ -237,6 +242,12 @@ SGDJFacts SGDJFactsOf(SGDJSource *source, BOOL asked, NSString *song, NSSet<NSSt
         case SGDJAboutArtist: seed = topic; break;
         default: facts = SGDJFactUsual;
     }
+    if (source.kind == SGDJKindYear) {
+        NSArray<NSString *> *best = SGDJBestOf(source.name);
+        names[@"genre"] = best.firstObject;
+        names[@"year"] = best.lastObject;
+        return best ? SGDJFactBest : 0;
+    }
     if (source.kind == SGDJKindHoliday) return source.about == SGDJAboutHalloween ? SGDJFactHalloween : SGDJFactChristmas;
     if (source.kind == SGDJKindFamiliar) facts |= SGDJFactKnown;
     if ([source.uri isEqualToString:SGDJMostPlayed]) facts |= SGDJFactMostPlayed;
@@ -286,6 +297,12 @@ NSString *SGDJReason(SGDJSource *source, BOOL asked, NSMutableDictionary<NSStrin
         case SGDJKindPopular: return listed ? @"Popular songs, from {playlist}" : @"Popular songs";
         case SGDJKindRadio: return source.seedName ? @"More like {seed}" : @"More like a song you know";
         case SGDJKindHoliday: return source.about == SGDJAboutHalloween ? @"Halloween music" : @"Christmas music";
+        case SGDJKindYear: {
+            NSArray<NSString *> *best = SGDJBestOf(source.name);
+            names[@"genre"] = best.firstObject;
+            names[@"year"] = best.lastObject;
+            return best ? @"The best {genre} songs of {year}" : @"Popular songs";
+        }
         case SGDJKindMix: break;
     }
     if (!topic) return @"Close to what you usually play";
