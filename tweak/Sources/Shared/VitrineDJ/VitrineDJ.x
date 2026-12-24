@@ -1741,10 +1741,13 @@ static void judge(SPTPlayerState *left, double position) {
     if (sSkips < 2 || !(sNext || sRequest)) return;
     sSkips = 0;
     // A radio that goes with the request is not wanted, or nothing more fits its words: on to what follows, or to the DJ's own sets.
-    if (sRequest && sGoesOn && (sRequest.near || !sNext)) {
+    SGDJSource *source = sShow.playing.source;
+    if (sRequest && sGoesOn && (source.near || !sNext)) {
         SGLog(@"vitrine dj: two songs skipped, the request goes on with something else");
-        sRequest.tracks = @[];
-        play(sStart, YES, nil, nil);
+        // The set that is ready can be of what follows already. One of before a relaunch has no songs beside its own.
+        BOOL same = source == sRequest || !source.tracks;
+        if (same) sRequest.tracks = @[];
+        play(sStart, same, nil, nil);
         return;
     }
     if (!sNext) return;
