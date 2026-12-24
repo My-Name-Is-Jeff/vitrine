@@ -2157,6 +2157,11 @@ radius at 1.25 px a step on the 128 px cover), Saturation (0-250 %) and Brightne
 light that the luminance ceiling for the player's text, 0.07 or 0.04 with Increase Contrast, still caps); the
 card and the player follow each step at once through SGRFluidSettingsDidChangeNotification, the last three by
 blurring the cover again off the main thread, and Animated and Visualizer's Fluid with them,
+Lyrics line (on by default, next launch, PlayerLyricLine.x and SGRLyricLine.m: the line being sung between the artist and
+the progress bar, upright and sideways, from the lyrics page's lines and clock. A song with timed lyrics gets the room for
+its whole length, so nothing moves as lines come and go; Spotify's own preview under the cover is gone and the cover has
+its size back. A mask over a line drawn once is moved by Core Animation on a clock laid against the song's, so nothing of
+the mod's runs between two lines; LyricLineTiming.m has when and how far, checked by harness/lyric-line/),
 Streaming quality (off by default, PlayerQuality.x: Low, Normal, High, Very High or Lossless between the two times, from `-[SPTPlaybackQuality bitrateLevelToString:]` of the player state; nothing for other values, on the AI DJ's player, or while Lossless files is on; harness/player-quality/),
 and Mini player: Apple Music style (the tab bar's minimize on scroll), Device button (the now playing bar keeps
 Spotify's device button in that minimized row, off by default), the device button hidden on the full bar, and the
