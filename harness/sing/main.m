@@ -2306,6 +2306,38 @@ static void checkWakes(void) {
     CHECK(windows > 25 && least < 60, "separating, the threads switch %.0f times a second more than with the engine off (%.0f model runs a minute)", least, windows);
 }
 
+// A silence of 8 s in a song: no model runs in it, the vocals around it go as before, and it is kept with the rest of the
+// song, so that the song needs no model the next time.
+static void checkSilence(void) {
+    cacheFolder(@"silence", 1LL << 40);
+    Audio song = melody(26, kSGSingRate, 44);
+    memset(song.left + frame(8), 0, frame(8) * sizeof(float)), memset(song.right + frame(8), 0, frame(8) * sizeof(float));
+    SGSingEngineStats stats;
+    double in;
+    @autoreleasepool {
+        Part part = {openSong(@"a", 1), 0, 0};
+        Audio first = sing(song, 0, 22, bandSeparator(false), kSGSingRate, &part, 1, &stats, &in, nil);
+        CHECK(stats.rested >= 3 && stats.windows + stats.rested >= 12, "8 s of silence: %llu windows passed without the model beside %llu with it", stats.rested, stats.windows);
+        double most = 0;
+        for (size_t i = frame(8.1); i < frame(15.9); i++) most = fmax(most, fabsf(first.left[i]));
+        CHECK(most < 1e-4, "it plays as silence (%.2g)", most);
+        CHECK([part.song gapAfter:0] > 22, "and is kept with the song, whole up to %.1f s", [part.song gapAfter:0]);
+        __block bool wanted = false;
+        Audio again = sing(song, 0, 20, nil, kSGSingRate, &part, 1, &stats, &in, ^(SGSingEngine *engine, Source *source, double at) { wanted |= SGSingEngineWantsModel(engine); });
+        CHECK(!wanted && snr(later(first, frame(17)), later(again, frame(17)), 0, frame(2.9)) > 20, "again without the model, the vocals go after it too (%.1f dB)",
+              snr(later(first, frame(17)), later(again, frame(17)), 0, frame(2.9)));
+    }
+    // Played again with the model in, a song that starts silent for less than a window is kept in one stretch still.
+    memset(song.left, 0, frame(1.3) * sizeof(float)), memset(song.right, 0, frame(1.3) * sizeof(float));
+    @autoreleasepool {
+        Part part = {openSong(@"b", 1), 0, 0};
+        for (int i = 0; i < 3; i++) sing(song, 0, 6, bandSeparator(false), kSGSingRate, &part, 1, &stats, &in, nil);
+        CHECK(part.song.segmentCount == 1, "played three times, a song with a silent start of 1.3 s is kept in %d stretches", part.song.segmentCount);
+    }
+    SGSingCacheDelete();
+    SGSingCacheWait();
+}
+
 // `sing cost`: the model runs a minute, and what the engine takes beside them, with a stand-in that takes no time as the model.
 static void printCosts(void) {
     Audio song = melody(60, kSGSingRate, 7), silence = makeAudio(song.frames);
@@ -2330,7 +2362,7 @@ static const struct { const char *name; void (*run)(void); } sg_modelless[] = {
     {"behind", checkFallingBehind}, {"heat", checkHeat}, {"nan", checkNaN}, {"loading", checkFasterCopyLoading}, {"loadfails", checkFasterCopyFailing},
     {"faults", checkNeuralFaults}, {"models", checkCombined}, {"combined", checkCombined44}, {"combined48", checkCombined48}, {"both", checkCombinedBehind},
     {"stft", checkSTFT},
-    {"store", checkStore}, {"kept", checkKept}, {"kept-seek", checkKeptSeek}, {"kept-next", checkKeptNext}, {"kept-48", checkKept48}, {"kept-quiet", checkKeptQuiet}, {"kept-races", checkKeptRaces}, {"wakes", checkWakes},
+    {"store", checkStore}, {"kept", checkKept}, {"kept-seek", checkKeptSeek}, {"kept-next", checkKeptNext}, {"kept-48", checkKept48}, {"kept-quiet", checkKeptQuiet}, {"kept-races", checkKeptRaces}, {"wakes", checkWakes}, {"silence", checkSilence},
 };
 enum { kModelless = sizeof sg_modelless / sizeof *sg_modelless };
 

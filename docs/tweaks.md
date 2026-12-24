@@ -853,7 +853,7 @@ Shared:
                   about 2.5 MB for four minutes. SGSingMasks.m finds the place in the song by the print, to the sample,
                   within 3 s of Spotify's position, and gives nothing where the sound does not match it, so another
                   recording under the same track, or a crossfade, goes to the model. Each window looks there first, and the
-                  model runs for the gaps only, which are kept in turn. The model is loaded only when sound that is not kept
+                  model runs for the gaps only, which are kept in turn. A window of silence is kept as silence without a run. The model is loaded only when sound that is not kept
                   comes within 25 s, and let go once none does for 60 s; as Spotify leaves the front it is loaded unless the
                   song is kept and the queue's last, since no load starts in the background. Written every 40 s of new song,
                   at a pause and as Spotify leaves the front, at QOS_CLASS_UTILITY; a damaged end is cut off; past 500 MB

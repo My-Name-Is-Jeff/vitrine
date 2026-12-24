@@ -458,15 +458,17 @@ static uint64_t recall(SGSingEngine *engine, const SGSingPlace *places, int coun
     return (uint64_t)covered * rate / kSGSingRate;
 }
 
-// The window's stems into the worker's buffers, and what is kept of them with `keep`. At 48 kHz the model, made for 44.1, hears the window converted and its
+// The window's stems into the worker's buffers, and what is kept of them with `keep`; a `silent` window's are silence,
+// without the model. At 48 kHz the model, made for 44.1, hears the window converted and its
 // stems are converted back. Fed 48 kHz as it is
 // it found them worse on 45 of 50 songs (0.5 dB the median, 3.2 dB at worst); converted a window at a time, exactly as
 // well as at 44.1 (harness/sing/README.md, 2026-12-13).
-static BOOL separate(SGSingEngine *engine, SGSingSeparator *separator, bool convert, bool keep, NSError **error) {
+static BOOL separate(SGSingEngine *engine, SGSingSeparator *separator, bool convert, bool keep, bool silent, NSError **error) {
     float *const *from = heard(engine, convert);
     for (int s = 0; s < separator.stems; s++) {
         float *const *to = convert ? engine->modelStem.floatChannelData : engine->stems[s];
-        if (s) [separator readStem:s left:to[0] right:to[1]];
+        if (silent) for (int c = 0; c < 2; c++) memset(to[c], 0, kSGSingWindowFrames * sizeof(float));
+        else if (s) [separator readStem:s left:to[0] right:to[1]];
         else if (![separator separateLeft:from[0] right:from[1] vocalsLeft:to[0] vocalsRight:to[1] error:error]) return NO;
         if (keep) SGSingMasksAdd(engine->masks, s, to[0], to[1]);
         if (convert && !convertWindow(engine->fromModel, engine->modelStem, engine->songStems[s], error)) return NO;
@@ -560,6 +562,7 @@ static void *work(void *argument) {
         BOOL separated = YES;
         int stems = separator ? separator.stems : 1;
         bool rests = inBreak(engine, generation, start, length), keep = false, convert = rate != kSGSingRate;
+        bool silent = false;
         uint64_t recalled = 0;
         SGSingPlace places[kSGSingMostPlaces];
         int count = rests ? 0 : songsAt(engine, generation, start, rate, places);
@@ -569,14 +572,16 @@ static void *work(void *argument) {
             int64_t at = (int64_t)((start - base) * kSGSingRate / rate);
             if (convert) separated = convertWindow(engine->toModel, engine->song, engine->model, &error);
             if (separated && count > 0) recalled = recall(engine, places, count, at, length, rate, &stems);
-            if (separated && !recalled && !separator && length == span && SGSingMasksHeard(engine->masks) == kSGSingHeardNothing) {
-                // Silence needs no model.
+            // Silence needs no model. With one loaded it is kept as any window is, or the song would have a gap there that the
+            // model is loaded for the next time: also where a few frames of a stretch are all that gave the window (recalled).
+            silent = separated && count > 0 && (length == span || (separator && recalled)) && SGSingMasksHeard(engine->masks) == kSGSingHeardNothing;
+            if (silent && !separator) {
                 for (int c = 0; c < 2; c++) memset(engine->stems[0][c], 0, length * sizeof(float));
                 stems = 1;
                 recalled = length;
             }
-            if (separated && !recalled) {
-                if (length < span || !separator) {
+            if (separated && (!recalled || (silent && separator))) {
+                if (!silent && (length < span || !separator)) {
                     // Not kept: it is the model's, once all of the window is in.
                     missedAt = start;
                     lookAgain = start + (uint64_t)(kLookAgain * rate);
@@ -593,14 +598,14 @@ static void *work(void *argument) {
                     if (![places[i].song.model isEqualToString:separator.identity]) places[i].song = nil;
                     keep |= places[i].song != nil;
                 }
-                int from = start < previousEnd ? (kSGSingWindowFrames - kSGSingEngineHop) / 2 : 0;
+                int shared = (kSGSingWindowFrames - kSGSingEngineHop) / 2, from = start < previousEnd ? shared : 0;
                 float *const *sound = heard(engine, convert);
-                if (keep) SGSingMasksBegin(engine->masks, sound[0], sound[1], at, from, (kSGSingWindowFrames + kSGSingEngineHop) / 2, places, count, stems);
-                separated = separate(engine, separator, convert, keep, &error);
+                if (keep) SGSingMasksBegin(engine->masks, sound[0], sound[1], at, from, (int)(length * kSGSingRate / rate) - shared, places, count, stems, !recalled);
+                separated = separate(engine, separator, convert, keep, silent, &error);
             }
         }
         // A window kept from before may end early, where what is kept does.
-        uint64_t covers = recalled ? recalled : length, next = covers - (span - hop);
+        uint64_t covers = recalled && !silent ? recalled : length, next = covers - (span - hop);
         double took = CFAbsoluteTimeGetCurrent() - began;
         if (!separated) {
             atomic_fetch_add(&engine->failures, 1);
@@ -618,7 +623,7 @@ static void *work(void *argument) {
                 }
             }
         }
-        if (rests) {
+        if (rests || (silent && separator)) {
             atomic_fetch_add(&engine->rested, 1);
         } else if (recalled) {
             atomic_fetch_add(&engine->keptFrames, next);
