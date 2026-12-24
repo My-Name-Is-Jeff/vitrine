@@ -1,5 +1,5 @@
 // The line being sung, over the player's progress bar: bright as far as it is sung and dim past it, a chevron after it, a
-// tap opening the lyrics. One row, no box. The upright player's (PlayerLyricLine.x) and the landscape one's
+// tap opening the lyrics. The lyrics page's three dots stand there through a long break before a line. One row, no box. The upright player's (PlayerLyricLine.x) and the landscape one's
 // (PlayerLandscape.x) are each a view of their own.
 //
 // The lines, their times and the clock are the lyrics page's (Shared/Lyrics/Lyrics.h). A line is drawn once, dim and

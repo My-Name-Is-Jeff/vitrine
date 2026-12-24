@@ -7,9 +7,9 @@
 
 static const CGFloat kDim = 0.45, kDimContrast = 0.65;   // the part not sung yet
 static const CGFloat kFeather = 12;                      // the soft edge of the sweep
-static const CGFloat kFadeIn = 10, kFadeOut = 24;        // a long line's ends: outside the row's start, inside its end
+static const CGFloat kFadeIn = 12, kFadeOut = 24;        // a long line's two ends
 static const CGFloat kChevronGap = 8, kChevronSize = 11;
-static const CGFloat kTapReach = 12, kTapBelow = 3;   // the progress bar's own touches begin right under the row
+static const CGFloat kTapReach = 12;   // not under the row, where the progress bar's own touches begin
 static const NSTimeInterval kSwap = 0.25;
 // A clock this far from the song's is set again; closer, it is left to run.
 static const double kSlack = 0.05;
@@ -39,6 +39,16 @@ static UILabel *label(SGKaraokeLine *line, UIFont *font, CGFloat width, CGFloat 
     label.textAlignment = rightToLeft ? NSTextAlignmentRight : NSTextAlignmentLeft;
     label.text = SGKaraokeLineText(line);
     return label;
+}
+
+// White, clear at one end over `soft` points.
+static CAGradientLayer *fade(CGRect frame, CGFloat soft, BOOL atRight) {
+    CAGradientLayer *mask = [CAGradientLayer layer];
+    mask.frame = frame;
+    mask.colors = @[(id)UIColor.clearColor.CGColor, (id)UIColor.whiteColor.CGColor];
+    mask.startPoint = CGPointMake(atRight ? 1 : 0, 0.5);
+    mask.endPoint = CGPointMake(atRight ? 1 - soft / frame.size.width : soft / frame.size.width, 0.5);
+    return mask;
 }
 
 // Where each word starts and ends, from where the line's reading starts.
@@ -172,24 +182,24 @@ static CAKeyframeAnimation *blinks(NSArray<NSValue *> *parts) {
     [words addSubview:bright];
 
     if (longer) {
-        // The start of the line fades out in the margin beside the row, its end inside the row, so neither needs a mask
-        // that changes: a line at rest at its start or its end is whole.
-        CAGradientLayer *fade = [CAGradientLayer layer];
-        CGFloat wide = shown + kFadeIn;
-        fade.frame = CGRectMake(reversed ? 0 : -kFadeIn, -4, wide, size.height + 8);
-        fade.colors = @[(id)UIColor.clearColor.CGColor, (id)UIColor.whiteColor.CGColor, (id)UIColor.whiteColor.CGColor, (id)UIColor.clearColor.CGColor];
-        fade.locations = @[@0, @(kFadeIn / wide), @(1 - kFadeOut / wide), @1];
-        fade.startPoint = CGPointMake(reversed ? 1 : 0, 0.5);
-        fade.endPoint = CGPointMake(reversed ? 0 : 1, 0.5);
-        window.layer.mask = fade;
+        // Its end fades out inside the row. What has gone by fades at the row's start, by a mask that comes in from beside
+        // the row over the first points the line moves: a line at its start is whole.
+        window.layer.mask = fade(CGRectMake(0, -4, shown, size.height + 8), kFadeOut, !reversed);
+        CAGradientLayer *gone = fade(CGRectMake(reversed ? 0 : -kFadeIn, -4, shown + kFadeIn, size.height + 8), kFadeIn, reversed);
+        clock.layer.mask = gone;
+        CGFloat beside = gone.position.x;
+        CGFloat (^cover)(CGFloat) = ^CGFloat(CGFloat x) { return reversed ? beside - MIN(x, kFadeIn) : beside + MIN(x, kFadeIn); };
         CGFloat start = words.center.x, room = shown - kFadeOut;
         CGFloat (^place)(CGFloat) = ^CGFloat(CGFloat x) { return reversed ? start + x : start - x; };
         if (SGRReduceMotion()) {
             NSArray<NSValue *> *parts = SGRLyricParts(text, ends, width, room);
             [words.layer addAnimation:steps(parts, place) forKey:@"part"];
+            [gone addAnimation:steps(parts, cover) forKey:@"part"];
             [words.layer addAnimation:blinks(parts) forKey:@"blink"];
         } else {
-            [words.layer addAnimation:timeline(@"position.x", SGRLyricGlide(sweep, width, room), place) forKey:@"glide"];
+            NSArray<NSValue *> *glide = SGRLyricGlide(sweep, width, room);
+            [words.layer addAnimation:timeline(@"position.x", glide, place) forKey:@"glide"];
+            [gone addAnimation:timeline(@"position.x", glide, cover) forKey:@"glide"];
         }
     }
     return self;
@@ -229,6 +239,8 @@ static CAKeyframeAnimation *blinks(NSArray<NSValue *> *parts) {
     NSArray<SGKaraokeLine *> *_kept, *_lines;   // as the store has them, and of them the ones shown
     BOOL _japanese;
     SGRLyricRun *_run;
+    SGKaraokeBreakView *_dots;   // the lyrics page's, through a break; in a view of their own, which fades
+    NSInteger _dotsTo;           // when the singing goes on after them
     CGFloat _builtWidth;
     NSTimer *_wake;
     BOOL _away;                // not seen since the last line it showed
@@ -301,6 +313,8 @@ static CAKeyframeAnimation *blinks(NSArray<NSValue *> *parts) {
     _builtWidth = self.bounds.size.width;
     [_run removeFromSuperview];
     _run = nil;
+    [_dots.superview removeFromSuperview];
+    _dots = nil;
     [self follow];
 }
 
@@ -319,6 +333,7 @@ static CAKeyframeAnimation *blinks(NSArray<NSValue *> *parts) {
     _wake = nil;
     if (!self.isSeen) {
         [_run stop];
+        [_dots showTime:SGKaraokePositionMs() - SGKaraokeDelayMs() running:NO at:CACurrentMediaTime()];
         _away = YES;
         return;
     }
@@ -326,6 +341,7 @@ static CAKeyframeAnimation *blinks(NSArray<NSValue *> *parts) {
     NSInteger position = SGKaraokePositionMs();
     if (!_lines || position < 0) {
         [self show:nil];
+        [self showDots:(SGRLyricMoment){0} at:0 speed:0];
         return;
     }
     position -= SGKaraokeDelayMs();
@@ -340,6 +356,7 @@ static CAKeyframeAnimation *blinks(NSArray<NSValue *> *parts) {
     _away = NO;
     [self show:line];
     [_run showMs:position speed:speed];
+    [self showDots:moment at:position speed:speed];
     if (speed <= 0 || moment.change < 0) return;
     __weak SGRLyricLineView *weakSelf = self;
     _wake = [NSTimer timerWithTimeInterval:MAX(0.02, (moment.change - position) / 1000.0 / speed) repeats:NO block:^(NSTimer *timer) { [weakSelf follow]; }];
@@ -365,6 +382,32 @@ static CAKeyframeAnimation *blinks(NSArray<NSValue *> *parts) {
     } completion:^(BOOL finished) { [old removeFromSuperview]; }];
 }
 
+// Only before a line, and in a break as long as the lyrics page asks for.
+- (void)showDots:(SGRLyricMoment)moment at:(NSInteger)ms speed:(double)speed {
+    BOOL rests = moment.line < 0 && moment.restTo - moment.restFrom >= SGKaraokeBreakMinMs;
+    if (_dots && (!rests || _dotsTo != moment.restTo)) {
+        UIView *old = _dots.superview;
+        _dots = nil;
+        [UIView animateWithDuration:kSwap animations:^{ old.alpha = 0; } completion:^(BOOL finished) { [old removeFromSuperview]; }];
+    }
+    if (!rests) return;
+    if (!_dots) {
+        UIView *holder = [[UIView alloc] initWithFrame:self.bounds];
+        holder.userInteractionEnabled = NO;
+        _dots = [[SGKaraokeBreakView alloc] initWithFont:[SGRLyricLineView font]];
+        _dots.frame = holder.bounds;
+        _dots.right = _dots.rightToLeft = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+        [_dots playFrom:moment.restFrom to:moment.restTo];
+        _dotsTo = moment.restTo;
+        [holder addSubview:_dots];
+        [self addSubview:holder];
+        [_dots layoutIfNeeded];
+    }
+    // They count in their view's own time, which goes at the song's speed.
+    if (speed > 0 && _dots.layer.speed != (float)speed) _dots.layer.speed = (float)speed;
+    [_dots showTime:ms running:speed > 0 at:CACurrentMediaTime()];
+}
+
 #pragma mark - touches and VoiceOver
 
 - (void)tapped {
@@ -372,16 +415,16 @@ static CAKeyframeAnimation *blinks(NSArray<NSValue *> *parts) {
     SGRPlayerToggleLyrics();
 }
 
-// The words and the chevron, and a finger's reach around them. An empty row takes nothing.
+// The words and the chevron, or the dots, and a finger's reach around them. An empty row takes nothing.
 - (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event {
-    if (!_run) return NO;
+    if (!_run && !_dots) return NO;
     CGFloat width = self.bounds.size.width, reach = MAX(44, _run.reach);
     BOOL leftward = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     CGRect touch = CGRectMake(leftward ? width - reach : 0, 0, reach, self.bounds.size.height);
-    return CGRectContainsPoint(UIEdgeInsetsInsetRect(touch, UIEdgeInsetsMake(-kTapReach, -kTapReach, -kTapBelow, -kTapReach)), point);
+    return CGRectContainsPoint(UIEdgeInsetsInsetRect(touch, UIEdgeInsetsMake(-kTapReach, -kTapReach, 0, -kTapReach)), point);
 }
 
-// One element, read as the line there is when it is asked. Its words change under it with no announcement.
+// One element, read as the line there is when it is asked; the dots are none. Its words change under it with no announcement.
 - (BOOL)isAccessibilityElement { return _run != nil && !_held; }
 - (NSString *)accessibilityLabel { return _run ? SGKaraokeLineText(_run.line) : nil; }
 - (NSString *)accessibilityHint { return SGL(@"Opens the lyrics"); }

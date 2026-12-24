@@ -148,8 +148,8 @@ int main(int argc, const char **argv) {
         sg_simulated = NO;
         expect(@"right to left app", shot(fits, 1, YES), row - wide(few), row - wide(few) + wide(@"paper boats"), row - end, row);
         expect(@"long, begun", shot(isLong, 0, NO), 0, -1, 0, row);
-        expect(@"long, half way", shot(isLong, 4, NO), 0, (row - 19 - 24) * 0.45, -8, row);
-        expect(@"long, sung out", shot(isLong, 9, NO), 0, row - 19 - 24, -8, row);
+        expect(@"long, half way", shot(isLong, 4, NO), 0, (row - 19 - 24) * 0.45, 0, row);
+        expect(@"long, sung out", shot(isLong, 9, NO), 0, row - 19 - 24, 0, row);
         sg_still = YES;
         expect(@"long in parts, begun", shot(isLong, 1, NO), 0, wide(@"paper boats"), 0, row);
         sg_still = NO;

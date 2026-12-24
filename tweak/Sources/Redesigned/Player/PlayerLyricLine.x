@@ -8,8 +8,8 @@
 // song that has timed lyrics, never for a line: nothing moves as lines come and go. The line is a view of the stack's that
 // it does not arrange, tied to the duration unit.
 //
-// The preview, Lyrics_NPVContainerKit.LyricsContainerView, sits in the cover's cell: hidden and without a size, and the
-// cover takes its room back, as the native look's Lyrics preview switch does it (Native/Player/PlayerDeclutter.x).
+// The preview sits under the cover in its cell, as Lyrics_NPVContainerKit.LyricsContainerView or, on 9.2.10 (tree of
+// 2026-12-23), Lyrics_NPVElementsKitImpl.LyricsElementWrapperView: hidden, and the cover takes its room back.
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Theme/PlayerSkin.h"
@@ -23,6 +23,7 @@
 static const CGFloat kMargin = 24;        // the title's and the progress bar's, from the stack's edges
 static const CGFloat kAround = 8;         // the room is the line's height and this
 static const CGFloat kInfoFoot = 8, kBarHead = 10;   // empty under the artist, and over the bar
+static const CGFloat kNearer = 4;         // how far the line is under the middle between them
 // The cover is not made smaller than this for a line, and a view under it is not the player's cover.
 static const CGFloat kCoverLeast = 200;
 // How long the room waits for a new song's lyrics before it is given back.
@@ -102,10 +103,10 @@ static void place(BOOL animated) {
             [sg_line.trailingAnchor constraintEqualToAnchor:below.trailingAnchor constant:-kMargin],
             sg_height, sg_bottom]];
     }
-    // In the middle between the artist and the bar.
+    // Between the artist and the bar, a little nearer the bar.
     CGFloat height = [SGRLyricLineView rowHeight];
     if (sg_height.constant != height) sg_height.constant = height;
-    CGFloat middle = -round((room + kInfoFoot - kBarHead - height) / 2);
+    CGFloat middle = kNearer - round((room + kInfoFoot - kBarHead - height) / 2);
     if (sg_bottom.constant != middle) sg_bottom.constant = middle;
     if (fabs(given - (stands ? room : 0)) > 0.5) {
         void (^give)(void) = ^{ [stack setCustomSpacing:stands ? room : UIStackViewSpacingUseDefault afterView:above]; };
@@ -222,6 +223,7 @@ static void unitLaidOut(UIViewController *unit, BOOL info) {
 
 #pragma mark - Spotify's preview
 
+// 9.1.90's.
 %hook _TtC22Lyrics_NPVContainerKit19LyricsContainerView
 - (void)setHidden:(BOOL)hidden {
     %orig(YES);
@@ -230,15 +232,16 @@ static void unitLaidOut(UIViewController *unit, BOOL info) {
     %orig;
     ((UIView *)self).hidden = YES;
 }
-- (CGSize)intrinsicContentSize {
-    return CGSizeZero;
+%end
+
+// 9.2.10's.
+%hook _TtC25Lyrics_NPVElementsKitImpl24LyricsElementWrapperView
+- (void)setHidden:(BOOL)hidden {
+    %orig(YES);
 }
-- (CGSize)sizeThatFits:(CGSize)size {
-    return CGSizeZero;
-}
-- (void)setFrame:(CGRect)frame {
-    frame.size = CGSizeZero;
-    %orig(frame);
+- (void)didMoveToWindow {
+    %orig;
+    ((UIView *)self).hidden = YES;
 }
 %end
 
@@ -304,6 +307,7 @@ static BOOL inCoverCell(UIView *tilt) {
         @"_TtC20NowPlaying_ModesImpl23InformationElementsUnit",
         @"_TtC20NowPlaying_ModesImpl19DurationElementUnit",
         @"_TtC22Lyrics_NPVContainerKit19LyricsContainerView",
+        @"_TtC25Lyrics_NPVElementsKitImpl24LyricsElementWrapperView",
         @"_TtC28NowPlaying_ContentLayersImpl16CoverArtCellImpl",
         @"_TtC35CreativeWorkCommons_CoverArtTiltKit16CoverArtTiltView",
     ]);
