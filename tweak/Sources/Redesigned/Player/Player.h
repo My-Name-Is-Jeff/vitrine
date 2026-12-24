@@ -10,6 +10,7 @@
 //     PlayerHeader.x     glass behind the close and more buttons
 //     PlayerControls.x   previous, play and next as bare glyphs, shuffle and repeat hidden on request, monospaced times
 //     PlayerQuality.x    the streaming quality between the times, off until switched on
+//     PlayerChorus.x     a mark over the progress bar for each chorus, and the button to the next one between the times
 //     PlayerFooter.x     share gone, lyrics, Connect and queue as one row of three glyphs
 //     PlayerVolume.m     the volume slider between the controls and the footer: this iPhone's, or the Connect device's
 //     DJPlayer.x         the AI DJ's player (its own units): skip glyphs, a four glyph footer row, over the shared

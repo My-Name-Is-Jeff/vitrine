@@ -1,0 +1,304 @@
+#import "PlayerChorus.h"
+#import "Core/SGCore.h"
+#import "Redesigned/Kit/SGRKit.h"
+#import "Shared/Haptics/Haptics.h"
+#import "Shared/Lyrics/Lyrics.h"
+#import "Shared/Player/PlayerState.h"
+
+NSNotificationName const SGRChorusDidChangeNotification = @"spotifyglass.redesign.player.chorusesChanged";
+
+static NSArray<NSValue *> *sg_choruses;   // in milliseconds of the song (SGLyricsChoruses)
+static NSArray<NSValue *> *sg_shares;
+static double sg_duration;
+static BOOL sg_ahead;
+static NSTimer *sg_clock;
+// Where the last jump went. The player says so a moment later, and a second tap before then goes on from here.
+static NSString *sg_jumpedIn;
+static NSInteger sg_jumpedTo;
+static CFTimeInterval sg_jumpedAt;
+static const CFTimeInterval kCatchUp = 1.5;
+static const NSInteger kReachedMs = 1000;   // as SGLyricsNextChorus counts a chorus reached
+
+NSArray<NSValue *> *SGRChorusShares(void) { return sg_shares; }
+BOOL SGRChorusAhead(void) { return sg_ahead; }
+
+static NSInteger nextStart(void) {
+    NSInteger at = SGKaraokePositionMs() - SGKaraokeDelayMs();
+    if (sg_jumpedIn && CACurrentMediaTime() - sg_jumpedAt < kCatchUp && [sg_jumpedIn isEqualToString:SGKaraokePlayingTrack()]) at = MAX(at, sg_jumpedTo);
+    return SGLyricsNextChorus(sg_choruses, at);
+}
+
+// Whether one is ahead, asked again as the last one comes: one timer for a song that has choruses, none for any other.
+static void look(void) {
+    [sg_clock invalidate];
+    sg_clock = nil;
+    BOOL ahead = sg_shares && nextStart() != NSNotFound;
+    if (ahead != sg_ahead) {
+        sg_ahead = ahead;
+        [NSNotificationCenter.defaultCenter postNotificationName:SGRChorusDidChangeNotification object:nil];
+    }
+    SPTPlayerState *state = SGPlayerState();
+    if (!ahead || state.isPaused) return;
+    double speed = state.playbackSpeed > 0 ? state.playbackSpeed : 1;
+    NSInteger wait = (NSInteger)sg_choruses.lastObject.rangeValue.location - kReachedMs - (SGKaraokePositionMs() - SGKaraokeDelayMs());
+    sg_clock = [NSTimer scheduledTimerWithTimeInterval:MAX(0, wait) / 1000.0 / speed + 0.05 repeats:NO block:^(NSTimer *timer) { look(); }];
+    sg_clock.tolerance = 0.2;
+}
+
+void SGRChorusRead(void) {
+    sg_duration = SGPlayerState().duration;
+    NSString *track = SGEnabled(SGRKeyPlayerChoruses) && sg_duration > 0 ? SGKaraokePlayingTrack() : nil;
+    NSArray<NSValue *> *choruses = track ? SGLyricsChoruses(SGKaraokeLinesForTrack(track)) : nil;
+    NSInteger delay = choruses ? SGKaraokeDelayMs() : 0;
+    NSMutableArray<NSValue *> *known = [NSMutableArray array], *shares = [NSMutableArray array];
+    NSMutableArray<NSNumber *> *starts = [NSMutableArray array];
+    for (NSValue *chorus in choruses) {
+        NSRange range = chorus.rangeValue;
+        double start = ((double)range.location + delay) / 1000 / sg_duration, end = ((double)NSMaxRange(range) + delay) / 1000 / sg_duration;
+        if (start >= 1) continue;   // the lines of a longer recording
+        start = MAX(0, start);
+        [known addObject:chorus];
+        [shares addObject:[NSValue valueWithCGPoint:CGPointMake(start, MIN(1, MAX(start, end)))]];
+        [starts addObject:@(start)];
+    }
+    sg_choruses = known;
+    NSArray<NSValue *> *now = shares.count ? shares : nil;
+    if (now != sg_shares && ![now isEqualToArray:sg_shares]) {
+        sg_shares = now;
+        SGScrubSetMarks(now ? starts : nil);
+        [NSNotificationCenter.defaultCenter postNotificationName:SGRChorusDidChangeNotification object:nil];
+        if (now) SGLog(@"redesign player: %lu choruses marked", (unsigned long)now.count);
+    }
+    look();
+}
+
+void SGRChorusJump(void) {
+    NSInteger start = sg_shares ? nextStart() : NSNotFound;
+    if (start == NSNotFound) return;
+    sg_jumpedIn = SGKaraokePlayingTrack();
+    sg_jumpedTo = start;
+    sg_jumpedAt = CACurrentMediaTime();
+    SGPlayFeedback(SGFeedbackSkip);
+    // The lines show the lyrics' delay later than the song, so its sound is that much past them, as for a line tapped.
+    SGKaraokeSeek(start + SGKaraokeDelayMs());
+    look();
+}
+
+@interface SGRChorusWatcher : NSObject <SGPlayerStateObserver>
+@end
+
+@implementation SGRChorusWatcher
+- (void)playerStateDidChange:(SPTPlayerState *)state {
+    SGRChorusRead();
+}
+// A seek, another speed, or the length of a song that was not known as it began.
+- (void)playerStateDidReport:(SPTPlayerState *)state {
+    if (state.duration != sg_duration) SGRChorusRead();
+    else if (sg_shares) look();
+}
+- (void)linesKept:(NSNotification *)note {
+    if ([note.object isEqual:SGKaraokePlayingTrack()]) SGRChorusRead();
+}
+- (void)delayMoved {
+    if (sg_shares) SGRChorusRead();
+}
+@end
+
+void SGRChorusStart(void) {
+    static SGRChorusWatcher *watcher;
+    watcher = [SGRChorusWatcher new];
+    SGAddPlayerStateObserver(watcher);
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    [center addObserver:watcher selector:@selector(linesKept:) name:SGKaraokeLinesKeptNotification object:nil];
+    [center addObserver:watcher selector:@selector(delayMoved) name:SGLyricsDelayDidChangeNotification object:nil];
+}
+
+#pragma mark - the marks
+
+const CGFloat SGRChorusSoftEdge = 4;
+static const CGFloat kLeastStretch = 10, kLeastApart = 4;
+
+NSArray<NSValue *> *SGRChorusStretches(CGFloat length) {
+    NSMutableArray<NSValue *> *stretches = [NSMutableArray array];
+    for (NSValue *share in length > 0 ? sg_shares : nil) {
+        CGFloat start = share.CGPointValue.x * length, end = MIN(length, MAX(share.CGPointValue.y * length, start + kLeastStretch));
+        start = MAX(0, MIN(start, end - kLeastStretch));
+        CGPoint before = stretches.lastObject.CGPointValue;
+        if (stretches.count && start - before.y < kLeastApart) {
+            start = before.x;
+            end = MAX(end, before.y);
+            [stretches removeLastObject];
+        }
+        [stretches addObject:[NSValue valueWithCGPoint:CGPointMake(start, end)]];
+    }
+    return stretches;
+}
+
+@interface SGRChorusStretch : UIView
+@end
+@implementation SGRChorusStretch
++ (Class)layerClass { return CAGradientLayer.class; }
+@end
+
+@implementation SGRChorusMarks {
+    NSMutableArray<SGRChorusStretch *> *_stretches;
+    CGRect _bar;
+}
+
+- (instancetype)initWithFrame:(CGRect)frame {
+    if (!(self = [super initWithFrame:frame])) return nil;
+    self.userInteractionEnabled = NO;
+    self.accessibilityElementsHidden = YES;
+    self.clipsToBounds = YES;
+    self.layer.cornerCurve = kCACornerCurveContinuous;
+    self.hidden = YES;
+    _stretches = [NSMutableArray array];
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    [center addObserver:self selector:@selector(place) name:SGRChorusDidChangeNotification object:nil];
+    [center addObserver:self selector:@selector(place) name:UIAccessibilityDarkerSystemColorsStatusDidChangeNotification object:nil];
+    return self;
+}
+
+- (void)placeOn:(CGRect)bar {
+    if (CGRectEqualToRect(bar, _bar)) return;
+    _bar = bar;
+    [self place];
+}
+
+- (void)place {
+    self.frame = _bar;
+    self.layer.cornerRadius = _bar.size.height / 2;
+    NSArray<NSValue *> *spans = SGRChorusStretches(_bar.size.width);
+    self.hidden = !spans.count;
+    while (_stretches.count > spans.count) {
+        [_stretches.lastObject removeFromSuperview];
+        [_stretches removeLastObject];
+    }
+    UIColor *white = [UIColor colorWithWhite:1 alpha:UIAccessibilityDarkerSystemColorsEnabled() ? 0.6 : 0.37], *clear = [UIColor colorWithWhite:1 alpha:0];
+    for (NSUInteger i = 0; i < spans.count; i++) {
+        CGPoint span = spans[i].CGPointValue;
+        CGRect frame = CGRectMake(span.x, 0, span.y - span.x, _bar.size.height);
+        if (i == _stretches.count) {
+            [_stretches addObject:[[SGRChorusStretch alloc] initWithFrame:frame]];
+            [self addSubview:_stretches[i]];
+        }
+        _stretches[i].frame = frame;
+        CAGradientLayer *layer = (CAGradientLayer *)_stretches[i].layer;
+        CGFloat soft = SGRChorusSoftEdge / frame.size.width;
+        layer.startPoint = CGPointMake(0, 0.5);
+        layer.endPoint = CGPointMake(1, 0.5);
+        layer.colors = @[(id)clear.CGColor, (id)white.CGColor, (id)white.CGColor, (id)clear.CGColor];
+        layer.locations = @[@0, @(soft), @(1 - soft), @1];
+    }
+}
+@end
+
+#pragma mark - the button
+
+static const CGFloat kChevronGap = 4, kChevronShare = 0.8, kLeastTouchWidth = 64;
+
+@implementation SGRChorusButton {
+    UILabel *_word;
+    UIImageView *_chevrons;
+    BOOL _shown;
+}
+
+- (instancetype)initWithFrame:(CGRect)frame {
+    if (!(self = [super initWithFrame:frame])) return nil;
+    _word = [UILabel new];
+    _word.text = SGL(@"Chorus");
+    _chevrons = [UIImageView new];
+    _chevrons.contentMode = UIViewContentModeCenter;
+    [self addSubview:_word];
+    [self addSubview:_chevrons];
+    _reach = UIEdgeInsetsMake(6, 12, 8, 12);
+    _fits = YES;
+    self.isAccessibilityElement = YES;
+    self.accessibilityTraits = UIAccessibilityTraitButton;
+    self.accessibilityLabel = self.largeContentTitle = SGL(@"Next chorus");
+    self.showsLargeContentViewer = YES;
+    [self addInteraction:[UILargeContentViewerInteraction new]];
+    [self addTarget:self action:@selector(tapped) forControlEvents:UIControlEventTouchUpInside];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(show) name:SGRChorusDidChangeNotification object:nil];
+    _shown = SGRChorusAhead();
+    self.hidden = !_shown;
+    return self;
+}
+
+- (void)tapped { SGRChorusJump(); }
+
+- (BOOL)accessibilityActivate {
+    SGRChorusJump();
+    return YES;
+}
+
+- (void)setFits:(BOOL)fits {
+    if (_fits == fits) return;
+    _fits = fits;
+    [self show];
+}
+
+- (void)show {
+    BOOL shown = _fits && SGRChorusAhead();
+    if (shown == _shown) return;
+    _shown = shown;
+    self.userInteractionEnabled = shown;
+    if (shown && self.hidden) {
+        self.hidden = NO;
+        self.alpha = 0;
+    }
+    [UIView animateWithDuration:self.window ? 0.2 : 0 delay:0 options:UIViewAnimationOptionBeginFromCurrentState animations:^{
+        self.alpha = shown ? 1 : 0;
+    } completion:^(BOOL finished) {
+        if (!self->_shown) self.hidden = YES;
+    }];
+}
+
+- (void)takeLook:(UILabel *)time {
+    if (![_word.font isEqual:time.font]) {
+        _word.font = time.font;
+        UIFont *smaller = [time.font fontWithSize:time.font.pointSize * kChevronShare];
+        _chevrons.image = [UIImage systemImageNamed:@"chevron.forward.2" withConfiguration:[UIImageSymbolConfiguration configurationWithFont:smaller]];
+        [self invalidateIntrinsicContentSize];
+        [self setNeedsLayout];
+    }
+    if (![_word.textColor isEqual:time.textColor]) _word.textColor = _chevrons.tintColor = time.textColor;
+}
+
+- (void)placeAt:(CGPoint)middle like:(UILabel *)time {
+    [self takeLook:time];
+    CGSize size = self.intrinsicContentSize;
+    self.bounds = CGRectMake(0, 0, size.width, size.height);
+    self.center = middle;
+}
+
+- (CGSize)intrinsicContentSize {
+    CGSize word = _word.intrinsicContentSize;
+    return CGSizeMake(ceil(word.width) + kChevronGap + ceil(_chevrons.image.size.width), ceil(word.height));
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    CGSize size = self.bounds.size;
+    CGFloat chevrons = ceil(_chevrons.image.size.width), word = MAX(0, size.width - chevrons - kChevronGap);
+    BOOL mirrored = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    _word.frame = CGRectMake(mirrored ? chevrons + kChevronGap : 0, 0, word, size.height);
+    _chevrons.frame = CGRectMake(mirrored ? 0 : size.width - chevrons, 0, chevrons, size.height);
+}
+
+- (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event {
+    CGRect touched = UIEdgeInsetsInsetRect(self.bounds, UIEdgeInsetsMake(-_reach.top, -_reach.left, -_reach.bottom, -_reach.right));
+    CGFloat missing = kLeastTouchWidth - touched.size.width;
+    if (missing > 0) touched = CGRectInset(touched, -missing / 2, 0);
+    return CGRectContainsPoint(touched, point);
+}
+
+- (void)setHighlighted:(BOOL)highlighted {
+    if (highlighted == self.highlighted) return;
+    [super setHighlighted:highlighted];
+    CGFloat alpha = highlighted ? 0.5 : 1;
+    void (^dim)(void) = ^{ self->_word.alpha = self->_chevrons.alpha = alpha; };
+    if (highlighted) dim();
+    else [UIView animateWithDuration:0.2 animations:dim];
+}
+@end

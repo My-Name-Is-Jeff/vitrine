@@ -25,6 +25,7 @@
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/SponsorBlock/SGSponsorBlockOverlay.h"
 #import "Player.h"
+#import "PlayerChorus.h"
 
 static const CGFloat kSkipGlyphSize = 32, kPlayGlyphSize = 44;
 // A spinner that is still up this long after a state change is buffering, not a track starting.
@@ -406,6 +407,7 @@ BOOL SGRSeekTapLands(UIView *unit, UISlider *slider, CGPoint point) {
     if (!slider.window || !slider.enabled || ![slider isDescendantOfView:unit] || !SGShownUnder(slider, unit) || !CGRectContainsPoint(unit.bounds, point)) return NO;
     CGRect bar = [unit convertRect:slider.bounds fromView:slider];
     if (point.x < CGRectGetMinX(bar) - kSeekReach || point.x > CGRectGetMaxX(bar) + kSeekReach) return NO;
+    if (SGRChorusTakes(unit, point)) return NO;
     CGRect bounds = slider.bounds;
     CGRect thumb = [slider thumbRectForBounds:bounds trackRect:[slider trackRectForBounds:bounds] value:slider.value];
     if (CGRectContainsPoint(CGRectInset([unit convertRect:thumb fromView:slider], -kThumbSlop, -kThumbSlop), point)) return NO;

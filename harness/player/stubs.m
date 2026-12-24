@@ -343,6 +343,7 @@ NSArray<NSDictionary *> *SGArtistsOfTrack(id track) { return @[]; }
 // ControlHaptics.x.
 void SGScrubBegan(float position) {}
 void SGScrubMoved(float position) {}
+void SGScrubSetMarks(NSArray<NSNumber *> *marks) {}
 // AppLandscape.x: the harness' own window doesn't turn with the player.
 BOOL SGRAppTurns(void) { return NO; }
 void SGRAppPlaceUnderPlayer(void) {}

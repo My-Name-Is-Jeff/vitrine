@@ -122,7 +122,16 @@ typedef NS_ENUM(NSUInteger, SGKaraokeAlign) {
 // The line as its source gave it, where a starred word was filled in (LyricsWords.m); nil for every other line. A
 // translation saved for either text is the line's.
 @property (nonatomic, copy) NSString *givenText;
+// The chorus the line is part of, counted from 1 as the source names the song's parts; 0 for any other line, and for
+// every line of a source that names none.
+@property (nonatomic) NSInteger chorus;
 @end
+
+// LyricsChorus.m: where the choruses named by the lines are, in time order, each an NSRange of milliseconds. Two that
+// follow each other with nothing sung between are one. nil where no timed line is part of a chorus: nothing is guessed.
+NSArray<NSValue *> *SGLyricsChoruses(NSArray<SGKaraokeLine *> *lines);
+// The start of the first chorus more than a second after `ms`; NSNotFound when none is.
+NSInteger SGLyricsNextChorus(NSArray<NSValue *> *choruses, NSInteger ms);
 
 BOOL SGKaraokeHasTranslations(NSArray<SGKaraokeLine *> *lines);
 // `lines` with the words of `to` in each line that has the words of the line at its place in `from`, whatever else a
