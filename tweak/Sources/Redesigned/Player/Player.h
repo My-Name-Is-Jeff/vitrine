@@ -7,7 +7,7 @@
 //
 //     PlayerField.x      the switch's flags and rows, the field in the background plane, the cover it reads
 //     PlayerArtwork.x    the cover's corners, shadow and paused shrink; the lyric preview as Spotify's setting has it
-//     PlayerHeader.x     glass behind the close and more buttons
+//     PlayerHeader.x     the grabber in place of the down arrow, and the ⋯ at the end of the title row
 //     PlayerControls.x   previous, play and next as bare glyphs, shuffle and repeat hidden on request, monospaced times
 //     PlayerQuality.x    the streaming quality between the times, off until switched on
 //     PlayerChorus.h     a mark over the progress bar for each chorus, and the button to the next one between the times
@@ -19,6 +19,7 @@
 //     PlayerScroll.x     the list held at its top, so the player is one screen and cannot be scrolled up,
 //                        and its pull held off while the progress bar is scrubbed
 //     PlayerLyrics.x     the lyrics in the player: the cover as a thumbnail, the title up beside it
+//     PlayerLyricLine.x  the line being sung over the progress bar (SGRLyricLine.h), and the room it stands in
 //     PlayerGestures.x   the gestures' hookup
 //     PlayerMorph.x      the open and close grown out of the now playing bar's card, the cover flown
 //     PlayerMotion.x     Animated artwork: the Canvas or Apple Music's animated cover behind the player
@@ -136,6 +137,15 @@ void SGRPlayerToggleLyrics(void);
 // Called by PlayerLyrics.x whenever either of those two changed, so the footer's lyrics glyph follows
 // (PlayerFooter.x). It returns at once when nothing changed.
 void SGRPlayerLyricsChanged(void);
+// The line being sung, over the progress bar (PlayerLyricLine.x): on until switched off, read once a launch. Wanted is
+// whether the song playing has timed lyrics for it.
+#define SGRKeyPlayerLyricLine @"spotifyglass.redesign.player.lyricLine"
+BOOL SGRPlayerLyricLineOn(void);
+BOOL SGRPlayerLyricLineWanted(void);
+// After the lyrics came, went, opened or closed, and after the opening player's layers were held (PlayerMorph.x).
+void SGRPlayerLyricLineUpdate(void);
+// The landscape player makes room for its own, or takes it back (PlayerLandscape.x).
+void SGRPlayerLandscapeLyricLineChanged(void);
 // The lyrics glyph of the footer, made on first ask in `host` and kept there; the ordinary player's footer
 // (PlayerFooter.x) and the AI DJ's (DJPlayer.x) share it. Only the one asked for last is followed by
 // SGRPlayerLyricsChanged, which is the footer on screen: each layout of a footer asks again.
@@ -346,9 +356,11 @@ CGFloat SGRSeekShareAt(UISlider *slider, CGPoint point);
 void SGRSeekTapForget(void);
 
 // The more button's menu opens as the system menu with the player's own items (PlayerMenu.m). Called from
-// PlayerHeader.x with Spotify's more button on every pass; watching it again changes nothing.
+// PlayerHeader.x with Spotify's more button and the title row's on every pass; watching one again changes nothing.
 void SGRPlayerMenuWatch(UIView *button);
 // A hold on the footer's lyrics button brings up the song's Lyrics Source and Lyrics timing (PlayerMenu.m).
 void SGRPlayerLyricsMenuWatch(UIView *button);
 // The same for the AI DJ's player, whose sheet has rows of its own.
 void SGRDJPlayerMenuWatch(UIView *button);
+// The information unit's pass: puts the ⋯ at the end of its title row (PlayerHeader.x).
+void SGRPlayerTitleRowLaidOut(UIViewController *unit);
