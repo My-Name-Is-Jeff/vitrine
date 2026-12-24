@@ -680,12 +680,15 @@ SGSingEngine *SGSingEngineCreate(void) {
     // The worker's window and its stems are these buffers' channels, at either rate; at 48 kHz a window fills them.
     engine->song.frameLength = kMostWindow;
     engine->modelStem.frameLength = kSGSingWindowFrames;
-    for (int c = 0; c < 2; c++) engine->window[c] = engine->song.floatChannelData[c];
+    // A buffer there was no memory for has no channels to point at.
+    float *const *window = engine->song.floatChannelData;
+    for (int c = 0; window && c < 2; c++) engine->window[c] = window[c];
     for (int s = 0; s < kSGSingMostStems; s++) {
         engine->songStems[s] = [[AVAudioPCMBuffer alloc] initWithPCMFormat:song frameCapacity:kMostWindow];
-        made &= engine->songStems[s] != nil;
+        float *const *channels = engine->songStems[s].floatChannelData;
+        made &= channels != NULL;
         for (int c = 0; c < 2; c++) {
-            engine->stems[s][c] = engine->songStems[s].floatChannelData[c];
+            if (channels) engine->stems[s][c] = channels[c];
             made &= (engine->stemRings[s][c] = calloc(kRing, sizeof(float))) != NULL;
         }
     }
