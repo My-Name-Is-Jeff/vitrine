@@ -488,7 +488,7 @@ static BOOL arrived(NSArray *song, NSCountedSet<NSString *> *queued) {
     }
     if (_stay) {
         BOOL (^goes)(id<SGDJQueued>) = ^BOOL(id<SGDJQueued> song) { return [song.UID hasPrefix:now.context] && ![self->_stay containsObject:address(song)]; };
-        if (goes(now.before.lastObject)) { [self addEnds:NO]; return; }
+        if (goes(now.current)) { [self addEnds:NO]; return; }
         [whole filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(id<SGDJQueued> song, NSDictionary *bindings) { return !goes(song); }]];
     }
 
@@ -498,9 +498,11 @@ static BOOL arrived(NSArray *song, NSCountedSet<NSString *> *queued) {
         [self addEnds:YES];
     };
     if ([sorted isEqualToArray:next]) { settle(); return; }
+    void (^done)(BOOL) = _addedDone;
     [self write:sorted in:now then:^(BOOL written) {
         if (![now.context isEqualToString:self->_context]) return;
-        if (written) settle();
+        if (written && self->_addedDone != done) [self look];   // asked for meanwhile, and not in what was written
+        else if (written) settle();
         else [self retry];
     }];
 }

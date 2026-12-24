@@ -16,7 +16,8 @@
 @property (nonatomic, copy) NSString *revision;       // new with each change of the queue
 @property (nonatomic, copy) NSString *context;        // the address of what plays, nil when nothing does
 @property (nonatomic, copy) NSArray<id<SGDJQueued>> *next;
-@property (nonatomic, copy) NSArray<id<SGDJQueued>> *before;    // the song that plays, and those played before it
+@property (nonatomic, strong) id<SGDJQueued> current;           // the song that plays
+@property (nonatomic, copy) NSArray<id<SGDJQueued>> *before;    // that one and those played before it, in any order
 @property (nonatomic, readonly) NSSet<NSString *> *played;      // their uids
 @end
 

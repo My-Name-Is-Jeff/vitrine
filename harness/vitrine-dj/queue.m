@@ -286,7 +286,8 @@ static SGDJQueueNow *nowOf(Read *read) {
     now.revision = read.revision;
     now.context = read.context;
     now.next = read.next;
-    now.before = read.before;
+    now.current = read.before.lastObject;
+    now.before = read.before.reverseObjectEnumerator.allObjects;   // Spotify gives them in no order
     return now;
 }
 - (void)readQueue:(void (^)(SGDJQueueNow *))done { [self.core read:^(Read *read) { done(nowOf(read)); } for:self]; }

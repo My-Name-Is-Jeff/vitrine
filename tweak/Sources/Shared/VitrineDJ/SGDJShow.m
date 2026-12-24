@@ -101,6 +101,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     NSUInteger _waits;            // the last wait for a song to be kept
     double _jump;                 // where the song is to start, 0 at its beginning or once it did
     BOOL _jumps;                  // _talk is only the silence of a jump
+    BOOL _stays;                  // what comes after it can be in the queue still
     BOOL _taking;                 // what comes after the last set is being taken out of the queue
     double _leftOut;              // the seconds of the song's intro that were passed over
 }
@@ -201,7 +202,8 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     dispatch_block_t takeBack = [self takesBack];
     [_studio left:^(NSUInteger left) {
         self->_adding = NO;
-        if (left >= SGDJSetMinimum || next != self->_next || self->_start || self->_ends) return;   // NSNotFound as well
+        if (self->_ends) { takeBack(); return; }
+        if (left >= SGDJSetMinimum || next != self->_next || self->_start) return;   // NSNotFound as well
         self->_adding = self->_added = YES;
         [self->_studio add:next to:context replacing:NO done:^(BOOL added) {
             self->_adding = NO;
@@ -230,20 +232,22 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
 - (dispatch_block_t)takesBack { return ^{ if (self->_ends) [self end:YES]; }; }
 
 - (void)end:(BOOL)ends {
-    _ends = ends;
+    _ends = _stays = ends;
     if (!ends) { [self look]; return; }
     if (_start.itself) [self drop];   // the songs of a search, which nobody asked for
     [self endSearch];
     if (_adding || _taking) return;   // once it is in the queue it is taken out
     if (_next && !_added) [self forget];
-    SGDJSet *last = self.playing ?: _set;
+    SGDJSet *last = _now.queued ? _set : self.playing ?: _set;   // a song that the listener queued can be one of an older set too
+    if (!last) return;
     // After a search the set in the queue is what the listener found, and the last one.
-    if (!last || last.tasters) return;
+    if (last.tasters) { _stays = NO; return; }
     // Also a set of before Spotify was closed, or after one that was gone back to.
     _taking = YES;
     SGDJSet *next = _next;
     [_studio leave:last.songs in:_now.context done:^(BOOL out) {
         self->_taking = NO;
+        if (out) self->_stays = NO;
         if (out && next && next == self->_next) [self forget];   // else it plays, and is the last one
         [self look];
     }];
@@ -467,11 +471,12 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     if (changed && now.mine && _studio.startsLate) _jump = [self startOf:now.song];
     [self keeps];
     [self speak];
-    if (changed && _ends && _added) [self end:YES];   // Spotify refused before
+    if (changed && _ends && _stays) [self end:YES];   // Spotify refused before, or it was not known which set plays
     [self look];
 }
 
 - (void)begins:(SGDJSet *)set first:(BOOL)first again:(BOOL)again {
+    _stays = NO;
     if (set == _next) {
         _next = nil;
         _added = _replaces = NO;

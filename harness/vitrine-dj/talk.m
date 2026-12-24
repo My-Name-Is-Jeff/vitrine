@@ -630,6 +630,11 @@ static void checkEnds(void) {
     CHECK(added && sQueue.count == 1, "when Spotify refuses, it is taken out at the next song");
     started(); skips(2, 1); live(3); sShow = [[SGDJShow alloc] initWithStudio:[Studio new] sets:sKept]; plays(sSong, 5); [sShow end:YES]; live(3);
     CHECK(sQueue.count == 2, "a set that was in the queue before a relaunch is taken out too");
+    started(); skips(2, 1); live(3); sShow = [[SGDJShow alloc] initWithStudio:[Studio new] sets:sKept];
+    [sQueue insertObject:@"mine" atIndex:0]; skip(); [sShow end:YES]; live(2); skip(); live(3);
+    CHECK(sQueue.count == 1, "and when a song of the listener's played as they asked, it goes at the next song");
+    started(); skips(2, 0.1); [sShow end:YES]; live(6);
+    CHECK(sUnpicked == 1 && sQueue.count == 2, "a wish while the songs to come are counted is kept");
     started(); [sShow end:YES]; [sShow start:NO]; live(20);
     CHECK(!sShow.ends && sPlayed == 2 && sMade == 4, "so it does when the listener asks for another set");
     started(); [sShow end:YES]; sContext = @"album"; plays(@"album", 0); live(1);
