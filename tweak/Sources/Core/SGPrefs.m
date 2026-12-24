@@ -187,6 +187,8 @@ BOOL SGPrefsKeyIsInstallState(NSString *key) {
             @"spotifyglass.trimSilence.saved",
             // The order of Your Library's pins, kept to this device as its page says.
             @"spotifyglass.pinOrder",
+            // Repeat turned off by a sleep timer still waiting.
+            @"spotifyglass.sleepTimer.repeatHeld",
             // Tokens and sessions services handed this install; another install adopting them would share them.
             @"spotifyglass.musixmatch.token", @"spotifyglass.motion.token", @"spotifyglass.driver.token",
             @"spotifyglass.djqueue.session", @"spotifyglass.vitrineDJ.memory", @"spotifyglass.vitrineDJ.queues",

@@ -557,8 +557,8 @@ static void runAction(NSString *action) {
             case 0: result = [player setRepeatingContext:YES]; break;
             case 1: result = [player setRepeatingTrack:YES]; break;
             default:
-                [player setRepeatingTrack:NO];
-                result = [player setRepeatingContext:NO];
+                [player setRepeatingContext:NO];
+                result = [player setRepeatingTrack:NO];
         }
     } else if ([name isEqualToString:@"timer"]) {
         BOOL valid = [value isEqualToString:@"cancel"] || [value isEqualToString:@"track"]

@@ -89,6 +89,7 @@ void SGEpisodeTimerSet(SPTPlayerState *state) {}
 void SGEpisodeTimerEnded(void) {}
 
 static MockPlayer *sg_player;
+NSString *const SGDJMark = @"spotify:internal:vitrine-dj:";
 static float sg_gain = 1;
 // The Fade out choice as stored, nil for none picked.
 static NSNumber *sg_fadeChoice;
@@ -341,6 +342,15 @@ int main(void) {
             SGSetSleepTimer(next.integerValue, 0);
             CHECK(sg_player.state.options.repeatingContext, next.integerValue ? "changed to end of track: repeat back on" : "canceled: repeat back on");
         }
+        SGSetSleepTimer(SGSleepTimerOff, 0);
+        sg_player.state = state(a, @[b, c, a], @[c, b, a], YES);
+        SGSetSleepTimer(SGSleepTimerEndOfAlbum, 0);
+        NSString *stored = @"spotifyglass.sleepTimer.repeatHeld";
+        CHECK([NSUserDefaults.standardUserDefaults boolForKey:stored], "while it waits, the next launch is told to turn repeat on");
+        sg_player.state = state(a, @[b, c], @[], NO);
+        sg_player.state.contextURI = @"spotify:internal:vitrine-dj:one";
+        runFor(0.4);
+        CHECK(!sg_player.state.options.repeatingContext && ![NSUserDefaults.standardUserDefaults boolForKey:stored], "the DJ started meanwhile: it stays without repeat");
         SGSetSleepTimer(SGSleepTimerOff, 0);
         sg_player.state = state(a, @[b, c], @[], NO);
         SGSetSleepTimer(SGSleepTimerEndOfAlbum, 0);
