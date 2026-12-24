@@ -290,14 +290,17 @@ Shared:
                   Caches/Vitrine/Lyrics, one plist a track, so the song shows them after a relaunch and offline
                   with no source asked. Not saved: a source picked from Lyrics Source, the lines of an imported
                   .lrc or .ttml file (which is asked first and wins over a saved file), a local file's lyrics, "no lyrics",
-                  and lyrics found while a request failed, since a better source may only have been busy. Each
+                  and lyrics found while a request failed or Spicy Lyrics refused the key, since a better source may only have been busy. Each
                   file records the sources order it was made under, the Prefer word-by-word timing switch and
                   whether Spicy Lyrics had its key. When any of these differs the file is ignored and the sources are asked, until a new answer
                   overwrites it. Lyrics that are not timed word by word (line timed or untimed) are
                   asked for again 30 days after they were fetched, and lyrics saved under another
                   translation language at once; the saved ones show until the sources answer. The 500 files read most recently are kept: each read sets the file's access date.
                   Saves and deletes run at QOS_CLASS_UTILITY. The Lyrics page's Saved lyrics row shows their count and
-                  size and deletes them all; the count, the size and the pruning see the plists alone. The last
+                  size and deletes them all; the count, the size and the pruning see the plists alone.
+                  A change of the translation language or of Prefer word-by-word timing applies at once: the lyrics kept
+                  in memory go, but for the ones the user picked, the song playing is asked for again, and any other
+                  when it plays next. With EeveeSpotify answering the lyrics, the lines there are stay. The last
                   row of Lyrics Source, Fetch Lyrics Again, deletes the song's saved file, drops its pick and
                   what is kept in memory for it, and asks every source.
                   Fill in censored words (SGKeyLyricsFillWords, on): sources star out words (BiniLyrics, Unison, NetEase,
@@ -1518,7 +1521,7 @@ The code is in `Shared/VitrineDJ/`:
 
 ### Requests
 
-A request is typed on the sheet of the DJ button. A banner says "Finding songs" at once, with the first 28 characters of the request and moving bars, and stays until the songs start. Then it says what was understood ("Playing songs like Radiohead") with a check mark. It goes away when something else is played meanwhile. For a set without a request the banner shows, without words, when no set was made ahead and it takes longer than half a second. When nothing is found, a banner says so and the current song goes
+A request is typed on the sheet of the DJ button. A banner says "Finding songs" at once, with the first 28 characters of the request and moving bars, and stays until the songs start. Then it says what was understood ("Playing songs like Radiohead") with a check mark. When the listener plays something else meanwhile, the request is dropped and the banner goes away. Spotify's autoplay, which starts by itself when an album has ended, does not drop it. For a set without a request the banner shows, without words, when no set was made ahead and it takes longer than half a second. When nothing is found, a banner says so and the current song goes
 on. Later sets use the songs left over from the request, and after them the kinds take turns again. An album plays in its order, 12 songs at a time, and the DJ says nothing between them. It is split because a queue with
 more of the DJ's songs in front of the listener's was not tried in Spotify. When the listener skips two songs
 of a request in a row, something else that fits the same words plays, such as another playlist; after two more skips a banner asks for other words. The songs of a
@@ -1861,7 +1864,8 @@ Spotify's own through.
   instead of treating the signal call as success; after 20 seconds without a landing it
   reports an error and preserves the old custom order. Pausing or leaving the DJ session
   cancels tracking. The custom queue's owned prefetch is removed before the request and
-  the old user order is discarded only on confirmed landing. Checks:
+  the old user order is discarded only on confirmed landing. A song that the user queued by hand and moved among the DJ's
+  rows goes back in Spotify's queue then, and also when the DJ's session ends. Checks:
   `harness/dj-pick/` and `harness/dj-next-segment/` (live playback must be verified).
 - **Artwork:** Home and Recents use the DJ's public cover (the DJ card's recorded `image_url`), cached locally.
   Each look owns its drawing hooks. Reused Library cells are never a source of another item's artwork.
@@ -1909,7 +1913,8 @@ Spotify's own through.
 - **Over a launch:** the order, the hidden tracks, what has played, the voices heard and which copy stands for which
   DJ track are kept
   (`spotifyglass.djqueue.session`) and taken back when the launch goes on in the DJ's session. The first state of a
-  launch is not taken for the player coming to its track.
+  launch is not taken for the player coming to its track. Songs queued by hand and moved among the DJ's rows are
+  kept too, as Spotify's saved queue lacks them: they are queued by hand again after the launch, whatever plays then.
 
 ## Make targets
 
