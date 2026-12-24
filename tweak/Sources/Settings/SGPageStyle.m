@@ -205,8 +205,9 @@ static CGFloat foldEnd(UIView *view) {
 }
 
 BOOL SGPageBarSpan(UIView *host, UITableView *table, CGFloat widest, CGFloat *x, CGFloat *width) {
-    if (!roomy(table)) return NO;
-    CGFloat left = table.layoutMargins.left, right = host.bounds.size.width - table.layoutMargins.right, fold = foldEnd(host);
+    UIEdgeInsets margins = table.layoutMargins;
+    if (!roomy(table) && fabs(margins.left - margins.right) < 1) return NO;
+    CGFloat left = margins.left, right = host.bounds.size.width - margins.right, fold = foldEnd(host);
     if (fold > left && right - fold >= kLeastBar) left = fold;
     *width = MIN(right - left, widest);
     *x = left == fold ? left : (left + right - *width) / 2;

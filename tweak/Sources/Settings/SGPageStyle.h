@@ -63,7 +63,8 @@ void SGFitPageColumn(UITableViewController *page);
 // `view` is the table or a header as wide as it.
 UIEdgeInsets SGPageColumnSides(UIView *view);
 // Where a bar over the foot of such a page stands in `host`, the view it is in: in the middle of the column, `widest` at
-// most, or between an iPhone Duo's fold and the column's right edge, flat or bent. NO on a phone, where it is not set.
+// most, or between an iPhone Duo's fold and the column's right edge, flat or bent. A closed Duo has its controls down one side:
+// there it is as wide as the cards. NO on a phone, where it is not set.
 BOOL SGPageBarSpan(UIView *host, UITableView *table, CGFloat widest, CGFloat *x, CGFloat *width);
 
 CGFloat SGSectionHeaderHeight(void);   // grows with the header's text

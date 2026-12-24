@@ -2054,7 +2054,8 @@ section of the setting. Close puts the page back where it was.
 On an iPad and an open iPhone Duo (regular width and height, which no phone has) every settings page is one column in the
 middle of the safe area, 672 pt wide at most (`SGFitPageColumn` in `Settings/SGPageStyle.m`; the page's added safe area
 holds the sides). There the search field and the restart bar stand in the middle of the column, or between the Duo's fold
-and the column's right edge, flat or bent, so neither lies across the fold (`SGPageBarSpan`). `harness/settings-column`
+and the column's right edge, flat or bent, so neither lies across the fold (`SGPageBarSpan`). On a
+closed Duo, whose controls are down one side, they are as wide as the cards. `harness/settings-column`
 checks both at each size. A row that lays itself out uses the left and the right margin: the Duo's safe area has only a right side.
 
 A row whose page is mostly one setting shows it beside the chevron: the player's background and the lyrics' look (the

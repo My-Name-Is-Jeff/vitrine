@@ -2,7 +2,7 @@
 // iPhone Duo in each pose and an iPad. The table is a stand-in that tells the size classes, the safe area and the margins
 // a table in a window would, and the fold one for iOS 27.1's reserved region: no window is opened.
 // Fails if a phone's page gets a column, the column is off the middle of the safe area or grows when laid out again, a
-// closed Duo keeps the open one's sides, or the search field crosses the fold or passes the column's edge.
+// closed Duo keeps the open one's sides or has the field under its side controls, or the search field crosses the fold or passes the column's edge.
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 #import "Settings/SGPageStyle.h"
@@ -110,7 +110,10 @@ int main(void) {
         expectColumn(@"Duo open upright", openUpright, 0);
         resize(CGSizeMake(951, 669), open, YES, YES, fold);
         resize(CGSizeMake(466, 678), closed, NO, YES, CGRectZero);
-        expectPhone(@"Duo closed after it was open", closed);
+        CGFloat x = 0, width = 0;
+        check(UIEdgeInsetsEqualToEdgeInsets(sg_page.additionalSafeAreaInsets, UIEdgeInsetsZero), @"Duo closed after it was open: the page adds no sides");
+        check(SGPageBarSpan(sg_host, sg_table, 480, &x, &width) && x == left() && x + width == right() && x + width < 466 - closed.right,
+              @"Duo closed: the field as wide as the cards, clear of the controls at the side");
 
         UIEdgeInsets pad = {32, 0, 20, 0};
         resize(CGSizeMake(744, 1133), pad, YES, YES, CGRectZero);
