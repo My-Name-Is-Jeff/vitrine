@@ -9,6 +9,7 @@ status=0
 
 sh scripts/check-layers.sh tweak/Sources || status=1
 sh scripts/check-traps.sh tweak/Sources || status=1
+python3 scripts/check-settings.py tweak/Sources || status=1
 python3 scripts/check-languages.py tweak/Sources || status=1
 [ "$1" = sources ] && exit $status
 
