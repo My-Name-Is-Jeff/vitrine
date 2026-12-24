@@ -67,7 +67,8 @@ static NSString *hiddenKeyFor(UICollectionViewCell *cell) {
 }
 %end
 
-static __weak UIView *sg_pills;
+// Home's row, and that of the Add to playlist sheet.
+static NSHashTable<UIView *> *sg_pillRows;
 
 // A pill can carry a moving picture (Wrapped's, each December), which Rive draws 60 times a second under a hidden view
 // too.
@@ -80,21 +81,23 @@ static __weak UIView *sg_pills;
 @end
 
 static void restPills(void) {
-    if (!sg_pills.hidden) return;
     Class picture = NSClassFromString(@"RiveRuntime.RiveView");
-    SGForEachView(sg_pills, ^(UIView *v) {
-        if (![v isKindOfClass:picture]) return;
-        [((id<SGRivePicture>)v).playerDelegate pause];
-        [(id<SGRivePicture>)v setPaused:YES];
-    });
+    for (UIView *row in sg_pillRows) {
+        if (!row.hidden) continue;
+        SGForEachView(row, ^(UIView *v) {
+            if (![v isKindOfClass:picture]) return;
+            [((id<SGRivePicture>)v).playerDelegate pause];
+            [(id<SGRivePicture>)v setPaused:YES];
+        });
+    }
 }
 
 %hook _TtC14Home_PillUIKit14PillScrollView
 - (void)didMoveToWindow {
     %orig;
     if (!SGHidden(SGHideHomePills)) return;
-    sg_pills = (UIView *)self;
-    sg_pills.hidden = YES;
+    ((UIView *)self).hidden = YES;
+    [sg_pillRows addObject:(UIView *)self];
     restPills();
 }
 %end
@@ -112,6 +115,7 @@ static void restPills(void) {
 
 %ctor {
     if (!SGNativeUI()) return;
+    sg_pillRows = [NSHashTable weakObjectsHashTable];
     %init;
     if (objc_getClass("_TtC11RiveRuntime13RiveViewModel")) %init(SGHomeMovingPills);
     SGRequireClasses(@[
