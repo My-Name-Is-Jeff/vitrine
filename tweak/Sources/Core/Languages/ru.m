@@ -2574,5 +2574,7 @@ const char *const SGLanguage_ru[] = {
     "Plays over time", "Прослушивания по времени",
     "Tracks you played", "Прослушанные треки",
     "No plays yet", "Прослушиваний пока нет",
+    "Your plays in menus", "Ваши прослушивания в меню",
+    "In the ⋯ menu of songs, albums and artists", "В меню ⋯ треков, альбомов и исполнителей",
     0,
 };

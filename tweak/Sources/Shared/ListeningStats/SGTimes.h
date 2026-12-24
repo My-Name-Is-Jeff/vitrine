@@ -42,6 +42,7 @@ typedef NS_ENUM(NSInteger, SGStatKind) { SGStatTrack, SGStatArtist, SGStatAlbum 
 
 // All there is on record of one song, artist or album.
 @interface SGOneStats : NSObject
+@property (nonatomic, copy) NSString *name, *artist;   // as the log has them
 @property (nonatomic) NSUInteger plays;
 @property (nonatomic) int64_t ms, first, last;   // when its first and last play ended, 0 without one
 @property (nonatomic) int64_t since;             // the oldest play on record, whatever it is of
@@ -51,5 +52,6 @@ typedef NS_ENUM(NSInteger, SGStatKind) { SGStatTrack, SGStatArtist, SGStatAlbum 
 @end
 
 // `name` is the song's, the artist's or the album's, and `artist` the song's or the album's. They are matched as the top
-// lists match them, so a line of All time says the same number.
-SGOneStats *SGStatsOfOne(NSArray<SGPlay *> *plays, SGStatKind kind, NSString *name, NSString *artist, int64_t now, NSCalendar *calendar, NSUInteger top);
+// lists match them, so a line of All time says the same number. The log keeps the first artist alone, so an `artist` who is
+// several, with commas between, matches that one, and a song's `uri`, when there is one, finds the names it was played under.
+SGOneStats *SGStatsOfOne(NSArray<SGPlay *> *plays, SGStatKind kind, NSString *uri, NSString *name, NSString *artist, int64_t now, NSCalendar *calendar, NSUInteger top);

@@ -31,5 +31,5 @@ UITableViewCell *SGStatsLineCell(UITableView *table, NSString *title, NSString *
 // A period up to now by its days (0: all time), or the dates picked on the page itself.
 enum { SGStatsPickedDates = -1 };
 UIViewController *SGListeningPeriodPage(NSString *title, NSInteger days);
-// All there is on record of one song, artist or album.
-UIViewController *SGListeningOnePage(SGStatKind kind, NSString *name, NSString *artist);
+// All there is on record of one song, artist or album; what the names and the URI may be, SGStatsOfOne says.
+UIViewController *SGListeningOnePage(SGStatKind kind, NSString *uri, NSString *name, NSString *artist);

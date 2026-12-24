@@ -2573,5 +2573,7 @@ const char *const SGLanguage_vi[] = {
     "Plays over time", "Lượt phát theo thời gian",
     "Tracks you played", "Các bài bạn đã phát",
     "No plays yet", "Chưa có lượt phát nào",
+    "Your plays in menus", "Lượt phát của bạn trong menu",
+    "In the ⋯ menu of songs, albums and artists", "Trong menu ⋯ của bài hát, album và nghệ sĩ",
     0,
 };

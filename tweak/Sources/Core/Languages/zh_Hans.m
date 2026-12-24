@@ -2573,5 +2573,7 @@ const char *const SGLanguage_zh_Hans[] = {
     "Plays over time", "播放次数变化",
     "Tracks you played", "你播放过的歌曲",
     "No plays yet", "尚无播放",
+    "Your plays in menus", "在菜单中显示你的播放",
+    "In the ⋯ menu of songs, albums and artists", "在歌曲、专辑和艺人的 ⋯ 菜单中",
     0,
 };

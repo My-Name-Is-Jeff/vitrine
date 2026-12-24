@@ -186,8 +186,11 @@ UIViewController *SGListeningStatsPage(void) {
     SGModRow *erase = SGWithSymbol(SGEraseRow(@"Erase listening history", nil, nil), @"trash");
     SGModPage *page = [[SGModPage alloc] initWithTitle:@"Listening stats" intro:nil sections:@[
         SGSection(nil, periods),
-        SGNotedSection(@"Listening history", @[SGSwitchRow(@"Record plays", nil, SGKeyListeningStats), import, exportRow],
-                       @"A play counts once it has run 30 seconds, or half of a shorter track. Everything stays on this phone."),
+        SGNotedSection(@"Listening history", @[
+            SGSwitchRow(@"Record plays", nil, SGKeyListeningStats),
+            SGOptionRow(@"Your plays in menus", @"In the ⋯ menu of songs, albums and artists", SGKeyStatsMenu),
+            import, exportRow,
+        ], @"A play counts once it has run 30 seconds, or half of a shorter track. Everything stays on this phone."),
         SGSection(nil, @[erase]),
     ] footer:nil];
     weakPage = page;

@@ -944,7 +944,8 @@ Shared:
                   up to the same time of day, once the plays on record go back that far; bars of the listening time by day, month
                   or year, by weekday (the average of such a day, from two weeks on) and by hour (SGBarsChart.m); and the top tracks,
                   artists or albums, by plays or by listening time. A line of a top list opens all there is on record of that song, artist or album
-                  (SGOnePage.m). Periods begin at midnight and are cut by the calendar, so a day the clock changes on is one day,
+                  (SGOnePage.m), and so does Your plays in the ⋯ menu of a song, album or artist when Your plays in menus is on (StatsMenu.x;
+                  what the menu is for is read off its rows, SheetSong.swift, and the row shares the menu's foot with the mod's others, Core/SGMenuFooter.m). Periods begin at midnight and are cut by the calendar, so a day the clock changes on is one day,
                   the hours are those of the phone's time zone now, and a play counts as a whole at the moment it ended (SGTimes.m, which adds up 100,000 plays in a few ms). The log has no genres.
                   Over the tops of a period a chart shows which place its first five
                   tracks, artists or albums had on the days before (SGPlacesChart.m), and a line of a top list has an arrow with

@@ -186,9 +186,37 @@ SGTimes *SGTimesOver(NSArray<SGPlay *> *plays, SGSpan span, int64_t now, NSCalen
 
 @end
 
-SGOneStats *SGStatsOfOne(NSArray<SGPlay *> *plays, SGStatKind kind, NSString *name, NSString *artist, int64_t now, NSCalendar *calendar, NSUInteger top) {
+// The last play of a song by its URI.
+static SGPlay *playOf(NSString *uri, NSArray<SGPlay *> *plays) {
+    if (!uri.length) return nil;
+    SGPlay *last;
+    for (SGPlay *play in plays) if ((!last || play.end > last.end) && [play.uri isEqualToString:uri]) last = play;
+    return last;
+}
+
+// The artist in the log whom `credit` names, alone or before others ("Tyler, The Creator, Kali Uchis"): the longest that fits.
+static NSString *firstArtist(NSString *credit, NSArray<SGPlay *> *plays) {
+    NSString *all = [credit stringByAppendingString:@", "].lowercaseString, *found;
+    if ([credit rangeOfString:@", "].location == NSNotFound) return credit;
+    NSMutableSet<NSString *> *seen = [NSMutableSet set];
+    for (SGPlay *play in plays) {
+        if (play.artist.length <= found.length || [seen containsObject:play.artist]) continue;
+        [seen addObject:play.artist];
+        if ([all hasPrefix:[play.artist stringByAppendingString:@", "].lowercaseString]) found = play.artist;
+    }
+    return found ?: credit;
+}
+
+SGOneStats *SGStatsOfOne(NSArray<SGPlay *> *plays, SGStatKind kind, NSString *uri, NSString *name, NSString *artist, int64_t now, NSCalendar *calendar, NSUInteger top) {
+    SGPlay *known = kind == SGStatTrack ? playOf(uri, plays) : nil;
+    if (known.title.length && known.artist.length) {
+        name = known.title;
+        artist = known.artist;
+    } else if (kind != SGStatArtist) artist = firstArtist(artist, plays);
     SGSameName *names = [[SGSameName alloc] initWithName:name], *artists = [[SGSameName alloc] initWithName:kind == SGStatArtist ? name : artist];
     SGOneStats *one = [SGOneStats new];
+    one.name = name;
+    one.artist = artist;
     NSMutableArray<SGPlay *> *its = [NSMutableArray array];
     int64_t since = INT64_MAX, first = INT64_MAX, last = INT64_MIN;
     for (SGPlay *play in plays) {

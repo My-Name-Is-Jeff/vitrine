@@ -1,4 +1,4 @@
-// The page of one song, artist or album: all there is of it on this phone, opened from a line of a top list.
+// The page of one song, artist or album: all there is of it on this phone, opened from a line of a top list and from Spotify's ⋯ menus (StatsMenu.x).
 #import "Core/SGCore.h"
 #import "ListeningStats.h"
 #import "SGBarsChart.h"
@@ -24,7 +24,7 @@ static SGModRow *nameRow(NSString *name) {
 static NSArray<SGModSection *> *sectionsOf(SGStatKind kind, NSString *name, NSString *artist, SGOneStats *one, SGBarsChart *bars) {
     NSMutableArray<SGModRow *> *what = [NSMutableArray arrayWithObject:nameRow(name)];
     if (kind != SGStatArtist && artist.length) {
-        SGModRow *by = SGPageRow(@"Artist", ^UIViewController *{ return SGListeningOnePage(SGStatArtist, artist, nil); });
+        SGModRow *by = SGPageRow(@"Artist", ^UIViewController *{ return SGListeningOnePage(SGStatArtist, nil, artist, nil); });
         by.cell = ^UITableViewCell *(UITableView *table) { return SGStatsLineCell(table, SGL(@"Artist"), nil, nil, artist, @[artist]); };
         [what addObject:by];
     }
@@ -57,7 +57,7 @@ static NSArray<SGModSection *> *sectionsOf(SGStatKind kind, NSString *name, NSSt
     NSMutableArray<SGModRow *> *tracks = [NSMutableArray array];
     [one.tracks enumerateObjectsUsingBlock:^(SGStatEntry *entry, NSUInteger i, BOOL *stop) {
         NSString *title = [NSString stringWithFormat:@"%lu. %@", (unsigned long)i + 1, entry.name], *count = SGStatsPlays(entry.plays);
-        SGModRow *row = SGPageRow(title, ^UIViewController *{ return SGListeningOnePage(SGStatTrack, entry.name, entry.detail); });
+        SGModRow *row = SGPageRow(title, ^UIViewController *{ return SGListeningOnePage(SGStatTrack, nil, entry.name, entry.detail); });
         row.cell = ^UITableViewCell *(UITableView *table) { return SGStatsLineCell(table, title, nil, nil, count, @[count]); };
         [tracks addObject:row];
     }];
@@ -65,14 +65,14 @@ static NSArray<SGModSection *> *sectionsOf(SGStatKind kind, NSString *name, NSSt
     return sections;
 }
 
-UIViewController *SGListeningOnePage(SGStatKind kind, NSString *name, NSString *artist) {
+UIViewController *SGListeningOnePage(SGStatKind kind, NSString *uri, NSString *name, NSString *artist) {
     SGBarsChart *bars = [SGBarsChart new];
     SGModPage *page = [[SGModPage alloc] initWithTitle:@"Your plays" intro:nil sections:sectionsOf(kind, name, artist, nil, bars) footer:nil];
     int64_t now = (int64_t)time(NULL);
     __weak SGModPage *weakPage = page;
     [SGListeningLog() withPlays:^(NSArray<SGPlay *> *plays) {
-        SGOneStats *one = SGStatsOfOne(plays, kind, name, artist, now, SGTimesCalendar(), kind == SGStatArtist ? kTopTracks : kAlbumTracks);
-        dispatch_async(dispatch_get_main_queue(), ^{ [weakPage replaceSettingsSections:sectionsOf(kind, name, artist, one, bars)]; });
+        SGOneStats *one = SGStatsOfOne(plays, kind, uri, name, artist, now, SGTimesCalendar(), kind == SGStatArtist ? kTopTracks : kAlbumTracks);
+        dispatch_async(dispatch_get_main_queue(), ^{ [weakPage replaceSettingsSections:sectionsOf(kind, one.name, one.artist, one, bars)]; });
     }];
     return page;
 }

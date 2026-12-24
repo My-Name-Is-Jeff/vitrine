@@ -2573,5 +2573,7 @@ const char *const SGLanguage_ko[] = {
     "Plays over time", "재생 변화",
     "Tracks you played", "재생한 곡",
     "No plays yet", "아직 재생 기록이 없습니다",
+    "Your plays in menus", "메뉴에 내 재생 표시",
+    "In the ⋯ menu of songs, albums and artists", "곡, 앨범, 아티스트의 ⋯ 메뉴",
     0,
 };

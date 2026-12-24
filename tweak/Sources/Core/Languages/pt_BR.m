@@ -2573,5 +2573,7 @@ const char *const SGLanguage_pt_BR[] = {
     "Plays over time", "Reproduções ao longo do tempo",
     "Tracks you played", "Faixas que você ouviu",
     "No plays yet", "Nenhuma reprodução ainda",
+    "Your plays in menus", "Suas reproduções nos menus",
+    "In the ⋯ menu of songs, albums and artists", "No menu ⋯ de músicas, álbuns e artistas",
     0,
 };

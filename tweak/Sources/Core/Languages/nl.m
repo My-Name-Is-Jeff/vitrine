@@ -2573,5 +2573,7 @@ const char *const SGLanguage_nl[] = {
     "Plays over time", "Afgespeeld in de tijd",
     "Tracks you played", "Nummers die je hebt afgespeeld",
     "No plays yet", "Nog niet afgespeeld",
+    "Your plays in menus", "Jouw afspeelgegevens in menu's",
+    "In the ⋯ menu of songs, albums and artists", "In het ⋯-menu van nummers, albums en artiesten",
     0,
 };

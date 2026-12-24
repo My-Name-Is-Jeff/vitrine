@@ -56,7 +56,8 @@ What the harness checks:
 - A play is at the hour the clock on the wall showed, in a zone with a quarter-hour offset too, and on that weekday. The
   weekdays are averages, and days before the first play are not among them.
 - Bars are days up to 45 of them, then months up to 24, then years, and they add up to the period's time.
-- One song, artist or album has the plays its line in the top list of all time has, whatever the letter case.
+- One song, artist or album has the plays its line in the top list of all time has, whatever the letter case. It is found
+  too when all its artists are named, as Spotify's menus do, or by its address when the title is not the one in the log.
 
 The timings line gives, in milliseconds, how long 100,000 rows of extended history take in each stage: parsing
 the JSON, merging the plays into the log (and merging them again, when all are duplicates), loading the log from

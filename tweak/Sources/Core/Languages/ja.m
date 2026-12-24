@@ -2573,5 +2573,7 @@ const char *const SGLanguage_ja[] = {
     "Plays over time", "再生回数の推移",
     "Tracks you played", "再生した曲",
     "No plays yet", "まだ再生がありません",
+    "Your plays in menus", "メニューに再生記録を表示",
+    "In the ⋯ menu of songs, albums and artists", "曲、アルバム、アーティストの⋯メニュー",
     0,
 };

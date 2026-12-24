@@ -380,7 +380,7 @@ static NSAttributedString *movedText(SGStatEntry *entry) {
     NSMutableArray<SGModRow *> *rows = [NSMutableArray array];
     [self.entries enumerateObjectsUsingBlock:^(SGStatEntry *entry, NSUInteger i, BOOL *stop) {
         NSString *name = [NSString stringWithFormat:@"%lu. %@", (unsigned long)i + 1, entry.name], *value = byTime ? SGStatsDuration(entry.ms) : SGStatsPlays(entry.plays);
-        SGModRow *row = SGPageRow(name, ^UIViewController *{ return SGListeningOnePage(kind, entry.name, entry.detail); });
+        SGModRow *row = SGPageRow(name, ^UIViewController *{ return SGListeningOnePage(kind, nil, entry.name, entry.detail); });
         NSMutableArray<NSString *> *spoken = [NSMutableArray array];
         if (entry.detail.length) [spoken addObject:entry.detail];
         [spoken addObject:byTime ? SGStatsSpokenDuration(entry.ms) : value];

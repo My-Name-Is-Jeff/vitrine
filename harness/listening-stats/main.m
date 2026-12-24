@@ -318,12 +318,20 @@ static void checkTimes(void) {
     int64_t first = at(prague, 2026, 2, 3, 10, 0), last = at(prague, 2026, 11, 30, 23, 30);
     NSArray<SGPlay *> *mine = @[play(last, 60000, @"Song", @"Artist", @"Album"), play(first, 50000, @"SONG", @"artist", @"Single"), play(first + 60, 40000, @"Other", @"Artist", @"Album"),
                                 play(first - 86400, 30000, @"Song", @"Someone else", @"Album")];
-    SGOneStats *song = SGStatsOfOne(mine, SGStatTrack, @"Song", @"Artist", now, prague, 10), *artist = SGStatsOfOne(mine, SGStatArtist, @"Artist", nil, now, prague, 10),
-        *album = SGStatsOfOne(mine, SGStatAlbum, @"album", @"Artist", now, prague, 10), *never = SGStatsOfOne(mine, SGStatTrack, @"Never", @"Artist", now, prague, 10);
+    SGOneStats *song = SGStatsOfOne(mine, SGStatTrack, nil, @"Song", @"Artist", now, prague, 10), *artist = SGStatsOfOne(mine, SGStatArtist, nil, @"Artist", nil, now, prague, 10),
+        *album = SGStatsOfOne(mine, SGStatAlbum, nil, @"album", @"Artist", now, prague, 10), *never = SGStatsOfOne(mine, SGStatTrack, nil, @"Never", @"Artist", now, prague, 10);
     CHECK(song.plays == 2 && song.ms == 110000 && song.first == first && song.last == last && song.since == first - 86400, "one song: its plays from a single and an album, not another artist's: %lu", (unsigned long)song.plays);
     CHECK(song.step == SGStepMonth && song.parts.count == 11 && [song.parts[0] isEqual:@1] && [song.parts[9] isEqual:@1] && sumOf(song.parts) == 2, "one song: by month from its first play to now: %s", row(song.parts).UTF8String);
     CHECK(artist.plays == 3 && artist.tracks.count == 2 && [artist.tracks[0].name isEqualToString:@"Song"] && artist.tracks[0].plays == 2, "one artist: every play, and the songs most played first");
     CHECK(album.plays == 2 && album.tracks.count == 2, "one album: the songs played from it");
+    // As a menu of Spotify's names them: all the artists, and a title the song was not played under.
+    SGPlay *renamed = play(first, 1000, @"Old Title", @"Tyler, The Creator", @"Record");
+    renamed.uri = @"spotify:track:renamed";
+    NSArray<SGPlay *> *menu = [mine arrayByAddingObjectsFromArray:@[renamed, play(first, 1000, @"Other", @"Tyler", @"Record")]];
+    CHECK(SGStatsOfOne(menu, SGStatTrack, nil, @"Song", @"Artist, Guest", now, prague, 10).plays == 2, "one song: found with its guest named as well");
+    CHECK([SGStatsOfOne(menu, SGStatAlbum, nil, @"Record", @"Tyler, The Creator, Guest", now, prague, 10).artist isEqualToString:@"Tyler, The Creator"], "one album: an artist with a comma in the name is one artist");
+    SGOneStats *old = SGStatsOfOne(menu, SGStatTrack, @"spotify:track:renamed", @"New Title", @"Tyler, The Creator", now, prague, 10);
+    CHECK(old.plays == 1 && [old.name isEqualToString:@"Old Title"], "one song: found by its address under the title it was played with");
     CHECK(!never.plays && !never.first && !never.starts && never.since == first - 86400, "one song never played: no plays, and where the record starts");
 }
 
@@ -577,7 +585,7 @@ int main(int argc, const char *argv[]) {
         SGTimesOver(bigRead, SGSpanOfPastDays(0, now, SGTimesCalendar()), now, SGTimesCalendar());
         double times = since(start);
         start = [NSDate date];
-        SGStatsOfOne(bigRead, SGStatArtist, @"Artist 7", nil, now, SGTimesCalendar(), 10);
+        SGStatsOfOne(bigRead, SGStatArtist, nil, @"Artist 7", nil, now, SGTimesCalendar(), 10);
         double one = since(start);
         CHECK(bigAdded == 100000 && again == 0 && readBack == 100000, "100k rows: all added, none twice, all read back");
         printf("      100k rows (%.1f MB JSON): parse %.0f ms, merge %.0f ms, merge again %.0f ms, load %.0f ms, add up %.0f ms, times %.0f ms, one artist %.0f ms\n",
