@@ -215,16 +215,14 @@ static UIView *rowIn(UICollectionViewCell *cell) {
     return SGFindRemembered(cell.contentView, &kRowKey, ^BOOL(UIView *view) { return [view.accessibilityIdentifier hasSuffix:@".Row.Library"] && ![view.accessibilityIdentifier hasPrefix:@"Artwork."]; });
 }
 
-// What a pin's cells lie in: the list, or the redesign's row, which UIKit scrolls sideways in a view of its own.
+// What the pins' cells lie in: the list, or the view UIKit scrolls the redesign's row sideways in. The layout's places
+// are in its coordinates.
 static UIView *bedOf(UICollectionView *view) {
     for (UICollectionViewCell *cell in view.visibleCells) if (![view indexPathForCell:cell].section) return cell.superview;
     return view;
 }
-// A pin's place in the list's coordinates, as far as the row was scrolled.
 static CGRect placeOf(UICollectionView *view, NSInteger item) {
-    CGRect place = [view layoutAttributesForItemAtIndexPath:[NSIndexPath indexPathForItem:item inSection:0]].frame;
-    UIView *bed = bedOf(view);
-    return bed != view && [bed isKindOfClass:UIScrollView.class] ? CGRectOffset(place, -((UIScrollView *)bed).contentOffset.x, 0) : place;
+    return [view layoutAttributesForItemAtIndexPath:[NSIndexPath indexPathForItem:item inSection:0]].frame;
 }
 
 // UIKit closes the gap it made at once, and Spotify's rows come in the new order a moment later. The list is shown as
@@ -236,15 +234,16 @@ static UIView *holdStill(UICollectionView *view, SGPinDrag *drag, NSIndexPath *t
     still.accessibilityElementsHidden = YES;
     still.layer.zPosition = CGFLOAT_MAX;
     [view addSubview:still];
+    UIView *bed = bedOf(view);
     CGRect pins = CGRectNull;
     for (NSUInteger i = 0; i < drag.pins.count; i++) pins = CGRectUnion(pins, placeOf(view, i));
-    UIView *back = [[UIView alloc] initWithFrame:[view convertRect:pins toView:still]];   // the picture is clear where the list is
+    UIView *back = [[UIView alloc] initWithFrame:[bed convertRect:pins toView:still]];   // the picture is clear where the list is
     UIView *under = view;
     while (under.superview && CGColorGetAlpha(under.backgroundColor.CGColor) < 1) under = under.superview;
     back.backgroundColor = under.backgroundColor;
     [still addSubview:back];
     [still addSubview:picture];
-    CGRect gap = [view convertRect:placeOf(view, to.item) toView:still];
+    CGRect gap = [bed convertRect:placeOf(view, to.item) toView:still];
     drag.picture.center = CGPointMake(CGRectGetMidX(gap), CGRectGetMinY(gap) + drag.picture.bounds.size.height / 2);   // two tiles can differ in height
     if (drag.picture) [still addSubview:drag.picture];
     return still;
@@ -255,7 +254,7 @@ static BOOL stands(UICollectionView *view, NSArray<SGPin *> *pins) {
     UIView *bed = bedOf(view);
     for (NSIndexPath *path in view.indexPathsForVisibleItems) {
         if (path.section || path.item >= (NSInteger)pins.count) continue;
-        CGRect place = [view convertRect:placeOf(view, path.item) toView:bed];
+        CGRect place = placeOf(view, path.item);
         CGPoint middle = CGPointMake(CGRectGetMidX(place), CGRectGetMidY(place));
         BOOL found = NO;
         for (UIView *cell in bed.subviews) {
@@ -287,10 +286,12 @@ static void letGo(UIView *still, UICollectionView *view, NSArray<SGPin *> *pins,
     SGPinDrag *drag = [SGPinDrag new];
     drag.pins = pins;
     drag.from = path.item;
-    UIView *cell = [view cellForItemAtIndexPath:path];
+    UICollectionViewCell *cell = [view cellForItemAtIndexPath:path];
     drag.picture = [cell snapshotViewAfterScreenUpdates:NO];
-    UIView *pressed = SGFirstView(cell, ^BOOL(UIView *under) { return under.transform.a > 0.8 && under.transform.a < 1; });   // Spotify shrinks a cover under the finger
-    if (pressed) drag.picture.transform = CGAffineTransformInvert(pressed.transform);
+    UIView *pressed = SGFirstView(cell, ^BOOL(UIView *under) { return under.transform.a > 0.8 && under.transform.a < 1; });
+    UIView *top = cell.subviews.lastObject;
+    // Spotify shrinks a cover under the finger. In the redesign's row that is the tile unseen under the card.
+    if ([pressed isDescendantOfView:top] || (pressed && [top isDescendantOfView:pressed])) drag.picture.transform = CGAffineTransformInvert(pressed.transform);
     UIDragItem *item = [[UIDragItem alloc] initWithItemProvider:[NSItemProvider new]];
     item.localObject = drag;
     return @[item];
