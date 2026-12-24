@@ -907,12 +907,12 @@ static NSDictionary<NSString *, SGCommand> *commands(void) {
             },
             @"player.close" : ^NSDictionary *(NSDictionary *p) {
                 NSDictionary *where = onMain(^id {
-                    for (NSString *identifier in @[@"now-playing-minimize-button", @"mobile-nowplaying-close-button"]) {
+                    for (NSString *identifier in @[@"vitrine-player-grabber", @"now-playing-minimize-button", @"mobile-nowplaying-close-button"]) {
                         UIView *button = pick(@{@"id" : identifier}, nil);
                         if (button) return @{@"point" : [NSValue valueWithCGPoint:screenCenter(button)], @"target" : describe(button)};
                     }
                     if (!playerShown()) return @{};
-                    fail(@"the player is open but its down arrow is not found");
+                    fail(@"the player is open but neither its grabber nor its down arrow is found");
                 });
                 if (!where.count) return @{@"note" : @"the player was not open"};
                 return touchAt(where, 0.08);
@@ -921,8 +921,10 @@ static NSDictionary<NSString *, SGCommand> *commands(void) {
                 NSDictionary *where = onMain(^id {
                     Class player = NSClassFromString(kPlayerClass);
                     UIView *more = nil;
-                    for (UIView *view in findAll(@{@"id" : @"Context menu"}, nil)) {
-                        if (isShown(view) && insideController(view, player)) more = view;
+                    for (NSString *identifier in @[@"vitrine-player-more", @"Context menu"]) {
+                        for (UIView *view in more ? @[] : findAll(@{@"id" : identifier}, nil)) {
+                            if (isShown(view) && insideController(view, player)) more = view;
+                        }
                     }
                     if (!more) fail(@"%@", playerShown() ? @"the player's ⋯ (id=Context menu) is not shown" : @"the player is not open (player.open)");
                     return @{@"point" : [NSValue valueWithCGPoint:screenCenter(more)], @"target" : describe(more)};
