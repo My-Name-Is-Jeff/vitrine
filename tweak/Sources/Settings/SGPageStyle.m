@@ -407,7 +407,9 @@ void SGPresentAfterMenu(UIViewController *controller) {
     __block void (^present)(void);
     present = ^{
         UIViewController *top = SGTopController();
-        if ((top.isBeingDismissed || top.isBeingPresented || top.transitionCoordinator) && ++tries < 20) {
+        // A file picker calls its delegate before it starts to close, and takes what is presented over it along.
+        BOOL picker = [top isKindOfClass:UIDocumentPickerViewController.class];
+        if ((picker || top.isBeingDismissed || top.isBeingPresented || top.transitionCoordinator) && ++tries < (picker ? 100 : 20)) {
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.05 * NSEC_PER_SEC)), dispatch_get_main_queue(), present);
             return;
         }
