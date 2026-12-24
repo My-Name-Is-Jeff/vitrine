@@ -1290,7 +1290,9 @@ void SGLyricsDropKept(NSSet<NSString *> *picked) {
     }
     for (NSString *track in sg_askedAs.allKeys) {
         SGLyricsAsked *asked = sg_askedAs[track];
-        [sg_askedAs removeObjectForKey:track];   // no late answer of a walk made under the old setting is taken
+        asked.walk.kept = nil;   // no late answer of a walk made under the old setting is taken
+        if (sg_kept[track] && !sg_waiting[track]) continue;   // the names it was asked under still count, for a "no lyrics" that stays
+        [sg_askedAs removeObjectForKey:track];
         if (!sg_waiting[track]) continue;
         asked.walk.over = YES;
         startWalk(track, SGLyricsQueryFor(track), asked.again, nil);

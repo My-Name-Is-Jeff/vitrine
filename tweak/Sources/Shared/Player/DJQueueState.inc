@@ -872,7 +872,7 @@ static id queueWrapper(void) {
 static BOOL queueByHand(NSArray<SPTPlayerTrack *> *songs) {
     id wrapper = queueWrapper();
     SEL queueTrack = NSSelectorFromString(@"queueTrack:");
-    if (![wrapper respondsToSelector:queueTrack]) {
+    if ((!sWrapper && !queuePlayer()) || ![wrapper respondsToSelector:queueTrack]) {
         SGLog(@"queue: no queue wrapper to give %lu moved songs back with", (unsigned long)songs.count);
         return NO;
     }

@@ -235,7 +235,7 @@ static void watchNetwork(void) {
         if (offline == sg_offline) return;
         sg_offline = offline;
         SGLog(@"offline lyrics: %@, %lu songs to ask for again", offline ? @"no network" : @"the network is back", (unsigned long)sg_refresh.count);
-        if (offline || !SGLyricsEnabled()) return;
+        if (offline || !SGLyricsEnabled() || !savingOn()) return;
         queueRefresh([NSArray arrayWithArray:sg_refresh.array]);
         askNext();
     });
@@ -279,7 +279,7 @@ static void askNext(void) {
             // The sources keep an answer for a song that has no lyrics, and none when a request failed.
             if (!result && !sg_askingRemoved && !SGLyricsKeptAnswer(trackID)) {
                 SGLog(@"offline lyrics: a request failed for %@, asked again at the next launch or once the network is back", trackID);
-                [sg_refresh addObject:trackID];
+                if (savingOn()) [sg_refresh addObject:trackID];   // turned off while it was out
                 saveRefresh();
                 batchNote(trackID, &sg_batchFailed);
                 next(NO);
@@ -364,7 +364,10 @@ static void askNext(void) {
 + (void)setDownloadsEnabled:(BOOL)enabled {
     setup();
     [NSUserDefaults.standardUserDefaults setBool:enabled forKey:kSavingKey];
-    if (!enabled) [self cancelDownloads];
+    if (!enabled) {
+        [sg_pending removeAllObjects];
+        [self cancelDownloads];
+    }
     changed();
 }
 + (void)beginLibraryScan {
