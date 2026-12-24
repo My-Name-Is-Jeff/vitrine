@@ -390,14 +390,16 @@ static CGFloat applyNumber(UICollectionViewCell *cell, UIView *row, UIView *page
         number.isAccessibilityElement = NO;
         objc_setAssociatedObject(row, &kNumberKey, number, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    // The font and the column it gives, measured again only for another font of the title.
-    static CGFloat column;
+    // The font and the room a digit takes in it, measured again only for another font of the title.
+    static CGFloat digit;
     static UIFont *font;
     UIFont *digitsFont = SGRMonospacedDigitsFont(title.font);
     if (![font isEqual:digitsFont]) {
         font = digitsFont;
-        column = ceil([@"88" sizeWithAttributes:@{NSFontAttributeName: font}].width);
+        digit = [@"8" sizeWithAttributes:@{NSFontAttributeName: font}].width;
     }
+    // One column for the whole album: room for its last track's number, and for two digits in a short one.
+    CGFloat column = ceil(digit * MAX(2, @([list numberOfItemsInSection:path.section]).stringValue.length));
     number.font = font;
     number.textColor = SGRPageSecondary();
     NSMutableIndexSet *known = breaks(list, path.section, NO);
