@@ -90,6 +90,7 @@ runs the source checks first, and every pull request runs both. An error names w
 | An answer that comes late is dropped when the song, page or account it was asked for is gone | nothing |
 | A failed request is not kept or shown as "nothing found" | nothing |
 | What saves only when Spotify ends or leaves the front saves at `SGWillRestartNotification` too (a restart from the settings sends neither), and has it on disk when its observer returns | `harness/restart/` for the files it builds |
+| No pull request is merged while GitHub's newest finished check of one is red, unless its own has passed | `scripts/merge-gate.sh`, called by a script before it merges, and by a Claude Code hook (`.claude/hooks/merge-gate.py`) when an agent types the merge |
 | Many cells are not hidden with a height of 0, since the list then builds them all at once: take them out of the data | nothing |
 
 A deliberate exception to a rule of `check-traps.sh` says why in a comment on the line before:
@@ -110,6 +111,7 @@ A deliberate exception to a rule of `check-traps.sh` says why in a comment on th
 - Look at Spotify's views through recorded trees (`make session` records clean ones into
   `trees/clean/`) before hooking anything. Prove every class and selector against the tree or the binary.
 - Device log: `make log` (`[spotifyglass]` lines).
+- Before a test on a phone or a simulator, read `.claude/rules/device-testing.md`: test songs, taps in menus, the saved log.
 - Releases: Release Please (`.github/workflows/release.yml`). Commit as `feat:` / `fix:` / `perf:` (they bump
   `version.txt` and fill `CHANGELOG.md`; `chore:`, `refactor:` and `docs:` stay out). Merging its
   release PR tags `vX.Y.Z` and builds the tweak to check it compiles; nothing is attached. Never edit `version.txt` by hand.

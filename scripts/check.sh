@@ -14,6 +14,7 @@ python3 scripts/check-settings.py tweak/Sources || status=1
 python3 scripts/check-languages.py tweak/Sources || status=1
 [ "$1" = sources ] && exit $status
 python3 harness/lossless/anchor.py --selftest || status=1
+python3 scripts/tests/merge-gate.py || status=1
 
 out=$(mktemp -d "${TMPDIR:-/tmp}/vitrine-check.XXXXXX") || exit 1
 trap 'rm -rf "$out"' EXIT
