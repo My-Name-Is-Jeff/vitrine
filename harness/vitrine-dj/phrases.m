@@ -124,10 +124,14 @@ int DJPhraseChecks(void) {
         CHECK([plays(ask, @[@"en"], @[act(@"Doubt"), act(@"No Doubt")]).name isEqualToString:@"No Doubt"], "\"%s\" is about the artist", ask.UTF8String);
     for (NSString *ask in @[@"no Drake", @"play no Drake", @"hip hop but no Drake", @"songs by Rihanna without Drake", @"songs like Rihanna but no Drake"])
         CHECK([SGDJRead(ask).without isEqualToString:@"Drake"], "\"%s\" leaves Drake out", ask.UTF8String);
-    for (NSString *ask in @[@"play some rap songs", @"play a love song", @"I want to hear a love song", @"put on some jazz", @"a party song"]) {
-        NSString *name = @{@"play some rap songs": @"Some Rap Songs", @"put on some jazz": @"Some Jazz", @"a party song": @"A Party Song"}[ask] ?: @"A Love Song";
-        CHECK(plays(ask, @[@"en"], @[work(name, @"Somebody"), list(@"Rap Love Jazz Party")]).heard == SGDJHeardPlaylists, "\"%s\" is a mood or genre, also with a song called so", ask.UTF8String);
+    for (NSString *ask in @[@"play some rap songs", @"play a love song", @"I want to hear a love song", @"put on some jazz", @"a party song", @"play a Christmas carol"]) {
+        NSString *name = @{@"play some rap songs": @"Some Rap Songs", @"put on some jazz": @"Some Jazz", @"a party song": @"A Party Song", @"play a Christmas carol": @"A Christmas Carol"}[ask] ?: @"A Love Song";
+        CHECK(plays(ask, @[@"en"], @[work(name, @"Somebody"), list(@"Rap Love Jazz Party Christmas Carol")]).heard == SGDJHeardPlaylists, "\"%s\" is a mood or genre, also with a song called so", ask.UTF8String);
     }
+    for (NSString *ask in @[@"put on Weezer", @"listen to Weezer", @"play Weezer", @"I want to hear Weezer"])
+        CHECK(plays(ask, @[@"en"], @[act(@"Weezer"), work(@"Weezer", @"Weezer")]).heard == SGDJHeardArtist, "\"%s\" is the artist and not the album called so", ask.UTF8String);
+    for (NSString *ask in @[@"I want to hear Not Like Us", @"can you put on Not Like Us", @"put on Not Like Us please"])
+        CHECK([plays(ask, @[@"en"], @[work(@"Not Like Us", @"Somebody")]).name isEqualToString:@"Not Like Us"], "\"%s\" finds the title", ask.UTF8String);
     CHECK([plays(@"put on Start Me Up", @[@"en"], @[work(@"Start Me Up", @"Somebody")]).name isEqualToString:@"Start Me Up"] && [plays(@"Metti una sera a cena", @[@"it"], @[work(@"Metti una sera a cena", @"Somebody")]).name length] && [plays(@"toca Ai Se Eu Te Pego", @[@"pt"], @[work(@"Ai Se Eu Te Pego", @"Somebody")]).name length], "a title keeps a verb of its own");
     CHECK([plays(@"play jazz", @[@"en"], @[work(@"Jazz", @"Somebody"), list(@"Jazz Classics")]).sources isEqual:@[@"spotify:playlist:Jazz Classics"]], "a mood after \"play\" stays one");
     for (NSArray<NSString *> *one in @[@[@"es", @"canciones de Sin Bandera", @"Sin Bandera"], @[@"es", @"pon algo de Nada Surf", @"Nada Surf"], @[@"pt", @"músicas do Sem Limites", @"Sem Limites"], @[@"fr", @"chansons de Sans Pression", @"Sans Pression"], @[@"de", @"Songs von Ohne Alles", @"Ohne Alles"], @[@"it", @"canzoni dei Senza Nome", @"Senza Nome"], @[@"ja", @"なしの曲をかけて", @"なし"],

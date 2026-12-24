@@ -265,7 +265,7 @@ SGDJRequest *SGDJRead(NSString *text) {
         text = by;
     } else if (after(@"^(?:some|a|more) ", text).length) {
         text = after(@"^(?:some|a|more) ", text);
-        if (!all(telling(text), moodWords())) request.title = title;   // "A Thousand Miles", but not "a love song"
+        if (!all(telling(text), moodWords()) && !after(@"\\b(christmas carols?)$", text)) request.title = title;   // "A Thousand Miles", but not "a love song"
     }
     NSString *album = after(@"^(?:the )?album (.+)$", text);
     request.album = album != nil;
@@ -424,8 +424,10 @@ static BOOL credited(NSString *text, NSString *title, SGDJFound *work) {
 
 SGDJChoice *SGDJTitled(NSString *title, NSArray<SGDJFound *> *found) {
     // Verbs that a title can begin with, in both: "Play No Games" is asked for as "No Games", and "put on Start Me Up" is no title.
-    NSString *less = after(@"^(?:put on|throw on|hear|listen to) (.+)$", title);
+    NSString *less = after(@"^(?:(?:" TALK @"),? )*(?:put on|throw on|hear|listen to) (.+?)(?:,? (?:please|for me))?$", title);
     if (less && all(telling(less), moodWords())) less = nil;
+    // An artist goes before an album of the same name: "put on Taylor Swift".
+    if (less) for (SGDJFound *one in top(found)) if (isA(one, @"artist") && [bare(one.name) isEqualToString:bare(less)]) return artistChoice(one, NO);
     for (SGDJFound *one in top(found)) {
         NSString *name = isWork(one) ? SGLyricsBareTitle(one.name) : nil, *rest = name ? after(@"^(?:play|pon|toca|mets|joue|spiel|metti|suona) (.+)$", name) : nil;
         if (name && (credited(title, name, one) || (rest && credited(title, rest, one)) || (less && credited(less, name, one)))) return workChoice(one, NO);
