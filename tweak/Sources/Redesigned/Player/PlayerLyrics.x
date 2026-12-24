@@ -86,6 +86,7 @@ static NSTimer *sg_rest;
 static __weak UIGestureRecognizer *sg_wake; // on the player, on while alone: the tap that brings the controls back
 static BOOL sg_thumbKeptHidden;             // hidden by PlayerMorph while a stand-in cover flies to/from it
 static BOOL sg_playerVisible;               // YES while the player view controller is presented on screen
+static BOOL sg_closedLeaving;               // the lines were put away as the player began to leave
 
 SGRLyricsHide SGRLyricsHideMode(void) {
     NSInteger stored = SGInt(SGRKeyLyricsAutoHide, -1);
@@ -811,6 +812,7 @@ static void setOpen(BOOL open, BOOL animated) {
             [overlay removeFromSuperview];
             [overlay.thumb.layer removeAllAnimations];
             [overlay.stage.layer removeAllAnimations];
+            overlay.stage.alpha = 0;   // where the next opening's fade starts from, which reads the layer as it was last drawn
             placeTitleRow((SGRLyricsLayout){0});
             sg_floating.viewIfLoaded.alpha = 1;
         }];
@@ -999,7 +1001,10 @@ static void replace(void) {
 // When Keep lyrics open is on, preserve the open lyrics stage across minimize/reopen;
 // otherwise close lyrics before minimize so the bar morphs out of a full-size cover.
 - (void)viewWillDisappear:(BOOL)animated {
-    if (!keepsLyricsOnMinimize() && sg_open) setOpen(NO, NO);
+    if (!keepsLyricsOnMinimize() && sg_open) {
+        setOpen(NO, NO);
+        sg_closedLeaving = YES;
+    }
     sg_playerVisible = NO;
     syncAwake();
     [sg_rest invalidate];
@@ -1011,6 +1016,7 @@ static void replace(void) {
 
 - (void)viewDidDisappear:(BOOL)animated {
     %orig;
+    sg_closedLeaving = NO;
     if (keepsLyricsOnMinimize() && sg_open && sg_alone && !((UIViewController *)self).viewIfLoaded.window) {
         setAlone(NO, NO);
     }
@@ -1031,6 +1037,10 @@ static void replace(void) {
 - (void)viewDidAppear:(BOOL)animated {
     %orig;
     sg_playerVisible = YES;
+    // Appearing again without having gone is a pull down that was let go: the lines come back.
+    BOOL returns = sg_closedLeaving;
+    sg_closedLeaving = NO;
+    if (returns && !sg_open && SGRPlayerLyricsAvailable()) setOpen(YES, YES);
     if (!keepsLyricsOnMinimize()) return;
     syncAwake();
     if (sg_open && !sg_rest && !sg_alone) {
