@@ -1,6 +1,7 @@
 #import "SGDJTaste.h"
 #import "SGDJOrder.h"
 #import "SGDJMoment.h"
+#import "SGDJSets.h"
 
 double SGDJSkipSays(double heard, double length) { return heard < SGDJQuick ? 0.3 : length > 0 && heard >= length / 2 ? 0.1 : 1; }
 
@@ -205,6 +206,8 @@ static void learn(BOOL heard, double weight, NSArray<SGDJScore *> *scores, NSArr
 - (void)find:(SGDJNote *)note {
     BOOL known = !_finds[note.song] && [_met containsObject:note.song], plays = note.what == SGDJNotePlayed && !note.asked;
     BOOL new = note.kind == SGDJKindNew || note.kind == SGDJKindMix || note.kind == SGDJKindPopular || note.kind == SGDJKindRadio || note.kind == SGDJKindYear;
+    // A song's radio starts with that song, which the listener knows. After a relaunch nothing says where a song of a search came from.
+    if ([note.source isEqualToString:SGDJStation(note.song)] || [note.source isEqualToString:SGDJTasters]) new = NO;
     BOOL ends = note.end == SGDJEndSkipped || note.end == SGDJEndSearched;
     if (known || !plays || ends || [_returned containsObject:note.song]) _finds[note.song] = nil;
     else if (_finds[note.song]) {
@@ -223,7 +226,12 @@ static void learn(BOOL heard, double weight, NSArray<SGDJScore *> *scores, NSArr
         double days = (now - self->_finds[song].doubleValue) / 86400;
         return days >= ([self->_returned containsObject:song] ? kAgain : kFirst) && days < kLost;
     }]];
-    return [due sortedArrayUsingComparator:^NSComparisonResult(NSString *a, NSString *b) { return [self->_finds[a] compare:self->_finds[b]] ?: [a compare:b]; }];
+    // More finds come than can return. With the oldest first, each would wait until it is nearly given up.
+    return [due sortedArrayUsingComparator:^NSComparisonResult(NSString *a, NSString *b) {
+        BOOL again = [self->_returned containsObject:a];
+        if (again != [self->_returned containsObject:b]) return again ? NSOrderedAscending : NSOrderedDescending;
+        return [self->_finds[b] compare:self->_finds[a]] ?: [a compare:b];
+    }];
 }
 
 - (void)take:(SGDJNote *)note {

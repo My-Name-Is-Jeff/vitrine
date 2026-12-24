@@ -2544,5 +2544,6 @@ const char *const SGLanguage_it[] = {
     "I played you this first one before. After it, songs you know.", "Il primo te l'ho già fatto sentire. Poi, brani che conosci.",
     "One from an earlier set first, then songs you know.", "Prima uno di un set precedente, poi brani che conosci.",
     "You heard this first one from me before. The rest you know.", "Il primo l'hai già sentito da me. Gli altri li conosci.",
+    "Songs you've heard before", "Brani che hai già sentito",
     0,
 };

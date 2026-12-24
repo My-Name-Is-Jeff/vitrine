@@ -2542,7 +2542,8 @@ const char *const SGLanguage_vi[] = {
     "Close to what you asked for", "Tương tự điều bạn đã yêu cầu",
     "Let's start with one I played you before.", "Bắt đầu với một bài mình từng mở cho bạn nhé.",
     "I played you this first one before. After it, songs you know.", "Bài đầu tiên mình từng mở cho bạn. Sau đó là những bài bạn biết.",
-    "One from an earlier set first, then songs you know.", "Trước tiên là một bài từ set trước, rồi đến những bài bạn biết.",
+    "One from an earlier set first, then songs you know.", "Trước tiên là một bài từ một set trước đây, rồi đến những bài bạn biết.",
     "You heard this first one from me before. The rest you know.", "Bài đầu tiên bạn từng nghe ở đây. Những bài còn lại bạn đều biết.",
+    "Songs you've heard before", "Những bài bạn từng nghe",
     0,
 };

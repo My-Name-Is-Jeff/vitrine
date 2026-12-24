@@ -2544,5 +2544,6 @@ const char *const SGLanguage_zh_Hans[] = {
     "I played you this first one before. After it, songs you know.", "第一首我以前给你放过。后面是你熟悉的歌。",
     "One from an earlier set first, then songs you know.", "先来一首之前放过的，然后是你熟悉的歌。",
     "You heard this first one from me before. The rest you know.", "第一首你在我这里听过。其余的你都熟悉。",
+    "Songs you've heard before", "你听过的歌",
     0,
 };

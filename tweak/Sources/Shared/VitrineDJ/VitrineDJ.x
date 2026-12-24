@@ -272,7 +272,7 @@ static void findSources(void (^done)(void)) {
                     if (finds.count) for (SGPlay *play in log) if (play.uri && [finds containsObject:play.uri]) [found addObject:play.uri];
                     dispatch_async(dispatch_get_main_queue(), ^{
                         sListened = listened;
-                        sFound = finds ? found : nil;
+                        if (sSources == sources) sFound = finds ? found : nil;
                         if (sSources == sources && played.count >= SGDJSetMinimum) addSource(SGDJMostPlayed, SGDJKindFamiliar, 1).tracks = played;
                         if (sSources == sources && before.count >= SGDJSetMinimum && SGEnabled(SGKeyListeningStats)) addSource(SGDJThrowback, SGDJKindFamiliar, 1).tracks = before;
                         dispatch_group_leave(group);
@@ -663,16 +663,27 @@ static void resumeRequest(void) {
     SGLog(@"vitrine dj: a request goes on after a relaunch");
 }
 
+static NSArray<SGDJSource *> *unreadFamiliar(void) {
+    return [sSources filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(SGDJSource *source, NSDictionary *bindings) { return source.kind == SGDJKindFamiliar && !source.tracks; }]];
+}
+
 // A good find to start a set of songs that the listener knows, nil when none is due. Not with "Not me tonight" or without learning, as
 // nothing would be written down of how it ended.
 static NSString *findToBring(void) {
     if (!sFound || nightEnds() || !SGEnabled(SGKeyVitrineDJLearns)) return nil;
-    for (NSString *song in [SGDJTasteNow() findsDueAt:unixNow()]) {
-        BOOL known = [sFound containsObject:song] || [sBrought containsObject:song];
-        for (SGDJSource *source in sSources) known |= source.kind == SGDJKindFamiliar && [source.tracks containsObject:song];
-        if (!known) return song;
-    }
+    NSArray<NSString *> *due = [SGDJTasteNow() findsDueAt:unixNow()];
+    if (!due.count || unreadFamiliar().count || [sLists.allValues containsObject:@(SGDJKindFamiliar)]) return nil;
+    NSMutableSet<NSString *> *known = [sFound mutableCopy];
+    [known unionSet:sBrought ?: NSSet.set];
+    for (SGDJSource *source in sSources) if (source.kind == SGDJKindFamiliar) [known addObjectsFromArray:source.tracks];
+    for (NSString *song in due) if (![known containsObject:song]) return song;
     return nil;
+}
+
+// A set is made: the familiar lists are read for the next one, so that it can say which finds the listener knows. The first mix needs them too.
+static void readForFinds(void) {
+    if (![SGDJTasteNow() findsDueAt:unixNow()].count) return;
+    for (SGDJSource *source in unreadFamiliar()) loadSongs(source, ^{});
 }
 
 // A set from `source`, or from the next one when it has too few songs left or did not load.
@@ -738,7 +749,7 @@ static void setFrom(SGDJSource *source, NSUInteger failures, SetDone done) {
             return;
         }
         NSArray<NSString *> *able = kept;
-        if (sounds.count) source.traits = [sTraits objectsForKeys:sounds.allKeys notFoundMarker:@[]];
+        if (sounds.count) source.traits = [sTraits objectsForKeys:[sounds.allKeys filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF != %@", find ?: @""]] notFoundMarker:@[]];
         if (leans) able = SGDJLeaned(able, first != nil && [able.firstObject isEqualToString:first], SGDJSetMost, ^double(NSString *song) { return [taste leanTo:sTraits[song] late:late at:unixNow()]; }, chance);
         // An album is not cut: what was taken off it would not come again.
         NSArray<NSString *> *set = (source.ordered ? able : SGDJSetOf(able, lengths, asked, chance)) ?: @[];
@@ -761,6 +772,7 @@ static void setFrom(SGDJSource *source, NSUInteger failures, SetDone done) {
         double seconds = 0;
         for (NSString *song in set) seconds += [lengths[song] doubleValue];
         SGLog(@"vitrine dj: set %lu, %lu songs from %@, %lu not wanted, %.0f min of %lu whose length is known, %lu tempos for the order", (unsigned long)sSet, (unsigned long)set.count, logged(source), (unsigned long)(songs.count - kept.count), seconds / 60, (unsigned long)[[NSSet setWithArray:set] objectsPassingTest:^BOOL(NSString *song, BOOL *stop) { return lengths[song] != nil; }].count, source.ordered ? 0 : (unsigned long)[[sounds objectsForKeys:set notFoundMarker:SGDJSound.new] filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"tempo > 0"]].count);
+        readForFinds();
         if (set.count >= SGDJSetMinimum || (set.count && (source.ordered || kept.count == songs.count))) done(set, source);
         else nextSet(failures + 1, done);
     });
@@ -1687,9 +1699,10 @@ static void learn(SPTPlayerState *left, double position, double heardOf, SPTPlay
         SGDJSet *set = setOf(song);
         if (!set) return;   // another device's session: nothing says whether the song was asked for
         SGDJSource *source = set.source;
+        if (!set.asked && source.kind == SGDJKindFamiliar && [SGDJTasteNow().finds containsObject:song]) source = nil;   // a good find, of no list
         if (set.tasters) for (SGDJSource *one in sSources) if ([one.uri isEqualToString:sFrom[song]]) source = one;
         note.source = source.uri;
-        note.sourceName = source.name ?: set.names[@"playlist"];
+        note.sourceName = source ? source.name ?: set.names[@"playlist"] : nil;
         note.kind = source ? source.kind : -1;
         note.place = [set.songs indexOfObject:song];
         note.asked = set.asked;
@@ -1874,6 +1887,7 @@ static SGDJNow *nowOf(SPTPlayerState *state) {
 // A set can wait for hours, or until the car is parked.
 - (BOOL)stands:(SGDJSet *)set {
     if (![set.made isEqualToString:self.conditions]) return NO;
+    if (set.find && (nightEnds() || !SGEnabled(SGKeyVitrineDJLearns) || ![SGDJTasteNow().finds containsObject:set.songs[0]])) return NO;
     return set.asked || set.source.about != SGDJAboutMood || set.source.leaning || fitsNow(set.source.name) >= set.source.fits;
 }
 - (NSString *)account { return SGDJAccount(); }
@@ -1899,7 +1913,8 @@ static SGDJNow *nowOf(SPTPlayerState *state) {
         set.account = self.account;
         NSMutableDictionary *names = [NSMutableDictionary dictionary];
         set.tasters = [source.uri isEqualToString:SGDJTasters];
-        set.reason = SGDJReason(source, set.asked, names);
+        set.find = !set.asked && source.kind == SGDJKindFamiliar && [sBrought containsObject:songs[0]];
+        set.reason = set.find ? @"Songs you've heard before" : SGDJReason(source, set.asked, names);
         set.names = names;
         done(set);
         if (set.asked || set.plain || !SGHidden(SGKeyVitrineDJSinging)) return;
@@ -1959,7 +1974,7 @@ static SGDJNow *nowOf(SPTPlayerState *state) {
     NSInteger year = [[NSCalendar calendarWithIdentifier:NSCalendarIdentifierGregorian] component:NSCalendarUnitYear fromDate:NSDate.date];
     BOOL request = [set.source.uri isEqualToString:kRequest];
     SGDJFacts facts = set.goesOn ? SGDJFactsOfMore(set.source, request, names) : SGDJFactsOf(set.source, request, song, sListened, year, names);
-    if (set.source.kind == SGDJKindFamiliar && !set.goesOn && [SGDJTasteNow().finds containsObject:song]) facts = SGDJFactFind;
+    if (set.find) facts = SGDJFactFind;
     names[@"song"] = sNames[song];
     names[@"artist"] = sBy[song];
     SGDJRecord(set, facts, names, done);

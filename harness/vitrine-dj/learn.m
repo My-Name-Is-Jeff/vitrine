@@ -519,7 +519,25 @@ static void finds(void) {
     asked.asked = YES;
     asleep.alone = 3;
     CHECK(!tasteOf(@[asked, asleep]).finds.count, "nor one that was asked for, or that played to an empty room");
-    CHECK([[tasteOf(@[played(kStart + 9, @"b", 200), played(kStart, @"c", 200)]) findsDueAt:kStart + 6 * 86400][0] hasPrefix:@"spotify:track:c"], "the one not heard for the longest is the first");
+    SGDJNote *opens = played(kStart, @"a", 200), *searched = played(kStart, @"b", 200);
+    opens.kind = SGDJKindRadio;
+    opens.source = SGDJStation(opens.song);
+    searched.source = SGDJTasters;
+    CHECK(!tasteOf(@[opens, searched]).finds.count, "nor the known song that its own radio starts with, or one of a search");
+    SGDJNote *request = played(kStart + 6 * 86400, @"a", 200), *before = played(kStart, @"a", 200);
+    request.song = before.song;
+    request.asked = YES;
+    CHECK(tasteOf(@[before]).finds.count == 1 && !tasteOf(@[before, request]).finds.count, "and asking for one ends it");
+    // Three new ones a day for 40 days, and one that came back 15 days ago.
+    NSMutableArray *many = [NSMutableArray array];
+    for (int one = 0; one < 120; one++) [many addObject:played(kStart + one * 28800, @"m", 200)];
+    SGDJNote *second = played(kStart + 25 * 86400, @"m", 200);
+    second.song = [many[3] song];
+    second.kind = -1;
+    [many addObject:second];
+    NSArray<NSString *> *due = [tasteOf(many) findsDueAt:kStart + 40 * 86400];
+    CHECK(due.count > 100 && [due[0] isEqualToString:second.song], "one that came back once goes before %lu others", (unsigned long)due.count - 1);
+    CHECK([due[1] isEqualToString:[many[105] song]], "then the newest of them, which played 5 days ago, not the one that is nearly given up");
 }
 
 int DJLearnChecks(void) {

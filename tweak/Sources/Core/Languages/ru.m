@@ -2543,7 +2543,8 @@ const char *const SGLanguage_ru[] = {
     "Close to what you asked for", "Близко к вашей просьбе",
     "Let's start with one I played you before.", "Начнём с песни, которую я уже ставил.",
     "I played you this first one before. After it, songs you know.", "Первую песню я уже ставил. Потом песни, которые ты знаешь.",
-    "One from an earlier set first, then songs you know.", "Сначала песня из прошлого сета, потом те, которые ты знаешь.",
+    "One from an earlier set first, then songs you know.", "Сначала песня из одного из прошлых сетов, потом те, которые ты знаешь.",
     "You heard this first one from me before. The rest you know.", "Первая песня у меня уже звучала. Остальные ты знаешь.",
+    "Songs you've heard before", "Песни, которые уже звучали",
     0,
 };
