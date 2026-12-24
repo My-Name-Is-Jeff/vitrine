@@ -2348,6 +2348,8 @@ SGModSection *SGVitrineDJSettingsSection(void) {
     SGDJLearningBegin(nil);
     sShow = [[SGDJShow alloc] initWithStudio:sDJ sets:SGDJSetsIn(SGDJKept()[@"sets"])];
     SGAddPlayerStateObserver(sDJ);
-    [NSNotificationCenter.defaultCenter addObserver:sDJ selector:@selector(terminate) name:UIApplicationWillTerminateNotification object:nil];
+    for (NSNotificationName name in @[UIApplicationWillTerminateNotification, SGWillRestartNotification]) {
+        [NSNotificationCenter.defaultCenter addObserver:sDJ selector:@selector(terminate) name:name object:nil];
+    }
     [NSNotificationCenter.defaultCenter addObserver:sDJ selector:@selector(active) name:UIApplicationDidBecomeActiveNotification object:nil];
 }
