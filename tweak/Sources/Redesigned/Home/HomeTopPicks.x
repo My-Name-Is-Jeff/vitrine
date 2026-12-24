@@ -563,7 +563,7 @@ UIControl *SGRHomeTopPicksShowAll(NSString **title) {
 
 #pragma mark - the large card
 
-static char kPartsKey, kCoverKey, kShownKey;
+static char kPartsKey, kCoverKey, kShownKey, kItemKey;
 CGFloat SGRHomeCardRadius = 16;
 
 @interface SGRLargeCardParts : NSObject
@@ -638,14 +638,26 @@ static void tintCard(UIView *card, UIImageView *cover) {
     UIImage *image = cover.image;
     if (!parts) return;
     SGRHomeFridayCardChanged(card, image);
+    // A cover Spotify is loading again (back on Home) has no image for a moment: the colors stay until it comes,
+    // rather than the card and the page going black between. A card reused for an item with no picture has another name:
+    // it shows Spotify's placeholder, on no color of the item before.
+    NSString *item = card.accessibilityLabel, *was = objc_getAssociatedObject(card, &kItemKey);
+    BOOL bare = !image && item != was && ![item isEqualToString:was];
+    if (image && item != was && ![item isEqualToString:was]) objc_setAssociatedObject(card, &kItemKey, item, OBJC_ASSOCIATION_COPY_NONATOMIC);
+    UIView *holder = cover.superview;
+    if (holder.alpha != (bare ? 1 : 0)) holder.alpha = bare ? 1 : 0;
     if (!SGEnabled(SGRKeyHomeTopPicksColour)) {
         objc_setAssociatedObject(card, &kShownKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         setColor(parts, nil, NO);
         if (isFirstCard(card)) SGRHomeSetPageTint(nil);
         return;
     }
-    // A cover Spotify is loading again (back on Home) has no image for a moment: the colors stay until it comes,
-    // rather than the card and the page going black between.
+    if (bare && objc_getAssociatedObject(card, &kShownKey)) {
+        objc_setAssociatedObject(card, &kShownKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        parts.tint = nil;
+        setColor(parts, nil, YES);
+        if (isFirstCard(card)) SGRHomeSetPageTint(nil);
+    }
     if (!image) return;
     if (objc_getAssociatedObject(card, &kShownKey) == image) {
         // The page lost its color as the shelf was made large again (dropLarge), the card kept its own.
@@ -727,9 +739,8 @@ static BOOL styleLargeCard(UIView *card) {
     if (layer.cornerCurve != kCACornerCurveContinuous) layer.cornerCurve = kCACornerCurveContinuous;
     if (!layer.masksToBounds) layer.masksToBounds = YES;
     // The card's own corners round the cover's top; its bottom meets the footer square. Spotify's holder goes
-    // transparent as a whole: its image view's alpha is Spotify's to fade in as the image loads.
+    // transparent as a whole (tintCard): its image view's alpha is Spotify's to fade in as the image loads.
     if (parts.cover.layer.cornerRadius != 0) parts.cover.layer.cornerRadius = 0;
-    if (holder.alpha != 0) holder.alpha = 0;
     if (parts.cover.image != cover.image) parts.cover.image = cover.image;
 
     if (parts.surface.superview != card) [card insertSubview:parts.surface atIndex:0];
