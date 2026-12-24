@@ -2363,8 +2363,9 @@ loopback without a CORS preflight the server never grants (`curl -H 'X-Phone-Dri
 carry FLEX; `make release` and the release workflow's build leave it out, and it starts only when FLEX is
 there.
 
-`scripts/phone.py` is the client. It uses whatever already answers on 127.0.0.1:8085 or starts iproxy and
-leaves it running:
+`scripts/phone.py` is the client. For the phone it uses the iproxy that is running on 127.0.0.1:8085, or starts one and
+leaves it running. A simulator is driven by its own port, `PHONE_PORT=8086` (`scripts/sim-build.sh`): for any port but 8085
+no tunnel to the phone is opened, and a command stops when no simulator answers there.
 
     scripts/phone.py tree | state | log [--since N]
     scripts/phone.py find --class UILabel
