@@ -1844,7 +1844,8 @@ Spotify's own through.
   instead of treating the signal call as success; after 20 seconds without a landing it
   reports an error and preserves the old custom order. Pausing or leaving the DJ session
   cancels tracking. The custom queue's owned prefetch is removed before the request and
-  the old user order is discarded only on confirmed landing. Checks:
+  the old user order is discarded only on confirmed landing. A song that the user queued by hand and moved among the DJ's
+  rows goes back in Spotify's queue then, and also when the DJ's session ends. Checks:
   `harness/dj-pick/` and `harness/dj-next-segment/` (live playback must be verified).
 - **Artwork:** Home and Recents use the DJ's public cover (the DJ card's recorded `image_url`), cached locally.
   Each look owns its drawing hooks. Reused Library cells are never a source of another item's artwork.
@@ -1892,7 +1893,8 @@ Spotify's own through.
 - **Over a launch:** the order, the hidden tracks, what has played, the voices heard and which copy stands for which
   DJ track are kept
   (`spotifyglass.djqueue.session`) and taken back when the launch goes on in the DJ's session. The first state of a
-  launch is not taken for the player coming to its track.
+  launch is not taken for the player coming to its track. Songs queued by hand and moved among the DJ's rows are
+  kept too, as Spotify's saved queue lacks them: they are queued by hand again after the launch, whatever plays then.
 
 ## Make targets
 
