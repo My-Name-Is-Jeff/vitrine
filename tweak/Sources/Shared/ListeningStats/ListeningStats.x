@@ -8,12 +8,15 @@
 #import "Shared/Player/PlayerState.h"
 #import "ListeningStats.h"
 #import "SGPlayLog.h"
+#import "SGOtherPlays.h"
 
 SGPlayLog *SGListeningLog(void) {
     static SGPlayLog *log;
     if (!log) {
         NSString *support = NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES).firstObject;
         log = [[SGPlayLog alloc] initWithPath:[support stringByAppendingPathComponent:@"Vitrine/Listening.tsv"]];
+        log.others = [[SGOtherPlays alloc] initWithPath:[support stringByAppendingPathComponent:@"Vitrine/OtherDevices.tsv"]];
+        log.countsOthers = ^{ return SGListeningCountsOthers(); };
         // Read once for the stats page, the whole history (an imported export can be years of plays) would stay
         // in memory for the rest of the launch. In the background, or when iOS runs low, it goes; the page reads
         // the file again when it next asks. Both are posted on main, where the log is used.
@@ -74,7 +77,16 @@ static BOOL isMusic(NSString *uri) {
     _since = 0;
 }
 
+// Another song takes over now, or Spotify exits. Spotify's list will have this song at this moment, whether or not it
+// counted here, so the moment is kept to know it by.
 - (void)finish {
+    if (_play && SGListeningCountsOthers()) {
+        int64_t now = (int64_t)time(NULL);
+        [SGListeningLog() withOthers:^BOOL(SGOtherPlays *others) {
+            [others leftAt:now];
+            return NO;
+        } then:nil];
+    }
     if (_play && _play.title.length && _play.artist.length && SGPlayCounts(_listened, _duration) && SGEnabled(SGKeyListeningStats)) {
         _play.ms = (int64_t)(_listened * 1000);
         [SGListeningLog() record:_play];
