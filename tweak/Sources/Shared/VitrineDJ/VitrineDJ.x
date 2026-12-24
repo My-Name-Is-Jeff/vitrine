@@ -230,6 +230,7 @@ static void findSources(void (^done)(void)) {
         addSource(@"spotify:playlist:37i9dQZF1DXbYM3nMM0oPk", SGDJKindPopular, 1);   // Mega Hit Mix
         dispatch_group_enter(group);
         NSArray<NSDictionary *> *others = nights();
+        NSMutableArray<SGDJSource *> *sources = sSources;
         [SGListeningLog() read:^(NSArray<SGPlay *> *all) {
             [SGListeningChosenLog() read:^(NSArray<SGPlay *> *chosen) {
                 // An imported history can hold years of plays.
@@ -240,7 +241,7 @@ static void findSources(void (^done)(void)) {
                     NSArray<NSString *> *played = SGDJTopSongs(log, now, kMostPlayed);
                     dispatch_async(dispatch_get_main_queue(), ^{
                         sListened = listened;
-                        if (played.count >= SGDJSetMinimum) addSource(SGDJMostPlayed, SGDJKindFamiliar, 1).tracks = played;
+                        if (sSources == sources && played.count >= SGDJSetMinimum) addSource(SGDJMostPlayed, SGDJKindFamiliar, 1).tracks = played;
                         dispatch_group_leave(group);
                     });
                 });
@@ -259,10 +260,12 @@ static void findSources(void (^done)(void)) {
         for (NSString *list in mixes) sLists[list] = @(SGDJKindMix);
     }
     NSMutableDictionary<NSString *, NSNumber *> *lists = sLists;
+    NSMutableArray<SGDJSource *> *into = sSources;
     NSUInteger asked = lists.count;
     [[sLists copy] enumerateKeysAndObjectsUsingBlock:^(NSString *list, NSNumber *kind, BOOL *stop) {
         dispatch_group_enter(group);
         void (^read)(NSArray<NSString *> *, BOOL) = ^(NSArray<NSString *> *playlists, BOOL answered) {
+            if (sSources != into) { dispatch_group_leave(group); return; }   // another account's by now
             if (answered) [sLists removeObjectForKey:list];
             // The mixes of one section count as one together: a section of 50 would leave the six Daily Mixes no turn.
             SGDJAbout about = mixes[list].integerValue;
@@ -923,6 +926,10 @@ void SGDJAccountTurned(void) {
     sAlone = 0;
     sGrows = nil;
     newStart();
+    sBegins++;   // nor does what was picked or looked up for it play
+    sPicks++;
+    waitsNoMore();
+    sTitle = sDetail = nil;
     sRequest = nil;
     sKind = nil;
     sWithout = sAsked = sSaid = sHeard = sArtist = nil;
