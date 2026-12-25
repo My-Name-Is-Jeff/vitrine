@@ -952,6 +952,7 @@ static BOOL SGRIsNonContextURI(NSString *ctxURI) {
 - (void)optimisticallyInsertUserQueuedItem:(SGRQueueItem *)item playNext:(BOOL)playNext;
 - (void)deleteContinuePlayingItemWithKey:(NSString *)key;
 - (void)deleteItemsWithKeys:(NSSet<NSString *> *)keys;
+- (BOOL)canMoveItemsUpWithKeys:(NSSet<NSString *> *)keys;
 - (void)moveItemsUpWithKeys:(NSSet<NSString *> *)keys;
 - (void)clearContinuePlaying;
 - (void)clearAllUpcoming;
@@ -1500,35 +1501,73 @@ static void SGRApplyCustomKeyOrder(NSMutableArray<SGRQueueItem *> *items, NSArra
     [self notifyObservers];
 }
 
+static BOOL SGRItemsHaveMovableSelectionUp(NSArray<SGRQueueItem *> *items,
+                                           NSSet<NSString *> *keys,
+                                           NSInteger startIndex,
+                                           BOOL (^filter)(SGRQueueItem *it)) {
+    if (!keys.count || items.count < 2) return NO;
+    BOOL sawUnselected = NO;
+    for (NSInteger i = MAX(0, startIndex); i < (NSInteger)items.count; i++) {
+        SGRQueueItem *it = items[(NSUInteger)i];
+        if (filter && !filter(it)) continue;
+        if (it.key.length > 0 && [keys containsObject:it.key]) {
+            if (sawUnselected) return YES;
+        } else {
+            sawUnselected = YES;
+        }
+    }
+    return NO;
+}
+
+- (NSInteger)djMovableContinueStartIndex {
+    NSInteger pairEnd = SGDJQueueTopPairEndIndex();
+    NSInteger uqCount = (NSInteger)_userQueuedItems.count;
+    return (pairEnd >= 0) ? MAX(0, pairEnd - uqCount + 1) : 0;
+}
+
+- (BOOL)canMoveItemsUpWithKeys:(NSSet<NSString *> *)keys {
+    if (!keys.count) return NO;
+    if (SGRItemsHaveMovableSelectionUp(_userQueuedItems, keys, 0, nil)) return YES;
+    if (_djModeActive) {
+        return SGRItemsHaveMovableSelectionUp(_continuePlayingItems, keys, [self djMovableContinueStartIndex], ^BOOL(SGRQueueItem *it) {
+            return it.isDJManaged && !it.isDJCard;
+        });
+    }
+    BOOL ctxCanMove = SGRItemsHaveMovableSelectionUp(_continuePlayingItems, keys, 0, ^BOOL(SGRQueueItem *it) {
+        return !it.isAutoplay;
+    });
+    if (ctxCanMove) return YES;
+    return SGRItemsHaveMovableSelectionUp(_continuePlayingItems, keys, 0, ^BOOL(SGRQueueItem *it) {
+        return it.isAutoplay;
+    });
+}
+
 - (void)moveItemsUpWithKeys:(NSSet<NSString *> *)keys {
     if (!keys.count) return;
     BOOL uqMutated = NO;
     BOOL mutated = NO;
-    if (_userQueuedItems.count > 1) {
+    if (SGRItemsHaveMovableSelectionUp(_userQueuedItems, keys, 0, nil)) {
         NSMutableArray<SGRQueueItem *> *sel = [NSMutableArray array];
         NSMutableArray<SGRQueueItem *> *rem = [NSMutableArray array];
         for (SGRQueueItem *it in _userQueuedItems) {
             if ([keys containsObject:it.key]) [sel addObject:it];
             else [rem addObject:it];
         }
-        if (sel.count > 0 && rem.count > 0) {
-            [_userQueuedItems removeAllObjects];
-            [_userQueuedItems addObjectsFromArray:sel];
-            [_userQueuedItems addObjectsFromArray:rem];
-            [_customUserQueueOrderKeys removeAllObjects];
-            for (SGRQueueItem *it in _userQueuedItems) if (it.key.length) [_customUserQueueOrderKeys addObject:it.key];
-            uqMutated = YES;
-            mutated = YES;
-        }
+        [_userQueuedItems removeAllObjects];
+        [_userQueuedItems addObjectsFromArray:sel];
+        [_userQueuedItems addObjectsFromArray:rem];
+        [_customUserQueueOrderKeys removeAllObjects];
+        for (SGRQueueItem *it in _userQueuedItems) if (it.key.length) [_customUserQueueOrderKeys addObject:it.key];
+        uqMutated = YES;
+        mutated = YES;
     }
     if (_djModeActive) {
         if (_continuePlayingItems.count > 1) {
-            NSInteger pairEnd = SGDJQueueTopPairEndIndex();
             NSInteger uqCount = (NSInteger)_userQueuedItems.count;
-            NSInteger minLocal = (pairEnd >= 0) ? MAX(0, pairEnd - uqCount + 1) : 0;
+            NSInteger minLocal = [self djMovableContinueStartIndex];
             NSInteger dest = minLocal;
             for (NSInteger i = minLocal; i < (NSInteger)_continuePlayingItems.count; i++) {
-                SGRQueueItem *it = _continuePlayingItems[i];
+                SGRQueueItem *it = _continuePlayingItems[(NSUInteger)i];
                 if (!it.isDJManaged || it.isDJCard || ![keys containsObject:it.key]) continue;
                 if (i != dest) {
                     if (SGDJQueueMoveTrack(uqCount + i, uqCount + dest)) {
@@ -1544,7 +1583,13 @@ static void SGRApplyCustomKeyOrder(NSMutableArray<SGRQueueItem *> *items, NSArra
         if (mutated) [self notifyObservers];
         return;
     }
-    if (_continuePlayingItems.count > 1) {
+    BOOL ctxCanMove = SGRItemsHaveMovableSelectionUp(_continuePlayingItems, keys, 0, ^BOOL(SGRQueueItem *it) {
+        return !it.isAutoplay;
+    });
+    BOOL apCanMove = SGRItemsHaveMovableSelectionUp(_continuePlayingItems, keys, 0, ^BOOL(SGRQueueItem *it) {
+        return it.isAutoplay;
+    });
+    if (ctxCanMove || apCanMove) {
         NSMutableArray<SGRQueueItem *> *ctxSel = [NSMutableArray array];
         NSMutableArray<SGRQueueItem *> *ctxRem = [NSMutableArray array];
         NSMutableArray<SGRQueueItem *> *apSel = [NSMutableArray array];
@@ -1558,18 +1603,14 @@ static void SGRApplyCustomKeyOrder(NSMutableArray<SGRQueueItem *> *items, NSArra
                 else [ctxRem addObject:it];
             }
         }
-        BOOL ctxChanged = (ctxSel.count > 0 && ctxRem.count > 0);
-        BOOL apChanged = (apSel.count > 0 && apRem.count > 0);
-        if (ctxChanged || apChanged) {
-            [_continuePlayingItems removeAllObjects];
-            [_continuePlayingItems addObjectsFromArray:ctxSel];
-            [_continuePlayingItems addObjectsFromArray:ctxRem];
-            [_continuePlayingItems addObjectsFromArray:apSel];
-            [_continuePlayingItems addObjectsFromArray:apRem];
-            [_customOrderedKeys removeAllObjects];
-            for (SGRQueueItem *it in _continuePlayingItems) if (it.key.length) [_customOrderedKeys addObject:it.key];
-            mutated = YES;
-        }
+        [_continuePlayingItems removeAllObjects];
+        [_continuePlayingItems addObjectsFromArray:ctxSel];
+        [_continuePlayingItems addObjectsFromArray:ctxRem];
+        [_continuePlayingItems addObjectsFromArray:apSel];
+        [_continuePlayingItems addObjectsFromArray:apRem];
+        [_customOrderedKeys removeAllObjects];
+        for (SGRQueueItem *it in _continuePlayingItems) if (it.key.length) [_customOrderedKeys addObject:it.key];
+        mutated = YES;
     }
     if (mutated) {
         [self syncMutationsToSpotifyQueue];
@@ -2933,10 +2974,18 @@ static UIColor *SGRQueuePlayNextGreenColor(void) {
     static UIImage *minusImg;
     static dispatch_once_t minusOnce;
     dispatch_once(&minusOnce, ^{
-        UIImageSymbolConfiguration *sizeCfg = [UIImageSymbolConfiguration configurationWithPointSize:18.0 weight:UIImageSymbolWeightMedium];
-        UIImageSymbolConfiguration *palCfg = [UIImageSymbolConfiguration configurationWithPaletteColors:@[SGRQueueDeleteRedColor(), UIColor.whiteColor]];
-        UIImageSymbolConfiguration *cfg = [sizeCfg configurationByApplyingConfiguration:palCfg];
-        minusImg = [[UIImage systemImageNamed:@"minus.circle.fill" withConfiguration:cfg] imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
+        // Match Apple Music's solid white circle with an opaque red capsule minus bar (avoids iOS 26 SF Symbol cutout/alpha artifacts).
+        UIGraphicsImageRendererFormat *fmt = [UIGraphicsImageRendererFormat defaultFormat];
+        fmt.opaque = NO;
+        fmt.scale = 0.0;
+        UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(22.0, 22.0) format:fmt];
+        UIImage *rendered = [renderer imageWithActions:^(__unused UIGraphicsImageRendererContext *ctx) {
+            [UIColor.whiteColor setFill];
+            [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(2.0, 2.0, 18.0, 18.0)] fill];
+            [SGRQueueDeleteRedColor() setFill];
+            [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(6.5, 10.1, 9.0, 1.8) cornerRadius:0.9] fill];
+        }];
+        minusImg = [rendered imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
     });
     _deleteIconView = [[UIImageView alloc] initWithImage:minusImg];
     _deleteIconView.contentMode = UIViewContentModeCenter;
@@ -4268,6 +4317,10 @@ static inline BOOL SGRIsDJSession(void) {
     CGSize _lastPillRenderSize;
     CGFloat _lastBottomViewportH;
     CGFloat _lastBottomFadeH;
+    BOOL _hasPendingBottomFadeSpring;
+    CGFloat _pendingBottomFadeMass;
+    CGFloat _pendingBottomFadeStiffness;
+    CGFloat _pendingBottomFadeDamping;
     NSTimer *_pillRefreshTimer;
     NSString *_lastSleepMenuKey;
 
@@ -4701,6 +4754,7 @@ static void SGRConfigureEditPillBackdrop(UIButton *btn);
 
 - (void)buildViewportAndHistoryHierarchy {
     _viewportClipView = [[UIView alloc] initWithFrame:CGRectZero];
+    _viewportClipView.layer.anchorPoint = CGPointMake(0.5, 0.0);
     _viewportClipView.clipsToBounds = YES;
     _viewportClipView.backgroundColor = UIColor.clearColor;
     [self addSubview:_viewportClipView];
@@ -4718,6 +4772,7 @@ static void SGRConfigureEditPillBackdrop(UIButton *btn);
     _viewportClipView.layer.mask = _bottomFadeMask;
 
     _scrollView = [[UIScrollView alloc] initWithFrame:CGRectZero];
+    _scrollView.layer.anchorPoint = CGPointMake(0.5, 0.0);
     _scrollView.delegate = self;
     _scrollView.showsVerticalScrollIndicator = YES;
     _scrollView.showsHorizontalScrollIndicator = NO;
@@ -5378,21 +5433,21 @@ static void SGRConfigureEditPillBackdrop(UIButton *btn) {
 
 - (void)updateEditToolbarStateAnimated:(BOOL)animated {
     BOOL hasSelection = (_selectedItemKeys.count > 0);
-    CGFloat targetAlpha = hasSelection ? 1.0 : 0.38;
-    _editMoveUpButton.enabled = hasSelection;
+    BOOL canMoveUp = hasSelection && [[SGRQueueSession shared] canMoveItemsUpWithKeys:_selectedItemKeys];
+    CGFloat moveUpAlpha = canMoveUp ? 1.0 : 0.38;
+    CGFloat removeAlpha = hasSelection ? 1.0 : 0.38;
+    _editMoveUpButton.enabled = canMoveUp;
     _editRemoveButton.enabled = hasSelection;
-    if (!hasSelection) {
-        [self handleEditPillTouchUp:_editMoveUpButton];
-        [self handleEditPillTouchUp:_editRemoveButton];
-    }
+    if (!canMoveUp) [self handleEditPillTouchUp:_editMoveUpButton];
+    if (!hasSelection) [self handleEditPillTouchUp:_editRemoveButton];
     _editMoveUpButton.alpha = 1.0;
     _editRemoveButton.alpha = 1.0;
     __weak typeof(self) weakSelf = self;
     void (^apply)(void) = ^{
         __strong typeof(weakSelf) s = weakSelf;
         if (!s) return;
-        s->_editMoveUpContent.alpha = targetAlpha;
-        s->_editRemoveContent.alpha = targetAlpha;
+        s->_editMoveUpContent.alpha = moveUpAlpha;
+        s->_editRemoveContent.alpha = removeAlpha;
     };
     if (animated) {
         [UIView animateWithDuration:0.20 animations:apply];
@@ -5489,7 +5544,7 @@ static void SGRConfigureEditPillBackdrop(UIButton *btn) {
 }
 
 - (void)handleEditBatchMoveUpTap {
-    if (_selectedItemKeys.count == 0) return;
+    if (_selectedItemKeys.count == 0 || ![[SGRQueueSession shared] canMoveItemsUpWithKeys:_selectedItemKeys]) return;
     UIImpactFeedbackGenerator *feedback = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium];
     [feedback impactOccurred];
     NSSet<NSString *> *keysToMove = [_selectedItemKeys copy];
@@ -6890,8 +6945,21 @@ static NSArray *SGRTopFadeColors(BOOL isOff) {
     _historyClearButton.frame = CGRectMake(w - margin - 56.0, -8.33, 56.0, 44.0);
 }
 
+- (void)animateBottomFadeMaskOnNextLayoutWithMass:(CGFloat)mass stiffness:(CGFloat)stiffness damping:(CGFloat)damping {
+    _hasPendingBottomFadeSpring = YES;
+    _pendingBottomFadeMass = mass;
+    _pendingBottomFadeStiffness = stiffness;
+    _pendingBottomFadeDamping = damping;
+}
+
 - (void)layoutSubviews {
     [super layoutSubviews];
+    BOOL animFade = _hasPendingBottomFadeSpring;
+    CGFloat fadeMass = _pendingBottomFadeMass;
+    CGFloat fadeStiffness = _pendingBottomFadeStiffness;
+    CGFloat fadeDamping = _pendingBottomFadeDamping;
+    _hasPendingBottomFadeSpring = NO;
+
     CGFloat w = self.bounds.size.width;
     CGFloat h = self.bounds.size.height;
     if (w < 100.0 || h < 100.0) return;
@@ -6900,28 +6968,67 @@ static NSArray *SGRTopFadeColors(BOOL isOff) {
     CGFloat viewportTop = _landscapeMode ? 52.0 : 0.0;
     CGFloat viewportBottomInset = _landscapeMode ? 82.0 : 0.0;
     CGFloat viewportH = MAX(100.0, h - viewportTop - viewportBottomInset);
-    _viewportClipView.frame = CGRectMake(0.0, viewportTop, w, viewportH);
+    CGRect vpBounds = CGRectMake(0.0, 0.0, w, viewportH);
+    CGPoint vpTopMid = CGPointMake(w * 0.5, viewportTop);
+    if (!CGRectEqualToRect(_viewportClipView.bounds, vpBounds)) _viewportClipView.bounds = vpBounds;
+    if (hypot(_viewportClipView.center.x - vpTopMid.x, _viewportClipView.center.y - vpTopMid.y) > 0.25) _viewportClipView.center = vpTopMid;
 
     CGFloat fadeH = _landscapeMode ? 44.0 : 38.0;
-    if (!CGRectEqualToRect(_bottomFadeMask.frame, _viewportClipView.bounds) ||
+    if (!CGRectEqualToRect(_bottomFadeMask.bounds, vpBounds) ||
         fabs(_lastBottomViewportH - viewportH) > 0.25 ||
         fabs(_lastBottomFadeH - fadeH) > 0.25) {
+        CGFloat locStart = MAX(0.0, MIN(1.0, (viewportH - fadeH) / viewportH));
+        CGFloat locMid   = MAX(0.0, MIN(1.0, (viewportH - fadeH * 0.52) / viewportH));
+        CGFloat locEnd   = MAX(0.0, MIN(1.0, (viewportH - fadeH * 0.18) / viewportH));
+        NSArray<NSNumber *> *targetLocations = @[@0.0, @(locStart), @(locMid), @(locEnd), @1.0];
+        CGPoint targetPos = CGPointMake(CGRectGetMidX(vpBounds), CGRectGetMidY(vpBounds));
+        CGRect fromBounds = CGRectZero;
+        CGPoint fromPos = CGPointZero;
+        NSArray *fromLocations = nil;
+        BOOL shouldSpring = (animFade && !SGRReduceMotion());
+        if (shouldSpring) {
+            CALayer *pres = _bottomFadeMask.presentationLayer ?: _bottomFadeMask;
+            fromBounds = pres.bounds;
+            fromPos = pres.position;
+            fromLocations = ([pres isKindOfClass:CAGradientLayer.class] ? ((CAGradientLayer *)pres).locations : nil) ?: _bottomFadeMask.locations;
+        }
         _lastBottomViewportH = viewportH;
         _lastBottomFadeH = fadeH;
         [CATransaction begin];
         [CATransaction setDisableActions:YES];
-        _bottomFadeMask.frame = _viewportClipView.bounds;
-        CGFloat locStart = MAX(0.0, MIN(1.0, (viewportH - fadeH) / viewportH));
-        CGFloat locMid   = MAX(0.0, MIN(1.0, (viewportH - fadeH * 0.52) / viewportH));
-        CGFloat locEnd   = MAX(0.0, MIN(1.0, (viewportH - fadeH * 0.18) / viewportH));
-        _bottomFadeMask.locations = @[@0.0, @(locStart), @(locMid), @(locEnd), @1.0];
+        _bottomFadeMask.bounds = vpBounds;
+        _bottomFadeMask.position = targetPos;
+        _bottomFadeMask.locations = targetLocations;
         [CATransaction commit];
+        [_bottomFadeMask removeAnimationForKey:@"sgr_maskBounds"];
+        [_bottomFadeMask removeAnimationForKey:@"sgr_maskPos"];
+        [_bottomFadeMask removeAnimationForKey:@"sgr_maskLocs"];
+        if (shouldSpring && fromBounds.size.height > 1.0 && fabs(fromBounds.size.height - vpBounds.size.height) > 0.5) {
+            void (^addSpring)(NSString *, NSString *, id, id) = ^(NSString *keyPath, NSString *key, id fromVal, id toVal) {
+                if (!fromVal || !toVal) return;
+                CASpringAnimation *spring = [CASpringAnimation animationWithKeyPath:keyPath];
+                spring.mass = fadeMass;
+                spring.stiffness = fadeStiffness;
+                spring.damping = fadeDamping;
+                spring.initialVelocity = 0.0;
+                spring.duration = spring.settlingDuration;
+                spring.fromValue = fromVal;
+                spring.toValue = toVal;
+                [_bottomFadeMask addAnimation:spring forKey:key];
+            };
+            addSpring(@"bounds", @"sgr_maskBounds", [NSValue valueWithCGRect:fromBounds], [NSValue valueWithCGRect:vpBounds]);
+            addSpring(@"position", @"sgr_maskPos", [NSValue valueWithCGPoint:fromPos], [NSValue valueWithCGPoint:targetPos]);
+            addSpring(@"locations", @"sgr_maskLocs", fromLocations, targetLocations);
+        }
     }
 
     CGFloat targetScrollOffset = _hasPendingScrollOffset ? _pendingScrollOffset : [self currentScrollOffset];
     BOOL hadPending = _hasPendingScrollOffset;
 
-    _scrollView.frame = _viewportClipView.bounds;
+    CGRect svBounds = CGRectMake(_scrollView.bounds.origin.x, _scrollView.bounds.origin.y, w, viewportH);
+    CGPoint svTopMid = CGPointMake(w * 0.5, 0.0);
+    if (!CGSizeEqualToSize(_scrollView.bounds.size, svBounds.size)) _scrollView.bounds = svBounds;
+    if (hypot(_scrollView.center.x - svTopMid.x, _scrollView.center.y - svTopMid.y) > 0.25) _scrollView.center = svTopMid;
     _scrollView.verticalScrollIndicatorInsets = UIEdgeInsetsMake(0.0, 0.0, 0.0, _landscapeMode ? 18.0 : 0.0);
 
     [self layoutNowPlayingCardForWidth:w sideMargin:margin];
@@ -6993,7 +7100,9 @@ static NSArray *SGRTopFadeColors(BOOL isOff) {
         _hasPendingScrollOffset = NO;
         [self setCurrentScrollOffset:targetScrollOffset];
     } else {
-        [self applyHistoryInsetPreservingOffset];
+        if (!_draggingRow && !_isSettlingDrag) {
+            [self applyHistoryInsetPreservingOffset];
+        }
         if (!_activeAutoplayToggleAnimation && !_draggingRow && !_isSettlingDrag && !_scrollView.isTracking && !_scrollView.isDragging && !_scrollView.isDecelerating && _scrollView.layer.animationKeys.count == 0) {
             CGFloat minY = -[self historyTotalHeight];
             CGFloat maxY = MAX(0.0, _scrollView.contentSize.height - _scrollView.bounds.size.height + [self scrollBottomInset]);
@@ -9049,6 +9158,7 @@ static void SGROpenURIAndMinimizePlayer(NSString *uri) {
                 __strong typeof(weakSelf) strongSelf = weakSelf;
                 if (strongSelf) {
                     strongSelf->_isSettlingDrag = NO;
+                    [strongSelf applyHistoryInsetPreservingOffset];
                     strongSelf->_lastStateFingerprint = [strongSelf fingerprintForSession:[SGRQueueSession shared]];
                 }
                 [[SGRQueueSession shared] commitContinuePlayingReorder];
