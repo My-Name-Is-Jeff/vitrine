@@ -168,9 +168,8 @@ static BOOL fits(NSDictionary<NSString *, NSString *> *song, SGLyricsQuery *quer
     BOOL timed = ms > 0 && wanted > 0;
     if (timed && labs(ms - wanted) > kLengthSlackMs) return NO;
     NSString *title = song[@"title"] ?: @"", *artist = song[@"artist"] ?: @"";
-    if (SGLyricsSongRank(query.title, query.artist, title, @[artist])) return YES;
-    return timed && SGLyricsOtherScript(artist, SGLyricsLeadArtist(query.artist))
-        && [SGLyricsMatchKey(title) isEqualToString:SGLyricsMatchKey(query.title)];
+    if (!title.length || !artist.length || SGLyricsRecordFit(@[title], @[artist], query.title, query.artist) < SGLyricsFitRead) return NO;
+    return timed || !SGLyricsOtherScript(artist, SGLyricsLeadArtist(query.artist));
 }
 
 static SGLyricsResult *resultFor(NSString *text, NSArray<NSNumber *> *starts) {

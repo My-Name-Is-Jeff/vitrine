@@ -35,7 +35,8 @@ SGLyricsAsk SGUnisonAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *r
             SGLog(@"unison: %@ is %@, not ttml", SGLyricsLogName(query), data[@"format"]);
             return nil;
         }
-        if (SGLyricsNamedOtherwise(data[@"song"], data[@"artist"], query.title, query.artist)) {
+        NSString *song = data[@"song"], *artist = data[@"artist"];
+        if (!SGLyricsRecordFit([song isKindOfClass:NSString.class] ? @[song] : @[], [artist isKindOfClass:NSString.class] ? @[artist] : @[], query.title, query.artist)) {
             SGLog(@"unison: another song than %@", SGLyricsLogName(query));
             return nil;
         }

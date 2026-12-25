@@ -107,6 +107,42 @@ static NSString *netEaseTakes(NSString *title, NSString *artist, NSArray<NSArray
     return taken;
 }
 
+// Titles written another way, romanised ones above all, and titles of other songs.
+static void checkRomanised(void) {
+    NSArray<NSArray<NSString *> *> *same = @[
+        @[@"Yoru ni Kakeru / 夜に駆ける", @"Yoru ni Kakeru"], @[@"夜に駆ける", @"Yoru ni Kakeru / 夜に駆ける"], @[@"夜曲 Nocturne", @"夜曲"], @[@"Nocturne", @"夜曲 (Nocturne)"],
+        @[@"夜曲 Nocturne", @"夜曲 (Nocturne)"], @[@"봄날", @"Spring Day (봄날)"], @[@"Kimi no Machi (Live)", @"君の街 / Kimi no Machi"], @[@"灯籠 - Live", @"Lantern (灯籠)"],
+        @[@"サヨナラCOLOR", @"Sayonara Color"], @[@"夜の船", @"Yoru no Fune"], @[@"夜の船を", @"Yoru no Fune o"], @[@"東京の空", @"Tōkyō no Sora"], @[@"东风吹", @"Dong Feng Chui"], @[@"봄날", @"Bom Nal"],
+        @[@"Тихий дом", @"Tihij dom"],
+        @[@"Tookyoo no Sora", @"Toukyou no Sora"], @[@"Tōkyō no Sora", @"Tokyo no Sora"], @[@"Tsuki wo Miru", @"Tuki o Miru"], @[@"Shiro no Uchi", @"Siro no Uti"], @[@"Fūsen", @"Fuusen"],
+        @[@"Lüxing", @"Lvxing"], @[@"Đêm Đông", @"Dem Dong"], @[@"Bøen", @"Boen"], @[@"Łódka", @"Lodka"], @[@"Işık", @"Isik"],
+        @[@"Annyeong Chingu", @"Annyŏng Ch'in'gu"], @[@"Geudae Bomnal", @"Kŭdae Pomnal"], @[@"Seoul Jeonyeok", @"Seoul Chŏnyŏk"],
+        @[@"Lantern (Part 2)", @"Lantern, Pt. 2"], @[@"Lantern, Pt. II", @"Lantern Part Two"], @[@"Lantern, Pt. 2 - 2011 Remastered Version", @"Lantern (Part 2)"]];
+    for (NSArray<NSString *> *pair in same) for (NSArray<NSString *> *way in @[pair, @[pair[1], pair[0]]]) {
+        if (SGLyricsTitleFit(way[0], way[1]) < SGLyricsFitRead) fprintf(stderr, "\"%s\" is not told to be \"%s\"\n", way[0].UTF8String, way[1].UTF8String);
+        CHECK(SGLyricsTitleFit(way[0], way[1]) >= SGLyricsFitRead);
+    }
+    // Other songs, however near: real titles of one letter's difference, a tag they share, another part.
+    NSArray<NSArray<NSString *> *> *others = @[
+        @[@"Bad", @"Bat"], @[@"Pride", @"Bride"], @[@"Dream", @"Cream"], @[@"Tears", @"Dears"], @[@"Back", @"Pack"], @[@"Glass", @"Class"], @[@"Cold", @"Gold"], @[@"Power", @"Bower"],
+        @[@"Hello", @"Halo"], @[@"Lost", @"Last"], @[@"Tonight", @"Tonite Tonight"], @[@"Closer", @"Close"], @[@"Stay", @"Say"], @[@"Heart", @"Hurt"], @[@"Ride", @"Write"], @[@"Moon", @"Mood"],
+        @[@"Home", @"Hope"], @[@"Without You", @"With You"], @[@"Without Me", @"With Me"], @[@"Hana", @"Hanabi"], @[@"Kimi", @"Kami"], @[@"Sora", @"Sara"], @[@"Kaze", @"Kage"], @[@"Umi", @"Yume"],
+        @[@"Haru", @"Harou"], @[@"Video", @"Radio"], @[@"People", @"Purple"], @[@"Museum", @"Muse"], @[@"Sarang", @"Saram"], @[@"夜の船", @"Asa no Fune"], @[@"夜の船", @"朝の船"], @[@"봄날", @"Ga Eul"],
+        @[@"Lantern (Remix)", @"Harbor (Remix)"], @[@"Lantern (From \"The Pier\")", @"Harbor (From \"The Pier\")"], @[@"Lantern (Paper's Version)", @"Harbor (Paper's Version)"], @[@"Remix", @"Lantern (Remix)"],
+        @[@"Live", @"Lantern - Live"], @[@"Lantern, Pt. 1", @"Lantern, Pt. 2"], @[@"Lantern", @"Lantern, Pt. II"], @[@"Lantern Part Two", @"Lantern Part Three"], @[@"Yoru no Fune", @"Racing over the Water"]];
+    for (NSArray<NSString *> *pair in others) for (NSArray<NSString *> *way in @[pair, @[pair[1], pair[0]]]) {
+        if (SGLyricsTitleFit(way[0], way[1]) >= SGLyricsFitRead) fprintf(stderr, "\"%s\" is taken for \"%s\"\n", way[0].UTF8String, way[1].UTF8String);
+        CHECK(SGLyricsTitleFit(way[0], way[1]) < SGLyricsFitRead);
+    }
+    CHECK(SGLyricsRecordFit(@[@"Lantern"], @[@"Utada Hikaru"], @"Lantern", @"Hikaru Utada") == SGLyricsFitSame);
+    CHECK(SGLyricsRecordFit(@[@"Lantern"], @[@"Ootsuka Ai"], @"Lantern", @"Ai Ōtsuka") == SGLyricsFitSame);
+    CHECK(!SGLyricsRecordFit(@[@"Lantern"], @[@"Hikaru Tanaka"], @"Lantern", @"Hikaru Utada"));
+    // Somebody else's recording, though its title names the artist, and the song in another language.
+    CHECK(SGLyricsRecordFit(@[@"江南"], @[@"林俊杰"], @"Jiang Nan", @"JJ Lin") == SGLyricsFitRead);
+    CHECK(!SGLyricsRecordFit(@[@"江南 (JJ Lin Cover)"], @[@"某人"], @"Jiang Nan", @"JJ Lin") && !SGLyricsRecordFit(@[@"Lantern"], @[@"小船/原唱：Paper Boats"], @"Lantern", @"Paper Boats"));
+    CHECK(!SGLyricsRecordFit(@[@"Lantern (Japanese Ver.)"], @[@"Paper Boats"], @"Lantern", @"Paper Boats"));
+}
+
 static void checkTitles(void) {
     [NSURLProtocol registerClass:SGFakeNetEase.class];
     // The artist's other song, as long as the track within 3 s, beside the track's own at another length.
@@ -128,6 +164,13 @@ static void checkTitles(void) {
     CHECK([netEaseTakes(@"Lantern", @"Paper Boats", (@[@[@"\u6D77", @"Paper Boats", @200], @[@"Lantern", @"Paper Boats", @203]])) isEqualToString:@"Lantern"]);
     // A name in another script still needs the very title (issue #264).
     CHECK([netEaseTakes(@"Lantern", @"JJ Lin", @[@[@"\u6D77", @"\u6797\u4FCA\u6770", @200]]) isEqualToString:@""]);
+    // The artist in another script: by a name NetEase lists for the song, or by its reading, both ways round.
+    CHECK([netEaseTakes(@"Peace Sign", @"Kenshi Yonezu", @[@[@"ピースサイン", @"米津玄師", @200, @"Peace Sign"]]) isEqualToString:@"ピースサイン"]);
+    CHECK([netEaseTakes(@"ピースサイン", @"米津玄師", @[@[@"Peace Sign", @"Kenshi Yonezu", @200, @"ピースサイン"]]) isEqualToString:@"Peace Sign"]);
+    CHECK([netEaseTakes(@"海", @"林俊杰", @[@[@"Lantern", @"JJ Lin", @200]]) isEqualToString:@""]);
+    // Of titles that cannot be read, the one that sounds like the track's, then the search's first; never the nearest in length.
+    CHECK([netEaseTakes(@"Yoru no Fune", @"Paper Boats", (@[@[@"海", @"Paper Boats", @200], @[@"夜の船", @"Paper Boats", @203]])) isEqualToString:@"夜の船"]);
+    CHECK([netEaseTakes(@"Lantern", @"Paper Boats", (@[@[@"ランタン", @"Paper Boats", @202], @[@"海", @"Paper Boats", @200]])) isEqualToString:@"ランタン"]);
     [NSURLProtocol unregisterClass:SGFakeNetEase.class];
 
     // BiniLyrics' search by name and Unison: a record that names another song or singer is passed over, one that names none is taken.
@@ -154,7 +197,9 @@ static void checkTitles(void) {
         return named;
     };
     CHECK([takes(SGBiniLyricsAsk, @[record(@"w1", @"Shut the Door", @"Paper Boats"), record(@"w2", @"Lantern", @"Somebody Else"), record(@"l1", @"Lantern", @"Paper Boats")]) isEqualToString:@"l1"]);
-    for (NSArray *one in @[@[@"Lantern", @"Tin & Paper Boats"], @[@"Lantern (Live)", @"P\u00E0per Boats"], @[@"\u706F", @"\u7EB8\u8239"]]) {
+    // A title that cannot be read comes after the track's own, word timed or not.
+    CHECK([takes(SGBiniLyricsAsk, @[record(@"w1", @"海", @"Paper Boats"), record(@"l1", @"Lantern", @"Paper Boats")]) isEqualToString:@"l1"]);
+    for (NSArray *one in @[@[@"Lantern", @"Tin & Paper Boats"], @[@"Lantern (Live)", @"P\u00E0per Boats"], @[@"\u706F", @"Paper Boats"]]) {
         CHECK([takes(SGBiniLyricsAsk, @[record(@"w1", one[0], one[1])]) isEqualToString:@"w1"] && takes(SGUnisonAsk, @[record(@"w1", one[0], one[1])]).length);
     }
     CHECK([takes(SGBiniLyricsAsk, @[record(@"w1", nil, nil)]) isEqualToString:@"w1"] && takes(SGUnisonAsk, @[record(@"w1", nil, nil)]).length);
@@ -688,7 +733,7 @@ int main(int argc, char **argv) {
             @{@"name": @"雨天", @"singer": @"周杰伦", @"id": @"3"},
             @{@"name": @"晴天", @"singer": @"x/周杰伦", @"id": @"97773"},
         ];
-        NSDictionary *lengths = @{@2: @300, @97773: @270, @5: @287};
+        NSDictionary *lengths = @{@1: @150, @2: @300, @97773: @270, @5: @287};
         sg_answer = ^id(NSURL *url, NSDictionary *body) {
             if ([url.host isEqualToString:@"c.y.qq.com"]) {
                 [terms addObject:param(url, @"key")];
@@ -1034,6 +1079,7 @@ int main(int argc, char **argv) {
 
         checkLoggedNames();
         checkTitles();
+        checkRomanised();
         checkAMLL();
 
         for (int i = 1; i < argc; i++) checkLive(@(argv[i]));

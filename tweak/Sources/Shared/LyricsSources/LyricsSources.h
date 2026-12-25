@@ -315,14 +315,23 @@ BOOL SGLyricsIsAnotherSong(NSString *trackID, SGLyricsResult *result);
 // Spotify's own lines for the track, as they come in. Lyrics kept for it that turn out to be another song's are dropped, and
 // the sources asked again. nil lines look at what is kept again, with the words known already. Main queue.
 void SGLyricsNoteSpotifyLines(NSString *trackID, NSArray<SGKaraokeLine *> *lines);
-// For a catalog whose own search has matched the artist or the length already. Whether the title it found names the track's
-// song: guests, versions ("- Remastered 2011", "(Live)", "(From ...)"), accents, punctuation, traditional characters and
-// censored letters aside, but not another part of it ("Pt. 2"). Whether one of the two is in Latin letters and the other in
-// another script, so that they cannot be compared. Whether the record names another song or artist than the track's; NO for
-// what it does not name or what cannot be compared.
-BOOL SGLyricsSameTitle(NSString *found, NSString *title);
-BOOL SGLyricsTitleInOtherScript(NSString *found, NSString *title);
-BOOL SGLyricsNamedOtherwise(NSString *foundTitle, NSString *foundArtist, NSString *title, NSString *artist);
+// How a catalog's record fits the track, by every way a title is written: guests, versions ("- Remastered 2011", "(Live)"),
+// accents, punctuation and censored letters aside, a second name in brackets, after a slash or in another script counted, and
+// romanised words as any system writes them; "Pt. 2" is not "Pt. 1". An English title and a romanised one cannot be told to be
+// one song: only a name the catalog lists can say it.
+typedef NS_ENUM(NSInteger, SGLyricsFit) {
+    SGLyricsFitNone,     // another song or artist
+    SGLyricsFitUnread,   // in another script, and not read as the track's; also when the record names nothing
+    SGLyricsFitRead,     // in another script, read as the track's
+    SGLyricsFitName,     // the track's name, the version aside
+    SGLyricsFitSame,
+};
+SGLyricsFit SGLyricsTitleFit(NSString *found, NSString *title);
+// With the artist: a name in another script counts when the title is known to be the track's. `titles` are all the names the
+// catalog has for the song. An empty list says nothing.
+SGLyricsFit SGLyricsRecordFit(NSArray<NSString *> *titles, NSArray<NSString *> *artists, NSString *title, NSString *artist);
+// The records that fit by `least` or better, the best first, then the nearest in length (`off`), then as the search has them.
+NSArray<NSDictionary *> *SGLyricsBestFirst(NSArray<NSDictionary *> *records, SGLyricsFit least, SGLyricsFit (^fit)(NSDictionary *record), NSInteger (^off)(NSDictionary *record));
 // Genius's search, which the lyrics source (Genius.m) and the line meanings (LyricsMeanings/Meanings.m)
 // both ask: its address, what it is asked for a track, and the song in its reply that is the track, as
 // SGLyricsSongRank tells: of several, the same version wins, then the plain song. nil when none is, or

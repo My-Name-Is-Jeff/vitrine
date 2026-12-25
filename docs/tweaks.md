@@ -261,13 +261,15 @@ Shared:
                   and length. A title in traditional characters matches the same title in simplified ones. When Spotify
                   names the singer in Latin letters ("JJ Lin") and the source names them in another script
                   (林俊杰), the two names are not compared and the title and length decide (the song's length within 6 s of
-                  the track's for QQ Music, 3 s for NetEase, 8 s for KuGou). NetEase.m asks for
-                  the singer by these rules and for the title by SongMatch.m's (SGLyricsSameTitle): its search answers with the
-                  artist's other songs too, and one of those as long as the track was once taken for it. Guests, a version
-                  ("- Remastered 2011", "(Live)"), accents and punctuation do not count, another part ("Pt. 2") does, a
-                  translated name NetEase lists for the song is as good as its own, and a title in another script is taken only
-                  when no title can be compared. What BiniLyrics' search by name and Unison send back is passed over when it
-                  names another song or singer (SGLyricsNamedOtherwise). The right record can still hold another
+                  the track's for QQ Music, 3 s for NetEase, 8 s for KuGou). Every source that
+                  searches by name asks SongMatch.m whether a record is the track (SGLyricsRecordFit), and takes the best first
+                  (SGLyricsBestFirst): NetEase's search also has the artist's other songs, some as long as the track. Guests, a
+                  version ("- Remastered 2011", "(Live)"), accents and punctuation do not count, another part ("Pt. 2") and a
+                  version in another language do. A second name in brackets, after a slash or in another script is a name too.
+                  Romanised words are compared by a loose key (Tōkyō, Toukyou; Annyeong, Annyŏng), and a title or name in
+                  another script by its reading (夜に駆ける, "Yoru ni Kakeru"). An English title and a romanised one cannot be told
+                  to be one song, unless the catalog lists both. NetEase, BiniLyrics and Unison take a title that cannot be read
+                  when no other fits; a singer in another script needs a title that does, and a cover is never taken. The right record can still hold another
                   song's words, so an answer is held against Spotify's own (SGLyricsIsAnotherSong, SGLyricsAreOtherSongs in
                   LyricsWordMatch.m): with next to nothing in common in the same script and language it does not count, and
                   the walk goes on to the next source. No request is made for this. LyricsHook.x and KaraokeSource.x hand
