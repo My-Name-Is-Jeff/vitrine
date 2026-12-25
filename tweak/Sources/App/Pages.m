@@ -233,6 +233,14 @@ UIViewController *SGPlayerSettingsPage(void) {
     SGModRow *video = SGNeedsRestart(SGShownRow(@"Switch to video", @"The chip over the title of a song with a music video", SGKeyHideVideoSwitch));
     // Spotify's own, under either look: a tap on the cover opens it full screen, where it turns a little with the phone.
     SGModRow *tilt = SGAppliesAtOnce(SGFormerly(SGShownRow(@"Tap the cover for full screen", @"Not while Double tap the player is on", SGKeyHideFullScreenCover), @"Full screen cover"));
+    SGModRow *hideOuter = SGAppliesAtOnce(SGShownRow(@"Shuffle & repeat", @"Moved above the queue", SGRKeyPlayerHideOuterControls));
+    hideOuter.changed = ^(__unused BOOL on) {
+        [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerOuterControlsVisibilityDidChangeNotification object:nil];
+    };
+    SGModRow *hidePodcastOuter = SGAppliesAtOnce(SGShownRow(@"Sleep timer & speed", @"Podcast buttons moved above the queue", SGRKeyPlayerHidePodcastOuterControls));
+    hidePodcastOuter.changed = ^(__unused BOOL on) {
+        [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerOuterControlsVisibilityDidChangeNotification object:nil];
+    };
     SGModRow *files = SGNeedsRestart(SGOptionRow(@"Lossless files", @"Your own FLACs in place of Spotify's stream", SGKeyLossless));
     files.info = @"Put FLAC or ALAC files in Files › Spotify › Lossless. A file plays when its title and length match the song "
        @"and its sound matches what Spotify plays, from about 4 s after the song starts or you seek. Spotify still "
@@ -243,8 +251,7 @@ UIViewController *SGPlayerSettingsPage(void) {
     // The redesign's page leads with a card of its player and the background's control, the background's
     // rows and the controls among these. The mini player's settings are on Tab bar & mini player.
     if (!native) return SGRPlayerSettingsPage(@[speed, sleepTimerSection()],
-        SGSection(@"On the player", @[SGNeedsRestart(SGShownRow(@"Shuffle", nil, SGRKeyPlayerHideShuffle)),
-                                      SGNeedsRestart(SGShownRow(@"Repeat", nil, SGRKeyPlayerHideRepeat)), video, tilt]),
+        SGSection(@"On the player", @[hideOuter, hidePodcastOuter, video, tilt]),
         @[taps, pip, lossless]);
     NSMutableArray<SGModSection *> *sections = [NSMutableArray arrayWithObjects:speed, sleepTimerSection(), taps, SGSection(nil, @[
         SGWithTile(SGIndexedPageRow(@"Queue & devices", ^UIViewController *{ return SGQueueSettingsPage(); }), @"text.line.first.and.arrowtriangle.forward", UIColor.systemIndigoColor),

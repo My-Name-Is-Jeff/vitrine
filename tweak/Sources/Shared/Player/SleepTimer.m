@@ -15,6 +15,8 @@
 #import "Shared/Player/PodcastChapters.h"
 #import "Shared/Player/SleepTimer.h"
 
+NSNotificationName const SGSleepTimerDidChangeNotification = @"SGSleepTimerDidChangeNotification";
+
 static const NSTimeInterval kCheckEvery = 0.25;
 // The end of track and end of album timers pause this close to the end, so the next track never starts.
 static const NSTimeInterval kBeforeEnd = 0.5;
@@ -414,6 +416,7 @@ static void check(void) {
     NSInteger endMs = sg_chapterEndMs;
     NSInteger posMs = currentPositionMs(state);
     stopChecking();
+    [NSNotificationCenter.defaultCenter postNotificationName:SGSleepTimerDidChangeNotification object:nil];
     if (!state.isPaused) {
         SGEpisodeTimerEnded();
         [player pause:nil];
@@ -461,6 +464,7 @@ static void logQueue(SPTPlayerState *state) {
         stopChecking();
         SGPlayerSetGain(1);
         sg_lastNativeType = nativeType;
+        [NSNotificationCenter.defaultCenter postNotificationName:SGSleepTimerDidChangeNotification object:nil];
         return;
     }
     if (nativeType == 0) sg_ignoreNativeUntil = nil;
@@ -500,6 +504,7 @@ void SGSetSleepTimer(SGSleepTimerMode mode, NSTimeInterval seconds) {
                             SGPodcastChapterTrace(@"sleep timer: %@ chapters %@, falling back to end of episode",
                                                   sg_track, failed ? @"unavailable" : @"empty");
                             SGLog(@"sleep timer: %@ has no chapters, falling back to end of episode", sg_track);
+                            [NSNotificationCenter.defaultCenter postNotificationName:SGSleepTimerDidChangeNotification object:nil];
                         }
                     }
                     if (sg_timer) SGSleepTimerCheckIn(sg_timer, 0);
@@ -513,6 +518,7 @@ void SGSetSleepTimer(SGSleepTimerMode mode, NSTimeInterval seconds) {
     if (mode == SGSleepTimerOff || (mode == SGSleepTimerAtTime && seconds <= 0)) {
         sg_ignoreNativeUntil = nil;
         SGPlayerSetGain(1);
+        [NSNotificationCenter.defaultCenter postNotificationName:SGSleepTimerDidChangeNotification object:nil];
         return;
     }
     SPTPlayerState *state = activePlayerAndState(NULL);
@@ -540,6 +546,7 @@ void SGSetSleepTimer(SGSleepTimerMode mode, NSTimeInterval seconds) {
     SGLog(@"sleep timer: set (mode %ld, %.0f s), fade %.0f s", (long)mode, seconds, SGSleepTimerFade());
     sg_timer = SGSleepTimerMake(^{ check(); });
     check();
+    [NSNotificationCenter.defaultCenter postNotificationName:SGSleepTimerDidChangeNotification object:nil];
 }
 
 void SGSleepTimerAdd(NSTimeInterval seconds) {

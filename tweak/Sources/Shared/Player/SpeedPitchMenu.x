@@ -451,6 +451,7 @@ void SGPlayerSetReverb(float amount) {
     } else if (SGDSPSwitch(SGKeyDSPReverb)) {
         SGDSPSetSwitch(SGKeyDSPReverb, NO);
     }
+    SGNotifySpeedPitchChanged();
 }
 
 static float snappedSpeed(float value) {
