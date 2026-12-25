@@ -112,21 +112,7 @@ static CGFloat ramp(CGFloat from, CGFloat to, CGFloat t) {
     return x * x * (3 - 2 * x);
 }
 
-// Cubic Bezier ordinates (0, 0.80, 0.20, 1) with uniformly spaced x:
-// a little more travel at either end and more time through the middle.
-static CGFloat sheetProgress(CGFloat t) {
-    // Round the first and last 8% of time. Match position and velocity
-    // where the time ramp rejoins the main curve.
-    CGFloat edge = MIN(t, 1 - t);
-    if (edge < 0.08) {
-        CGFloat u = edge / 0.08;
-        CGFloat rounded = edge * u * (2 - u);
-        t = t < 0.5 ? rounded : 1 - rounded;
-    }
-    return t + 1.40 * t * (1 - t) * (1 - 2 * t);
-}
-
-static void updateGlassSheet(UIView *sheet, UIView *miniGlass, UIView *fieldFill, CGFloat *lastGlassRadius, CGFloat radius, CGFloat t) {
+static void updateGlassSheet(UIView *sheet, UIView *miniGlass, UIView *fieldFill, CGFloat *lastGlassRadius, CGFloat radius, CGFloat t, BOOL closing) {
     if (miniGlass) {
         BOOL glassHidden = (t >= kPlayerShownAt);
         if (!glassHidden && fabs(radius - *lastGlassRadius) >= 0.5) {
@@ -140,7 +126,8 @@ static void updateGlassSheet(UIView *sheet, UIView *miniGlass, UIView *fieldFill
     }
     fieldFill.frame = sheet.bounds;
     fieldFill.layer.cornerRadius = radius;
-    fieldFill.alpha = ramp(0.20, kPlayerShownAt, t);
+    // On close the player mask provides the crossfade over this glass.
+    fieldFill.alpha = closing ? 0 : ramp(0.20, kPlayerShownAt, t);
 }
 
 static CGFloat screenRadius(void) {
@@ -635,7 +622,7 @@ static CGRect coverTarget(UIView *overlay) {
     UIView *container = _container, *overlay = _overlay, *bar = _bar;
     if (!container || !overlay) return;
     t = MIN(1, MAX(0, t));
-    CGFloat motionT = _follows ? sheetProgress(t) : t;
+    CGFloat motionT = _follows ? ramp(0, 1, t) : t;
     CGFloat coverT = _follows ? motionT : ramp(0, 1, t);
     CGFloat fadeT = t;
     if (_interactive) {
@@ -647,7 +634,7 @@ static CGRect coverTarget(UIView *overlay) {
         // release position, including when Spotify reverses a cancelled swipe.
         CGFloat end = t < _dragT ? 0 : 1;
         CGFloat u = t == _dragT ? 0 : (t - _dragT) / (end - _dragT);
-        motionT = coverT = lerp(_dragT, end, sheetProgress(u));
+        motionT = coverT = lerp(_dragT, end, ramp(0, 1, u));
         CGFloat start = _closing ? 1 : 0;
         fadeT = lerp(start, end, u);
         if (t == 0 || t == 1) fadeT = motionT = coverT = t;
@@ -724,7 +711,7 @@ static CGRect coverTarget(UIView *overlay) {
 
         // Fade all player content (including the live Canvas) above the glass.
         // Leave the last part of the trip fully transparent for the handoff.
-        self->_mask.opacity = self->_miniGlass && self->_closing ? ramp(0.20, 0.78, fadeT) : 1;
+        self->_mask.opacity = self->_miniGlass && self->_closing ? ramp(0.07, 0.64, fadeT) : 1;
         if (self->_syncsHost) {
             CGPoint ap = overlay.layer.anchorPoint;
             CGPoint anchor = CGPointMake(size.width * ap.x, size.height * ap.y);
@@ -748,12 +735,12 @@ static CGRect coverTarget(UIView *overlay) {
             if (opaqueColor && ![opaqueColor isEqual:self->_fieldFill.backgroundColor]) self->_fieldFill.backgroundColor = self->_playerFill.backgroundColor = opaqueColor;
             // Covers the same lag as in followFrom:.
             self->_playerFill.frame = self->_mask.frame;
-            self->_playerFill.alpha = ramp(0.15, kPlayerShownAt, fadeT);
+            self->_playerFill.alpha = self->_closing ? 1 : ramp(0.15, kPlayerShownAt, fadeT);
             self->_sheet.hidden = fadeT >= kPlayerShownAt;
             if (!self->_sheet.hidden) {
                 self->_sheet.frame = sheetInHost;
                 self->_sheet.layer.cornerRadius = radiusInHost;
-                updateGlassSheet(self->_sheet, self->_miniGlass, self->_fieldFill, &self->_lastGlassRadius, radiusInHost, fadeT);
+                updateGlassSheet(self->_sheet, self->_miniGlass, self->_fieldFill, &self->_lastGlassRadius, radiusInHost, fadeT, self->_closing);
                 self->_sheet.alpha = 1;
                 if (self->_miniContent) {
                     CGFloat contentW = card.size.width / sx;
@@ -800,7 +787,7 @@ static CGRect coverTarget(UIView *overlay) {
                 self->_miniDim.layer.cornerRadius = radius;
                 self->_fieldFill.frame = self->_sheet.bounds;
                 self->_fieldFill.layer.cornerRadius = radius;
-                self->_fieldFill.alpha = ramp(0.06, 0.70, fadeT);
+                self->_fieldFill.alpha = self->_closing ? 0 : ramp(0.06, 0.70, fadeT);
                 self->_sheet.alpha = 1;
                 self->_coverClip.frame = sheet;
                 self->_coverClip.layer.cornerRadius = radius;
@@ -808,7 +795,7 @@ static CGRect coverTarget(UIView *overlay) {
                 self->_sheet.hidden = fadeT >= kPlayerShownAt;
                 if (!self->_sheet.hidden) {
                     if (fieldColor) self->_fieldFill.backgroundColor = [self opaqueFieldColor:fieldColor];
-                    updateGlassSheet(self->_sheet, self->_miniGlass, self->_fieldFill, &self->_lastGlassRadius, radius, fadeT);
+                    updateGlassSheet(self->_sheet, self->_miniGlass, self->_fieldFill, &self->_lastGlassRadius, radius, fadeT, self->_closing);
                 }
             } else {
                 self->_sheet.alpha = inPlayer ? 1 : ramp(0, 0.15, fadeT);
@@ -989,7 +976,7 @@ static const CFTimeInterval kGiveUp = 0.9;   // ticking with no move this long; 
 // render server: the morph was drawn at its start and its end only. An open waits at its start until two frames come this
 // close together after the main queue's first turn, and no longer than kHoldMost.
 static const CFTimeInterval kSteadyFrame = 0.04, kHoldMost = 1.5;
-static const float kCloseSpeed = 0.6;          // a close it runs on its own plays slower than Spotify's, with softer ends
+static const float kCloseSpeed = 0.95;          // a close it runs on its own plays slower than Spotify's, with softer ends
 
 @interface SGRMorphFollower : NSObject
 @property (nonatomic, strong) SGRPlayerMorph *morph;
@@ -1052,7 +1039,7 @@ static void runAtSpeed(CALayer *layer, float speed) {
             [self.morph apply:self.visualT];
             return;
         }
-        runAtSpeed(container.layer, 0.65);
+        runAtSpeed(container.layer, 0.95);
         self.heldSince = 0;
     }
     // During a drag use Spotify's presentation position. On release the panel
@@ -1068,7 +1055,7 @@ static void runAtSpeed(CALayer *layer, float speed) {
             self.flightFrom = self.visualT;
             self.flightTo = end;
         }
-        CFTimeInterval duration = (self.closing ? 0.62 : 0.55) * fabs(end - self.flightFrom);
+        CFTimeInterval duration = (self.closing ? 0.40 : 0.38) * fabs(end - self.flightFrom);
         CGFloat phase = duration > 0 ? MIN(1, (now - self.flightStart) / duration) : 1;
         flightDone = phase >= 1;
         self.visualT = flightDone ? end : lerp(self.flightFrom, end, phase);
