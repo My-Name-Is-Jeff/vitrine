@@ -967,6 +967,8 @@ static const float kCloseSpeed = 0.6;          // a close it runs on its own pla
 @property (nonatomic, strong) CADisplayLink *link;
 @property (nonatomic) NSInteger still;
 @property (nonatomic) CGFloat lastY, lastT;
+@property (nonatomic) CGFloat visualT, flightFrom, flightTo;
+@property (nonatomic) CFTimeInterval flightStart;
 @property (nonatomic) CGRect npbFrame;   // Spotify's bar frame, for the Jam close log
 @property (nonatomic) CFTimeInterval settledSince;   // when it last moved or was driven by a finger, or began
 @property (nonatomic) CFTimeInterval lastTick;
@@ -1009,17 +1011,38 @@ static void runAtSpeed(CALayer *layer, float speed) {
     // An open's first frame has no presentation layer yet and its model already holds the end; Spotify starts it at the bar.
     CGFloat y = drawn ? drawn.frame.origin.y : (self.closing ? 0 : rest);
     self.lastT = rest > 0 ? MIN(1, MAX(0, 1 - y / rest)) : 1;
-    self.morph.interactive = self.context.isInteractive;
-    [self.morph apply:self.lastT];
+    BOOL interactive = self.context.isInteractive;
+    self.morph.interactive = interactive;
     CFTimeInterval now = CACurrentMediaTime();
     if (self.heldSince) {
         BOOL steady = self.lastTick && now - self.lastTick < kSteadyFrame;
         self.lastTick = now;
-        if (!steady && now - self.heldSince < kHoldMost) return;
+        if (!steady && now - self.heldSince < kHoldMost) {
+            [self.morph apply:self.visualT];
+            return;
+        }
         runAtSpeed(container.layer, 0.65);
         self.heldSince = 0;
     }
-    BOOL interactive = self.context.isInteractive;
+    // During a drag use Spotify's presentation position. On release the panel
+    // starts its own clock at the last displayed position, even on cancellation.
+    BOOL flightDone = NO;
+    if (interactive) {
+        self.visualT = self.lastT;
+        self.flightStart = 0;
+    } else {
+        CGFloat end = self.closing == self.context.transitionWasCancelled ? 1 : 0;
+        if (!self.flightStart || self.flightTo != end) {
+            self.flightStart = now;
+            self.flightFrom = self.visualT;
+            self.flightTo = end;
+        }
+        CFTimeInterval duration = (self.closing ? 0.62 : 0.55) * fabs(end - self.flightFrom);
+        CGFloat phase = duration > 0 ? MIN(1, (now - self.flightStart) / duration) : 1;
+        flightDone = phase >= 1;
+        self.visualT = flightDone ? end : lerp(self.flightFrom, end, phase);
+    }
+    [self.morph apply:self.visualT];
     // A close dragged by a finger runs slower from the moment it is let go.
     if (self.closing && self.wasInteractive && !interactive && !self.sped) {
         runAtSpeed(container.layer, kCloseSpeed);
@@ -1043,7 +1066,7 @@ static void runAtSpeed(CALayer *layer, float speed) {
     if (interactive || moved || !self.settledSince || now - self.lastTick > kGiveUp / 4) self.settledSince = now;
     self.lastTick = now;
     BOOL settled = self.still >= 3 && (!self.morph.syncsHost || self.closing || self.departed);
-    if (settled || now - self.settledSince > kGiveUp) [self finish];
+    if (flightDone && (settled || now - self.settledSince > kGiveUp)) [self finish];
 }
 - (void)finish {
     if (!self.link) return;
@@ -1145,6 +1168,7 @@ static void followTransition(id transition, id<UIViewControllerContextTransition
     // A close plays slower: its slide, its stand-ins and so the morph that follows them. One Spotify runs on its own
     // from the start, one dragged by a finger from when it is let go (tick:).
     follower.closing = !to.isBeingPresented;
+    follower.visualT = follower.closing ? 1 : 0;
     follower.wasInteractive = context.isInteractive;
     if (follower.closing && !context.isInteractive) {
         runAtSpeed(container.layer, kCloseSpeed);
