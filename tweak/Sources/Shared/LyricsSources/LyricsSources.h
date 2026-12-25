@@ -360,7 +360,8 @@ BOOL SGLyricsAreOneSong(SGLyricsWordSets *a, SGLyricsWordSets *b);
 // The lines of `timed` with the words `words` has in their places (LyricsWordMatch.m). A run of up to three words that differ,
 // as many in both, between two that are the same, takes the other's; no line, time or number of words changes, and a run with
 // a starred word stays. nil when `timed` has no word timing or the two have too little in common. Any queue.
-NSArray<SGKaraokeLine *> *SGLyricsJoinedLines(NSArray<SGKaraokeLine *> *timed, NSArray<SGKaraokeLine *> *words);
+// A strong word of `timed` stays when the other has a tame one for it, which is a clean version's or misheard, but for a `clean` track.
+NSArray<SGKaraokeLine *> *SGLyricsJoinedLines(NSArray<SGKaraokeLine *> *timed, NSArray<SGKaraokeLine *> *words, BOOL clean);
 // Whether SGKeyLyricsJoinPair is on and so are both sources. Lyrics saved without it do not count with it, and the other way.
 BOOL SGLyricsJoinsPair(void);
 // Whether a source's answer for the track is another song's by Spotify's own words for it, or the explicit version's with no way to

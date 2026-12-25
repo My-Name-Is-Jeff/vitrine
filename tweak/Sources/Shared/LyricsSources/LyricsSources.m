@@ -1200,9 +1200,10 @@ static BOOL join(SGLyricsWalk *walk, SGLyricsWalkAsk *ask) {
     // Copies, as the lines shown can be given their translations meanwhile.
     timed = [[NSArray alloc] initWithArray:timed copyItems:YES];
     words = [[NSArray alloc] initWithArray:words copyItems:YES];
+    BOOL clean = SGLyricsQueryFor(walk.query.trackID).clean;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         SGLyricsResult *result = [SGLyricsResult new];
-        result.karaokeLines = SGLyricsJoinedLines(timed, words);
+        result.karaokeLines = SGLyricsJoinedLines(timed, words, clean);
         result.provider = provider;
         result.wordTimed = YES;
         addPageLines(result);

@@ -392,6 +392,8 @@ Shared:
                   the other beside it (askSource()), and the two make one answer at that place, credited to both. SGLyricsJoinedLines
                   (LyricsWordMatch.m) keeps NetEase's lines and times and lays the two texts side by side; a run of up to three words
                   that differ, as many in both and inside one line, takes Musixmatch's when the words around it are the same.
+                  A strong word of NetEase's, or one made up from it, stays when Musixmatch has a tame one there (a clean version's, or
+                  misheard), unless Spotify marks the track as not explicit.
                   A run with a starred word is left to the filling below. Chinese and Japanese go by the letter. No join without word timing
                   at NetEase, with either turned down as another song's words, or with less than half of the shorter text in common; then
                   the walk's answer is what it was. The first one's answer waits the usual 0.5 s for the other, and joined lines that come

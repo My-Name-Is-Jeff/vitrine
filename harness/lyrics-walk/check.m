@@ -744,6 +744,16 @@ static void checkJoined(void) {
     [sg_asked removeAllObjects];
     CHECK(gives(fetch(@"j2"), both, right) && !sg_asked.count);
 
+    // A strong word of NetEase's stays, but on a track that Spotify does not mark explicit.
+    sg_marks = [NSMutableDictionary dictionary];
+    sg_answers[@"netease"] = timingWords(@"NetEase", @[@"I painted the garden bitch green", wrong[1]]);
+    sg_marks[@"j2x"] = @"true";
+    CHECK(gives(fetch(@"j2x"), both, @[@"I painted the garden bitch green", right[1]]));
+    sg_marks[@"j2c"] = @"false";
+    CHECK(gives(fetch(@"j2c"), both, right));
+    sg_marks = nil;
+    sg_answers[@"netease"] = timingWords(@"NetEase", wrong);
+
     // The same with NetEase first. A source above them that has timed lyrics wins and neither is asked; one that has none does not.
     joining(@[@"netease", @"lrclib", @"musixmatch"], YES, NO);
     CHECK(gives(fetch(@"j3"), both, right) && sg_asked.count == 2);
