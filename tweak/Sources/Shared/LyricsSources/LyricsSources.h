@@ -76,6 +76,10 @@
 // When saved lyrics are due to be asked for again, however they are timed; nil for the usual time (LyricsCache.m).
 @property (nonatomic, strong) NSDate *askAgain;
 @property (nonatomic) BOOL anotherSong;
+// These are the explicit version's words, by Spotify's for a track that is not explicit; `anotherSong` is set as well.
+@property (nonatomic) BOOL explicitVersion;
+// The source says that the words are explicit (Musixmatch does), which is not always right.
+@property (nonatomic) BOOL saysExplicit;
 // Another source agrees with these where Spotify's own differ, so Spotify's are the wrong ones. Saved with the lines.
 @property (nonatomic) BOOL agreed;
 @end
@@ -87,6 +91,7 @@
 @property (nonatomic, copy) NSString *title, *artist, *album;
 @property (nonatomic) NSInteger seconds;
 @property (nonatomic) BOOL video;   // a music video
+@property (nonatomic) BOOL clean;   // the player has the track's metadata, and it does not mark it explicit
 @end
 
 // The song a query is for as the log may name it.
@@ -329,6 +334,11 @@ NSInteger SGLyricsSongRank(NSString *title, NSString *artist, NSString *songTitl
 // Whether two are other songs: both long enough, in one script and one language, and next to nothing of the shorter is in the
 // longer. NO whenever that cannot be told: a translation, words romanised another way, a short or wordless song.
 BOOL SGLyricsAreOtherSongs(SGLyricsWordSets *a, SGLyricsWordSets *b);
+// Whether `a` is the explicit version of the song `clean` has the words of: a strong word (LyricsWordMatch.m) stands where `clean`
+// has another word, between the same neighbours. NO when `clean` has a strong word itself, starred or not, or the two are not one text.
+BOOL SGLyricsAreExplicitVersion(SGLyricsWordSets *a, SGLyricsWordSets *clean);
+// Whether a strong word is in it, written out or starred.
+BOOL SGLyricsHaveStrongWords(SGLyricsWordSets *sets);
 // Whether they are surely one song.
 BOOL SGLyricsAreOneSong(SGLyricsWordSets *a, SGLyricsWordSets *b);
 // The lines of `timed` with the words `words` has in their places (LyricsWordMatch.m). A run of up to three words that differ,
@@ -337,7 +347,8 @@ BOOL SGLyricsAreOneSong(SGLyricsWordSets *a, SGLyricsWordSets *b);
 NSArray<SGKaraokeLine *> *SGLyricsJoinedLines(NSArray<SGKaraokeLine *> *timed, NSArray<SGKaraokeLine *> *words);
 // Whether SGKeyLyricsJoinPair is on and so are both sources. Lyrics saved without it do not count with it, and the other way.
 BOOL SGLyricsJoinsPair(void);
-// Whether a source's answer for the track is another song's by Spotify's own words for it. Main queue.
+// Whether a source's answer for the track is another song's by Spotify's own words for it, or the explicit version's
+// (explicitVersion) while the track is not explicit. Main queue.
 BOOL SGLyricsIsAnotherSong(NSString *trackID, SGLyricsResult *result);
 // Reads the answer's words for the comparing, off the main queue, then runs `then` on it; at once when there is nothing to do.
 void SGLyricsPrepareWords(SGLyricsResult *result, void (^then)(void));

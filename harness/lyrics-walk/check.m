@@ -27,8 +27,9 @@ NSString *SGImportedLyricsLinkFor(NSString *track) { return nil; }
 NSString *SGSpicyLyricsStatus(void) { return nil; }
 BOOL SGLocalFileIs(NSString *uri) { return NO; }
 static NSInteger sg_length = 200;
-NSDictionary<NSString *, id> *SGLocalFileInfo(NSString *uri) { return @{@"title": @"a", @"artist": @"b", @"seconds": @(sg_length)}; }
-SPTPlayerTrack *SGKaraokeTrackFor(NSString *trackID) { return nil; }
+// A track Spotify's player has, with what its metadata says of explicit: @"true", @"false", or @"" for a mark left out.
+static NSMutableDictionary<NSString *, NSString *> *sg_marks;
+NSDictionary<NSString *, id> *SGLocalFileInfo(NSString *uri) { return sg_marks[uri] ? nil : @{@"title": @"a", @"artist": @"b", @"seconds": @(sg_length)}; }
 BOOL SGLyricsStandAsideForEevee(void) { return NO; }
 void SGRegisterFlagForcer(BOOL beatsOverride, SGFlagForcer atLaunch, SGFlagForcer locked) {}
 UIViewController *SGTopController(void) { return nil; }
@@ -126,6 +127,15 @@ ASK(SGGeniusAsk, @"genius")
 @end
 @implementation SGFakeTrack
 @end
+SPTPlayerTrack *SGKaraokeTrackFor(NSString *trackID) {
+    NSString *mark = sg_marks[trackID];
+    if (!mark) return nil;
+    SGFakeTrack *track = [SGFakeTrack new];
+    track.trackTitle = @"a";
+    track.artistName = @"b";
+    track.metadata = mark.length ? @{@"duration": @"200000", @"is_explicit": mark} : @{@"duration": @"200000"};
+    return (SPTPlayerTrack *)track;
+}
 static void plays(NSString *track, NSString *title, NSString *artist, NSInteger seconds) {
     SGFakeTrack *playing = [SGFakeTrack new];
     playing.trackTitle = title;
@@ -362,6 +372,84 @@ static void checkAnotherSong(void) {
     CHECK([fetch(@"w7").provider isEqualToString:@"Musixmatch"]);
     sg_answers[@"netease"] = saying(@"NetEase", NO, song);
     CHECK([fetch(@"w8").provider isEqualToString:@"LRCLIB"]);
+}
+
+static SGAnswer timingWords(NSString *provider, NSArray<NSString *> *said);
+static SGAnswer sayingExplicit(SGAnswer answer) {
+    return ^SGLyricsResult *{
+        SGLyricsResult *result = answer();
+        result.saysExplicit = YES;
+        return result;
+    };
+}
+
+// The explicit version's words for a track that is not explicit: by Spotify's own words, and by what the source says.
+static void checkExplicit(void) {
+    NSArray<NSString *> *clean = SGMadeUpSong(), *explicit = SGMadeUpExplicitSong();
+    NSString *(^from)(NSString *, NSString *) = ^NSString *(NSString *track, NSString *mark) {
+        sg_marks[track] = mark;
+        [sg_asked removeAllObjects];
+        return fetch(track).provider;
+    };
+    void (^spotify)(NSString *, NSString *, NSArray<NSString *> *) = ^(NSString *track, NSString *mark, NSArray<NSString *> *texts) {
+        sg_marks[track] = mark;
+        spotifySays(track, texts);
+    };
+    sg_marks = [NSMutableDictionary dictionary];
+    order(@[@"musixmatch", @"lrclib", @"netease", @"genius"], NO);
+    sg_answers[@"musixmatch"] = saying(@"Musixmatch", YES, explicit);
+    sg_answers[@"lrclib"] = saying(@"LRCLIB", YES, explicit);
+    sg_answers[@"netease"] = saying(@"NetEase", YES, clean);
+    sg_answers[@"genius"] = nil;
+
+    // By Spotify's words: two sources that agree do not outweigh them here. A mark left out is Spotify's for not explicit.
+    spotify(@"x1", @"false", clean);
+    CHECK([from(@"x1", @"false") isEqualToString:@"NetEase"]);
+    NSDictionary<NSString *, SGLyricsResult *> *offered = offers(@"x1");
+    settle();
+    CHECK(SGLyricsIsAnotherSong(@"x1", offered[@"musixmatch"]) && offered[@"musixmatch"].explicitVersion && !SGLyricsIsAnotherSong(@"x1", offered[@"netease"]));
+    SGLyricsChooseSource(@"x1", @"musixmatch");
+    spotifySays(@"x1", clean);
+    CHECK([fetch(@"x1").provider isEqualToString:@"Musixmatch"] && fetch(@"x1").picked);
+    spotify(@"x2", @"", clean);
+    CHECK([from(@"x2", @"") isEqualToString:@"NetEase"]);
+    // An explicit track, one nothing is known of, and one whose own words are strong keep the first answer, and no other is asked.
+    spotify(@"x3", @"true", clean);
+    CHECK([from(@"x3", @"true") isEqualToString:@"Musixmatch"] && sg_asked.count == 1);
+    spotifySays(@"x4", clean);
+    CHECK([fetch(@"x4").provider isEqualToString:@"Musixmatch"]);
+    spotify(@"x5", @"false", explicit);
+    CHECK([from(@"x5", @"false") isEqualToString:@"Musixmatch"] && sg_asked.count == 1);
+    // Shown before Spotify's words are in: Spotify's go up, then the right source's.
+    sg_marks[@"x6"] = @"false";
+    play(@"x6");
+    SGLyricsSetCredit(@"x6", @"Musixmatch");
+    CHECK([shownText(sg_shown[@"x6"]) hasPrefix:explicit[0]]);
+    spotifySays(@"x6", clean);
+    CHECK([SGLyricsCreditFor(@"x6") isEqualToString:@"Spotify"]);
+    CHECK([fetch(@"x6").provider isEqualToString:@"NetEase"]);
+
+    // By what the source says, with none of Spotify's words: the next one with timed lines and no strong word is taken.
+    sg_answers[@"musixmatch"] = sayingExplicit(saying(@"Musixmatch", YES, explicit));
+    sg_answers[@"lrclib"] = saying(@"LRCLIB", YES, clean);
+    CHECK([from(@"x7", @"false") isEqualToString:@"LRCLIB"] && sg_asked.count == 2);
+    CHECK([from(@"x8", @"true") isEqualToString:@"Musixmatch"] && sg_asked.count == 1);
+    spotify(@"x9", @"false", explicit);
+    CHECK([from(@"x9", @"false") isEqualToString:@"Musixmatch"] && sg_asked.count == 1);
+    // The source is wrong: no strong word in it.
+    sg_answers[@"musixmatch"] = sayingExplicit(saying(@"Musixmatch", YES, clean));
+    CHECK([from(@"xa", @"false") isEqualToString:@"Musixmatch"] && sg_asked.count == 1);
+    // Spotify's mark is wrong: the next source has the strong words too, and one more was asked for it.
+    sg_answers[@"musixmatch"] = sayingExplicit(saying(@"Musixmatch", YES, explicit));
+    sg_answers[@"lrclib"] = saying(@"LRCLIB", YES, explicit);
+    CHECK([from(@"xb", @"false") isEqualToString:@"Musixmatch"] && sg_asked.count == 2);
+    // No timing is lost for it: words timed stay before lines timed. Nor are lyrics, when no other source has any.
+    sg_answers[@"musixmatch"] = sayingExplicit(timingWords(@"Musixmatch", explicit));
+    sg_answers[@"lrclib"] = saying(@"LRCLIB", YES, clean);
+    CHECK([from(@"xc", @"false") isEqualToString:@"Musixmatch"]);
+    sg_answers[@"lrclib"] = sg_answers[@"netease"] = nil;
+    CHECK([from(@"xd", @"false") isEqualToString:@"Musixmatch"] && sg_asked.count == 3 && [savedFrom(@"xd") isEqualToString:@"Musixmatch"]);
+    sg_marks = nil;
 }
 
 // A source with these lines and every word timed.
@@ -2101,6 +2189,7 @@ int main(int argc, char **argv) {
         CHECK(!SGLyricsChosenSource(@"p5") && !SGLyricsChosenSource(@"p9") && !onDisk(@"p5"));
 
         checkAnotherSong();
+        checkExplicit();
         checkJoined();
         SGLyricsCacheDelete(nil);
         drain();

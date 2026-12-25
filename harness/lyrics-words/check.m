@@ -540,6 +540,31 @@ static void checkJoined(void) {
     CHECK([textsOf(SGLyricsJoinedLines(wordTimed(SGMadeUpSong()), timed(SGMadeUpSong()))) isEqualToArray:SGMadeUpSong()]);
 }
 
+// An explicit version told from the clean one by a strong word where the clean one has another.
+static void checkExplicit(void) {
+    SGLyricsWordSets *(^sets)(NSArray<NSString *> *) = ^(NSArray<NSString *> *texts) { return [SGLyricsWordSets setsOf:texts]; };
+    NSArray<NSString *> *song = SGMadeUpSong();
+    SGLyricsWordSets *clean = sets(song), *explicit = sets(SGMadeUpExplicitSong());
+    NSArray<NSString *> *(^with)(NSUInteger, NSString *) = ^(NSUInteger row, NSString *line) {
+        NSMutableArray<NSString *> *other = [song mutableCopy];
+        other[row] = line;
+        return other;
+    };
+    CHECK(SGLyricsAreExplicitVersion(explicit, clean));
+    CHECK(!SGLyricsAreExplicitVersion(clean, explicit) && !SGLyricsAreExplicitVersion(explicit, explicit) && !SGLyricsAreExplicitVersion(clean, clean));
+    CHECK(!SGLyricsAreExplicitVersion(explicit, nil) && !SGLyricsAreExplicitVersion(nil, clean));
+    // One place is enough, two words for two. Not a word that only begins or sounds like one, one that Spotify leaves out, or stars.
+    CHECK(SGLyricsAreExplicitVersion(sets(with(7, @"So smoke weed bread and take the salt and take the window too")), clean));
+    CHECK(!SGLyricsAreExplicitVersion(sets(with(7, @"So assume the bread and take the salt and take the window too")), clean));
+    CHECK(!SGLyricsAreExplicitVersion(sets(with(7, @"So take the damn bread and take the salt and take the window too")), clean));
+    CHECK(!SGLyricsAreExplicitVersion(sets(with(7, @"So take the fucking bread and take the salt and take the window too")), clean));
+    CHECK(!SGLyricsAreExplicitVersion(explicit, sets(with(7, @"So take the b***d and take the salt and take the window too"))));
+    // Another song or another verse, strong or not, is not this one's explicit version.
+    NSArray<NSString *> *other = [SGMadeUpOtherSong() arrayByAddingObject:@"the shit and the weed"];
+    CHECK(!SGLyricsAreExplicitVersion(sets(other), clean));
+    CHECK(!SGLyricsAreExplicitVersion(sets(with(7, @"So nobody ever told me what the shit was all about in town too")), clean));
+}
+
 int main(void) {
     @autoreleasepool {
         checkMasks();
@@ -551,6 +576,7 @@ int main(void) {
         checkLetters();
         checkRandomWords();
         checkOtherSongs();
+        checkExplicit();
         checkJoined();
         printf("lyrics-words: all checks passed\n");
     }

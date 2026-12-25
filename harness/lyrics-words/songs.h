@@ -14,3 +14,11 @@ static inline NSArray<NSString *> *SGMadeUpOtherSong(void) {
              @"So let me drive you to the lake, the lake is made of tin", @"We park beside the orange tree and let the evening in",
              @"Now if you hear the engine cough, that is the way it sings", @"It says the road is what it is and so are other things"];
 }
+// The first song as an explicit version has it: other words in three places, as many or not.
+static inline NSArray<NSString *> *SGMadeUpExplicitSong(void) {
+    NSMutableArray<NSString *> *song = [SGMadeUpSong() mutableCopy];
+    song[2] = @"And if the fucking rain is coming in then let it find the bed";
+    song[4] = @"Oh carry this shit across the yard before the lamps go out";
+    song[7] = @"So smoke the weed and take the salt and take the window too";
+    return song;
+}

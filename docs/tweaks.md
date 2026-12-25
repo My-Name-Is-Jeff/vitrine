@@ -279,7 +279,14 @@ Shared:
                   wrong are let go, Spotify's go up, and the sources are asked again; the file stays until others take its place.
                   Two answers that agree outweigh Spotify's own (saved as `agreed`; Musixmatch has no say, whose words Spotify's
                   most likely are), or a third answer where Spotify has none. Each answer's words are read once, off the main
-                  queue (SGLyricsPrepareWords). KuGou's, QQ Music's and NetEase's
+                  queue (SGLyricsPrepareWords). The explicit version's words are turned down the same way for a track that Spotify does not
+                  mark explicit (`is_explicit` in the player's metadata, SGLyricsAreExplicitVersion): one strong word of the list in
+                  LyricsWordMatch.m, where Spotify's own text has another word between the same neighbors, is enough, however many
+                  sources agree. Where Spotify's text has a strong or starred word itself, its mark is taken as wrong and nothing is turned
+                  down. Without Spotify's text there is only the source's word for it, which Musixmatch gives and which can be wrong. The
+                  answer then has to hold a strong word too, and it waits for the next one that would end the walk (merge()): that one is
+                  taken if it has no strong word and is timed as finely, and else the first stays. So a song that Spotify marks wrong keeps
+                  its lyrics and their timing, and the walk asks further only until the next timed answer. KuGou's, QQ Music's and NetEase's
                   answers lose the lines nobody sings (LyricsCredits.m): "Title - Artist", roles ("作词：…", "Produced by: …") and a rights
                   notice at the start, roles at the end, as an unbroken run only. "和声：…" can name who sings the line, so it counts only
                   beside another credit. Files saved before are cut the first time they are read (SGLyricsCacheCutLines).

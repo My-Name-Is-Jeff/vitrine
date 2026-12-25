@@ -506,6 +506,11 @@ static const double kOneSong = 0.4;
 static const NSUInteger kLeastRuns = 40, kLeastShared = 12;
 static const double kSameLanguage = 0.15;
 
+// Of the shorter song's words, the part that has to be the same in the other. Below it the two are not one text.
+static const double kLeastSame = 0.5;
+// What a clean version sings for a strong word and those beside it, in words. A longer run that differs is another verse.
+static const NSUInteger kLongestReplaced = 4;
+
 typedef NS_ENUM(NSInteger, SGScript) { SGScriptWords, SGScriptCyrillic, SGScriptHan, SGScriptKana, SGScriptHangul, SGScriptOther, SGScriptCount };
 
 static SGScript scriptOf(unichar c) {
@@ -595,8 +600,26 @@ static NSSet<NSString *> *consonantsIn(NSArray<NSString *> *texts) {
     return runs;
 }
 
+// Strong words, by which an explicit version is told from a clean one: as they stand, and as beginnings. English, and only words that
+// a clean version replaces. One left out keeps an explicit version's lyrics, one too many turns nothing down by itself.
+static BOOL isStrong(NSString *word) {
+    static NSSet<NSString *> *whole;
+    static NSArray<NSString *> *beginnings;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        whole = [NSSet setWithArray:@[@"ass", @"asses", @"dick", @"dicks", @"cock", @"cocks", @"pussy", @"cunt", @"cunts", @"hoe", @"hoes", @"whore", @"whores",
+                                      @"slut", @"sluts", @"weed", @"cocaine", @"goddamn", @"bullshit"]];
+        beginnings = @[@"fuck", @"motherfuck", @"shit", @"bitch", @"nigga", @"nigger", @"asshole"];
+    });
+    if ([whole containsObject:word]) return YES;
+    for (NSString *beginning in beginnings) if ([word hasPrefix:beginning]) return YES;
+    return NO;
+}
+
 @implementation SGLyricsWordSets {
     @package
+    NSArray<NSString *> *_texts;
+    BOOL _strong, _starred;
     NSMutableSet<NSString *> *_words, *_runs;
     NSSet<NSString *> *_consonants;
     NSString *_language;
@@ -608,6 +631,9 @@ static NSSet<NSString *> *consonantsIn(NSArray<NSString *> *texts) {
     sets->_words = [NSMutableSet set];
     sets->_runs = [NSMutableSet set];
     sets->_script = wordsIn(texts, sets->_words, sets->_runs);
+    for (NSString *word in sets->_words) if (isStrong(word)) sets->_strong = YES;
+    sets->_starred = SGLyricsMaskedWords(texts) > 0;
+    sets->_texts = [texts copy];
     if (sets->_script == SGScriptWords) sets->_consonants = consonantsIn(texts);
     NSString *language = [NLLanguageRecognizer dominantLanguageForString:[texts componentsJoinedByString:@"\n"]];
     sets->_language = [language hasPrefix:@"zh"] ? @"zh" : language;
@@ -624,6 +650,37 @@ BOOL SGLyricsAreOtherSongs(SGLyricsWordSets *a, SGLyricsWordSets *b) {
     return sharedBy(a->_consonants, b->_consonants) < kSameConsonants * MAX(1, MIN(a->_consonants.count, b->_consonants.count)) || !a->_consonants;
 }
 
+BOOL SGLyricsHaveStrongWords(SGLyricsWordSets *sets) {
+    return sets && (sets->_strong || sets->_starred);
+}
+
+BOOL SGLyricsAreExplicitVersion(SGLyricsWordSets *a, SGLyricsWordSets *clean) {
+    if (!a || !clean || !a->_strong || SGLyricsHaveStrongWords(clean)) return NO;
+    NSMutableDictionary<NSString *, NSNumber *> *numbers = [NSMutableDictionary dictionary];
+    SGWordSheet *ours = sheetOfTexts(a->_texts, nil, NO, numbers), *theirs = sheetOfTexts(clean->_texts, nil, NO, numbers);
+    NSData *found = opposites(ours, theirs);
+    if (!found) return NO;
+    const int32_t *opposite = found.bytes;
+    const SGToken *of = ours.words, *from = theirs.words;
+    NSUInteger n = ours.count, m = theirs.count, same = 0;
+    BOOL other = NO, strong = NO;
+    // Between two words that are the same in both, the run of ours from `i` and of theirs from `j`. The song's ends are no neighbours.
+    NSUInteger i = 0, j = 0;
+    for (NSUInteger x = 0; x < n; x++) {
+        NSUInteger y = opposite[x] < 0 ? m : (NSUInteger)opposite[x];
+        if (y == m || of[x].word != from[y].word) {
+            strong |= isStrong([ours.letters[x] componentsJoinedByString:@""]);
+            continue;
+        }
+        if (strong && same && y > j && x - i <= kLongestReplaced && y - j <= kLongestReplaced) other = YES;
+        same++;
+        strong = NO;
+        i = x + 1;
+        j = y + 1;
+    }
+    return other && same >= kLeastSame * MIN(n, m);
+}
+
 BOOL SGLyricsAreOneSong(SGLyricsWordSets *a, SGLyricsWordSets *b) {
     if (!a || !b || a->_script != b->_script) return NO;
     NSUInteger least = MIN(a->_runs.count, b->_runs.count);
@@ -635,8 +692,6 @@ BOOL SGLyricsAreOneSong(SGLyricsWordSets *a, SGLyricsWordSets *b) {
 // Measured on 2026-12-25 for Musixmatch's words on NetEase's times. A run of up to three words that differ, as many in both,
 // between two words that are the same, takes the other source's; longer runs and runs of another length did more harm.
 static const NSUInteger kLongestRun = 3;
-// Of the shorter song's words, the part that has to be the same in the other. Below it the two are not one text.
-static const double kLeastSame = 0.5;
 
 // `theirs` in the case our line would write it in: capitals in a line of capitals, and a line's first word as ours was. Their
 // capital at the start of a line that is not one here goes, but for I and I'm.
