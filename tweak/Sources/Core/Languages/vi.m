@@ -2458,6 +2458,8 @@ const char *const SGLanguage_vi[] = {
     "Locked while Hide Premium offers is on.", "Bị khóa khi Ẩn lời mời Premium đang bật.",
     "Message duration", "Thời lượng thông báo",
     "Minimize on scroll", "Thu nhỏ khi cuộn",
+    "Apple's tab bar", "Thanh tab của Apple",
+    "iOS itself shrinks the bar and moves the mini player as you scroll", "Chính iOS thu nhỏ thanh và di chuyển trình phát thu nhỏ khi bạn cuộn",
     "Needs AirPods Pro, AirPods Max, AirPods 3 or later, or some Beats. iOS asks once for Motion & Fitness access.", "Cần AirPods Pro, AirPods Max, AirPods 3 trở lên, hoặc một số Beats. iOS hỏi một lần về quyền Chuyển động & Thể chất.",
     "On forces this feature on. Off lets Spotify decide.", "Khi bật, tính năng này luôn được bật. Khi tắt, Spotify tự quyết định.",
     "Streaming quality shows nothing while Lossless files is on.", "Chất lượng phát trực tuyến không hiện gì khi Tệp Lossless đang bật.",

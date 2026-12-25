@@ -2458,6 +2458,8 @@ const char *const SGLanguage_pt_BR[] = {
     "Locked while Hide Premium offers is on.", "Bloqueado enquanto Ocultar ofertas do Premium está ativo.",
     "Message duration", "Duração da mensagem",
     "Minimize on scroll", "Minimizar ao rolar",
+    "Apple's tab bar", "Barra de abas da Apple",
+    "iOS itself shrinks the bar and moves the mini player as you scroll", "O próprio iOS reduz a barra e move o mini player ao rolar",
     "Needs AirPods Pro, AirPods Max, AirPods 3 or later, or some Beats. iOS asks once for Motion & Fitness access.", "Requer AirPods Pro, AirPods Max, AirPods 3 ou mais novos, ou alguns Beats. O iOS pede uma vez acesso a Movimento e Preparo Físico.",
     "On forces this feature on. Off lets Spotify decide.", "Ativado, força este recurso. Desativado, o Spotify decide.",
     "Streaming quality shows nothing while Lossless files is on.", "Qualidade do streaming não mostra nada enquanto Arquivos lossless está ativado.",

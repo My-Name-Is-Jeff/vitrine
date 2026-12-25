@@ -1271,11 +1271,13 @@ CGRect SGRSearchTabBarSlot(UIView *view) {
 // bars get their new items and are laid out where they are going at once; then every view of theirs goes back
 // to where it was and moves on one spring with the card (see "one move"); nothing fades a bar's glass.
 BOOL SGRTabBarMinimized(void) {
+    if (SGRUIKitTabBarOn()) return SGRUIKitTabBarMinimized();
     if (SGRLegacyTabBarOn()) return SGRLegacyTabBarMinimized();
     return sg_minimized;
 }
 
 BOOL SGRTabBarMinimizedTarget(void) {
+    if (SGRUIKitTabBarOn()) return SGRUIKitTabBarMinimized();
     return sg_minimizedTarget;
 }
 
@@ -1308,6 +1310,7 @@ static void applyMinimized(BOOL minimized, BOOL animated) {
 }
 
 void SGRSetTabBarMinimized(BOOL minimized, BOOL animated) {
+    if (SGRUIKitTabBarOn()) return;
     NSUInteger request = ++sg_request;
     sg_minimizedTarget = minimized;
     if (!animated) {
@@ -1817,6 +1820,7 @@ void SGRTabBarTurned(void) {
 }
 
 BOOL SGRTabBarKeepsMinimized(void) {
+    if (SGRUIKitTabBarOn()) return YES;
     // At an iPad's width Spotify's own transition runs (followTransition in PlayerMorph.x).
     return !SGRLegacyTabBarOn() && ((SGEnabled(SGRKeyNavbarKeepMinimized) && !SGRReduceMotion()) || SGRSideways(sg_stockBar.window)) &&
            sg_stockBar.window.traitCollection.horizontalSizeClass != UIUserInterfaceSizeClassRegular;
@@ -1829,6 +1833,7 @@ static CGFloat minimizedInset(void) {
 
 CGRect SGRTabBarInlineSlot(UIView *host, CGFloat height) {
     if (SGRLegacyTabBarOn()) return SGRLegacyTabBarInlineSlot(host, height);
+    if (SGRUIKitTabBarOn()) return SGRUIKitTabBarMinimized() ? SGRUIKitAccessoryFrame(host) : CGRectNull;
     UIView *stockBar = sg_stockBar;
     UIView *bar = stockBar ? objc_getAssociatedObject(stockBar, &kBarKey) : nil;
     UIView *apartBar = stockBar ? objc_getAssociatedObject(stockBar, &kApartBarKey) : nil;
@@ -1875,6 +1880,7 @@ CGRect SGRTabBarMinimizedRow(UIView *host) {
 // Only the x edges are meant; a bar Spotify has slid away for a page keeps them.
 CGRect SGRTabBarGlassRow(UIView *host) {
     if (SGRLegacyTabBarOn()) return SGRLegacyTabBarGlassRow(host);
+    if (SGRUIKitTabBarOn()) return SGRUIKitAccessoryFrame(host);
     UIView *stockBar = sg_stockBar;
     UIView *bar = stockBar ? objc_getAssociatedObject(stockBar, &kBarKey) : nil;
     if (!host || !bar.window || stockBar.traitCollection.horizontalSizeClass != UIUserInterfaceSizeClassCompact) return CGRectNull;

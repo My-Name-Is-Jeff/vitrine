@@ -2458,6 +2458,8 @@ const char *const SGLanguage_ja[] = {
     "Locked while Hide Premium offers is on.", "「Premiumの案内を隠す」がオンの間は変更できません。",
     "Message duration", "メッセージの表示時間",
     "Minimize on scroll", "スクロール時に最小化",
+    "Apple's tab bar", "Appleのタブバー",
+    "iOS itself shrinks the bar and moves the mini player as you scroll", "スクロール時にiOSがバーを縮小し、ミニプレーヤーを移動します",
     "Needs AirPods Pro, AirPods Max, AirPods 3 or later, or some Beats. iOS asks once for Motion & Fitness access.", "AirPods Pro、AirPods Max、AirPods 3以降、または一部のBeatsが必要です。iOSはモーションとフィットネスへのアクセスを一度だけ求めます。",
     "On forces this feature on. Off lets Spotify decide.", "オンにすると、この機能を強制的に有効にします。オフの場合はSpotifyに任せます。",
     "Streaming quality shows nothing while Lossless files is on.", "「ストリーミング品質」は、「ロスレスファイル」がオンの間は何も表示しません。",

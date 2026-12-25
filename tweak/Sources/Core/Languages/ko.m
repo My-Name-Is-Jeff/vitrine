@@ -2458,6 +2458,8 @@ const char *const SGLanguage_ko[] = {
     "Locked while Hide Premium offers is on.", "Premium 제안 숨기기가 켜져 있는 동안은 잠겨 있어요.",
     "Message duration", "메시지 표시 시간",
     "Minimize on scroll", "스크롤하면 최소화",
+    "Apple's tab bar", "Apple 탭 막대",
+    "iOS itself shrinks the bar and moves the mini player as you scroll", "스크롤하면 iOS가 직접 막대를 줄이고 미니 플레이어를 옮겨요",
     "Needs AirPods Pro, AirPods Max, AirPods 3 or later, or some Beats. iOS asks once for Motion & Fitness access.", "AirPods Pro, AirPods Max, AirPods 3 이상 또는 일부 Beats가 필요해요. iOS가 모션 및 피트니스 접근을 한 번 물어요.",
     "On forces this feature on. Off lets Spotify decide.", "켜면 이 기능을 강제로 켜요. 끄면 Spotify가 정해요.",
     "Streaming quality shows nothing while Lossless files is on.", "스트리밍 음질은 무손실 파일이 켜져 있는 동안 아무것도 표시하지 않아요.",

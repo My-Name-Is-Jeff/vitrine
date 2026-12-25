@@ -189,7 +189,7 @@ static void attachPanWatcher(UIScrollView *scrollView) {
 %end
 
 %ctor {
-    if (!SGRedesignedUI()) return;
+    if (!SGRedesignedUI() || SGRUIKitTabBarOn()) return;   // UIKit does it there
     sg_containerClass = NSClassFromString(@"_TtC23NavigationUI_TabBarImpl19TabBarContainerImpl");
     if (!sg_containerClass) return;
     %init;

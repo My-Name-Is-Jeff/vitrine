@@ -158,7 +158,8 @@ static NSArray<UITab *> *composedTabs(UITab *open, NSString **prominent) {
         [tabs removeObject:apart];
         [tabs addObject:apart];
     }
-    *prominent = apart ? apart.identifier : sg_stockProminent;
+    // Spotify sets Create apart for the Duo. On another iPhone only the page's split tab stands apart, as on the mod's own bar.
+    *prominent = apart ? apart.identifier : SGRUIKitTabBarOn() ? nil : sg_stockProminent;
     // One of Spotify's pages stays, hidden or not: without it the app would have nothing to start on.
     UITab *kept = apart && hasPage(apart) ? apart : nil;
     if (!kept) for (UITab *tab in tabs) if (hasPage(tab) && ![entries[identOf(tab)][SGRNavbarHidden] boolValue]) kept = kept ?: tab;
@@ -378,6 +379,7 @@ static void colorPlatters(UITabBarController *container) {
         return NO;
     };
     SGRRefreshSystemTabBar();
+    SGRUIKitTabBarLoaded(self);
 }
 
 - (void)viewDidLayoutSubviews {

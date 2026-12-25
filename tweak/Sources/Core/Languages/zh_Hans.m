@@ -2458,6 +2458,8 @@ const char *const SGLanguage_zh_Hans[] = {
     "Locked while Hide Premium offers is on.", "“隐藏 Premium 推广”开启时已锁定。",
     "Message duration", "消息显示时长",
     "Minimize on scroll", "滚动时最小化",
+    "Apple's tab bar", "Apple 标签栏",
+    "iOS itself shrinks the bar and moves the mini player as you scroll", "滚动时由 iOS 缩小标签栏并移动迷你播放器",
     "Needs AirPods Pro, AirPods Max, AirPods 3 or later, or some Beats. iOS asks once for Motion & Fitness access.", "需要 AirPods Pro、AirPods Max、AirPods 3 或更新机型，或部分 Beats。iOS 会请求一次“运动与健身”权限。",
     "On forces this feature on. Off lets Spotify decide.", "打开时强制启用此功能。关闭时由 Spotify 决定。",
     "Streaming quality shows nothing while Lossless files is on.", "“无损文件”打开时，“流媒体音质”不会显示任何内容。",
