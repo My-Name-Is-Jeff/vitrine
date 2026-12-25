@@ -56,6 +56,9 @@ come late, out of order, or not at all.
 - `video` is the player of a music video: no large cover, a small one before the title. Opening the lyrics must hide the
   video's band and the small cover, with the 72 pt thumbnail and the title where a song's stand, and closing them must
   bring both back. The log ends with `video checks: n of 4 right -- PASS` or `FAIL`.
+- `late` opens the lyrics page while a song's lines are still being looked for: the button works, the page says so after a
+  moment and keeps its controls, the lines take the words' place when they come, and the page closes when there are none.
+  The log ends with `late checks: n of 11 right -- PASS` or `FAIL`.
 - `voice` shows the DJ in the song's place and then the song again (`PlayerVoice.h`). Open lyrics must go for the DJ and come back with the song,
   also after two sentences and in landscape, and must stay closed after a touch on the player, after the player was closed, and under a sheet.
   The log ends with `voice checks: n of 8 right -- PASS` or `FAIL`.
