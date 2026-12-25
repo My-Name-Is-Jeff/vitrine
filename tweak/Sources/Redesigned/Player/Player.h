@@ -213,6 +213,7 @@ void SGRPlayerMinimizeIfOpen(void);
 // Hides or restores Spotify's bottom playback controls while dragging to reorder rows in the Portrait Queue,
 // expanding the queue viewport to the bottom of the screen to match Apple Music.
 void SGRPlayerSetQueueControlsHidden(BOOL hidden, BOOL animated);
+BOOL SGRPlayerQueueControlsHidden(void);
 
 
 // Option to enable or opt out of the inline Apple Music style queue inside Now Playing (on by default).

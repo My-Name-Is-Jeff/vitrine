@@ -1670,6 +1670,10 @@ static void applyQueueControlsTransform(BOOL hidden, BOOL reduceMotion, NSArray<
     }
 }
 
+BOOL SGRPlayerQueueControlsHidden(void) {
+    return sg_queueControlsHidden || sg_queueControlsMoveAnim != nil || sg_queueControlsFadeAnim != nil;
+}
+
 static void stopQueueControlsAnimators(void) {
     if (sg_queueControlsMoveAnim) {
         [sg_queueControlsMoveAnim stopAnimation:YES];
@@ -1708,9 +1712,10 @@ static void setQueueControlsHidden(BOOL hidden, BOOL animated) {
         [overlay.existingQueue layoutIfNeeded];
     };
     void (^cleanup)(void) = ^{
-        if (!sg_queueControlsHidden && gen == sg_queueControlsGen) {
+        if (!sg_queueControlsHidden && !sg_queueControlsMoveAnim && !sg_queueControlsFadeAnim && gen == sg_queueControlsGen) {
             [sg_queueControlsFaded removeAllObjects];
             [sg_queueControlsTransforms removeAllObjects];
+            [SGRFindByIdentifier(sg_host, @"npv.bottomStackView", &kStackKey) setNeedsLayout];
         }
     };
 
@@ -1758,6 +1763,7 @@ static void setQueueControlsHidden(BOOL hidden, BOOL animated) {
     }];
     [fadeAnim addCompletion:^(__unused UIViewAnimatingPosition pos) {
         if (gen == sg_queueControlsGen) sg_queueControlsFadeAnim = nil;
+        cleanup();
     }];
 
     sg_queueControlsMoveAnim = moveAnim;
