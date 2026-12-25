@@ -847,9 +847,8 @@ static SGRLyricsLayout layoutIn(UIView *host, SGRPlayerInlineMode mode) {
 
 #pragma mark - the title row
 
-// How wide the title may be, slid by `shift`: up to the row's trailing controls, the nearest arranged view on the
-// trailing side of the title that is still there to be seen.
-static CGFloat roomIn(UIView *info, CGFloat shift) {
+// Nearest visible trailing control edge inside `info` on the trailing side of the title.
+static CGFloat trailingEdgeIn(UIView *info, CGFloat *outStart, BOOL *outLeft) {
     UIView *title = sg_titleElement, *row = title.superview;
     if (!title || !row) return CGFLOAT_MAX;
     BOOL left = mirrored(title);
@@ -866,6 +865,18 @@ static CGFloat roomIn(UIView *info, CGFloat shift) {
     // The DJ's X is in a spacing after the title (PlayerHeader.x).
     CGFloat own = [(UIStackView *)row customSpacingAfterView:title];
     if (own != UIStackViewSpacingUseDefault) limit += left ? own : -own;
+    if (outStart) *outStart = start;
+    if (outLeft) *outLeft = left;
+    return limit;
+}
+
+// How wide the title may be, slid by `shift`: up to the row's trailing controls, the nearest arranged view on the
+// trailing side of the title that is still there to be seen.
+static CGFloat roomIn(UIView *info, CGFloat shift) {
+    CGFloat start = 0;
+    BOOL left = NO;
+    CGFloat limit = trailingEdgeIn(info, &start, &left);
+    if (limit >= CGFLOAT_MAX * 0.5) return CGFLOAT_MAX;
     return (left ? start + shift - limit : limit - start - shift) - kTitleGap;
 }
 
@@ -1178,9 +1189,19 @@ BOOL SGRPlayerReadInfoLayoutMetrics(SGRPlayerInfoLayoutMetrics *outMetrics,
         }
     }
 
-    CGFloat edge = trailingEdgeIn(info);
-    CGFloat textMaxRight = (edge < CGFLOAT_MAX * 0.5) ? (edge - kTitleGap + CGRectGetMinX(infoRectInHost))
-                                                      : (CGRectGetMaxX(host.bounds) - CGRectGetMinX(l.thumb));
+    BOOL left = NO;
+    CGFloat edge = trailingEdgeIn(info, NULL, &left);
+    CGFloat textMaxRight;
+    if (left) {
+        textMaxRight = CGRectGetMaxX(titleElInInfo) + CGRectGetMinX(infoRectInHost) + shiftDelta;
+        CGFloat minLeft = (edge < CGFLOAT_MAX * 0.5) ? (edge + kTitleGap + CGRectGetMinX(infoRectInHost))
+                                                     : CGRectGetMaxX(l.thumb);
+        CGFloat rtlAvail = MAX(40.0, textMaxRight - minLeft);
+        textLeft = textMaxRight - rtlAvail;
+    } else {
+        textMaxRight = (edge < CGFLOAT_MAX * 0.5) ? (edge - kTitleGap + CGRectGetMinX(infoRectInHost))
+                                                  : (CGRectGetMaxX(host.bounds) - CGRectGetMinX(l.thumb));
+    }
     CGFloat availW = MAX(40.0, textMaxRight - textLeft);
 
     UIView *titleView = SGRFindByIdentifier(info, @"now-playing-title-label", &kTitleKey);
