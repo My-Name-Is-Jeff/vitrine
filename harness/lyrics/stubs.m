@@ -29,6 +29,9 @@ void SGPlayFeedback(NSInteger feedback) {}
 NSString *SGLyricsCreditFor(NSString *trackID) { return [NSUserDefaults.standardUserDefaults stringForKey:@"credit"] ?: @"the harness"; }
 NSNotificationName const SGLyricsSourceChosenNotification = @"spotifyglass.lyricsSourceChosen";
 NSString *SGLyricsLeadArtist(NSString *artist) { return artist; }
+NSString *SGLyricsMatchKey(NSString *text) { return text; }
+BOOL SGLyricsSameArtist(NSString *a, NSString *b) { return [a isEqualToString:b]; }
+BOOL SGLyricsOtherScript(NSString *a, NSString *b) { return NO; }
 // LyricsSources.h's, declared here: that header's SPTPlayerTrack clashes with the track stub below.
 @interface SGLyricsLink : NSObject
 @property (nonatomic, copy) NSString *title;

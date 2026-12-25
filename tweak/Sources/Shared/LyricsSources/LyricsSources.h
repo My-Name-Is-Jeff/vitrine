@@ -304,6 +304,14 @@ NSString *SGLyricsFoldedText(NSString *text);
 NSString *SGLyricsBareTitle(NSString *title);
 NSSet<NSString *> *SGLyricsTitleVersion(NSString *title);
 NSInteger SGLyricsSongRank(NSString *title, NSString *artist, NSString *songTitle, NSArray<NSString *> *songArtists);
+// For a catalog whose own search has matched the artist or the length already. Whether the title it found names the track's
+// song: guests, versions ("- Remastered 2011", "(Live)", "(From ...)"), accents, punctuation, traditional characters and
+// censored letters aside, but not another part of it ("Pt. 2"). Whether one of the two is in Latin letters and the other in
+// another script, so that they cannot be compared. Whether the record names another song or artist than the track's; NO for
+// what it does not name or what cannot be compared.
+BOOL SGLyricsSameTitle(NSString *found, NSString *title);
+BOOL SGLyricsTitleInOtherScript(NSString *found, NSString *title);
+BOOL SGLyricsNamedOtherwise(NSString *foundTitle, NSString *foundArtist, NSString *title, NSString *artist);
 // Genius's search, which the lyrics source (Genius.m) and the line meanings (LyricsMeanings/Meanings.m)
 // both ask: its address, what it is asked for a track, and the song in its reply that is the track, as
 // SGLyricsSongRank tells: of several, the same version wins, then the plain song. nil when none is, or

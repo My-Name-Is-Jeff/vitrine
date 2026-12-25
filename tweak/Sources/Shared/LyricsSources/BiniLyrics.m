@@ -14,13 +14,16 @@ static NSString *const kByISRC = @"https://lrc.red/s/%@.ttml";
 // same beat. The search is by name, and a live or sped up cut of the same song is a different take.
 static const NSInteger kLengthSlack = 4;
 
-// The best of what the search found: word timing wins over line timing, then the closest length.
-static NSDictionary *bestOf(id results, NSInteger seconds) {
+// The best of what the search found that is not named as another song: word timing wins over line timing, then the
+// closest length.
+static NSDictionary *bestOf(id results, SGLyricsQuery *query) {
+    NSInteger seconds = query.seconds;
     NSDictionary *best = nil;
     BOOL bestWordTimed = NO;
     NSInteger bestOff = NSIntegerMax;
     for (NSDictionary *found in [results isKindOfClass:NSArray.class] ? results : @[]) {
         if (![found isKindOfClass:NSDictionary.class] || ![found[@"lyricsUrl"] isKindOfClass:NSString.class]) continue;
+        if (SGLyricsNamedOtherwise(found[@"track_name"], found[@"artist_name"], query.title, query.artist)) continue;
         id duration = found[@"duration"];
         NSInteger length = [duration respondsToSelector:@selector(integerValue)] ? [duration integerValue] : 0;
         NSInteger off = seconds > 0 ? (length > 0 ? labs(length - seconds) : NSIntegerMax) : 0;
@@ -63,7 +66,7 @@ static void search(SGLyricsQuery *query, void (^done)(SGLyricsResult *result)) {
     if (query.seconds > 0) search[@"duration"] = @(query.seconds).stringValue;
     if (query.album.length) search[@"album"] = query.album;
     SGLyricsGetJSON(SGLyricsURL(kAPI, search), nil, ^(id root) {
-        NSDictionary *found = bestOf([root isKindOfClass:NSDictionary.class] ? root[@"results"] : nil, query.seconds);
+        NSDictionary *found = bestOf([root isKindOfClass:NSDictionary.class] ? root[@"results"] : nil, query);
         if (!found) {
             SGLog(@"binilyrics: nothing within %lds of %@", (long)kLengthSlack, SGLyricsLogName(query));
             done(nil);

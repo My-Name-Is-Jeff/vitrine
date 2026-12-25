@@ -45,6 +45,9 @@ BOOL SGLocalFileIs(NSString *uri) { return NO; }
 NSDictionary<NSString *, id> *SGLocalFileInfo(NSString *uri) { return nil; }
 static id (^sg_answer)(NSURL *url, id body);
 void SGLyricsGetJSON(NSURL *url, NSDictionary *headers, void (^done)(id root)) { done(sg_answer(url, nil)); }
+void SGLyricsGetJSONThen(NSURL *url, NSDictionary *headers, id (^parse)(id root), void (^done)(id parsed)) { done(parse(sg_answer(url, nil))); }
+void SGLyricsGetTextThen(NSURL *url, id (^parse)(NSString *text), void (^done)(id parsed)) { done(parse(sg_answer(url, nil))); }
+void SGSpotifyISRC(NSString *uri, NSUInteger tries, void (^done)(NSString *isrc)) { done(nil); }
 void SGLyricsPostJSON(NSURL *url, NSDictionary *headers, id body, void (^done)(id root)) { done(sg_answer(url, body)); }
 void SGLyricsPostFormThen(NSURL *url, NSDictionary *fields, id (^parse)(NSData *body), void (^done)(id parsed)) { done(parse(sg_answer(url, fields))); }
 
@@ -57,6 +60,107 @@ void SGLyricsGetJSONReply(NSURL *url, NSDictionary *headers, void (^done)(id roo
     NSHTTPURLResponse *reply = status ? [[NSHTTPURLResponse alloc] initWithURL:url statusCode:status HTTPVersion:nil headerFields:nil] : nil;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(sg_delay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ done(root, reply); });
 }
+
+// NetEase.m sends its requests itself; they are answered here.
+@interface SGFakeNetEase : NSURLProtocol
+@end
+@implementation SGFakeNetEase
++ (BOOL)canInitWithRequest:(NSURLRequest *)request { return [request.URL.host isEqualToString:@"music.163.com"]; }
++ (NSURLRequest *)canonicalRequestForRequest:(NSURLRequest *)request { return request; }
+- (void)startLoading {
+    NSData *body = [NSJSONSerialization dataWithJSONObject:sg_answer(self.request.URL, nil) ?: @{} options:0 error:nil];
+    [self.client URLProtocol:self didReceiveResponse:[[NSHTTPURLResponse alloc] initWithURL:self.request.URL statusCode:200 HTTPVersion:nil headerFields:nil] cacheStoragePolicy:NSURLCacheStorageNotAllowed];
+    [self.client URLProtocol:self didLoadData:body];
+    [self.client URLProtocolDidFinishLoading:self];
+}
+- (void)stopLoading {}
+@end
+
+// The record NetEase's lyrics are taken from for a song of 200 s, "" for none. A record: name, artists by /, seconds, other names.
+static NSString *netEaseTakes(NSString *title, NSString *artist, NSArray<NSArray *> *records) {
+    NSMutableArray *songs = [NSMutableArray array];
+    for (NSArray *record in records) {
+        NSMutableArray *artists = [NSMutableArray array];
+        for (NSString *name in [record[1] componentsSeparatedByString:@"/"]) [artists addObject:@{@"name": name}];
+        [songs addObject:@{@"id": @(songs.count + 1), @"name": record[0], @"artists": artists, @"duration": @([record[2] integerValue] * 1000),
+                           @"alias": record.count > 3 ? @[record[3]] : @[], @"transNames": NSNull.null}];
+    }
+    __block NSString *taken = @"";
+    sg_answer = ^id(NSURL *url, id body) {
+        if ([url.path hasSuffix:@"search/get"]) return @{@"code": @200, @"result": @{@"songs": songs}};
+        for (NSURLQueryItem *item in [NSURLComponents componentsWithURL:url resolvingAgainstBaseURL:NO].queryItems) {
+            if ([item.name isEqualToString:@"id"]) taken = records[(NSUInteger)item.value.integerValue - 1][0];
+        }
+        return @{@"code": @200, @"yrc": @{@"lyric": @"[1000,900](1000,900,0)lamp"}};
+    };
+    SGLyricsQuery *query = [SGLyricsQuery new];
+    query.trackID = @"4uLU6hMCjMI75M1A2tKUQC";
+    query.title = title;
+    query.artist = artist;
+    query.seconds = 200;
+    __block BOOL answered = NO;
+    __block SGLyricsResult *got = nil;
+    SGNetEaseAsk(query, ^(SGLyricsResult *result) { got = result; answered = YES; });
+    NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:5];
+    while (!answered && deadline.timeIntervalSinceNow > 0) [NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
+    CHECK(answered && (got != nil) == (taken.length > 0));
+    return taken;
+}
+
+static void checkTitles(void) {
+    [NSURLProtocol registerClass:SGFakeNetEase.class];
+    // The artist's other song, as long as the track within 3 s, beside the track's own at another length.
+    CHECK([netEaseTakes(@"Lantern", @"Paper Boats, Tin & Tom", (@[@[@"Lantern", @"Paper Boats", @219], @[@"Shut the Door", @"Paper Boats", @202]])) isEqualToString:@""]);
+    CHECK([netEaseTakes(@"Lantern", @"Paper Boats", (@[@[@"Shut the Door", @"Paper Boats", @200], @[@"Lantern", @"Paper Boats", @203]])) isEqualToString:@"Lantern"]);
+    // One song under two ways of writing its title.
+    NSArray<NSArray<NSString *> *> *same = @[
+        @[@"Lantern (feat. Tin & Tom)", @"Lantern"], @[@"Lantern", @"Lantern (feat. Tin & Tom)"], @[@"Lantern", @"Lantern ft. Tin"],
+        @[@"Lantern - Remastered 2011", @"Lantern"], @[@"Lantern", @"Lantern (2011 Remaster)"], @[@"Lantern - Live at the Pier", @"Lantern\uFF08Live\uFF09"],
+        @[@"Lantern - From \"The Pier\"", @"Lantern (From \"The Pier\")"], @[@"Don\u2019t Wait, Go!", @"Dont Wait Go"], @[@"D\u00E9j\u00E0 Lantern", @"Deja Lantern"],
+        @[@"Lamp & Oil", @"Lamp and Oil"], @[@"L*mp Oil", @"Lamp Oil"], @[@"Lantern, Pt. 2", @"Lantern Part 2"], @[@"\u4FEE\u7149\u611B\u60C5", @"\u4FEE\u70BC\u7231\u60C5"],
+        @[@"\u30A2\u30A4\u30C9\u30EB", @"\u30A2\u30A4\u30C9\u30EB (Idol)"]];
+    for (NSArray<NSString *> *pair in same) CHECK([netEaseTakes(pair[0], @"Paper Boats", @[@[pair[1], @"Paper Boats", @200]]) isEqualToString:pair[1]]);
+    CHECK([netEaseTakes(@"Lantern, Pt. 2", @"Paper Boats", @[@[@"Lantern (Part 1)", @"Paper Boats", @200]]) isEqualToString:@""]);
+    CHECK([netEaseTakes(@"****", @"Paper Boats", @[@[@"Lamp", @"Paper Boats", @200]]) isEqualToString:@""]);
+    // A translated title: by a name NetEase lists for it, and in another script only when no title can be compared.
+    CHECK([netEaseTakes(@"Lantern", @"Paper Boats", @[@[@"Laterne", @"Paper Boats", @200, @"Lantern"]]) isEqualToString:@"Laterne"]);
+    CHECK(netEaseTakes(@"Lantern", @"Paper Boats", @[@[@"\u30E9\u30F3\u30BF\u30F3", @"Paper Boats", @200]]).length);
+    CHECK([netEaseTakes(@"Lantern", @"Paper Boats", (@[@[@"\u6D77", @"Paper Boats", @200], @[@"Lantern", @"Paper Boats", @203]])) isEqualToString:@"Lantern"]);
+    // A name in another script still needs the very title (issue #264).
+    CHECK([netEaseTakes(@"Lantern", @"JJ Lin", @[@[@"\u6D77", @"\u6797\u4FCA\u6770", @200]]) isEqualToString:@""]);
+    [NSURLProtocol unregisterClass:SGFakeNetEase.class];
+
+    // BiniLyrics' search by name and Unison: a record that names another song or singer is passed over, one that names none is taken.
+    NSString *(^takes)(SGLyricsAsk, NSArray<NSDictionary *> *) = ^NSString *(SGLyricsAsk ask, NSArray<NSDictionary *> *records) {
+        __block NSString *taken = @"";
+        sg_answer = ^id(NSURL *url, id body) {
+            NSString *ttml = @"<tt><body><p begin=\"1.0\" end=\"2.0\">red boat</p></body></tt>";
+            if ([url.host hasPrefix:@"unison"]) return @{@"data": ({ NSMutableDictionary *data = [records[0] mutableCopy]; data[@"format"] = @"ttml"; data[@"lyrics"] = ttml; data; })};
+            if ([url.host isEqualToString:@"file"]) { taken = url.lastPathComponent; return ttml; }
+            return @{@"results": records};
+        };
+        SGLyricsQuery *query = [SGLyricsQuery new];
+        query.trackID = @"local";
+        query.title = @"Lantern (feat. Tin)";
+        query.artist = @"Paper Boats, Tin";
+        query.seconds = 200;
+        ask(query, ^(SGLyricsResult *result) { if (result && !taken.length) taken = @"lines"; });
+        return taken;
+    };
+    NSDictionary *(^record)(NSString *, NSString *, NSString *) = ^NSDictionary *(NSString *file, NSString *title, NSString *artist) {
+        NSMutableDictionary *named = [@{@"lyricsUrl": [@"https://file/" stringByAppendingString:file], @"duration": @200, @"timing_type": [file hasPrefix:@"w"] ? @"word" : @"line"} mutableCopy];
+        named[@"track_name"] = named[@"song"] = title;
+        named[@"artist_name"] = named[@"artist"] = artist;
+        return named;
+    };
+    CHECK([takes(SGBiniLyricsAsk, @[record(@"w1", @"Shut the Door", @"Paper Boats"), record(@"w2", @"Lantern", @"Somebody Else"), record(@"l1", @"Lantern", @"Paper Boats")]) isEqualToString:@"l1"]);
+    for (NSArray *one in @[@[@"Lantern", @"Tin & Paper Boats"], @[@"Lantern (Live)", @"P\u00E0per Boats"], @[@"\u706F", @"\u7EB8\u8239"]]) {
+        CHECK([takes(SGBiniLyricsAsk, @[record(@"w1", one[0], one[1])]) isEqualToString:@"w1"] && takes(SGUnisonAsk, @[record(@"w1", one[0], one[1])]).length);
+    }
+    CHECK([takes(SGBiniLyricsAsk, @[record(@"w1", nil, nil)]) isEqualToString:@"w1"] && takes(SGUnisonAsk, @[record(@"w1", nil, nil)]).length);
+    CHECK(!takes(SGUnisonAsk, @[record(@"w1", @"Shut the Door", @"Paper Boats")]).length && !takes(SGUnisonAsk, @[record(@"w1", @"Lantern", @"Somebody Else")]).length);
+}
+
 static NSString *sg_language;
 NSString *SGLyricsTranslationLanguage(void) { return sg_language; }
 // lyrics-translation has the saved ones.
@@ -929,6 +1033,7 @@ int main(int argc, char **argv) {
         CHECK(got && !got.synced);
 
         checkLoggedNames();
+        checkTitles();
         checkAMLL();
 
         for (int i = 1; i < argc; i++) checkLive(@(argv[i]));

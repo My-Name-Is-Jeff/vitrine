@@ -261,8 +261,13 @@ Shared:
                   and length. A title in traditional characters matches the same title in simplified ones. When Spotify
                   names the singer in Latin letters ("JJ Lin") and the source names them in another script
                   (林俊杰), the two names are not compared and the title and length decide (the song's length within 6 s of
-                  the track's for QQ Music, 3 s for NetEase, 8 s for KuGou). NetEase.m compares
-                  titles and singers by these rules too. QQMusic.m takes its candidates from QQ's search suggestions, asked
+                  the track's for QQ Music, 3 s for NetEase, 8 s for KuGou). NetEase.m asks for
+                  the singer by these rules and for the title by SongMatch.m's (SGLyricsSameTitle): its search answers with the
+                  artist's other songs too, and one of those as long as the track was once taken for it. Guests, a version
+                  ("- Remastered 2011", "(Live)"), accents and punctuation do not count, another part ("Pt. 2") does, a
+                  translated name NetEase lists for the song is as good as its own, and a title in another script is taken only
+                  when no title can be compared. What BiniLyrics' search by name and Unison send back is passed over when it
+                  names another song or singer (SGLyricsNamedOtherwise). QQMusic.m takes its candidates from QQ's search suggestions, asked
                   with title and artist and then with the title alone, because QQ's full search refuses most
                   requests; it asks each candidate's length together with its lyrics. KuGou's search knows a
                   Chinese song by its simplified title only, so KuGou.m asks it with the title as Spotify has

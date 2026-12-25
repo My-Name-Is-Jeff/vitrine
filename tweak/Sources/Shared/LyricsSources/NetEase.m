@@ -100,6 +100,15 @@ static void tryLyrics(NSArray<NSString *> *songs, NSUInteger index, void (^done)
     });
 }
 
+// Whether the song goes by the title, by its own name or by another NetEase lists for it (a translation).
+static BOOL called(NSDictionary *song, NSString *title) {
+    if (SGLyricsSameTitle(song[@"name"], title)) return YES;
+    for (NSString *key in @[@"alias", @"transNames"]) {
+        for (id name in [song[key] isKindOfClass:NSArray.class] ? song[key] : @[]) if (SGLyricsSameTitle(name, title)) return YES;
+    }
+    return NO;
+}
+
 SGLyricsAsk SGNetEaseAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *result)) {
     void (^answer)(NSArray<SGKaraokeLine *> *) = ^(NSArray<SGKaraokeLine *> *lines) {
         if (!lines.count) {
@@ -120,7 +129,9 @@ SGLyricsAsk SGNetEaseAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *
     }
     get(@"search/get", @{@"s": [NSString stringWithFormat:@"%@ %@", title, lead], @"type": @"1", @"limit": @"10"}, ^(NSDictionary *root) {
         id songs = [root[@"result"] isKindOfClass:NSDictionary.class] ? root[@"result"][@"songs"] : nil;
-        NSMutableArray<NSDictionary *> *fitting = [NSMutableArray array];
+        // The search also answers with the artist's other songs, some as long as the track to the second, so the title
+        // counts as well. One in another script cannot be compared (アイドル for Idol): those are taken when no title fits.
+        NSMutableArray<NSDictionary *> *fitting = [NSMutableArray array], *unread = [NSMutableArray array];
         for (NSDictionary *song in [songs isKindOfClass:NSArray.class] ? songs : @[]) {
             if (![song isKindOfClass:NSDictionary.class] || !stringIn(song[@"id"]).length) continue;
             NSInteger length = lengthOf(song);
@@ -131,10 +142,12 @@ SGLyricsAsk SGNetEaseAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *
                 if (!SGLyricsSameArtist(name, lead)) continue;
                 // Names in different scripts ("JJ Lin", 林俊杰) say nothing, so the title has to be the track's (issue #264).
                 if (SGLyricsOtherScript(name, lead) && ![SGLyricsMatchKey(song[@"name"]) isEqualToString:SGLyricsMatchKey(title)]) continue;
-                [fitting addObject:song];
+                if (called(song, title)) [fitting addObject:song];
+                else if (SGLyricsTitleInOtherScript(song[@"name"], title)) [unread addObject:song];
                 break;
             }
         }
+        if (!fitting.count) fitting = unread;
         [fitting sortUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
             return [@(labs(lengthOf(a) - seconds)) compare:@(labs(lengthOf(b) - seconds))];
         }];

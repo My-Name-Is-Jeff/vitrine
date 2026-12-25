@@ -35,6 +35,10 @@ SGLyricsAsk SGUnisonAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *r
             SGLog(@"unison: %@ is %@, not ttml", SGLyricsLogName(query), data[@"format"]);
             return nil;
         }
+        if (SGLyricsNamedOtherwise(data[@"song"], data[@"artist"], query.title, query.artist)) {
+            SGLog(@"unison: another song than %@", SGLyricsLogName(query));
+            return nil;
+        }
         id duration = data[@"duration"];
         NSInteger length = [duration respondsToSelector:@selector(integerValue)] ? [duration integerValue] : 0;
         if (query.seconds > 0 && length > 0 && labs(length - query.seconds) > kLengthSlack) {

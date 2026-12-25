@@ -17,6 +17,9 @@
 
 // SongMatch.m's ranking of catalog songs, which nothing here calls, asks for it.
 NSString *SGLyricsLeadArtist(NSString *artist) { return artist; }
+NSString *SGLyricsMatchKey(NSString *text) { return text; }
+BOOL SGLyricsSameArtist(NSString *a, NSString *b) { return [a isEqualToString:b]; }
+BOOL SGLyricsOtherScript(NSString *a, NSString *b) { return NO; }
 
 static int sFailed;   // with those of queue.m and talk.m
 #define CHECK(ok, ...) do { BOOL ok_ = (ok); if (!ok_) sFailed++; printf("%s  ", ok_ ? "ok  " : "FAIL"); printf(__VA_ARGS__); printf("\n"); } while (0)

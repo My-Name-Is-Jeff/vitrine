@@ -106,6 +106,82 @@ NSInteger SGLyricsSongRank(NSString *title, NSString *artist, NSString *songTitl
     return [version isEqualToSet:SGLyricsTitleVersion(title)] ? 3 : version.count == 0 ? 2 : 1;
 }
 
+// A title's name for comparing: the brackets of any script as ( ), the guests and "Pt." and "&" written one way, stars kept.
+static NSString *evenTitle(NSString *title) {
+    static NSRegularExpression *guests, *part;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        guests = [NSRegularExpression regularExpressionWithPattern:@"\\s(feat\\.?|ft\\.?|featuring)\\s.*$" options:NSRegularExpressionCaseInsensitive error:nil];
+        part = [NSRegularExpression regularExpressionWithPattern:@"\\bpt\\b\\.?" options:NSRegularExpressionCaseInsensitive error:nil];
+    });
+    NSMutableString *even = [[title stringByFoldingWithOptions:NSWidthInsensitiveSearch locale:nil] mutableCopy];
+    for (NSArray<NSString *> *pair in @[@[@"\u3010", @"["], @[@"\u3011", @"]"], @[@"\u300C", @"["], @[@"\u300D", @"]"], @[@" & ", @" and "]]) {
+        [even replaceOccurrencesOfString:pair[0] withString:pair[1] options:0 range:NSMakeRange(0, even.length)];
+    }
+    NSString *plain = withoutGuests(even);
+    plain = [guests stringByReplacingMatchesInString:plain options:0 range:NSMakeRange(0, plain.length) withTemplate:@""];
+    return [part stringByReplacingMatchesInString:plain options:0 range:NSMakeRange(0, plain.length) withTemplate:@"part"];
+}
+
+// The letters and digits alone, simplified, without accents, a censored letter as *.
+static NSString *titleKey(NSString *title) {
+    NSMutableArray<NSString *> *pieces = [NSMutableArray array];
+    for (NSString *piece in [title componentsSeparatedByString:@"*"]) [pieces addObject:SGLyricsMatchKey(SGLyricsFoldedText(piece))];
+    return [pieces componentsJoinedByString:@"*"];
+}
+
+static BOOL sameKey(NSString *a, NSString *b) {
+    if ([a isEqualToString:b]) return a.length > 0;
+    if (a.length != b.length || !([a containsString:@"*"] || [b containsString:@"*"])) return NO;
+    NSUInteger shown = 0;
+    for (NSUInteger i = 0; i < a.length; i++) {
+        unichar x = [a characterAtIndex:i], y = [b characterAtIndex:i];
+        if (x == '*' || y == '*') continue;
+        if (x != y) return NO;
+        shown++;
+    }
+    return shown > 0;
+}
+
+// The part of a song the title names: "(Part 2)" and "Pt. 1" are other words, where "(Live)" is the same song.
+static NSString *partOf(NSString *even) {
+    static NSRegularExpression *part;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ part = [NSRegularExpression regularExpressionWithPattern:@"\\bpart\\s+(\\w+)" options:NSRegularExpressionCaseInsensitive error:nil]; });
+    NSTextCheckingResult *found = [part firstMatchInString:even options:0 range:NSMakeRange(0, even.length)];
+    return found ? [even substringWithRange:[found rangeAtIndex:1]].lowercaseString : @"";
+}
+
+BOOL SGLyricsSameTitle(NSString *found, NSString *title) {
+    if (![found isKindOfClass:NSString.class] || !title.length) return NO;
+    NSString *a = evenTitle(found), *b = evenTitle(title);
+    if (sameKey(titleKey(a), titleKey(b))) return YES;
+    NSString *bareA = titleKey(SGLyricsBareTitle(a)), *bareB = titleKey(SGLyricsBareTitle(b));
+    return sameKey(bareA, bareB) && [partOf(a) isEqualToString:partOf(b)];
+}
+
+static BOOL hasLatin(NSString *key) {
+    static NSCharacterSet *letters;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ letters = [NSCharacterSet characterSetWithRange:NSMakeRange('a', 26)]; });
+    return [key rangeOfCharacterFromSet:letters].location != NSNotFound;
+}
+
+BOOL SGLyricsTitleInOtherScript(NSString *found, NSString *title) {
+    if (![found isKindOfClass:NSString.class] || !title.length) return NO;
+    NSString *a = titleKey(SGLyricsBareTitle(evenTitle(found))), *b = titleKey(SGLyricsBareTitle(evenTitle(title)));
+    BOOL plainA = [a canBeConvertedToEncoding:NSASCIIStringEncoding], plainB = [b canBeConvertedToEncoding:NSASCIIStringEncoding];
+    return a.length && b.length && plainA != plainB && hasLatin(plainA ? a : b) && !hasLatin(plainA ? b : a);
+}
+
+BOOL SGLyricsNamedOtherwise(NSString *foundTitle, NSString *foundArtist, NSString *title, NSString *artist) {
+    BOOL titled = [foundTitle isKindOfClass:NSString.class] && foundTitle.length && title.length;
+    BOOL credited = [foundArtist isKindOfClass:NSString.class] && foundArtist.length && artist.length;
+    if (credited && !SGLyricsSameArtist(SGLyricsFoldedText(foundArtist), SGLyricsFoldedText(artist)) && !byLead(@[foundArtist], leadNames(artist))
+        && !SGLyricsOtherScript(artist, foundArtist)) return YES;
+    return titled && !SGLyricsSameTitle(foundTitle, title) && !SGLyricsTitleInOtherScript(foundTitle, title);
+}
+
 static NSString *stringIn(id value) {
     return [value isKindOfClass:NSString.class] ? value : nil;
 }
