@@ -34,6 +34,7 @@ typedef struct {
 static Told sMediator, sSource;
 static BOOL (^sLoudness)(NSData *response);   // what the mediator hears the loudness with
 static uint32_t sNumber;                      // the voice that the circle has
+static int sRestarts;                         // how often Spotify's timer was started again for it
 static NSData *sLevels;
 static BOOL sBegins;                          // the narration is told as one that begins now
 static NSString *sPlayback;
@@ -71,17 +72,37 @@ static SPTPlayerState *moving(SPTPlayerState *state) {
     return moves;
 }
 
+// The fields below are read as plain references. The Swift type records of these versions show that they are (visualizer: a
+// protocol for classes only, djSpeakingAnimationDriver and visualizationView: classes, timer: NSTimer?, none weak). Another
+// version could keep something else there, and reading that would crash, so none is read in it.
+static BOOL fieldsKnown(void) {
+    static BOOL known;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        known = [@[@"9.1.78", @"9.1.88", @"9.1.90", @"9.2.2", @"9.2.4", @"9.2.6", @"9.2.10"]
+            containsObject:[NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @""];
+    });
+    return known;
+}
+
 static void *field(void *object, const char *name) {
-    Ivar ivar = object ? class_getInstanceVariable(object_getClass((__bridge id)object), name) : NULL;
+    Ivar ivar = object && fieldsKnown() ? class_getInstanceVariable(object_getClass((__bridge id)object), name) : NULL;
     return ivar ? *(void **)((char *)object + ivar_getOffset(ivar)) : NULL;
 }
 
-static void *driver(void) { return field(field((__bridge void *)sMediator.listener, "visualizer"), "djSpeakingAnimationDriver"); }
+static void *visualizer(void) { return field((__bridge void *)sMediator.listener, "visualizer"); }
+static void *driver(void) { return field(visualizer(), "djSpeakingAnimationDriver"); }
+
+// Off screen the timer rests for a good reason: the player is closed or covered, or the app is not in front.
+static BOOL onScreen(void) {
+    UIView *circle = (__bridge UIView *)field(visualizer(), "visualizationView");
+    return circle.window && UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
+}
 
 // For the log: who listens, and whether Spotify's timer draws.
 static NSString *listeners(void) {
-    return [NSString stringWithFormat:@"loudness %d, mediator %d told %d, narration %d told %d, driver %d timer %d", sLoudness != nil, sMediator.listener != nil,
-            sMediator.given != sMediator.told, sSource.listener != nil, sSource.given != sSource.told, driver() != NULL, field(driver(), "timer") != NULL];
+    return [NSString stringWithFormat:@"loudness %d, mediator %d told %d, narration %d told %d, driver %d timer %d, on screen %d, fields known %d", sLoudness != nil, sMediator.listener != nil,
+            sMediator.given != sMediator.told, sSource.listener != nil, sSource.given != sSource.told, driver() != NULL, field(driver(), "timer") != NULL, onScreen(), fieldsKnown()];
 }
 
 void SGPlayerVoiceFollow(void) {
@@ -91,8 +112,8 @@ void SGPlayerVoiceFollow(void) {
     if (!SGPlayerVoice() || !number || SGPlayerSaid() < 0) return;
     // The DJ comes on as one song gives way to the next, and Spotify stops the timer once more while the new song's page settles.
     // The narration goes on, so it is told as one that begins, and the mediator tells the place again, which the stop cleared.
-    if (number == sNumber && driver() && !field(driver(), "timer") && SGPlayerSaid() < sLevels.length * kSGVoiceLevelLength) {
-        SGLog(@"voice %u: Spotify stopped the circle at %.2f s, it is started again", number, SGPlayerSaid());
+    if (number == sNumber && driver() && !field(driver(), "timer") && onScreen() && SGPlayerSaid() < sLevels.length * kSGVoiceLevelLength) {
+        if (++sRestarts <= 3) SGLog(@"voice %u: Spotify stopped the circle at %.2f s, it is started again", number, SGPlayerSaid());
         sBegins = YES;
         retell(&sSource);
         sBegins = NO;
@@ -101,6 +122,7 @@ void SGPlayerVoiceFollow(void) {
     }
     if (number == sNumber) return;
     sNumber = number;
+    sRestarts = 0;
     sLevels = SGVoiceLevels(samples, rate);
     sPlayback = [NSUUID.UUID.UUIDString stringByReplacingOccurrencesOfString:@"-" withString:@""].lowercaseString;
     if (sLoudness) sLoudness(SGVoiceLoudnessResponse(sLevels, sPlayback));
@@ -140,7 +162,7 @@ void SGPlayerVoiceFollow(void) {
                        @"_TtC19Endless_DJMusicImpl23DJMNarrationEventSource"]);
     %init;
     [NSNotificationCenter.defaultCenter addObserverForName:SGPlayerVoiceDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
-        if (!SGPlayerVoice()) SGLog(@"voice %u: the DJ leaves the screen at %.2f s; %@", sNumber, SGPlayerSaid(), listeners());
+        if (!SGPlayerVoice()) SGLog(@"voice %u: the DJ leaves the screen at %.2f s, the circle was started again %d times; %@", sNumber, SGPlayerSaid(), sRestarts, listeners());
         sLevels = nil;
         sNumber = 0;
         retell(&sSource);
