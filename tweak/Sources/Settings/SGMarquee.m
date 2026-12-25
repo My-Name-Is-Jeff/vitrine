@@ -24,9 +24,24 @@ static BOOL readsRightToLeft(NSString *text) {
     return reversed;
 }
 
+static NSAttributedString *stripTruncatingParagraphStyle(NSAttributedString *attr) {
+    if (!attr || attr.length == 0) return attr;
+    NSMutableAttributedString *clean = [attr mutableCopy];
+    [clean enumerateAttribute:NSParagraphStyleAttributeName inRange:NSMakeRange(0, clean.length) options:0 usingBlock:^(NSParagraphStyle *style, NSRange range, __unused BOOL *stop) {
+        if (style && style.lineBreakMode != NSLineBreakByClipping) {
+            NSMutableParagraphStyle *m = [style mutableCopy];
+            m.lineBreakMode = NSLineBreakByClipping;
+            [clean addAttribute:NSParagraphStyleAttributeName value:m range:range];
+        }
+    }];
+    return clean;
+}
+
 @implementation SGMarqueeLabel {
-    UIView *_strip;           // what moves: the text, and the copy that follows it
+    UIView *_strip;           // what moves: the text (with optional badges), and the copy that follows it
     UILabel *_label, *_copy;
+    UIImageView *_leadBadge, *_leadBadgeCopy;
+    UIImageView *_trailBadge, *_trailBadgeCopy;
     CAGradientLayer *_fade;
     CGFloat _scrolled;        // how far the running animation travels, 0 while still
     CGFloat _measuredWidth;   // cached label width, -1 when text or font changed
@@ -44,8 +59,26 @@ static BOOL readsRightToLeft(NSString *text) {
     _strip = [UIView new];
     _label = [UILabel new];
     _copy = [UILabel new];
+    _leadBadge = [UIImageView new];
+    _leadBadge.contentMode = UIViewContentModeScaleAspectFit;
+    _leadBadge.hidden = YES;
+    _leadBadgeCopy = [UIImageView new];
+    _leadBadgeCopy.contentMode = UIViewContentModeScaleAspectFit;
+    _leadBadgeCopy.hidden = YES;
+    _trailBadge = [UIImageView new];
+    _trailBadge.contentMode = UIViewContentModeScaleAspectFit;
+    _trailBadge.layer.compositingFilter = @"plusL";
+    _trailBadge.hidden = YES;
+    _trailBadgeCopy = [UIImageView new];
+    _trailBadgeCopy.contentMode = UIViewContentModeScaleAspectFit;
+    _trailBadgeCopy.layer.compositingFilter = @"plusL";
+    _trailBadgeCopy.hidden = YES;
+    [_strip addSubview:_leadBadge];
     [_strip addSubview:_label];
+    [_strip addSubview:_trailBadge];
+    [_strip addSubview:_leadBadgeCopy];
     [_strip addSubview:_copy];
+    [_strip addSubview:_trailBadgeCopy];
     [self addSubview:_strip];
     _fade = [CAGradientLayer layer];
     id opaque = (id)UIColor.blackColor.CGColor, clear = (id)UIColor.clearColor.CGColor;
@@ -109,20 +142,22 @@ static BOOL readsRightToLeft(NSString *text) {
 }
 
 - (void)setText:(NSString *)text {
-    if ([text isEqualToString:_label.text]) return;
+    if (text == _label.text || [text isEqualToString:_label.text]) return;
+    _given = nil;
     _label.text = _copy.text = text;
     self.accessibilityLabel = text;
     [self startOver];
 }
 
 - (void)setAttributedText:(NSAttributedString *)text {
-    if ([text isEqualToAttributedString:_given]) return;
+    if (text == _given || [text isEqualToAttributedString:_given]) return;
     _given = [text copy];
+    NSAttributedString *clean = stripTruncatingParagraphStyle(text);
     // A new color alone, or the same text written again, leaves a scroll where it is.
-    BOOL same = [text.string isEqualToString:_label.text]
-        && [[text attribute:NSFontAttributeName atIndex:0 effectiveRange:NULL] isEqual:_label.font];
-    _label.attributedText = _copy.attributedText = text;
-    self.accessibilityLabel = text.string;
+    BOOL same = clean.length > 0 && [clean.string isEqualToString:_label.text]
+        && [[clean attribute:NSFontAttributeName atIndex:0 effectiveRange:NULL] isEqual:_label.font];
+    _label.attributedText = _copy.attributedText = clean;
+    self.accessibilityLabel = clean.string;
     if (same) [self setNeedsLayout];
     else [self startOver];
 }
@@ -134,6 +169,43 @@ static BOOL readsRightToLeft(NSString *text) {
 
 - (void)setTextColor:(UIColor *)textColor {
     _label.textColor = _copy.textColor = textColor;
+}
+
+- (void)setLeadingBadgeImage:(UIImage *)leadingBadgeImage {
+    if (_leadingBadgeImage == leadingBadgeImage) return;
+    _leadingBadgeImage = leadingBadgeImage;
+    _leadBadge.image = _leadBadgeCopy.image = leadingBadgeImage;
+    [self startOver];
+}
+
+- (void)setLeadingBadgeGap:(CGFloat)leadingBadgeGap {
+    if (fabs(_leadingBadgeGap - leadingBadgeGap) < 0.01) return;
+    _leadingBadgeGap = leadingBadgeGap;
+    [self startOver];
+}
+
+- (void)setTrailingBadgeImage:(UIImage *)trailingBadgeImage {
+    if (_trailingBadgeImage == trailingBadgeImage) return;
+    _trailingBadgeImage = trailingBadgeImage;
+    _trailBadge.image = _trailBadgeCopy.image = trailingBadgeImage;
+    [self startOver];
+}
+
+- (void)setTrailingBadgeGap:(CGFloat)trailingBadgeGap {
+    if (fabs(_trailingBadgeGap - trailingBadgeGap) < 0.01) return;
+    _trailingBadgeGap = trailingBadgeGap;
+    [self startOver];
+}
+
+- (CGSize)sizeThatFits:(CGSize)size {
+    CGSize s = [_label sizeThatFits:size];
+    if (_leadingBadgeImage && _leadingBadgeImage.size.width > 0.0) {
+        s.width += (_leadingBadgeGap > 0.0 ? _leadingBadgeGap : 5.0) + _leadingBadgeImage.size.width;
+    }
+    if (_trailingBadgeImage && _trailingBadgeImage.size.width > 0.0) {
+        s.width += (_trailingBadgeGap > 0.0 ? _trailingBadgeGap : 6.33) + _trailingBadgeImage.size.width;
+    }
+    return s;
 }
 
 - (void)didMoveToWindow {
@@ -149,26 +221,64 @@ static BOOL readsRightToLeft(NSString *text) {
         _measuredWidth = ceil([_label sizeThatFits:CGSizeMake(CGFLOAT_MAX, CGFLOAT_MAX)].width);
         _rightToLeft = readsRightToLeft(_label.text);
     }
+    CGSize leadSize = _leadingBadgeImage ? _leadingBadgeImage.size : CGSizeZero;
+    BOOL hasLead = _leadingBadgeImage != nil && leadSize.width > 0.0;
+    CGFloat leadGap = hasLead ? (_leadingBadgeGap > 0.0 ? _leadingBadgeGap : 5.0) : 0.0;
+    CGFloat leadSpan = hasLead ? leadSize.width + leadGap : 0.0;
+
+    CGSize trailSize = _trailingBadgeImage ? _trailingBadgeImage.size : CGSizeZero;
+    BOOL hasTrail = _trailingBadgeImage != nil && trailSize.width > 0.0;
+    CGFloat trailGap = hasTrail ? (_trailingBadgeGap > 0.0 ? _trailingBadgeGap : 6.33) : 0.0;
+    CGFloat trailSpan = hasTrail ? trailSize.width + trailGap : 0.0;
+
     CGFloat textWidth = _measuredWidth;
-    CGFloat overflow = textWidth - size.width;
+    CGFloat totalWidth = leadSpan + textWidth + trailSpan;
+    CGFloat overflow = totalWidth - size.width;
     BOOL scrolls = overflow > 0.5 && !UIAccessibilityIsReduceMotionEnabled() && !NSProcessInfo.processInfo.lowPowerModeEnabled && self.window;
     NSLineBreakMode breaks = scrolls ? NSLineBreakByClipping : NSLineBreakByTruncatingTail;
     if (_label.lineBreakMode != breaks) _label.lineBreakMode = _copy.lineBreakMode = breaks;
-    CGFloat width = scrolls ? textWidth : size.width;
-    CGRect frame = CGRectMake(scrolls && _rightToLeft ? size.width - width : 0, 0, width, size.height);
+
+    CGFloat labelWidth = scrolls ? textWidth : MAX(0, size.width - leadSpan - trailSpan);
+    CGFloat groupWidth = scrolls ? totalWidth : MIN(totalWidth, size.width);
+    CGFloat groupX = scrolls && _rightToLeft ? size.width - groupWidth : 0;
+
+    CGFloat leadY = round((size.height - leadSize.height) * 0.5);
+    CGFloat trailY = round((size.height - trailSize.height) * 0.5);
+    CGRect leadFrame = CGRectMake(groupX, leadY, leadSize.width, leadSize.height);
+    CGRect frame = CGRectMake(groupX + leadSpan, 0, labelWidth, size.height);
+    CGFloat trailX = scrolls
+        ? (groupX + leadSpan + textWidth + trailGap)
+        : (groupX + leadSpan + MIN(textWidth, labelWidth) + trailGap);
+    CGRect trailFrame = CGRectMake(trailX, trailY, trailSize.width, trailSize.height);
+
     if (!CGRectEqualToRect(_label.frame, frame)) _label.frame = frame;
-    CGFloat turn = textWidth + kGap;
-    CGRect after = CGRectOffset(frame, _rightToLeft ? -turn : turn, 0);
+    _leadBadge.hidden = !hasLead;
+    if (hasLead && !CGRectEqualToRect(_leadBadge.frame, leadFrame)) _leadBadge.frame = leadFrame;
+    _trailBadge.hidden = !hasTrail;
+    if (hasTrail && !CGRectEqualToRect(_trailBadge.frame, trailFrame)) _trailBadge.frame = trailFrame;
+
+    CGFloat turn = totalWidth + kGap;
+    CGFloat offset = _rightToLeft ? -turn : turn;
+    CGRect after = CGRectOffset(frame, offset, 0);
     if (!CGRectEqualToRect(_copy.frame, after)) _copy.frame = after;
     _copy.hidden = !scrolls;
+    _leadBadgeCopy.hidden = !(scrolls && hasLead);
+    if (scrolls && hasLead) {
+        CGRect afterLead = CGRectOffset(leadFrame, offset, 0);
+        if (!CGRectEqualToRect(_leadBadgeCopy.frame, afterLead)) _leadBadgeCopy.frame = afterLead;
+    }
+    _trailBadgeCopy.hidden = !(scrolls && hasTrail);
+    if (scrolls && hasTrail) {
+        CGRect afterTrail = CGRectOffset(trailFrame, offset, 0);
+        if (!CGRectEqualToRect(_trailBadgeCopy.frame, afterTrail)) _trailBadgeCopy.frame = afterTrail;
+    }
+
     // Its own bounds are never used: the labels are placed in this view's coordinates.
     if (!CGRectEqualToRect(_strip.frame, self.bounds)) _strip.frame = self.bounds;
-
     CALayer *wantMask = scrolls ? _fade : nil;
     if (self.layer.mask != wantMask) self.layer.mask = wantMask;
     if (scrolls && !CGRectEqualToRect(_fade.frame, self.bounds)) _fade.frame = self.bounds;
-
-    CGFloat travel = scrolls ? (_rightToLeft ? -turn : turn) : 0;
+    CGFloat travel = scrolls ? offset : 0;
     if (travel == _scrolled && (!scrolls || _held || _turns >= kTurns || [_strip.layer animationForKey:kScroll])) return;
     _scrolled = travel;
     if (_begins > CACurrentMediaTime()) _turns--;   // never seen

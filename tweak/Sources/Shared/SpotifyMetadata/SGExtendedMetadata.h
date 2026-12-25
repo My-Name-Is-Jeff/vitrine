@@ -8,7 +8,7 @@
 
 // ExtensionKind, as many as the mod asks for: spotify.canvaz.cache.EntityCanvazResponse.Canvaz, spotify.metadata.Track
 // and .Show, and spotify.contentagnostic.v2.OnPlatformReputationTrait.
-enum { SGMetadataCanvas = 1, SGMetadataTrack = 10, SGMetadataShow = 11, SGMetadataReputation = 185 };
+enum { SGMetadataCanvas = 1, SGMetadataTrack = 10, SGMetadataShow = 11, SGMetadataEpisode = 12, SGMetadataReputation = 185 };
 
 NSData *SGMetadataRequest(NSArray<NSString *> *uris, NSArray<NSNumber *> *kinds);
 // The status of the reply's first message: 404 for one Spotify does not have, 451 for one it withholds for legal

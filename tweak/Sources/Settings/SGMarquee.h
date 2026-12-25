@@ -20,4 +20,8 @@
 // From the start and for two turns, the partner too: for a line that came back into sight without leaving its window, or a
 // new song whose line reads the same.
 - (void)scrollAgain;
+@property (nonatomic, strong) UIImage *leadingBadgeImage;
+@property (nonatomic, assign) CGFloat leadingBadgeGap;
+@property (nonatomic, strong) UIImage *trailingBadgeImage;
+@property (nonatomic, assign) CGFloat trailingBadgeGap;
 @end
