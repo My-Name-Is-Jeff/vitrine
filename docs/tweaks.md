@@ -15,8 +15,8 @@
                                 drawings of Spotify, with the setting off and with it on, a tap on one choosing it
                                 (SGModRow.looks), a preview pinned over the rows), SGPageStyle (the system
                                 Settings look), SGRestartBar (the bar that counts what waits for a restart), SGGlowSwitch
-                                (and SGGlowRing, its rainbow, for other views),
-                                SGMarquee (a title that scrolls round as iOS's do when it is too long, for every layer; "…" in Low Power Mode)
+                                (and SGGlowRing, its rainbow, for other views; it goes round once as its page opens and as it is switched on),
+                                SGMarquee (a title that scrolls round as iOS's do when it is too long, for every layer: two turns, then it rests at its start; "…" in Low Power Mode)
     tweak/Sources/Shared/       what works the same with either look, see Layers below
     tweak/Sources/Native/       tweaks on Spotify's own screens, running only while Redesigned UI is off
     tweak/Sources/Redesigned/   the redesign, running only while Redesigned UI is on
@@ -753,8 +753,8 @@ Shared:
                   Spotify's progress bar, in the now playing bar and the player, is drawn again only once the song has moved it a
                   pixel, or a second, in place of 20 times a second, and the times beside it are written out again only then
                   or when one of them shows another second (ProgressBarSteps.x).
-                  What turns for ever on the page under the open player (a list's playing indicator, the rainbow of Mod
-                  Settings, the ring of a waiting download) stands still until the player starts to close: each frame of
+                  What turns for ever on the page under the open player (a list's playing indicator, the ring of a waiting
+                  download) stands still until the player starts to close: each frame of
                   it had the whole player drawn again. Hiding it is not enough, a hidden Lottie animation still asks for
                   frames (UnderPlayer.x).
                   Rewind after a pause (EpisodeStep.m, spotifyglass.episodeStep, on until switched off; its row is under Trim
@@ -878,7 +878,7 @@ Shared:
                   (SGSingRemoveOldModel, which logs the space freed), Sing moving to the new one at its next load;
                   loaded only while Spotify
                   is active (SGSingLoader.m), on any iPhone with iOS 18, a CPU copy first and warmed, only with 1 GB left to the
-                  process (0.4 GB for Light and Instruments, and 1.6 or 0.65 GB beside a load still out, Combined wanting both its models' room; no floor on the iPhone's memory: both copies warm add 0.1 GB of footprint), then on Automatic, where the iPhone has a
+                  process (0.4 GB for Light and Instruments, and 1.6 or 0.65 GB beside a load still out, Combined's Instruments its own room, once the voice model is in; no floor on the iPhone's memory: both copies warm add 0.1 GB of footprint), then on Automatic, where the iPhone has a
                   Neural Engine, a Neural Engine copy of the same model beside it, which takes every window once it is
                   in, in the background too, one load of each copy at a time and each with a deadline, kept a minute after the mic goes off; the
                   Neural Engine copy loads only with 0.5 GB left to the process (0.25 GB for Light and Instruments), looked at again at
@@ -888,7 +888,9 @@ Shared:
                   row), unless Prepare after updates (on by default) compiled it already: with the model in and the mic off, 15 s after
                   Spotify comes to the front and below the thermal state Serious, the Neural Engine copy alone loads once for this
                   iOS and install and is let go (22 s on a fair iPhone 15 Pro, 48-65 s on a serious one; a want meanwhile takes that
-                  load over), so the mic's copy loads in 0.3 s; Karaoke's status reads "On, Neural Engine" or "On, CPU", and "Off ·
+                  load over), so the mic's copy loads in 0.3 s; Combined's
+                  Instruments loads beside the voice model only while a level or place of the drums, the bass or the rest, or a page with
+                  their controls, needs it, stops at once after and is kept a minute; Karaoke's status reads "On, Neural Engine" or "On, CPU", and "Off ·
                   preparing for the Neural Engine" while it compiles ahead, and it is dropped for the launch, the CPU copy carrying on, once it fails to load, warm up or
                   run a window (one that falls behind keeps its place); Runs on is Automatic or CPU only, the GPU and
                   Neural Engine choices stored before read as Automatic; the STFT around it on Accelerate,
@@ -1345,7 +1347,7 @@ Redesigned:
                   the artist in a light tint of the player's color, and 17 over 15 beside the lyrics' cover. The type goes
                   onto the label inside each of Spotify's marquees right after Spotify writes it and before it measures it,
                   so its height follows. Spotify's label then stays at alpha 0, its fade mask off, and an SGMarqueeLabel draws the line
-                  in the marquee's place, since Spotify's glides to the end and back, and stands still while the song is paused; beside the lyrics' cover it is given the room
+                  in the marquee's place, since Spotify's glides to the end and back, stands still while the song is paused and starts again as the player opens; beside the lyrics' cover it is given the room
                   the row has there (SGRPlayerTitleRoom). The styles keep their own type.
                   An explicit song's badge stands after the title in the artist's tint, and the title's window ends before it;
                   Spotify's own badge goes to alpha 0. Beside a Jam or a speed badge it stays Spotify's, before the artist.
