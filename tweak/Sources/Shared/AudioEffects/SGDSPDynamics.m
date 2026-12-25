@@ -121,7 +121,6 @@ void SGDSPCompanderRun(void *state, float *left, float *right, uint32_t frames) 
             const float *restrict l = compander->bands[b][0], *restrict r = compander->bands[b][1];
             float *restrict intoLeft = left, *restrict intoRight = right;
             double from = compander->gain[b], step = (gains[b] - from) / (end - start);
-            #pragma clang loop vectorize(enable)
             for (uint32_t i = 0; i < end - start; i++) {
                 float g = (float)(from + step * (i + 1));
                 intoLeft[start + i] += l[start + i] * g;
