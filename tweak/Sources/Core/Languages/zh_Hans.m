@@ -2760,5 +2760,7 @@ const char *const SGLanguage_zh_Hans[] = {
     "Yesterday", "昨天",
     "Your Queue is Empty. Episodes you add to the queue will appear here.", "待播清单为空。你添加的单集将显示在这里。",
     "Your Queue is Empty\n", "待播清单为空\n",
+    "Previous", "上一首",
+    "Track %lu", "曲目 %lu",
     0,
 };

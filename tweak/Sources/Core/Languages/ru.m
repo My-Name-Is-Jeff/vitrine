@@ -2761,5 +2761,7 @@ const char *const SGLanguage_ru[] = {
     "Yesterday", "Вчера",
     "Your Queue is Empty. Episodes you add to the queue will appear here.", "Очередь пуста. Добавленные выпуски появятся здесь.",
     "Your Queue is Empty\n", "Очередь пуста\n",
+    "Previous", "Назад",
+    "Track %lu", "Трек %lu",
     0,
 };

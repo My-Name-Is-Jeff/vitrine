@@ -2187,7 +2187,7 @@ static void SGRApplyCustomKeyOrder(NSMutableArray<SGRQueueItem *> *items, NSArra
     }
     [self enrichQueueItem:item];
     if (!item.title.length) {
-        item.title = [NSString stringWithFormat:@"Track %lu", (unsigned long)(idx + 1)];
+        item.title = [NSString stringWithFormat:SGL(@"Track %lu"), (unsigned long)(idx + 1)];
     }
     return item;
 }
@@ -2862,6 +2862,11 @@ static UIImage *SGRExplicitBadgeImageRow(void) {
 - (void)closeSwipeAnimated:(BOOL)animated;
 @end
 
+static inline CGRect SGRQueueMirrorRect(CGRect r, CGFloat width, BOOL rtl) {
+    if (rtl) r.origin.x = width - r.origin.x - r.size.width;
+    return r;
+}
+
 @implementation SGRQueueRowView {
     UIView *_highlightBand;
     UIView *_rowContentView;
@@ -3267,23 +3272,24 @@ static UIColor *SGRQueuePlayNextGreenColor(void) {
 
     CGFloat w = self.bounds.size.width;
     CGFloat h = self.bounds.size.height;
+    BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     _highlightBand.frame = self.bounds;
-    _rowContentView.frame = CGRectMake(_swipeOffsetX, 0, w, h);
+    _rowContentView.frame = CGRectMake(rtl ? -_swipeOffsetX : _swipeOffsetX, 0, w, h);
 
     CGFloat margin = (_sideMargin > 1.0) ? _sideMargin : kPortraitDefaultSideMargin;
     CGFloat editOffset = _isEditMode ? 32.0 : 0.0;
     if (_isEditMode) _editCheckmarkView.hidden = NO;
     _editCheckmarkView.alpha = _isEditMode ? 1.0 : 0.0;
-    _editCheckmarkView.frame = CGRectMake(margin, 13.0, 22.0, 22.0);
+    _editCheckmarkView.frame = SGRQueueMirrorRect(CGRectMake(margin, 13.0, 22.0, 22.0), w, rtl);
 
     CGFloat artY = 0.0;
     CGFloat artX = margin + editOffset;
-    _artView.frame = CGRectMake(artX, artY, 48.0, 48.0);
+    _artView.frame = SGRQueueMirrorRect(CGRectMake(artX, artY, 48.0, 48.0), w, rtl);
 
     // 3-line handle inside _handleHitView (barLeft = 5.25, barW = 21.5, centered in 32.0 pt touch hitbox).
     CGFloat barW = 21.5;
     CGFloat handleTouchW = 32.0;
-    _handleHitView.frame = CGRectMake(w - margin - 26.75, 0.0, handleTouchW, 48.0);
+    _handleHitView.frame = SGRQueueMirrorRect(CGRectMake(w - margin - 26.75, 0.0, handleTouchW, 48.0), w, rtl);
 
     CGFloat textLeft = artX + 48.0 + 12.0;
     CGFloat maxRight = _showsHandle ? (w - margin - barW - 12.0) : (w - margin);
@@ -3297,11 +3303,11 @@ static UIColor *SGRQueuePlayNextGreenColor(void) {
     CGFloat titleW = MIN(availW - badgeW, ceil(naturalTitle.width));
 
     CGFloat rowTitleY = hasSub ? (_isHistory ? 3.5 : 4.0) : 13.0;
-    _titleLabel.frame = CGRectMake(textLeft, rowTitleY, titleW, 22.0);
+    _titleLabel.frame = SGRQueueMirrorRect(CGRectMake(textLeft, rowTitleY, titleW, 22.0), w, rtl);
     if (hasExp) {
-        _explicitView.frame = CGRectMake(textLeft + titleW + badgeGap, rowTitleY + 4.33, 12.0, 12.0);
+        _explicitView.frame = SGRQueueMirrorRect(CGRectMake(textLeft + titleW + badgeGap, rowTitleY + 4.33, 12.0, 12.0), w, rtl);
     }
-    _subtitleLabel.frame = CGRectMake(textLeft, (_isHistory ? 25.5 : 26.3), availW, 18.0);
+    _subtitleLabel.frame = SGRQueueMirrorRect(CGRectMake(textLeft, (_isHistory ? 25.5 : 26.3), availW, 18.0), w, rtl);
 
     [self layoutDeleteCapsule];
     [self layoutPlayNextCapsule];
@@ -3986,8 +3992,9 @@ static CGFloat SGRMeasuredWrappedTextHeight(NSString *text, UIFont *font, CGFloa
         textY = round((cardH - totalTextH) * 0.5);
         self.preferredContentSize = CGSizeMake(cardW, cardH);
 
+        BOOL rtl = self.view.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
         void (^update)(void) = ^{
-            self->_artView.frame = CGRectMake(16.0, round((cardH - artSide) * 0.5), artSide, artSide);
+            self->_artView.frame = SGRQueueMirrorRect(CGRectMake(16.0, round((cardH - artSide) * 0.5), artSide, artSide), cardW, rtl);
             self->_rimOverlay.frame = self->_artView.frame;
 
             CGFloat curY = textY;
@@ -3997,14 +4004,14 @@ static CGFloat SGRMeasuredWrappedTextHeight(NSString *text, UIFont *font, CGFloa
                 self->_metaLabel.text = metaText;
                 CGFloat maxMetaW = MAX(0.0, textW - badgeGap - badgeSide);
                 CGFloat metaW = metaText.length ? MIN(maxMetaW, ceil([metaText sizeWithAttributes:@{NSFontAttributeName: metaFont}].width)) : 0.0;
-                self->_metaLabel.frame = CGRectMake(textX, curY, metaW, metaH);
+                self->_metaLabel.frame = SGRQueueMirrorRect(CGRectMake(textX, curY, metaW, metaH), cardW, rtl);
                 self->_metaLabel.hidden = !metaText.length;
 
                 self->_explicitView.hidden = !isExplicit;
                 if (isExplicit) {
                     CGFloat badgeX = textX + (metaText.length ? (metaW + badgeGap) : 0.0);
                     CGFloat badgeY = curY + round((metaH - badgeSide) * 0.5);
-                    self->_explicitView.frame = CGRectMake(badgeX, badgeY, badgeSide, badgeSide);
+                    self->_explicitView.frame = SGRQueueMirrorRect(CGRectMake(badgeX, badgeY, badgeSide, badgeSide), cardW, rtl);
                 }
                 curY += metaH + gapMeta;
             } else {
@@ -4014,14 +4021,14 @@ static CGFloat SGRMeasuredWrappedTextHeight(NSString *text, UIFont *font, CGFloa
 
             self->_titleLabel.text = rawTitle;
             self->_titleLabel.font = titleFont;
-            self->_titleLabel.frame = CGRectMake(textX, curY, textW, titleH);
+            self->_titleLabel.frame = SGRQueueMirrorRect(CGRectMake(textX, curY, textW, titleH), cardW, rtl);
             curY += titleH + gapDesc;
 
             self->_secondaryLabel.text = descText;
             self->_secondaryLabel.font = descFont;
             self->_secondaryLabel.textColor = secondaryGray;
             self->_secondaryLabel.hidden = (descH <= 0.0);
-            self->_secondaryLabel.frame = CGRectMake(textX, curY, textW, descH);
+            self->_secondaryLabel.frame = SGRQueueMirrorRect(CGRectMake(textX, curY, textW, descH), cardW, rtl);
         };
 
         if (animated) {
@@ -4069,21 +4076,22 @@ static CGFloat SGRMeasuredWrappedTextHeight(NSString *text, UIFont *font, CGFloa
     cardH = MAX(124.0, totalTextH + 24.0);
     self.preferredContentSize = CGSizeMake(cardW, cardH);
 
-    _artView.frame = CGRectMake(16.0, round((cardH - artSide) * 0.5), artSide, artSide);
+    BOOL rtl = self.view.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    _artView.frame = SGRQueueMirrorRect(CGRectMake(16.0, round((cardH - artSide) * 0.5), artSide, artSide), cardW, rtl);
     _rimOverlay.frame = _artView.frame;
-    _chevView.frame = CGRectMake(cardW - 13.0 - chevSize.width, round((cardH - chevSize.height) * 0.5), chevSize.width, chevSize.height);
+    _chevView.frame = SGRQueueMirrorRect(CGRectMake(cardW - 13.0 - chevSize.width, round((cardH - chevSize.height) * 0.5), chevSize.width, chevSize.height), cardW, rtl);
 
     textY = round((cardH - totalTextH) * 0.5);
     _titleLabel.text = rawTitle;
     _titleLabel.font = titleFont;
-    _titleLabel.frame = CGRectMake(textX, textY, textW, titleH);
+    _titleLabel.frame = SGRQueueMirrorRect(CGRectMake(textX, textY, textW, titleH), cardW, rtl);
 
     _artistLabel.hidden = (artistH <= 0.0);
     if (artistH > 0.0) {
         _artistLabel.text = artistText;
         _artistLabel.font = artistFont;
         _artistLabel.textColor = secondaryGray;
-        _artistLabel.frame = CGRectMake(textX, textY + titleH + gap1, textW, artistH);
+        _artistLabel.frame = SGRQueueMirrorRect(CGRectMake(textX, textY + titleH + gap1, textW, artistH), cardW, rtl);
     }
 
     _secondaryLabel.hidden = (albumH <= 0.0);
@@ -4091,7 +4099,7 @@ static CGFloat SGRMeasuredWrappedTextHeight(NSString *text, UIFont *font, CGFloa
         _secondaryLabel.text = albumText;
         _secondaryLabel.font = albumFont;
         _secondaryLabel.textColor = secondaryGray;
-        _secondaryLabel.frame = CGRectMake(textX, textY + titleH + gap1 + artistH + gap2, textW, albumH);
+        _secondaryLabel.frame = SGRQueueMirrorRect(CGRectMake(textX, textY + titleH + gap1 + artistH + gap2, textW, albumH), cardW, rtl);
     }
 
     self.view.isAccessibilityElement = YES;
@@ -4521,6 +4529,7 @@ static NSString *SGRQueueDefaultsSnapshot(void) {
 - (void)startPillRefreshTimer {
     if (_pillRefreshTimer) return;
     __weak typeof(self) weakSelf = self;
+    // repeats: updates the live sleep timer countdown shown on the queue pill; ends when hidden, off-window, or no sleep timer pill is active
     _pillRefreshTimer = [NSTimer scheduledTimerWithTimeInterval:1.0 repeats:YES block:^(__unused NSTimer *timer) {
         __strong typeof(weakSelf) strongSelf = weakSelf;
         if (!strongSelf || strongSelf.hidden || strongSelf.alpha < 0.01 || !strongSelf.window || ![strongSelf hasActiveSleepTimerPill]) {
@@ -5965,7 +5974,7 @@ static void SGRConfigureEditPillBackdrop(UIButton *btn) {
     NSArray<SGRQueueItem *> *next = separateSections
         ? session.continuePlayingItems
         : [session.userQueuedItems arrayByAddingObjectsFromArray:session.continuePlayingItems];
-    _historyTitleLabel.text = (SGRPlayerQueueHistoryMode() == SGRQueueHistoryModePreviousTracks) ? @"Previous" : @"History";
+    _historyTitleLabel.text = (SGRPlayerQueueHistoryMode() == SGRQueueHistoryModePreviousTracks) ? SGL(@"Previous") : SGL(@"History");
 
     NSString *fp = [self fingerprintForSession:session];
     if (!forceRebuild && [_lastStateFingerprint isEqualToString:fp]) {
@@ -6319,11 +6328,12 @@ static UIImage *SGRNowPlayingDislikeImageFromControl(UIView *banBtn) {
     CGSize iconSize = _autoplaySubheaderIconView.image ? _autoplaySubheaderIconView.image.size : CGSizeMake(19.0, 13.0);
     CGFloat iconW = ceil(iconSize.width);
     CGFloat iconH = ceil(iconSize.height);
-    _autoplaySubheaderIconView.frame = CGRectMake(margin, 10.5 - iconH * 0.5, iconW, iconH);
+    BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    _autoplaySubheaderIconView.frame = SGRQueueMirrorRect(CGRectMake(margin, 10.5 - iconH * 0.5, iconW, iconH), w, rtl);
     CGFloat titleX = margin + iconW + 5.0;
     CGFloat maxW = MAX(80.0, w - margin * 2.0);
-    _autoplaySubheaderTitleLabel.frame = CGRectMake(titleX, 0.0, MAX(60.0, maxW - (iconW + 5.0)), 21.0);
-    _autoplaySubheaderSubtitleLabel.frame = CGRectMake(margin, 20.2, maxW, 17.0);
+    _autoplaySubheaderTitleLabel.frame = SGRQueueMirrorRect(CGRectMake(titleX, 0.0, MAX(60.0, maxW - (iconW + 5.0)), 21.0), w, rtl);
+    _autoplaySubheaderSubtitleLabel.frame = SGRQueueMirrorRect(CGRectMake(margin, 20.2, maxW, 17.0), w, rtl);
     [_queueRowsContainerView bringSubviewToFront:_autoplaySubheaderView];
 }
 
@@ -8623,6 +8633,7 @@ static void SGROpenURIAndMinimizePlayer(NSString *uri) {
     if (_dragAutoScrollLink) return;
     _dragLastTickTime = 0.0;
     SGRQueueDisplayLinkProxy *proxy = [[SGRQueueDisplayLinkProxy alloc] initWithQueueView:self];
+    // repeats: scrolls the queue while a dragged row is held near the top or bottom edge; ends when the drag ends or cancels
     _dragAutoScrollLink = [CADisplayLink displayLinkWithTarget:proxy selector:@selector(tick:)];
     [_dragAutoScrollLink addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
 }
