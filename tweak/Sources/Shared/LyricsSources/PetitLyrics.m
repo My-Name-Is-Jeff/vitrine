@@ -223,7 +223,7 @@ static void findSong(SGLyricsQuery *query, NSString *lead, BOOL withArtist, void
 
 SGLyricsAsk SGPetitLyricsAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *result)) {
     NSString *lead = SGLyricsLeadArtist(query.artist);
-    if (!SGLyricsMatchKey(query.title).length || !SGLyricsMatchKey(lead).length) {
+    if (!query.title.length || !SGLyricsMatchKey(lead).length) {
         done(nil);
         return;
     }

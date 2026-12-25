@@ -137,6 +137,15 @@ static void checkRomanised(void) {
     CHECK(SGLyricsRecordFit(@[@"Lantern"], @[@"Utada Hikaru"], @"Lantern", @"Hikaru Utada") == SGLyricsFitSame);
     CHECK(SGLyricsRecordFit(@[@"Lantern"], @[@"Ootsuka Ai"], @"Lantern", @"Ai Ōtsuka") == SGLyricsFitSame);
     CHECK(!SGLyricsRecordFit(@[@"Lantern"], @[@"Hikaru Tanaka"], @"Lantern", @"Hikaru Utada"));
+    // One of the names, or a name with more to it; one word is anybody's.
+    for (NSArray<NSString *> *pair in @[@[@"Rob Carley & The Whalers", @"Rob Carley"], @[@"Ms. Laura Mill", @"Laura Mill"], @[@"Rob Carley / Someone", @"Rob Carley & The Whalers"]]) {
+        CHECK(SGLyricsRecordFit(@[@"Lantern"], @[pair[0]], @"Lantern", pair[1]) == SGLyricsFitSame && SGLyricsRecordFit(@[@"Lantern"], @[pair[1]], @"Lantern", pair[0]) == SGLyricsFitSame);
+    }
+    CHECK(!SGLyricsRecordFit(@[@"Lantern"], @[@"b key"], @"Lantern", @"b") && !SGLyricsRecordFit(@[@"Lantern"], @[@"Laura Hill"], @"Lantern", @"Laura Mill"));
+    CHECK(!SGLyricsRecordFit(@[@"Lantern"], @[@"Tom Reed"], @"Lantern", @"Paper Boats, Tom Reed") && !SGLyricsRecordFit(@[@"Lantern"], @[@"Rob Carley Tribute Band"], @"Lantern", @"Rob Carley"));
+    for (NSString *symbols in @[@"$$$", @"?", @"÷"]) CHECK(SGLyricsRecordFit(@[symbols], @[@"Paper Boats"], symbols, @"Paper Boats") == SGLyricsFitSame);
+    CHECK(!SGLyricsTitleFit(@"?", @"!"));
+    CHECK(SGLyricsRecordFit(@[@"Lantern (Tin Cover)"], @[@"Paper Boats"], @"Lantern", @"Paper Boats"));
     // Somebody else's recording, though its title names the artist, and the song in another language.
     CHECK(SGLyricsRecordFit(@[@"江南"], @[@"林俊杰"], @"Jiang Nan", @"JJ Lin") == SGLyricsFitRead);
     CHECK(!SGLyricsRecordFit(@[@"江南 (JJ Lin Cover)"], @[@"某人"], @"Jiang Nan", @"JJ Lin") && !SGLyricsRecordFit(@[@"Lantern"], @[@"小船/原唱：Paper Boats"], @"Lantern", @"Paper Boats"));
@@ -565,10 +574,17 @@ static void checkScripts(void) {
     CHECK(!SGTTMLLines(inside(@" xml:lang=\"zh-CN\"", chinese))[0].translation);
     // A span that names no language is judged by what it says.
     CHECK(!SGTTMLLines(inside(@"", chinese))[0].translation && [SGTTMLLines(inside(@"", german))[0].translation isEqualToString:german]);
+    // Short of what tells a language it stays, but for Chinese characters, which tell it by themselves.
+    NSString *spanish = @"el barco rojo espera en la orilla y la puerta azul sigue abierta toda la noche ";
+    CHECK(!SGTTMLLines(inside(@"", @"红船"))[0].translation && SGTTMLLines(inside(@"", spanish))[0].translation);
+    CHECK(!SGTTMLLines(inside(@"", [@"" stringByPaddingToLength:240 withString:spanish startingAtIndex:0]))[0].translation);
     // A file the listener chose keeps the one it has.
     BOOL translated = NO;
     CHECK([SGTTMLLinesWithMeta(inside(@" xml:lang=\"zh-CN\"", chinese), NULL, &translated)[0].translation isEqualToString:chinese] && translated);
+    phoneSpeaks(@[@"yue-Hant-HK"]);
+    CHECK([translationIn(nil, @[@"zh-CN", @"zh-TW"]) isEqualToString:@"zh-TW"] && SGTTMLLines(inside(@"", chinese))[0].translation);
     phoneSpeaks(@[@"en", @"zh-Hant-TW"]);
+    CHECK([translationIn(nil, @[@"yue"]) isEqualToString:@"yue"]);
     CHECK([translationIn(nil, @[@"zh-CN", @"zh-HK"]) isEqualToString:@"zh-HK"] && [SGTTMLLines(inside(@"", chinese))[0].translation isEqualToString:chinese]);
     phoneSpeaks(kSpoken);
 }
@@ -578,11 +594,11 @@ static void checkCredits(void) {
     NSString *(^sung)(NSArray<NSString *> *) = ^(NSArray<NSString *> *texts) {
         return [[texts subarrayWithRange:SGLyricsSungRange(texts, @"Paper Harbour", @"Ana Moss")] componentsJoinedByString:@"/"];
     };
-    for (NSString *role in @[@"作词：某人", @"作詞:某人", @"作曲：某人", @"编曲：某人/某某", @"編曲：某人", @"制作人：某人", @"製作人：某人", @"混音：某人", @"录音：某人", @"錄音師：某人", @"和声：某人", @"监制：某人", @"監製：某人",
+    for (NSString *role in @[@"作词：某人", @"作詞:某人", @"作曲：某人", @"编曲：某人/某某", @"編曲：某人", @"制作人：某人", @"製作人：某人", @"混音：某人", @"录音：某人", @"錄音師：某人", @"监制：某人", @"監製：某人",
                              @"出品：某公司", @"发行：某公司", @"發行：某公司", @"词：某人", @"詞：某人", @"曲：某人", @"词曲：某人", @"詞/曲：某人", @"작사: 아무개", @"작곡：아무개", @"Lyrics by：Ana Moss", @"Composed by: Ana Moss", @"Written by：Ana Moss",
                              @"Produced by: Ana Moss", @"Arranged by：Ana Moss", @"Lyrics: Ana Moss", @"OP：Some House", @"制作人 Producer：Ana Moss", @"和声编写 Backing Vocals Arrangement：Ana Moss",
                              @"杜比全景声混音工程师 Dolby Atmos Mixing Engineer：Ana Moss", @"录音室 Recording Studio：Some Room (Some Town)", @"音乐总监：某人", @"制作协力 PRODUCTION ASSISTANCE：某人", @"配唱制作 VOCAL PRODUCTION：某人",
-                             @"编曲 MUSIC ARRANGEMENT：某人", @"吉他 GUITAR：某人", @"弦乐 STRINGS：某人", @"和声编写 BACKGROUND VOCAL ARRANGEMENT：某人", @"和声 BACKGROUND VOCALS：某人", @"录音师 RECORDING ENGINEER：某人", @"混音室 MIXING STUDIO：某室",
+                             @"编曲 MUSIC ARRANGEMENT：某人", @"吉他 GUITAR：某人", @"弦乐 STRINGS：某人", @"和声编写 BACKGROUND VOCAL ARRANGEMENT：某人", @"录音师 RECORDING ENGINEER：某人", @"混音室 MIXING STUDIO：某室",
                              @"混音师 MIXING ENGINEER：某人", @"后期母带处理制作人 MASTERING PRODUCER：某人", @"后期母带处理录音室 MASTERING STUDIO：某室", @"后期母带处理录音师 MASTERING ENGINEER：某人"]) {
         NSString *left = sung(@[role, @"red boat", @"blue door", role]);
         if (![left isEqualToString:@"red boat/blue door"]) printf("credit kept: %s\n", role.UTF8String);
@@ -600,6 +616,11 @@ static void checkCredits(void) {
                                        @[@"red boat", @"Me: blue door"], @[@"red boat", @""]]) {
         CHECK([sung(all) isEqualToString:[all componentsJoinedByString:@"/"]]);
     }
+    // Who sings what follows, unless a credit nobody could sing is in the run.
+    for (NSString *voice in @[@"和声：红船", @"演唱：红船", @"伴唱：红船", @"노래: 빨간 배", @"和声 BACKGROUND VOCALS：某人", @"Vocals: red boat"]) {
+        CHECK([sung(@[voice, @"blue door"]) isEqualToString:[voice stringByAppendingString:@"/blue door"]] && [sung(@[@"blue door", voice]) isEqualToString:[@"blue door/" stringByAppendingString:voice]]);
+        CHECK([sung(@[voice, @"词：某人", @"blue door", @"OP：Some House", voice]) isEqualToString:@"blue door"] && [sung(@[@"词：某人", voice, @"blue door"]) isEqualToString:@"blue door"]);
+    }
     CHECK(!sung(@[@"Paper Harbour - Ana Moss", @"词：某人", @"曲：某人"]).length);
     // The answer: its line keeps its time, its translation and its pronunciation, and Spotify's rows go with the lines.
     NSArray<SGKaraokeLine *> *(^lines)(void) = ^{ return SGKaraokeEstimatedLines(@[@0, @1000, @9000, @12000, @14000], @[@"Paper Harbour - Ana Moss", @"词：某人", @"red boat", @"blue door", @"OP：Some House"]); };
@@ -608,12 +629,20 @@ static void checkCredits(void) {
     result.starts = @[@0];
     result.karaokeLines[2].translation = @"rotes Boot";
     result.karaokeLines[2].pronunciation = result.karaokeLines[3];
-    result = SGLyricsWithoutCredits(result, @"Paper Harbour", @"Ana Moss");
+    result = SGLyricsWithoutCredits(result, @"Paper Harbour", @"Ana Moss", NULL);
     SGKaraokeLine *first = result.karaokeLines.firstObject;
     CHECK(result.karaokeLines.count == 2 && first.start == 9000 && [first.translation isEqualToString:@"rotes Boot"] && first.pronunciation && result.starts.firstObject.integerValue == 9000);
     CHECK([result.texts.firstObject isEqualToString:@"red boat"] && ![result.texts containsObject:@"OP：Some House"]);
     result.karaokeLines = [lines() subarrayWithRange:NSMakeRange(0, 2)];
-    CHECK(!SGLyricsWithoutCredits(result, @"Paper Harbour", @"Ana Moss"));
+    CHECK(!SGLyricsWithoutCredits(result, @"Paper Harbour", @"Ana Moss", NULL));
+    // The page's text from another source is not the lines'.
+    result.karaokeLines = lines();
+    result.provider = @"KuGou";
+    result.pageProvider = @"LRCLIB";
+    result.starts = @[@1, @2];
+    result.texts = @[@"other", @"rows"];
+    result = SGLyricsWithoutCredits(result, @"Paper Harbour", @"Ana Moss", NULL);
+    CHECK(result.karaokeLines.count == 2 && ([result.texts isEqualToArray:@[@"other", @"rows"]]) && result.starts.count == 2);
 }
 
 // A local file's lyrics are asked for by its names, and the log, which Share diagnostics hands on, has none of them. A

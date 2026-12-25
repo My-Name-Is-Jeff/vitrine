@@ -484,13 +484,13 @@ static BOOL traditional(NSString *language) {
 // The one of the languages that is the wanted one, whichever the region ("en" takes "en-US") and for Chinese the script asked for
 // before the other one, and none in any other.
 static NSString *languageLike(NSString *wanted, NSArray<NSString *> *languages) {
-    NSString *base = [wanted componentsSeparatedByString:@"-"].firstObject.lowercaseString;
+    NSString *base = SGLanguageBase(wanted);
     for (NSString *language in languages) {
         if ([language caseInsensitiveCompare:wanted] == NSOrderedSame) return language;
     }
     NSString *otherScript = nil;
     for (NSString *language in languages) {
-        if (![[language componentsSeparatedByString:@"-"].firstObject.lowercaseString isEqualToString:base]) continue;
+        if (![SGLanguageBase(language) isEqualToString:base]) continue;
         if (![base isEqualToString:@"zh"] || traditional(language) == traditional(wanted)) return language;
         otherScript = otherScript ?: language;
     }

@@ -203,8 +203,8 @@ void SGLyricsNoteRefusal(NSString *source);
 // LyricsCredits.m. The rows of a song that are sung: without the credits it opens with ("Title - Artist", "作词：…", a rights notice)
 // and the roles it ends with. Only an unbroken run at either end goes, and a line with a colon that names no known role is sung.
 NSRange SGLyricsSungRange(NSArray<NSString *> *texts, NSString *title, NSString *artist);
-// The answer without them, nil when nothing else is left. The first line keeps its time.
-SGLyricsResult *SGLyricsWithoutCredits(SGLyricsResult *result, NSString *title, NSString *artist);
+// The answer without them, nil when nothing else is left. The first line keeps its time. `kept`, when not NULL, is the lines left.
+SGLyricsResult *SGLyricsWithoutCredits(SGLyricsResult *result, NSString *title, NSString *artist, NSRange *kept);
 
 // SGTTML.m. Apple Music's TTML as timed lines, the voices already turned into alignments and each
 // line's translation and pronunciation added where the head has them; nil when the document holds no
@@ -464,6 +464,8 @@ void SGLyricsCacheSaveNone(NSString *trackID, NSString *order, SGLyricsResult *a
 // The filled words of an answer saved before, and when to ask about its stars again, put in its file; when the lyrics
 // were fetched stays. Nothing when the file holds other lyrics by now.
 void SGLyricsCacheSaveWords(NSString *trackID, SGLyricsResult *result);
+// The files that hold `lines` keep those of `range` alone, with the page text `result` has now; when they were fetched stays.
+void SGLyricsCacheCutLines(NSString *trackID, NSArray<SGKaraokeLine *> *lines, NSRange range, SGLyricsResult *result);
 void SGLyricsCacheDelete(NSString *trackID);
 // Drops "no lyrics" alone, for a track asked again.
 void SGLyricsCacheDropNone(NSString *trackID);

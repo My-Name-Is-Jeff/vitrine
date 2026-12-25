@@ -1241,10 +1241,15 @@ static NSString *cacheOrder(void) {
             SGFlag(SGKeyLyricsPreferWordTiming, NO) ? @"+words" : @"", SGLyricsJoinsPair() ? @"+pair" : @"", SGSpicyLyricsKeySet() ? @"+spicy" : @""];
 }
 
-// Saved before the credits were left out (LyricsCredits.m), by the sources that send them.
+// Saved before the credits were left out (LyricsCredits.m), by the sources that send them. The file loses them too: words filled
+// in later are saved only in one that holds the very lines.
 static SGLyricsResult *savedClean(SGLyricsResult *saved, SGLyricsQuery *query) {
     if (!saved.karaokeLines.count || ![@[@"KuGou", @"QQ Music", @"NetEase"] containsObject:saved.provider ?: @""]) return saved;
-    return SGLyricsWithoutCredits(saved, query.title, query.artist);
+    NSArray<SGKaraokeLine *> *lines = saved.givenLines ?: saved.karaokeLines;
+    NSRange kept;
+    SGLyricsResult *clean = SGLyricsWithoutCredits(saved, query.title, query.artist, &kept);
+    if (clean && kept.length != lines.count) SGLyricsCacheCutLines(query.trackID, lines, kept, clean);
+    return clean;
 }
 
 static void runWalk(SGLyricsWalk *walk, SGLyricsResult *old, NSString *source, SGLyricsResult *saved, BOOL savedExpired, BOOL missing);

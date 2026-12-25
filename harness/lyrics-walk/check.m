@@ -667,6 +667,14 @@ static void checkJoined(void) {
     [sg_asked removeAllObjects];
     play(@"q2");
     CHECK([shownText(sg_shown[@"q2"]) isEqualToString:[right componentsJoinedByString:@"/"]] && [sg_asked isEqualToArray:@[@"musixmatch:q2"]]);
+    // The filled words went into the joined lines' file, line for line.
+    drain();
+    SGLyricsRestoreKept(@"q2", nil);
+    [sg_asked removeAllObjects];
+    play(@"q2");
+    CHECK([shownText(sg_shown[@"q2"]) isEqualToString:[right componentsJoinedByString:@"/"]] && !sg_asked.count);
+    SGLyricsResult *read = SGLyricsKeptAnswer(@"q2");
+    CHECK([read.provider isEqualToString:both] && read.givenLines.count == read.fullLines.count && [shownText(read.givenLines) containsString:@"g****n"]);
 }
 
 #import <objc/runtime.h>
@@ -995,6 +1003,36 @@ int main(int argc, char **argv) {
         [sg_asked removeAllObjects];
         left = fetch(@"ca");
         CHECK(left.karaokeLines.count == 2 && left.karaokeLines[0].start == 1000 && !sg_asked.count);
+        // The file loses them as well, once, and keeps the day it was fetched, its language and a translation not shown here.
+        NSURL *creditedFile = [saved URLByAppendingPathComponent:@"ca.plist"];
+        credited = [SGLyricsResult new];
+        credited.provider = @"KuGou";
+        credited.synced = credited.wordTimed = YES;
+        credited.karaokeLines = SGKaraokeEstimatedLines(@[@0, @1000, @5000], @[@"词：某人", @"made up one ****", @"made up two"]);
+        credited.karaokeLines[1].translation = @"红船";
+        SGLyricsCacheDelete(@"ca");
+        phoneSpeaks(@[@"zh-Hans"]);
+        walkOthers(NO);
+        sg_answers[@"musixmatch"] = ^{ return credited; };
+        fetch(@"ca");
+        phoneSpeaks(@[@"en"]);
+        pump(^BOOL { return [NSDictionary dictionaryWithContentsOfURL:creditedFile] != nil; });
+        NSDate *fetchedAt = [NSDate dateWithTimeIntervalSince1970:1700000000];
+        [creditedFile setResourceValue:fetchedAt forKey:NSURLContentModificationDateKey error:nil];
+        NSString *fileLanguage = [NSDictionary dictionaryWithContentsOfURL:creditedFile][@"language"];
+        walkOthers(NO);
+        left = fetch(@"ca");
+        pump(^BOOL { return [[NSDictionary dictionaryWithContentsOfURL:creditedFile][@"lines"] count] == 2; });
+        NSDictionary *cut = [NSDictionary dictionaryWithContentsOfURL:creditedFile];
+        CHECK([cut[@"lines"] count] == 2 && [cut[@"lines"][0][@"tr"] isEqualToString:@"红船"] && !left.karaokeLines[0].translation && [cut[@"language"] isEqualToString:fileLanguage]);
+        NSDate *fetchedStill;
+        [[NSURL fileURLWithPath:creditedFile.path] getResourceValue:&fetchedStill forKey:NSURLContentModificationDateKey error:nil];
+        CHECK([fetchedStill isEqualToDate:fetchedAt]);
+        // So filled words find their file.
+        left.starsAskAgain = NSDate.date;
+        SGLyricsCacheSaveWords(@"ca", left);
+        pump(^BOOL { return [NSDictionary dictionaryWithContentsOfURL:creditedFile][@"starsAskAgain"] != nil; });
+        CHECK([NSDictionary dictionaryWithContentsOfURL:creditedFile][@"starsAskAgain"]);
         sg_answers[@"musixmatch"] = lines(YES);
 
         // Lyrics saved in another translation language are asked for again.
