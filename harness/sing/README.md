@@ -395,7 +395,7 @@ as in the song.
   begins 2 s into such a stretch and ends 1 s before it does, so that no word is missed. There is none in the first and
   last 12 s of a song, where Spotify may be fading into another song.
 - What the model rested through is not kept, so a song kept but for its rests needs no model either: it rests there again.
-  A replay's windows begin elsewhere, so up to half a second beside a rest that is not kept rests too. Showing the Karaoke
+  A replay's windows begin elsewhere, so what is not kept rests too from half a second before a rest until what is kept goes on. Showing the Karaoke
   page, where the settings are, loads the model at once, as does the stage switched on.
 
 `parts/run.sh` checks these rules on the Mac, on made-up lines and on `harness/lyrics/fixtures/duet.ttml`. It prints a
