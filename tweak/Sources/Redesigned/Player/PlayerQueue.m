@@ -148,8 +148,10 @@ static const NSInteger kPlayed = -1;
 @end
 @implementation SGRQueueHold {
     NSMutableArray<UIGestureRecognizer *> *_off;
+    NSUInteger _fingers;
 }
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    _fingers += touches.count;
     if (_off) return;
     _off = [NSMutableArray array];
     for (UIView *view = self.view.superview; view; view = view.superview)
@@ -160,13 +162,15 @@ static const NSInteger kPlayed = -1;
         }
 }
 - (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
-    if (event.allTouches.count == touches.count) self.state = UIGestureRecognizerStateFailed;
+    _fingers -= MIN(_fingers, touches.count);
+    if (!_fingers) self.state = UIGestureRecognizerStateFailed;
 }
 - (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event { self.state = UIGestureRecognizerStateFailed; }
 // Another recognizer, a scroll or a swipe, does not stop this one.
 - (BOOL)canBePreventedByGestureRecognizer:(UIGestureRecognizer *)other { return NO; }
 - (void)reset {
     [super reset];
+    _fingers = 0;
     for (UIGestureRecognizer *recognizer in _off) recognizer.enabled = YES;
     _off = nil;
 }
