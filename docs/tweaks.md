@@ -364,7 +364,9 @@ Shared:
                   player gives the lyrics card 5 s). The mod's own lyrics view never waits. Words that come later are on
                   Spotify's page from the next time it asks for the song's lyrics. The saved file holds both versions, so the switch works both ways without asking
                   a source, and a date before which no source is asked about the song's stars again: 30 days, or one day when
-                  a request failed. Imported files are never changed. Checked on the Mac by harness/lyrics-words/,
+                  a request failed. The date counts only with the matcher's number beside it (SGLyricsMatcherForms, raised when
+                  the matcher learns a form), so an older build's date does not keep a saved song from being asked about
+                  once more. Imported files are never changed. Checked on the Mac by harness/lyrics-words/,
                   harness/lyrics-walk/ and harness/lyrics-reply/ (the wait).
     LyricsTranslation/ a song's lines translated from the lyrics' corner menu, for the lines no source translated, three
                   ways, each its own item: on the iPhone by Apple's Translate (iOS 26, the song's language told by
@@ -481,7 +483,9 @@ Shared:
                   with one clip share one artwork under one ID, as Apple asks for a new ID only when the still or the
                   video changes, and an album's songs under Every song keep the cover's clip, so neither goes through
                   the still cover. A clip that is not ready leaves the still cover up until it is, never the last
-                  song's. A skip to another song stops the cut, and whatever the lock screen asks for goes before it. Each hand-over logs how long after the change it
+                  song's. Spotify writes the last song's info afresh some 20 ms after a skip and the new song's half a
+                  second later, so the last song's clip stays on its own info until then (sg_left in
+                  NowPlayingExtras.x); without it the lock screen showed the last song's still cover in between. A skip to another song stops the cut, and whatever the lock screen asks for goes before it. Each hand-over logs how long after the change it
                   came ("lock motion: … handed over … ms after the song changed"). Checked by harness/lock-motion/. The
                   lock screen takes a clip under a key the system lists, cut to that key's
                   shape when it is not, with its still filled to the size asked (SGMotionClip.m), and a change of the
