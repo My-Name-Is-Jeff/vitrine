@@ -146,7 +146,9 @@ static void placeMarks(UISlider *slider) {
 
 - (void)didMoveToWindow {
     %orig;
-    if (((UIView *)self).window) [sg_bars addObject:(UISlider *)self];
+    if (!((UIView *)self).window) return;
+    [sg_bars addObject:(UISlider *)self];
+    placeMarks((UISlider *)self);   // it may have laid out before it was on screen, and lays out no more while paused
 }
 %end
 

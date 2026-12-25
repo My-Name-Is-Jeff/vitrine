@@ -134,21 +134,28 @@ static SGRChorusMarks *marksIn(UIView *bar) {
     return nil;
 }
 
+static UISlider *newBar(void) {
+    UISlider *bar = [[_TtCO17NowPlaying_ECMKit11ProgressBar6Slider alloc] initWithFrame:CGRectMake(0, 0, 354, 20)];
+    // The iPhone's drawing of a slider, which the Mac's is not: the track in a clipped half.
+    Class drawing = NSClassFromString(@"_UISlideriOSVisualElement");
+    if (!drawing) objc_registerClassPair(drawing = objc_allocateClassPair(UIView.class, "_UISlideriOSVisualElement", 0));
+    UIView *drawn = [[drawing alloc] initWithFrame:bar.bounds], *half = [[UIView alloc] initWithFrame:CGRectMake(0, 6, 177, 7)];
+    half.clipsToBounds = YES;
+    [drawn addSubview:half];
+    [bar addSubview:drawn];
+    return bar;
+}
+
 int main(void) {
     @autoreleasepool {
         sg_redesign = NO;
         // A bar on screen before the lyrics come, of a paused song: nothing but the notification lays its marks out.
-        UISlider *bar = [[_TtCO17NowPlaying_ECMKit11ProgressBar6Slider alloc] initWithFrame:CGRectMake(0, 0, 354, 20)];
-        // The iPhone's drawing of a slider, which the Mac's is not: the track in a clipped half.
-        Class drawing = NSClassFromString(@"_UISlideriOSVisualElement");
-        if (!drawing) objc_registerClassPair(drawing = objc_allocateClassPair(UIView.class, "_UISlideriOSVisualElement", 0));
-        UIView *drawn = [[drawing alloc] initWithFrame:bar.bounds], *half = [[UIView alloc] initWithFrame:CGRectMake(0, 6, 177, 7)];
-        half.clipsToBounds = YES;
-        [drawn addSubview:half];
-        [bar addSubview:drawn];
+        // The other has laid out too but is not on screen until after them.
+        UISlider *bar = newBar(), *late = newBar();
         [bar didMoveToWindow];
         [bar layoutIfNeeded];
-        CHECK(!marksIn(bar));
+        [late layoutIfNeeded];
+        CHECK(!marksIn(bar) && !marksIn(late));
         sg_state = [FakeState new];
         sg_state.duration = 200;
         sg_state.playbackSpeed = 1;
@@ -171,6 +178,9 @@ int main(void) {
         [NSNotificationCenter.defaultCenter postNotificationName:SGKaraokeLinesKeptNotification object:@"a"];
         CHECK(SGRChorusShares().count == 2 && SGRChorusAhead());
         CHECK(marksIn(bar) && !marksIn(bar).hidden && marksIn(bar).subviews.count == 2);
+        CHECK(!marksIn(late));
+        [late didMoveToWindow];
+        CHECK(marksIn(late) && marksIn(late).subviews.count == 2);
         CHECK(fabs(SGRChorusShares()[0].CGPointValue.x - 0.25) < 1e-6 && fabs(SGRChorusShares()[0].CGPointValue.y - 0.35) < 1e-6);
 
         // On a bar: in its places, never too short to see, one where two nearly touch, inside the bar at its end.

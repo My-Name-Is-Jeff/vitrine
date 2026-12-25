@@ -94,12 +94,15 @@ int main(void) {
         [action addSubview:button];
         UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[action]];
         [page addSubview:row];
+        // CFPreferences keeps this program's settings from run to run, a run that failed half way included.
+        [NSUserDefaults.standardUserDefaults removeObjectForKey:SGHideAlbumDownload];
         [row layoutIfNeeded];
         CHECK(!action.hidden);
         SGSetEnabled(SGHideAlbumDownload, YES);
         [row setNeedsLayout];
         [row layoutIfNeeded];
         CHECK(action.hidden);
+        [NSUserDefaults.standardUserDefaults removeObjectForKey:SGHideAlbumDownload];
         printf("hide switches: all checks passed\n");
     }
     return 0;
