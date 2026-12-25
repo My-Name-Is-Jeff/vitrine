@@ -17,6 +17,7 @@
 // PlayerScrub.x hands the slider to SponsorBlock's segment bar, which is not under test here.
 @implementation SGSponsorBlockOverlay
 + (void)attachToSlider:(UIView *)slider {}
++ (void)sliderLaidOut:(UIView *)slider {}
 + (void)refreshAll {}
 @end
 
