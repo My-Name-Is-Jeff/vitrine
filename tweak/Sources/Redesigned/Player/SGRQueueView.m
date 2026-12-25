@@ -1387,10 +1387,30 @@ static atomic_bool sBlockSkipToNext;
     return nil;
 }
 
+static void SGRAddDeletedKey(NSString *key, NSMutableSet<NSString *> *deletedKeys, NSMutableSet<NSString *> *addedKeys) {
+    if (!key.length || !deletedKeys || [deletedKeys containsObject:key]) return;
+    [deletedKeys addObject:key];
+    if (addedKeys) [addedKeys addObject:key];
+}
+
+static void SGRMarkItemDeleted(SGRQueueItem *it, NSMutableSet<NSString *> *deletedKeys, NSMutableSet<NSString *> *addedKeys) {
+    if (!it || !deletedKeys) return;
+    if (it.uid.length && it.uri.length) {
+        SGRAddDeletedKey([NSString stringWithFormat:@"%@|%@", it.uri, it.uid], deletedKeys, addedKeys);
+        if (it.isUserQueued || it.isAutoplay) {
+            SGRAddDeletedKey([NSString stringWithFormat:@"uq|%@|%@", it.uri, it.uid], deletedKeys, addedKeys);
+        }
+    }
+    // Only add the playerTrack fallback key when backed by a UID; otherwise occurrence 0 hides unrelated duplicates.
+    if (it.uid.length && it.playerTrack) {
+        SGRAddDeletedKey(SGRQueueKeyForPlayerTrack(it.playerTrack, 0), deletedKeys, addedKeys);
+    }
+}
+
 - (void)clearUserQueue {
     for (SGRQueueItem *it in _userQueuedItems) {
-        if (it.key.length) [_deletedKeys addObject:it.key];
-        SGRMarkItemDeleted(it, _deletedKeys);
+        SGRAddDeletedKey(it.key, _deletedKeys, nil);
+        SGRMarkItemDeleted(it, _deletedKeys, nil);
     }
     _userQueueCleared = YES;
     [_userQueuedItems removeAllObjects];
@@ -1398,20 +1418,6 @@ static atomic_bool sBlockSkipToNext;
     [_optimisticUserQueuedItems removeAllObjects];
     [self syncMutationsToSpotifyQueue];
     [self notifyObservers];
-}
-
-static void SGRMarkItemDeleted(SGRQueueItem *it, NSMutableSet<NSString *> *deletedKeys) {
-    if (!it || !deletedKeys) return;
-    if (it.uid.length && it.uri.length) {
-        [deletedKeys addObject:[NSString stringWithFormat:@"%@|%@", it.uri, it.uid]];
-        if (it.isUserQueued || it.isAutoplay) {
-            [deletedKeys addObject:[NSString stringWithFormat:@"uq|%@|%@", it.uri, it.uid]];
-        }
-    }
-    if (it.playerTrack) {
-        NSString *ptKey = SGRQueueKeyForPlayerTrack(it.playerTrack, 0);
-        if (ptKey.length) [deletedKeys addObject:ptKey];
-    }
 }
 
 static void SGRRemoveItemWithKeyFromArray(NSMutableArray<SGRQueueItem *> *array, NSString *key) {
@@ -1426,17 +1432,18 @@ static void SGRRemoveItemWithKeyFromArray(NSMutableArray<SGRQueueItem *> *array,
 - (void)deleteUserQueuedItemWithKey:(NSString *)key {
     if (!key.length) return;
     NSArray<NSString *> *expected = [self snapshotCoreExpectedKeys];
-    [_deletedKeys addObject:key];
+    NSMutableSet<NSString *> *addedDeleted = [NSMutableSet set];
+    SGRAddDeletedKey(key, _deletedKeys, addedDeleted);
     for (SGRQueueItem *it in _userQueuedItems) {
         if ([it.key isEqualToString:key]) {
-            SGRMarkItemDeleted(it, _deletedKeys);
+            SGRMarkItemDeleted(it, _deletedKeys, addedDeleted);
             break;
         }
     }
     [_customUserQueueOrderKeys removeObject:key];
     SGRRemoveItemWithKeyFromArray(_userQueuedItems, key);
     SGRRemoveItemWithKeyFromArray(_optimisticUserQueuedItems, key);
-    [self syncMutationsToSpotifyQueueWithExpectedKeys:expected];
+    [self syncMutationsToSpotifyQueueWithExpectedKeys:expected rollbackDeletedKeys:addedDeleted];
     [self notifyObservers];
 }
 
@@ -1529,18 +1536,20 @@ static void SGRApplyCustomKeyOrder(NSMutableArray<SGRQueueItem *> *items, NSArra
         return;
     }
     NSArray<NSString *> *expected = [self snapshotCoreExpectedKeys];
-    [_deletedKeys addObject:key];
-    if (matched) SGRMarkItemDeleted(matched, _deletedKeys);
+    NSMutableSet<NSString *> *addedDeleted = [NSMutableSet set];
+    SGRAddDeletedKey(key, _deletedKeys, addedDeleted);
+    if (matched) SGRMarkItemDeleted(matched, _deletedKeys, addedDeleted);
     [_customOrderedKeys removeObject:key];
     SGRRemoveItemWithKeyFromArray(_continuePlayingItems, key);
     SGRRemoveItemWithKeyFromArray(_unshuffledContinueItems, key);
-    [self syncMutationsToSpotifyQueueWithExpectedKeys:expected];
+    [self syncMutationsToSpotifyQueueWithExpectedKeys:expected rollbackDeletedKeys:addedDeleted];
     [self notifyObservers];
 }
 
 - (void)deleteItemsWithKeys:(NSSet<NSString *> *)keys {
     if (!keys.count) return;
     NSArray<NSString *> *expected = [self snapshotCoreExpectedKeys];
+    NSMutableSet<NSString *> *addedDeleted = [NSMutableSet set];
     BOOL needsCoreSync = NO;
     for (NSString *key in keys) {
         if (!key.length) continue;
@@ -1557,16 +1566,16 @@ static void SGRApplyCustomKeyOrder(NSMutableArray<SGRQueueItem *> *items, NSArra
             continue;
         }
         needsCoreSync = YES;
-        [_deletedKeys addObject:key];
+        SGRAddDeletedKey(key, _deletedKeys, addedDeleted);
         for (SGRQueueItem *it in _userQueuedItems) {
             if ([it.key isEqualToString:key]) {
-                SGRMarkItemDeleted(it, _deletedKeys);
+                SGRMarkItemDeleted(it, _deletedKeys, addedDeleted);
                 break;
             }
         }
         for (SGRQueueItem *it in _continuePlayingItems) {
             if ([it.key isEqualToString:key]) {
-                SGRMarkItemDeleted(it, _deletedKeys);
+                SGRMarkItemDeleted(it, _deletedKeys, addedDeleted);
                 break;
             }
         }
@@ -1578,7 +1587,7 @@ static void SGRApplyCustomKeyOrder(NSMutableArray<SGRQueueItem *> *items, NSArra
         SGRRemoveItemWithKeyFromArray(_unshuffledContinueItems, key);
     }
     if (needsCoreSync) {
-        [self syncMutationsToSpotifyQueueWithExpectedKeys:expected];
+        [self syncMutationsToSpotifyQueueWithExpectedKeys:expected rollbackDeletedKeys:addedDeleted];
     }
     [self notifyObservers];
 }
@@ -1732,8 +1741,8 @@ static BOOL SGRItemsHaveMovableSelectionUp(NSArray<SGRQueueItem *> *items,
 - (void)clearAllUpcoming {
     BOOL hadUserQueued = (_userQueuedItems.count > 0 || _optimisticUserQueuedItems.count > 0);
     for (SGRQueueItem *it in _userQueuedItems) {
-        if (it.key.length) [_deletedKeys addObject:it.key];
-        SGRMarkItemDeleted(it, _deletedKeys);
+        SGRAddDeletedKey(it.key, _deletedKeys, nil);
+        SGRMarkItemDeleted(it, _deletedKeys, nil);
     }
     _userQueueCleared = YES;
     [_userQueuedItems removeAllObjects];
@@ -1763,12 +1772,12 @@ static BOOL SGRItemsHaveMovableSelectionUp(NSArray<SGRQueueItem *> *items,
     NSArray *rawFuture = (st && [st respondsToSelector:@selector(future)] && [st.future isKindOfClass:NSArray.class]) ? st.future : nil;
     if (!rawFuture.count) {
         NSMutableArray<NSString *> *snap = [NSMutableArray arrayWithCapacity:_userQueuedItems.count + (djMode ? 0 : _continuePlayingItems.count)];
-        for (SGRQueueItem *it in _userQueuedItems) {
-            if (it.key.length && it.playerTrack) [snap addObject:it.key];
-        }
-        if (!djMode) {
-            for (SGRQueueItem *it in _continuePlayingItems) {
-                if (it.key.length && it.playerTrack) [snap addObject:it.key];
+        NSArray<NSArray<SGRQueueItem *> *> *lists = djMode ? @[_userQueuedItems] : @[_userQueuedItems, _continuePlayingItems];
+        for (NSArray<SGRQueueItem *> *list in lists) {
+            for (SGRQueueItem *it in list) {
+                if (!it.key.length || !it.playerTrack) continue;
+                NSString *normKey = [it.key hasPrefix:@"uq|"] ? [it.key substringFromIndex:3] : it.key;
+                if (normKey.length) [snap addObject:normKey];
             }
         }
         return snap.count ? [snap copy] : nil;
@@ -1849,8 +1858,14 @@ static BOOL SGRItemsHaveMovableSelectionUp(NSArray<SGRQueueItem *> *items,
 }
 
 - (void)syncMutationsToSpotifyQueueWithExpectedKeys:(NSArray<NSString *> *)expectedKeys {
+    [self syncMutationsToSpotifyQueueWithExpectedKeys:expectedKeys rollbackDeletedKeys:nil];
+}
+
+- (void)syncMutationsToSpotifyQueueWithExpectedKeys:(NSArray<NSString *> *)expectedKeys
+                                rollbackDeletedKeys:(NSSet<NSString *> *)rollbackDeletedKeys {
     id<SPTPlayer> player = (id<SPTPlayer>)SGPlayer();
     if (!SGRPlayerSupportsSetQueue(player)) return;
+    NSSet<NSString *> *rollbackSet = rollbackDeletedKeys.count ? [rollbackDeletedKeys copy] : nil;
 
     BOOL djMode = _djModeActive;
     NSArray<SGRQueueItem *> *desiredUser = [_userQueuedItems copy];
@@ -1905,9 +1920,12 @@ static BOOL SGRItemsHaveMovableSelectionUp(NSArray<SGRQueueItem *> *items,
                     if (expectedSet && ![expectedSet containsObject:expectedKey] && !(plainUIDKey && [expectedSet containsObject:plainUIDKey])) {
                         __strong typeof(weakSelf) s = weakSelf;
                         if (s) {
+                            if (rollbackSet.count) [s->_deletedKeys minusSet:rollbackSet];
                             [s->_customOrderedKeys removeAllObjects];
                             [s->_customUserQueueOrderKeys removeAllObjects];
+                            s->_lastReportSig = nil;
                             [s invalidateUncappedStateAndRefetch];
+                            [s notifyObservers];
                         }
                         return;
                     }
@@ -1975,9 +1993,12 @@ static BOOL SGRItemsHaveMovableSelectionUp(NSArray<SGRQueueItem *> *items,
             if (expectedKeys.count > 0 && expectedOcc != expectedKeys.count) {
                 __strong typeof(weakSelf) s = weakSelf;
                 if (s) {
+                    if (rollbackSet.count) [s->_deletedKeys minusSet:rollbackSet];
                     [s->_customOrderedKeys removeAllObjects];
                     [s->_customUserQueueOrderKeys removeAllObjects];
+                    s->_lastReportSig = nil;
                     [s invalidateUncappedStateAndRefetch];
+                    [s notifyObservers];
                 }
                 return;
             }
@@ -2423,6 +2444,7 @@ static BOOL SGRItemsHaveMovableSelectionUp(NSArray<SGRQueueItem *> *items,
             liveTrackByURI:(NSMutableDictionary<NSString *, SPTPlayerTrack *> *)liveTrackByURI {
     NSUInteger occ = 0;
     BOOL pastDelimiter = NO;
+    BOOL sawLiveUserQueued = NO;
     for (id obj in rawFuture) {
         if (![obj respondsToSelector:@selector(URI)]) continue;
         SPTPlayerTrack *t = (SPTPlayerTrack *)obj;
@@ -2452,6 +2474,7 @@ static BOOL SGRItemsHaveMovableSelectionUp(NSArray<SGRQueueItem *> *items,
         if ([_deletedKeys containsObject:it.key] || (plainUIDKey && [_deletedKeys containsObject:plainUIDKey])) continue;
 
         if (it.isUserQueued) {
+            sawLiveUserQueued = YES;
             if (!_userQueueCleared) [userQueued addObject:it];
         } else if (it.isAutoplay) {
             [liveAutoplayFuture addObject:it];
@@ -2460,7 +2483,7 @@ static BOOL SGRItemsHaveMovableSelectionUp(NSArray<SGRQueueItem *> *items,
         }
     }
 
-    if (userQueued.count == 0 && _userQueueCleared) {
+    if (!sawLiveUserQueued && _userQueueCleared) {
         _userQueueCleared = NO;
     }
     if (_optimisticUserQueuedItems.count > 0 && !_userQueueCleared) {
@@ -8646,8 +8669,8 @@ static void SGROpenURIAndMinimizePlayer(NSString *uri) {
     [self closeParkedSwipeRowsExcept:row animated:YES];
 }
 
-- (void)playQueueItemViaQueueAndSkip:(SGRQueueItem *)item {
-    if (!item.uri.length) return;
+- (void)playQueueItemViaQueueAndSkip:(SGRQueueItem *)item token:(NSUInteger)token {
+    if (!item.uri.length || _tapPlayToken != token) return;
     id<SPTPlayer> player = (id<SPTPlayer>)SGPlayer();
     Class wrapperCls = NSClassFromString(@"SPTPlayerQueueWrapperImpl");
     Class trackCls = NSClassFromString(@"SPTPlayerTrack");
@@ -8657,17 +8680,22 @@ static void SGROpenURIAndMinimizePlayer(NSString *uri) {
         SPTPlayerTrack *fresh = SGRMakeQueueTrackForInjection(item);
         if (fresh) {
             SGRQueueWrapper *wrapper = [[wrapperCls alloc] initWithPlayer:player];
+            __weak typeof(self) weakSelf = self;
             // When user queue has items in core, queueTrackPlayNext: inserts at the front so skipToNextTrack plays `fresh` immediately.
             if (_userQueueItems.count > 0 && [wrapperCls instancesRespondToSelector:@selector(queueTrackPlayNext:)]) {
                 SGRQueueSPTask *nextTask = [wrapper queueTrackPlayNext:fresh];
                 if ([nextTask respondsToSelector:@selector(addCallback:on:)]) {
                     [nextTask addCallback:^(__unused id val) {
                         (void)wrapper;
+                        __strong typeof(weakSelf) s = weakSelf;
+                        if (!s || s->_tapPlayToken != token) return;
                         SGRPlayerSkipToNextTrack(player);
                     } on:dispatch_get_main_queue()];
                     if ([nextTask respondsToSelector:@selector(addErrorCallback:on:)]) {
                         [nextTask addErrorCallback:^(__unused NSError *err) {
                             (void)wrapper;
+                            __strong typeof(weakSelf) s = weakSelf;
+                            if (!s || s->_tapPlayToken != token) return;
                             SGOpenSpotifyURI([NSURL URLWithString:item.uri]);
                         } on:dispatch_get_main_queue()];
                     }
@@ -8682,11 +8710,15 @@ static void SGROpenURIAndMinimizePlayer(NSString *uri) {
                     // Retain wrapper across async callback so ARC does not release it early
                     [task addCallback:^(__unused id val) {
                         (void)wrapper;
+                        __strong typeof(weakSelf) s = weakSelf;
+                        if (!s || s->_tapPlayToken != token) return;
                         SGRPlayerSkipToNextTrack(player);
                     } on:dispatch_get_main_queue()];
                     if ([task respondsToSelector:@selector(addErrorCallback:on:)]) {
                         [task addErrorCallback:^(__unused NSError *err) {
                             (void)wrapper;
+                            __strong typeof(weakSelf) s = weakSelf;
+                            if (!s || s->_tapPlayToken != token) return;
                             SGOpenSpotifyURI([NSURL URLWithString:item.uri]);
                         } on:dispatch_get_main_queue()];
                     }
@@ -8698,11 +8730,13 @@ static void SGROpenURIAndMinimizePlayer(NSString *uri) {
     SGOpenSpotifyURI([NSURL URLWithString:item.uri]);
 }
 
-- (void)attachQueueAndSkipFallbackToTask:(id)task forItem:(SGRQueueItem *)item {
+- (void)attachQueueAndSkipFallbackToTask:(id)task forItem:(SGRQueueItem *)item token:(NSUInteger)token {
     if ([task respondsToSelector:@selector(addErrorCallback:on:)]) {
         __weak typeof(self) weakSelf = self;
         [(SGRQueueSPTask *)task addErrorCallback:^(__unused NSError *err) {
-            [weakSelf playQueueItemViaQueueAndSkip:item];
+            __strong typeof(weakSelf) s = weakSelf;
+            if (!s || s->_tapPlayToken != token) return;
+            [s playQueueItemViaQueueAndSkip:item token:token];
         } on:dispatch_get_main_queue()];
     }
 }
@@ -8793,7 +8827,7 @@ static void SGROpenURIAndMinimizePlayer(NSString *uri) {
         @try {
             if (liveFutureTrack && [player respondsToSelector:@selector(skipToNextTrackWithOptions:track:)]) {
                 id res = [player skipToNextTrackWithOptions:nil track:liveFutureTrack];
-                [self attachQueueAndSkipFallbackToTask:res forItem:item];
+                [self attachQueueAndSkipFallbackToTask:res forItem:item token:token];
                 [self schedulePodcastOpenFallbackForItem:item fromURI:prevURI token:token];
                 return;
             }
@@ -8807,7 +8841,7 @@ static void SGROpenURIAndMinimizePlayer(NSString *uri) {
             if (constructed && [player respondsToSelector:@selector(skipToNextTrackWithOptions:track:)]) {
                 id res = [player skipToNextTrackWithOptions:nil track:constructed];
                 if ([res respondsToSelector:@selector(addErrorCallback:on:)]) {
-                    [self attachQueueAndSkipFallbackToTask:res forItem:item];
+                    [self attachQueueAndSkipFallbackToTask:res forItem:item token:token];
                     [self schedulePodcastOpenFallbackForItem:item fromURI:prevURI token:token];
                     return;
                 }
@@ -8818,7 +8852,7 @@ static void SGROpenURIAndMinimizePlayer(NSString *uri) {
             SGOpenSpotifyURI([NSURL URLWithString:item.uri]);
             return;
         }
-        [self playQueueItemViaQueueAndSkip:item];
+        [self playQueueItemViaQueueAndSkip:item token:token];
         [self schedulePodcastOpenFallbackForItem:item fromURI:prevURI token:token];
     } else {
         SPTPlayerTrack *liveReverseTrack = [[SGRQueueSession shared] liveReverseTrackForItem:item state:state];
@@ -8826,13 +8860,13 @@ static void SGROpenURIAndMinimizePlayer(NSString *uri) {
         @try {
             if (liveReverseTrack && [player respondsToSelector:@selector(skipToPreviousTrackWithOptions:track:)]) {
                 id res = [player skipToPreviousTrackWithOptions:nil track:liveReverseTrack];
-                [self attachQueueAndSkipFallbackToTask:res forItem:item];
+                [self attachQueueAndSkipFallbackToTask:res forItem:item token:token];
                 [self schedulePodcastOpenFallbackForItem:item fromURI:prevURI token:token];
                 return;
             }
         } @catch (__unused NSException *e) {}
 
-        [self playQueueItemViaQueueAndSkip:item];
+        [self playQueueItemViaQueueAndSkip:item token:token];
         [self schedulePodcastOpenFallbackForItem:item fromURI:prevURI token:token];
     }
 }
@@ -8982,6 +9016,7 @@ static void SGROpenURIAndMinimizePlayer(NSString *uri) {
         NSInteger localPairEnd = (pairEnd >= 0) ? (pairEnd - uqOffset) : -1;
         if (localPairEnd >= 0) {
             rangeStart = MAX(rangeStart, (NSUInteger)(localPairEnd + 1));
+            if (rangeStart > rangeEnd) return;
         }
     }
 
@@ -9015,13 +9050,18 @@ static void SGROpenURIAndMinimizePlayer(NSString *uri) {
         }
     }
 
-    if (hoverIndex != _dragCurrentIndex && (NSUInteger)_dragCurrentIndex < itemsList.count && (NSUInteger)hoverIndex < itemsList.count) {
+    if (hoverIndex != _dragCurrentIndex &&
+        _dragCurrentIndex >= 0 && hoverIndex >= 0 &&
+        (NSUInteger)_dragCurrentIndex < itemsList.count && (NSUInteger)hoverIndex < itemsList.count &&
+        (NSUInteger)_dragCurrentIndex < rowViews.count && (NSUInteger)hoverIndex < rowViews.count) {
         if (isUQ) {
             [[SGRQueueSession shared] moveUserQueuedItemFromIndex:(NSUInteger)_dragCurrentIndex toIndex:(NSUInteger)hoverIndex];
         } else if (!SGRPlayerQueueSeparateSections() && itemsList[(NSUInteger)_dragCurrentIndex].isUserQueued) {
             [[SGRQueueSession shared] moveUserQueuedItemFromIndex:(NSUInteger)_dragCurrentIndex toIndex:(NSUInteger)hoverIndex];
-        } else {
+        } else if (_dragCurrentIndex >= (NSInteger)unifiedUQCount && hoverIndex >= (NSInteger)unifiedUQCount) {
             [[SGRQueueSession shared] moveContinuePlayingItemFromIndex:(NSUInteger)(_dragCurrentIndex - (NSInteger)unifiedUQCount) toIndex:(NSUInteger)(hoverIndex - (NSInteger)unifiedUQCount)];
+        } else {
+            return;
         }
         SGRQueueItem *movedItem = itemsList[(NSUInteger)_dragCurrentIndex];
         [itemsList removeObjectAtIndex:(NSUInteger)_dragCurrentIndex];
@@ -9235,9 +9275,14 @@ static void SGROpenURIAndMinimizePlayer(NSString *uri) {
             [self updateDragPositionAtLocationInContainer:locInContainer];
             break;
         }
-        case UIGestureRecognizerStateEnded:
         case UIGestureRecognizerStateCancelled:
         case UIGestureRecognizerStateFailed: {
+            if (_dragActiveGesture && _dragActiveGesture != pan) return;
+            [self cancelActiveDrag];
+            [self reloadTracks];
+            return;
+        }
+        case UIGestureRecognizerStateEnded: {
             if (_dragActiveGesture && _dragActiveGesture != pan) return;
             [self stopDragAutoScroll];
             _dragActiveGesture = nil;
@@ -9250,7 +9295,9 @@ static void SGROpenURIAndMinimizePlayer(NSString *uri) {
             UIImpactFeedbackGenerator *impactGen = _dragImpactGen;
             BOOL dragIsUQ = _dragIsUQ;
             NSInteger resolvedIdx = [self resolvedDragIndexInItems:_dragItemsList];
-            if (resolvedIdx == NSNotFound) {
+            if (resolvedIdx == NSNotFound || resolvedIdx < 0 ||
+                (NSUInteger)resolvedIdx >= _dragRowViews.count ||
+                (NSUInteger)resolvedIdx >= _dragItemsList.count) {
                 [self cancelActiveDrag];
                 [self reloadTracks];
                 return;
@@ -9467,6 +9514,7 @@ static void SGROpenURIAndMinimizePlayer(NSString *uri) {
         if (idx <= segStart) return;
         targetIdx = segStart;
         NSUInteger uqCount = SGRPlayerQueueSeparateSections() ? 0 : [self unifiedUserQueuePrefixCount];
+        if (idx < uqCount || segStart < uqCount) return;
         [[SGRQueueSession shared] moveContinuePlayingItemFromIndex:(idx - uqCount) toIndex:(segStart - uqCount)];
     } else if (!SGRPlayerQueueSeparateSections()) {
         NSUInteger uqCount = [self unifiedUserQueuePrefixCount];
