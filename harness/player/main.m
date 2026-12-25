@@ -805,6 +805,7 @@ static UIViewController *playerPage(void) {
     else if ([scenario() isEqualToString:@"immersive"]) [self runImmersiveChecks];
     else if ([scenario() isEqualToString:@"settings"]) [self runSettingsChecks];
     else if ([scenario() isEqualToString:@"customize"]) [self runCustomizeChecks];
+    else if ([scenario() isEqualToString:@"styles"]) [self runStyleRowChecks];
     else if ([scenario() isEqualToString:@"taps"]) [self runTapChecks];
     else if ([scenario() isEqualToString:@"preview"]) [self runPreviewChecks];
     else if ([scenario() isEqualToString:@"seek"]) [self runSeekChecks];
@@ -1481,6 +1482,27 @@ static void pickBackground(UITableView *table, NSInteger index) {
 }
 
 // The Player page over the player, its card checked for each background the Background row picks.
+// A player style stored (Record), as settings imported from an iPhone leave it on an iPad, which has no styles. There the
+// Player page has no style row and no word on a style, and the cover's own rows stay.
+- (void)runStyleRowChecks {
+    NSString *key = @"spotifyglass.redesign.player.style";
+    BOOL pad = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad;
+    after(3, ^{
+        [NSUserDefaults.standardUserDefaults setInteger:0 forKey:@"spotifyglass.redesign.player.background"];
+        for (NSNumber *stored in @[@0, @2]) {
+            [NSUserDefaults.standardUserDefaults setInteger:stored.integerValue forKey:key];
+            UITableView *table = ((UITableViewController *)playerPage()).tableView;
+            BOOL styled = !pad && stored.integerValue;
+            NSInteger background = [table numberOfRowsInSection:0], style = [table numberOfRowsInSection:2], cover = [table numberOfRowsInSection:3];
+            [self expect:background == (styled ? 2 : 1) && style == (pad ? 1 : 2) && cover == (styled ? 0 : 2)
+                    step:[NSString stringWithFormat:@"style %@ stored on an %@", stored, pad ? @"iPad" : @"iPhone"]
+                  detail:[NSString stringWithFormat:@"%ld rows with the background, %ld with the style, %ld for the cover", (long)background, (long)style, (long)cover]];
+        }
+        [NSUserDefaults.standardUserDefaults removeObjectForKey:key];
+        NSLog(@"[harness] styles checks: %lu of %lu right -- %@", (unsigned long)(self->_checks - self->_failures), (unsigned long)self->_checks, self->_failures ? @"FAIL" : @"PASS");
+    });
+}
+
 - (void)runSettingsChecks {
     __block UINavigationController *nav;
     __block CGFloat headerHeight = 0;
