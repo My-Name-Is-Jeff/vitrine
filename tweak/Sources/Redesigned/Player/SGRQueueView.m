@@ -3274,7 +3274,8 @@ static UIColor *SGRQueuePlayNextGreenColor(void) {
     CGFloat h = self.bounds.size.height;
     BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     _highlightBand.frame = self.bounds;
-    _rowContentView.frame = CGRectMake(rtl ? -_swipeOffsetX : _swipeOffsetX, 0, w, h);
+    CGFloat contentX = _committedFullSwipe ? (-w - 20.0) : _swipeOffsetX;
+    _rowContentView.frame = CGRectMake(rtl ? -contentX : contentX, 0, w, h);
 
     CGFloat margin = (_sideMargin > 1.0) ? _sideMargin : kPortraitDefaultSideMargin;
     CGFloat editOffset = _isEditMode ? 32.0 : 0.0;
@@ -3369,11 +3370,14 @@ static UIColor *SGRQueuePlayNextGreenColor(void) {
     CGFloat t = MIN(1.0, MAX(0.0, (absOffset - 6.0) / (parkAbs - 6.0)));
     CGFloat eased = 1.0 - (1.0 - t) * (1.0 - t);
     CGFloat capH = _committedFullSwipe ? 46.0 : (10.0 + 36.0 * eased);
-    CGFloat capW = MIN(capRight - 9.0, MAX(capH, absOffset));
-    // Early emerge grows centered inside the parked pill slot (del_16.png), then tracks the sliding row 1:1 (del_20..del_25.png).
-    CGFloat pillX = (absOffset <= parkAbs)
-        ? ((capRight - parkAbs * 0.5) - capW * 0.5)
-        : (capRight - capW);
+    CGFloat maxCapW = MAX(capH, capRight - 9.0);
+    CGFloat capW = _committedFullSwipe ? maxCapW : MIN(maxCapW, MAX(capH, absOffset));
+    // Early emerge grows centered inside the parked pill slot, tracks the row 1:1, and snaps full-width once committed.
+    CGFloat pillX = _committedFullSwipe
+        ? 9.0
+        : ((absOffset <= parkAbs)
+            ? ((capRight - parkAbs * 0.5) - capW * 0.5)
+            : (capRight - capW));
     if (pillX + capW > capRight) pillX = capRight - capW;
     if (pillX < 9.0) pillX = 9.0;
     _deleteCapsuleView.frame = CGRectMake(pillX, artMidY - capH * 0.5, capW, capH);
@@ -3477,17 +3481,20 @@ static UIColor *SGRQueuePlayNextGreenColor(void) {
                     if (nowCommitted) {
                         _deleteIconView.transform = CGAffineTransformMakeScale(1.24, 1.24);
                     }
-                    [UIView animateWithDuration:0.26 delay:0 usingSpringWithDamping:0.78 initialSpringVelocity:0.4 options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction animations:^{
+                    [UIView animateWithDuration:0.26 delay:0 usingSpringWithDamping:0.80 initialSpringVelocity:0.4 options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction animations:^{
                         __strong typeof(weakSelf) s = weakSelf;
                         if (!s) return;
-                        s->_rowContentView.frame = CGRectMake(s->_swipeOffsetX, 0, w, s.bounds.size.height);
+                        CGFloat rx = s->_committedFullSwipe ? (-w - 20.0) : s->_swipeOffsetX;
+                        s->_rowContentView.frame = CGRectMake(rx, 0, w, s.bounds.size.height);
                         [s layoutDeleteCapsule];
                         [s layoutPlayNextCapsule];
                         if (s->_committedFullSwipe) s->_deleteIconView.transform = CGAffineTransformIdentity;
                     } completion:nil];
                 } else {
-                    _rowContentView.frame = CGRectMake(_swipeOffsetX, 0, w, self.bounds.size.height);
-                    [self layoutDeleteCapsule];
+                    if (!_committedFullSwipe) {
+                        _rowContentView.frame = CGRectMake(_swipeOffsetX, 0, w, self.bounds.size.height);
+                        [self layoutDeleteCapsule];
+                    }
                     [self layoutPlayNextCapsule];
                 }
             }
@@ -5730,7 +5737,7 @@ static void SGRConfigureEditPillBackdrop(UIButton *btn) {
     [self layoutIfNeeded];
     if (self.bounds.size.width >= 100.0 && self.bounds.size.height >= 100.0) {
         _didSetInitialOffset = YES;
-        _scrollView.contentInset = UIEdgeInsetsMake([self historyTotalHeight], 0.0, 36.0, 0.0);
+        _scrollView.contentInset = UIEdgeInsetsMake([self historyTotalHeight], 0.0, [self scrollBottomInset], 0.0);
         [_scrollView setContentOffset:CGPointZero animated:NO];
         _hasPendingScrollOffset = NO;
         [self updateStickyHeadersAndClipping];
@@ -5755,7 +5762,8 @@ static void SGRConfigureEditPillBackdrop(UIButton *btn) {
         return;
     }
     CGFloat histH = [self historyTotalHeight];
-    UIEdgeInsets targetInset = UIEdgeInsetsMake(histH, 0.0, 36.0, 0.0);
+    CGFloat bottomInset = [self scrollBottomInset];
+    UIEdgeInsets targetInset = UIEdgeInsetsMake(histH, 0.0, bottomInset, 0.0);
     if (!UIEdgeInsetsEqualToEdgeInsets(_scrollView.contentInset, targetInset)) {
         _scrollView.contentInset = targetInset;
     }
@@ -5765,7 +5773,7 @@ static void SGRConfigureEditPillBackdrop(UIButton *btn) {
     }
     CGFloat minY = -histH;
     CGFloat maxY = (_scrollView.contentSize.height > 0.0 && _scrollView.bounds.size.height > 0.0)
-        ? MAX(0.0, _scrollView.contentSize.height - _scrollView.bounds.size.height + 36.0)
+        ? MAX(0.0, _scrollView.contentSize.height - _scrollView.bounds.size.height + bottomInset)
         : MAX(0.0, targetY);
     CGFloat clampedY = MAX(minY, MIN(maxY, targetY));
     if (fabs(_scrollView.contentOffset.y - clampedY) > 1e-6) {
@@ -5899,7 +5907,7 @@ static void SGRConfigureEditPillBackdrop(UIButton *btn) {
     _shouldPlayHapticFeedback = NO;
     _didSetInitialOffset = YES;
     [self syncFromSessionAnimatedReorder:NO forceRebuild:YES];
-    _scrollView.contentInset = UIEdgeInsetsMake([self historyTotalHeight], 0.0, 36.0, 0.0);
+    _scrollView.contentInset = UIEdgeInsetsMake([self historyTotalHeight], 0.0, [self scrollBottomInset], 0.0);
     _scrollView.contentOffset = CGPointZero;
     [self updateStickyHeadersAndClipping];
 }
@@ -6251,7 +6259,12 @@ static UIImage *SGRNowPlayingDislikeImageFromControl(UIView *banBtn) {
         row.isEditMode = (!isHistory && _isEditMode);
         row.isSelectedForEdit = (!isHistory && [_selectedItemKeys containsObject:it.key]);
         [row configureWithItem:it isHistory:isHistory rowIndex:(NSInteger)i];
-        if (!existed || !animateKept) {
+        if (!existed && animateKept) {
+            row.frame = targetFrame;
+            row.alpha = 0.0;
+            row.transform = CGAffineTransformMakeScale(0.95, 0.95);
+        } else if (!existed || !animateKept) {
+            if (!CGAffineTransformIsIdentity(row.transform)) row.transform = CGAffineTransformIdentity;
             row.frame = targetFrame;
             row.alpha = 1.0;
         }
@@ -6308,6 +6321,9 @@ static UIImage *SGRNowPlayingDislikeImageFromControl(UIView *banBtn) {
             [row setNeedsLayout];
         }
         if (skipDragging && row == _draggingRow) continue;
+        if (targetAlpha > 0.5 && !CGAffineTransformIsIdentity(row.transform)) {
+            row.transform = CGAffineTransformIdentity;
+        }
         CGRect f = CGRectMake(0.0, [self continueRowOriginYAtIndex:i splitIndex:splitIdx], w, kQueueRowPitch);
         if (!CGRectEqualToRect(row.frame, f)) row.frame = f;
         if (targetAlpha >= 0.0) row.alpha = targetAlpha;
@@ -6360,6 +6376,7 @@ static UIImage *SGRNowPlayingDislikeImageFromControl(UIView *banBtn) {
             row.delegate = self;
             if (hideInserted) {
                 row.alpha = 0.0;
+                row.transform = CGAffineTransformMakeScale(0.95, 0.95);
             }
             anyInserted = YES;
             [_queueRowsContainerView addSubview:row];
@@ -6415,6 +6432,23 @@ static UIImage *SGRNowPlayingDislikeImageFromControl(UIView *banBtn) {
 
     NSUInteger splitIdx = [self currentAutoplaySplitIndex];
     if (shouldAnimate) {
+        BOOL hasUQ = (_userQueueItems.count > 0);
+        BOOL uqAppearing = (hasUQ && _userQueueHeaderView.hidden);
+        if (uqAppearing) {
+            _emptyQueuePromptLabel.hidden = YES;
+            _userQueueHeaderView.hidden = NO;
+            _userQueueHeaderView.alpha = 0.0;
+            _userQueueRowsClipView.hidden = NO;
+            _userQueueRowsClipView.alpha = 0.0;
+            CGFloat addRowY = _userQueueRowViews.count * kQueueRowPitch;
+            CGFloat margin = [self sideMargin];
+            _addSongsRowControl.frame = CGRectMake(0.0, addRowY, w, kAddSongsRowHeight);
+            _addSongsPlusBox.frame = CGRectMake(margin, 0.0, 48.0, 48.0);
+            _addSongsPlusIcon.frame = _addSongsPlusBox.frame;
+            CGFloat addTextLeft = margin + 48.0 + 12.0;
+            _addSongsLabel.frame = CGRectMake(addTextLeft, 13.0, w - addTextLeft - margin, 22.0);
+            [self layoutSectionHeadersForWidth:w sideMargin:margin hasUserQueue:YES hasContinue:(_futureItems.count > 0) separateSections:SGRPlayerQueueSeparateSections() queueEmpty:NO];
+        }
         BOOL showSubheader = (splitIdx != NSNotFound && splitIdx < _futureItems.count);
         if (showSubheader && _autoplaySubheaderView.hidden) {
             [self layoutAutoplaySubheaderForWidth:w splitIndex:splitIdx];
@@ -6438,8 +6472,13 @@ static UIImage *SGRNowPlayingDislikeImageFromControl(UIView *banBtn) {
         [UIView animateWithDuration:duration delay:0 usingSpringWithDamping:damping initialSpringVelocity:0.0 options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction animations:^{
             __strong typeof(weakSelf) s = weakSelf;
             if (!s) return;
+            if (uqAppearing) {
+                s->_userQueueHeaderView.alpha = 1.0;
+                s->_userQueueRowsClipView.alpha = 1.0;
+            }
             for (NSUInteger i = 0; i < s->_userQueueRowViews.count; i++) {
                 SGRQueueRowView *r = s->_userQueueRowViews[i];
+                if (!CGAffineTransformIsIdentity(r.transform)) r.transform = CGAffineTransformIdentity;
                 r.frame = CGRectMake(0.0, i * kQueueRowPitch, w, kQueueRowPitch);
                 r.alpha = 1.0;
             }
@@ -6470,9 +6509,11 @@ static UIImage *SGRNowPlayingDislikeImageFromControl(UIView *banBtn) {
             [oldRow removeFromSuperview];
         }
         for (SGRQueueRowView *r in _userQueueRowViews) {
+            if (!CGAffineTransformIsIdentity(r.transform)) r.transform = CGAffineTransformIdentity;
             r.alpha = 1.0;
         }
         for (SGRQueueRowView *r in _queueRowViews) {
+            if (!CGAffineTransformIsIdentity(r.transform)) r.transform = CGAffineTransformIdentity;
             r.alpha = 1.0;
         }
         [self layoutAutoplaySubheaderForWidth:w splitIndex:splitIdx];
@@ -6640,9 +6681,14 @@ static NSArray *SGRTopFadeColors(BOOL isOff) {
     return [self historyHeaderPinOffset] + kHistoryHeaderHeight + _historyItems.count * kHistoryRowPitch + kHistoryBottomGap;
 }
 
+- (CGFloat)scrollBottomInset {
+    CGFloat viewportH = _viewportClipView.bounds.size.height;
+    return (viewportH > 1.0 && _scrollView.contentSize.height > viewportH + 0.5) ? 36.0 : 0.0;
+}
+
 - (void)applyHistoryInsetPreservingOffset {
     CGFloat histH = [self historyTotalHeight];
-    UIEdgeInsets targetInset = UIEdgeInsetsMake(histH, 0.0, 36.0, 0.0);
+    UIEdgeInsets targetInset = UIEdgeInsetsMake(histH, 0.0, [self scrollBottomInset], 0.0);
     if (UIEdgeInsetsEqualToEdgeInsets(_scrollView.contentInset, targetInset)) return;
     // Never mutate UIScrollView.contentInset mid-drag or mid-deceleration, which shifts UIKit's pan anchor under the finger.
     if (_scrollView.isTracking || _scrollView.isDragging || _scrollView.isDecelerating) return;
@@ -6938,9 +6984,9 @@ static NSArray *SGRTopFadeColors(BOOL isOff) {
     } else {
         totalBottom = [self continueRowsStartDocY] + kQueueRowPitch + 24.0;
     }
-    CGFloat minScrollContentH = MAX(viewportH + 92.0, totalBottom);
-    if (!CGSizeEqualToSize(_scrollView.contentSize, CGSizeMake(w, minScrollContentH))) {
-        _scrollView.contentSize = CGSizeMake(w, minScrollContentH);
+    CGFloat contentH = (totalBottom > viewportH + 0.5) ? totalBottom : viewportH;
+    if (!CGSizeEqualToSize(_scrollView.contentSize, CGSizeMake(w, contentH))) {
+        _scrollView.contentSize = CGSizeMake(w, contentH);
     }
     if (hadPending || !_didSetInitialOffset) {
         _didSetInitialOffset = YES;
@@ -6948,9 +6994,9 @@ static NSArray *SGRTopFadeColors(BOOL isOff) {
         [self setCurrentScrollOffset:targetScrollOffset];
     } else {
         [self applyHistoryInsetPreservingOffset];
-        if (!_activeAutoplayToggleAnimation && !_scrollView.isTracking && !_scrollView.isDragging && !_scrollView.isDecelerating && _scrollView.layer.animationKeys.count == 0) {
+        if (!_activeAutoplayToggleAnimation && !_draggingRow && !_isSettlingDrag && !_scrollView.isTracking && !_scrollView.isDragging && !_scrollView.isDecelerating && _scrollView.layer.animationKeys.count == 0) {
             CGFloat minY = -[self historyTotalHeight];
-            CGFloat maxY = MAX(0.0, _scrollView.contentSize.height - _scrollView.bounds.size.height + 36.0);
+            CGFloat maxY = MAX(0.0, _scrollView.contentSize.height - _scrollView.bounds.size.height + [self scrollBottomInset]);
             CGFloat curY = _scrollView.contentOffset.y;
             if (curY < minY - 0.5 || curY > maxY + 0.5) {
                 _scrollView.contentOffset = CGPointMake(0.0, MAX(minY, MIN(maxY, curY)));
@@ -6959,7 +7005,13 @@ static NSArray *SGRTopFadeColors(BOOL isOff) {
     }
 
     [self layoutEditToolbar];
-    [self updateStickyHeadersAndClipping];
+    if (_draggingRow || _isSettlingDrag) {
+        [UIView performWithoutAnimation:^{
+            [self updateStickyHeadersAndClipping];
+        }];
+    } else {
+        [self updateStickyHeadersAndClipping];
+    }
 }
 
 - (void)layoutRowViews:(NSArray<SGRQueueRowView *> *)rows pitch:(CGFloat)pitch width:(CGFloat)w skipDragging:(BOOL)skipDragging {
@@ -7688,8 +7740,9 @@ static NSArray *SGRTopFadeColors(BOOL isOff) {
     } else if (hasUserQueue && scrollY > 0.5) {
         CGFloat viewportH = MAX(100.0, _scrollView.bounds.size.height);
         CGFloat uqBottom = [self userQueueRowsStartDocY] + _userQueueRowViews.count * kQueueRowPitch + kAddSongsRowHeight + 24.0;
-        CGFloat newContentH = MAX(viewportH + 92.0, uqBottom);
-        CGFloat newMaxY = MAX(0.0, newContentH - viewportH + 36.0);
+        CGFloat newContentH = (uqBottom > viewportH + 0.5) ? uqBottom : viewportH;
+        CGFloat newBottomInset = (newContentH > viewportH + 0.5) ? 36.0 : 0.0;
+        CGFloat newMaxY = MAX(0.0, newContentH - viewportH + newBottomInset);
         if (scrollY > newMaxY) {
             targetScrollY = newMaxY;
             adjustScroll = YES;
@@ -7749,8 +7802,9 @@ static NSArray *SGRTopFadeColors(BOOL isOff) {
     CGFloat scrollY = _scrollView.contentOffset.y;
     CGFloat viewportH = MAX(100.0, _scrollView.bounds.size.height);
     CGFloat newBottom = [self continueRowsStartDocY] + [self continueRowsTotalHeightForCount:MAX((NSUInteger)1, _queueRowViews.count) splitIndex:newSplit] + 24.0;
-    CGFloat newContentH = MAX(viewportH + 92.0, newBottom);
-    CGFloat newMaxY = MAX(0.0, newContentH - viewportH + 36.0);
+    CGFloat newContentH = (newBottom > viewportH + 0.5) ? newBottom : viewportH;
+    CGFloat newBottomInset = (newContentH > viewportH + 0.5) ? 36.0 : 0.0;
+    CGFloat newMaxY = MAX(0.0, newContentH - viewportH + newBottomInset);
     BOOL adjustScroll = (scrollY > newMaxY);
     CGFloat targetScrollY = adjustScroll ? newMaxY : scrollY;
 
@@ -8824,6 +8878,13 @@ static void SGROpenURIAndMinimizePlayer(NSString *uri) {
             _dragItemsList = itemsList;
             _draggedItemKey = (foundIdx < itemsList.count) ? [itemsList[foundIdx].key copy] : nil;
             _scrollView.panGestureRecognizer.enabled = NO;
+            if (_scrollView.contentOffset.y < 0.0) {
+                [UIView performWithoutAnimation:^{
+                    [_scrollView setContentOffset:CGPointMake(0.0, 0.0) animated:NO];
+                    [self updateStickyHeadersAndClipping];
+                }];
+                locInContainer = [pan locationInView:containerView];
+            }
             _dragCurrentIndex = (NSInteger)foundIdx;
             _dragGrabOffsetY = locInContainer.y - row.center.y;
             if (self.window) {
@@ -9079,7 +9140,10 @@ static void SGROpenURIAndMinimizePlayer(NSString *uri) {
 
 - (void)enqueueMenuItem:(SGRQueueItem *)item resolvedTrack:(SPTPlayerTrack *)resolvedTrack playNext:(BOOL)playNext {
     if (item.isDJCard) return;
+    BOOL prevAnimate = _animateNextBatchMoveSync;
+    _animateNextBatchMoveSync = YES;
     [[SGRQueueSession shared] optimisticallyInsertUserQueuedItem:item playNext:playNext];
+    _animateNextBatchMoveSync = prevAnimate;
     if (item.isDJManaged && item.playerTrack && SGDJQueueQueueTrack(item.playerTrack, playNext)) {
         return;
     }

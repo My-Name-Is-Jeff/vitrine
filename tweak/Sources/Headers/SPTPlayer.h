@@ -62,7 +62,6 @@
 // The tracks to come and the ones played, nearest first; SPTPlayerTrack each, read with a type check.
 @property (nonatomic, readonly) NSArray *future;
 @property (nonatomic, readonly) NSArray *reverse;
-@property (nonatomic, readonly) NSDictionary<NSString *, NSString *> *contextMetadata;
 @property (nonatomic, readonly) NSDictionary<NSString *, NSString *> *pageMetadata;
 @property (nonatomic, readonly) id queueRevision;
 @end
