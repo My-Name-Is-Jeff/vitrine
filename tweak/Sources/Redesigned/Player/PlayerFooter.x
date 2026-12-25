@@ -267,13 +267,19 @@ void SGRPlayerTriggerConnect(void) {
 
 static char kQueueWasOpenKey;
 
+static BOOL sg_queueLineWasOpen;
+
 void SGRPlayerQueueChanged(void) {
     SGRPlayerMotionLyricsChanged();
     SGRPlayerVisualiserUpdate();
     SGRPlayerSkinUpdate();
+    BOOL open = SGRPlayerQueueOpen();
+    if (open != sg_queueLineWasOpen) {
+        sg_queueLineWasOpen = open;
+        SGRPlayerLyricLineUpdate();
+    }
     SGRGlyphButton *glyph = sg_queueGlyph;
     if (!glyph) return;
-    BOOL open = SGRPlayerQueueOpen();
     NSNumber *wasOpen = objc_getAssociatedObject(glyph, &kQueueWasOpenKey);
     if (wasOpen && wasOpen.boolValue == open) return;
     objc_setAssociatedObject(glyph, &kQueueWasOpenKey, @(open), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
