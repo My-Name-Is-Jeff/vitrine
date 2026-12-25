@@ -225,7 +225,8 @@ static SGSingLoad *startLoad(NSArray<NSURL *> *urls, BOOL neural, double deadlin
                       SGSingThermalName(), load.abandoned ? @"; it was abandoned before, so it is let go" : @"");
                 ended(load);
                 if (!load.abandoned) done(models.count == urls.count ? models : nil, error);
-                startWaitingCPU();
+                // A turn later, when this block has let go of the copy it holds, which counts against the room.
+                dispatch_async(dispatch_get_main_queue(), ^{ startWaitingCPU(); });
             });
         });
         still(load, 0);
