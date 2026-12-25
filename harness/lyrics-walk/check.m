@@ -679,6 +679,19 @@ int main(int argc, char **argv) {
         CHECK(left.karaokeLines.count == 2 && !left.karaokeLines[0].translation && [left.karaokeLines[1].translation isEqualToString:@"mine"] && !sg_asked.count);
         sg_answers[@"musixmatch"] = lines(YES);
 
+        // KuGou's saved with its credits: without them as the file is read, with no request.
+        SGLyricsResult *credited = [SGLyricsResult new];
+        credited.provider = @"KuGou";
+        credited.synced = credited.wordTimed = YES;
+        credited.karaokeLines = SGKaraokeEstimatedLines(@[@0, @1000, @5000], @[@"词：某人", @"made up one", @"made up two"]);
+        sg_answers[@"musixmatch"] = ^{ return credited; };
+        fetch(@"ca");
+        walkOthers(NO);
+        [sg_asked removeAllObjects];
+        left = fetch(@"ca");
+        CHECK(left.karaokeLines.count == 2 && left.karaokeLines[0].start == 1000 && !sg_asked.count);
+        sg_answers[@"musixmatch"] = lines(YES);
+
         // Lyrics saved in another translation language are asked for again.
         [NSUserDefaults.standardUserDefaults setVolatileDomain:@{SGKeyLyricsProviders: @[@"musixmatch", @"lrclib"], SGKeyLyricsTranslationLanguage: @1} forName:NSArgumentDomain];
         SGPrefsChanged();

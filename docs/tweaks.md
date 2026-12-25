@@ -279,7 +279,10 @@ Shared:
                   wrong are let go, Spotify's go up, and the sources are asked again; the file stays until others take its place.
                   Two answers that agree outweigh Spotify's own (saved as `agreed`; Musixmatch has no say, whose words Spotify's
                   most likely are), or a third answer where Spotify has none. Each answer's words are read once, off the main
-                  queue (SGLyricsPrepareWords). A pick and the user's own files are never turned down, and a translation, a
+                  queue (SGLyricsPrepareWords). KuGou's, QQ Music's and NetEase's
+                  answers lose the lines nobody sings (LyricsCredits.m): "Title - Artist", roles ("作词：…", "Produced by: …") and a rights
+                  notice at the start, roles at the end, as an unbroken run only. Files saved before lose them as they are read.
+                  A pick and the user's own files are never turned down, and a translation, a
                   short song or anything else that cannot be told is kept. QQMusic.m takes its candidates from QQ's search suggestions, asked
                   with title and artist and then with the title alone, because QQ's full search refuses most
                   requests; it asks each candidate's length together with its lyrics. KuGou's search knows a

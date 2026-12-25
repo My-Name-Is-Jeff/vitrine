@@ -196,6 +196,12 @@ BOOL SGLyricsReplyFailed(NSURLResponse *response, NSError *error);
 // ends without lyrics is then not saved as having none. The two above note a refused status and a body that is no JSON. Any thread.
 void SGLyricsNoteRefusal(NSString *source);
 
+// LyricsCredits.m. The rows of a song that are sung: without the credits it opens with ("Title - Artist", "作词：…", a rights notice)
+// and the roles it ends with. Only an unbroken run at either end goes, and a line with a colon that names no known role is sung.
+NSRange SGLyricsSungRange(NSArray<NSString *> *texts, NSString *title, NSString *artist);
+// The answer without them, nil when nothing else is left. The first line keeps its time.
+SGLyricsResult *SGLyricsWithoutCredits(SGLyricsResult *result, NSString *title, NSString *artist);
+
 // SGTTML.m. Apple Music's TTML as timed lines, the voices already turned into alignments and each
 // line's translation and pronunciation added where the head has them; nil when the document holds no
 // line the page could show.

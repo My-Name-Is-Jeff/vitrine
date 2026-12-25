@@ -1093,6 +1093,12 @@ static NSString *cacheOrder(void) {
             SGFlag(SGKeyLyricsPreferWordTiming, NO) ? @"+words" : @"", SGSpicyLyricsKeySet() ? @"+spicy" : @""];
 }
 
+// Saved before the credits were left out (LyricsCredits.m), by the sources that send them.
+static SGLyricsResult *savedClean(SGLyricsResult *saved, SGLyricsQuery *query) {
+    if (!saved.karaokeLines.count || ![@[@"KuGou", @"QQ Music", @"NetEase"] containsObject:saved.provider ?: @""]) return saved;
+    return SGLyricsWithoutCredits(saved, query.title, query.artist);
+}
+
 static void runWalk(SGLyricsWalk *walk, SGLyricsResult *old, NSString *source, SGLyricsResult *saved, BOOL savedExpired, BOOL missing);
 
 // `again`: how many walks the track had before this one for being renamed, and `old` the lyrics it had under its other
@@ -1111,7 +1117,7 @@ static void startWalk(NSString *trackID, SGLyricsQuery *query, NSUInteger again,
     asked.walk = walk;
     sg_askedAs[trackID] = asked;
     SGLyricsCacheReadPick(trackID, ^(NSString *source, SGLyricsResult *saved, BOOL expired, BOOL missing) {
-        if (!walk.over) runWalk(walk, old, source, saved, expired, missing);
+        if (!walk.over) runWalk(walk, old, source, savedClean(saved, query), expired, missing);
     });
 }
 
@@ -1220,7 +1226,8 @@ static void runWalk(SGLyricsWalk *walk, SGLyricsResult *old, NSString *source, S
         });
     };
     SGLyricsCacheRead(trackID, walk.saveAs, ^(SGLyricsResult *saved, BOOL expired) {
-        SGLyricsPrepareWords(saved, ^{ read(saved, expired); });
+        SGLyricsResult *clean = savedClean(saved, query);
+        SGLyricsPrepareWords(clean, ^{ read(clean, expired); });
     });
 }
 

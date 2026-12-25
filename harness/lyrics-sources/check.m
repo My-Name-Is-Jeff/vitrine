@@ -573,6 +573,49 @@ static void checkScripts(void) {
     phoneSpeaks(kSpoken);
 }
 
+// Credits at the start and the end are no lyrics (LyricsCredits.m). The names and lines are made up.
+static void checkCredits(void) {
+    NSString *(^sung)(NSArray<NSString *> *) = ^(NSArray<NSString *> *texts) {
+        return [[texts subarrayWithRange:SGLyricsSungRange(texts, @"Paper Harbour", @"Ana Moss")] componentsJoinedByString:@"/"];
+    };
+    for (NSString *role in @[@"作词：某人", @"作詞:某人", @"作曲：某人", @"编曲：某人/某某", @"編曲：某人", @"制作人：某人", @"製作人：某人", @"混音：某人", @"录音：某人", @"錄音師：某人", @"和声：某人", @"监制：某人", @"監製：某人",
+                             @"出品：某公司", @"发行：某公司", @"發行：某公司", @"词：某人", @"詞：某人", @"曲：某人", @"词曲：某人", @"詞/曲：某人", @"작사: 아무개", @"작곡：아무개", @"Lyrics by：Ana Moss", @"Composed by: Ana Moss", @"Written by：Ana Moss",
+                             @"Produced by: Ana Moss", @"Arranged by：Ana Moss", @"Lyrics: Ana Moss", @"OP：Some House", @"制作人 Producer：Ana Moss", @"和声编写 Backing Vocals Arrangement：Ana Moss",
+                             @"杜比全景声混音工程师 Dolby Atmos Mixing Engineer：Ana Moss", @"录音室 Recording Studio：Some Room (Some Town)", @"音乐总监：某人", @"制作协力 PRODUCTION ASSISTANCE：某人", @"配唱制作 VOCAL PRODUCTION：某人",
+                             @"编曲 MUSIC ARRANGEMENT：某人", @"吉他 GUITAR：某人", @"弦乐 STRINGS：某人", @"和声编写 BACKGROUND VOCAL ARRANGEMENT：某人", @"和声 BACKGROUND VOCALS：某人", @"录音师 RECORDING ENGINEER：某人", @"混音室 MIXING STUDIO：某室",
+                             @"混音师 MIXING ENGINEER：某人", @"后期母带处理制作人 MASTERING PRODUCER：某人", @"后期母带处理录音室 MASTERING STUDIO：某室", @"后期母带处理录音师 MASTERING ENGINEER：某人"]) {
+        NSString *left = sung(@[role, @"red boat", @"blue door", role]);
+        if (![left isEqualToString:@"red boat/blue door"]) printf("credit kept: %s\n", role.UTF8String);
+        CHECK([left isEqualToString:@"red boat/blue door"]);
+    }
+    for (NSString *notice in @[@"未经著作权人许可，不得翻唱、翻录或使用", @"未經授權，不得使用", @"TME享有本翻译作品的著作权", @"以下歌词翻译由某某提供"]) CHECK([sung(@[notice, @"red boat"]) isEqualToString:@"red boat"]);
+    CHECK([sung(@[@"Paper Harbour - Ana Moss (Someone)", @"", @"词：某人", @"red boat"]) isEqualToString:@"red boat"]);
+    CHECK([sung(@[@"Ana Moss - Paper Harbour (Live)", @"red boat"]) isEqualToString:@"red boat"]);
+    CHECK([sung(@[@"Paper Harbour", @"词：某人", @"red boat"]) isEqualToString:@"red boat"]);
+    CHECK([sung(@[@"Paper Harbour - 某人", @"词：某人", @"red boat"]) isEqualToString:@"red boat"]);
+    // Sung: the title with nothing after it to say it is a credit, another song's name, a voice's name, a role further in, and
+    // words like those of a notice.
+    for (NSArray<NSString *> *all in @[@[@"red boat", @"blue door"], @[@"Paper Harbour", @"red boat"], @[@"Paper Harbour - oh the harbour", @"red boat"], @[@"Red Boat - Blue Door", @"red boat"],
+                                       @[@"Me: red boat", @"Both: blue door"], @[@"女：红船", @"合：蓝门"], @[@"人：红船", @"蓝门"], @[@"red boat", @"词：某人", @"blue door"], @[@"未经你许可", @"red boat"], @[@"She said: stay", @"red boat"],
+                                       @[@"red boat", @"Me: blue door"], @[@"red boat", @""]]) {
+        CHECK([sung(all) isEqualToString:[all componentsJoinedByString:@"/"]]);
+    }
+    CHECK(!sung(@[@"Paper Harbour - Ana Moss", @"词：某人", @"曲：某人"]).length);
+    // The answer: its line keeps its time, its translation and its pronunciation, and Spotify's rows go with the lines.
+    NSArray<SGKaraokeLine *> *(^lines)(void) = ^{ return SGKaraokeEstimatedLines(@[@0, @1000, @9000, @12000, @14000], @[@"Paper Harbour - Ana Moss", @"词：某人", @"red boat", @"blue door", @"OP：Some House"]); };
+    SGLyricsResult *result = [SGLyricsResult new];
+    result.karaokeLines = lines();
+    result.starts = @[@0];
+    result.karaokeLines[2].translation = @"rotes Boot";
+    result.karaokeLines[2].pronunciation = result.karaokeLines[3];
+    result = SGLyricsWithoutCredits(result, @"Paper Harbour", @"Ana Moss");
+    SGKaraokeLine *first = result.karaokeLines.firstObject;
+    CHECK(result.karaokeLines.count == 2 && first.start == 9000 && [first.translation isEqualToString:@"rotes Boot"] && first.pronunciation && result.starts.firstObject.integerValue == 9000);
+    CHECK([result.texts.firstObject isEqualToString:@"red boat"] && ![result.texts containsObject:@"OP：Some House"]);
+    result.karaokeLines = [lines() subarrayWithRange:NSMakeRange(0, 2)];
+    CHECK(!SGLyricsWithoutCredits(result, @"Paper Harbour", @"Ana Moss"));
+}
+
 // A local file's lyrics are asked for by its names, and the log, which Share diagnostics hands on, has none of them. A
 // song of Spotify's is named there as before.
 static void checkLoggedNames(void) {
@@ -608,6 +651,7 @@ int main(int argc, char **argv) {
         checkUntimed();
         checkBackingOnly();
         checkScripts();
+    checkCredits();
         checkChoruses();
         // Thai, Lao, Khmer and Burmese, long lines with no space, and Thai among Latin and brackets.
         checkSplit(@"ฉันรักเธอมากกว่าสิ่งใดในโลกนี้และจะอยู่เคียงข้างเธอตลอดไป", YES);
