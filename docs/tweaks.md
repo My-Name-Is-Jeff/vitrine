@@ -195,7 +195,7 @@ Shared:
                   (harness/jam-invites)
     ArtistBlock/  blocked songs and tracks by blocked artists skipped as they start (ArtistSkip.x), at most 10 in a row, then
                   one plays; Block This Song in a song's menu (SongBlockMenu.x; the song is read off the menu's own rows,
-                  SheetSong.swift), kept by URI and by ISRC (SGSpotifyISRC in Haptics/SystemMusicHaptics.x), so the
+                  SheetSong.swift), kept by URI and by ISRC (SGSpotifyISRC in Haptics/SpotifyISRC.m), so the
                   recording is blocked on every album; the lists and the Blocked artists & songs page under Player (harness/artist-block)
     Flags/        Spotify's remote-config flags: the provider hook, the generated table, the All flags page and the Labs page;
                   the provider pins 9.1.88's ios-reprise-liquid-glass-override.mode to default in both looks (after an All flags
@@ -246,7 +246,7 @@ Shared:
     LyricsSources/ the sources lyrics come from, asked in the order the Lyrics page puts them in and merged into the
                   best answer (LyricsSources.m, the list to drag built by SGSourcesPageMake in Settings/SGSourcesPage.m): Apple Music's TTML from
                   BiniLyrics.m (now lrc.red: first the TTML filed under Spotify's ISRC for the track, from
-                  SGSpotifyISRC in Haptics/SystemMusicHaptics.x, else its search by name), Unison.m and
+                  SGSpotifyISRC in Haptics/SpotifyISRC.m, else its search by name), Unison.m and
                   AMLL.m (the AMLL TTML DB's API, api.amll.dev, by Spotify's track id alone; a
                   small CC0 collection timed by the word, after BiniLyrics, which files most of the same songs; a miss is
                   kept for an hour, and lines running more than 4 s past the track are refused), all read by SGTTML.m,
@@ -305,7 +305,11 @@ Shared:
                   it and, when that finds nothing, with the simplified one (the title as it is goes first, because
                   the simplified form of a Japanese title is not that song's title). NetEase.m sends its requests
                   without cookies: a search sent with the cookie NetEase sets comes back with
-                  the wrong songs. PetitLyrics.m, a Japanese catalog, line timed: its search (a form POST,
+                  the wrong songs. Some of its yrc lacks the space between two words, which the lrc of the same reply has: a word is
+                  parted where the lrc's line with the same letters has a space and one of its timed pieces ends (SGKaraokeSpacedLines).
+                  Lines saved before have no lrc and no pieces. They get the spaces of the page's text and of Spotify's words once those
+                  are in, a word's time shared by its letters, and are saved so, with no source asked (mendSpaces in LyricsSources.m).
+                  PetitLyrics.m, a Japanese catalog, line timed: its search (a form POST,
                   SGLyricsPostFormThen) maps a romanized artist to the Japanese name itself, so it is asked with title and
                   artist first and with the title alone only when nothing it found fits (an artist it spells another
                   way); of the songs that fit the same title, artist and 8 s length rules, the official copy is taken,
@@ -336,7 +340,9 @@ Shared:
                   source won, Spotify's own included: matched by the line's folded text, as copies kept in place of the
                   lines (KaraokeSource.x), which the view picks up. They are saved in Lyrics/Translations for the last language asked
                   for (500 songs, asked for again after a month, or a week when Musixmatch had none), so a song played again has them
-                  with no request; a refusal is not saved. The walk asks one source at a time and stops at the first timed answer. A source
+                  with no request; a refusal is not saved. When Musixmatch says that it is asked too often (hint "captcha", 402 or 429)
+                  its token is kept and nothing is asked of it for 5 minutes, twice as long each time in a row up to an hour; the songs
+                  asked for meanwhile count as lost, not as having no lyrics. The walk asks one source at a time and stops at the first timed answer. A source
                   still out after 2 s no longer holds the next one, which is asked beside it. The order stays the
                   priority: the answers are merged in the order asked, and one from below waits 0.5 s for a source above it
                   that is still out, or until 4 s after the walk began when that is the source picked for the track. After 20 s the walk ends with the best it has. A source still out counts as a failed
@@ -352,7 +358,9 @@ Shared:
                   file above every source as finely timed ends it too (#111), and the user's own file for the track
                   (LocalFiles/ below) ends it whatever its timing. The redesigned
                   player's ⋯ has Lyrics Source (LyricsPick.m): every source asked at once for the song playing, a pick
-                  shown at once and kept for the song, and Automatic putting back what the order chose. A pick is on disk with
+                  shown at once and kept for the song, and Automatic putting back what the order chose. A
+                  source that could not say (lost, refused, or on a pause) is listed with the reason, cannot be chosen, and is asked
+                  again as the list next opens; one without the song has no row. A pick is on disk with
                   its lyrics in Lyrics/Picked (the 500 songs used last), so it shows at once after a relaunch and offline, and is
                   asked for again as saved lyrics are. With its source off the song has the order's lyrics, and the pick is back when
                   the source is. When the source answers that it has no lyrics for the song, the order's show, it is asked once more
@@ -384,6 +392,8 @@ Shared:
                   the other beside it (askSource()), and the two make one answer at that place, credited to both. SGLyricsJoinedLines
                   (LyricsWordMatch.m) keeps NetEase's lines and times and lays the two texts side by side; a run of up to three words
                   that differ, as many in both and inside one line, takes Musixmatch's when the words around it are the same.
+                  A strong word of NetEase's, or one made up from it, stays when Musixmatch has a tame one there (a clean version's, or
+                  misheard), unless Spotify marks the track as not explicit.
                   A run with a starred word is left to the filling below. Chinese and Japanese go by the letter. No join without word timing
                   at NetEase, with either turned down as another song's words, or with less than half of the shorter text in common; then
                   the walk's answer is what it was. The first one's answer waits the usual 0.5 s for the other, and joined lines that come
@@ -730,6 +740,8 @@ Shared:
                   What is left out moves the position with no report, so SpeedPitch.x's own clock runs at 1x too while it
                   is on, reports go to the mod's observers again (SGReportPlayerStateAgain) and the lock screen is sent its
                   elapsed time once it is 2 s behind. Tested on the Mac against harness/trim-silence/.
+                  Spotify's progress bar, in the now playing bar and the player, is drawn again only once the song has moved it a
+                  pixel, or a second, in place of 20 times a second (ProgressBarSteps.x).
                   Rewind after a pause (EpisodeStep.m, spotifyglass.episodeStep, on until switched off; its row is under Trim
                   silence): an episode (audiobook chapters too) starts 5 s earlier after 5 minutes, 10 s after an hour and
                   15 s after six. The last episode that stopped, its second and the time are stored
@@ -1210,7 +1222,8 @@ Redesigned:
                   each end. These are defaults: Compact mini player (not at the accessibility text sizes, where Spotify's card grows),
                   Artwork shape, Next button and Like button say otherwise, and Reset all settings, an iPad and an open Duo have the 56 pt card with Spotify's buttons and cover. The card's text is the Music
                   app's, the title over the artists with no device line, drawn inside Spotify's own text on each swipe page
-                  so it slides and fades with it; Spotify lays a page out as "title • artists" over the device line or as
+                  so it slides and fades with it. A line too long for the card scrolls round only while the song plays, and the two rest at the same
+                  time, since a line that moves keeps the screen drawing (harness/tabbar/, marquee). Spotify lays a page out as "title • artists" over the device line or as
                   title over artists, and both are read. Above the bar the card is as wide as the glass bar's row under it
                   (SGRTabBarGlassRow, 21 pt in from each side where Spotify keeps 8; below iOS 26 no wider than that row or 360 pt, SGRTabPinnedCardWidth), as the Music app's mini player is. On an open iPhone Duo
                   it is wider and in the middle, and half open it stays on the half where Spotify puts it, as wide as that leaves. In the minimized row
@@ -1437,7 +1450,8 @@ Redesigned:
                   continuous corners on the covers, and, under the Home look switch (the Home page's first row; off, none of
                   its hooks install and Home is as before it): at the trailing edge a glass pill of the filter (a menu that
                   drives Spotify's own chips, with the device picker and the top shelf's Show all) and the avatar, on a Friday
-                  a thin ring of pinks and purples turning round that pill (at 30 frames a second, still under Reduce Motion,
+                  a thin ring of pinks and purples round that pill (one turn of 3 s as Home first shows in a launch or after half an
+                  hour out of the app, then at rest; no turn under Reduce Motion or in Low Power Mode;
                   going and coming back with the pill as the title row scrolls), Top picks
                   (the first shelf, or the one Cards from names, found in Spotify's feed model before its cells are
                   built, moved above the shortcuts and drawn as large cards in their covers' colors with no heading
