@@ -24,6 +24,7 @@
 #import "Shared/Player/EpisodeStep.h"
 #import "Shared/Player/PlayerEvents.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Player/PlayerVoice.h"
 #import "Shared/Player/SGAlbumPlaces.h"
 #import "Shared/Player/SleepTimer.h"
 #import "Shared/Player/SpeedPitch.h"
@@ -2234,13 +2235,25 @@ static SGDJNow *nowOf(SPTPlayerState *state) {
     SGDJRecord(set, facts, names, done);
 }
 - (SGDJClip *)lead:(SGDJLead)lead { return SGDJTakeLead(lead); }
+// The player shows the DJ in the song's place until the song is heard.
+static void showVoice(void) {
+    BOOL speaks = sShow.speaks;
+    if (speaks == SGPlayerVoice()) return;
+    SGPlayerSetVoice(speaks);
+    SGRetellPlayerState();
+}
 - (void)say:(SGDJClip *)clip alone:(BOOL)alone {
     SGPlayerSpeak(clip.samples, clip.rate, alone);
     [_looks invalidate];
     _looks = nil;
+    // One word can follow another at once: the player is told of what is said in the end.
+    dispatch_async(dispatch_get_main_queue(), ^{ showVoice(); });
     if (!clip) return;
     // timer: exact (the listener hears the time between the last word and the song; it ends with the introduction)
-    _looks = [NSTimer timerWithTimeInterval:0.1 repeats:YES block:^(NSTimer *timer) { [sShow position:nowOf(SGPlayerState())]; }];
+    _looks = [NSTimer timerWithTimeInterval:0.1 repeats:YES block:^(NSTimer *timer) {
+        [sShow position:nowOf(SGPlayerState())];
+        showVoice();
+    }];
     [NSRunLoop.mainRunLoop addTimer:_looks forMode:NSRunLoopCommonModes];
 }
 - (void)seek:(double)to { [(id<SPTPlayer>)SGPlayer() seekTo:to]; }

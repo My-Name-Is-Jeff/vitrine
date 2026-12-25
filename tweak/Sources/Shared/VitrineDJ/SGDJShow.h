@@ -142,5 +142,6 @@ typedef NS_ENUM(NSInteger, SGDJTalks) {
 // Where the song is, ten times a second while something is said.
 - (void)position:(SGDJNow *)now;
 @property (nonatomic, readonly) BOOL talks;
+@property (nonatomic, readonly) BOOL speaks;      // words, with the song silent under them: until it is heard, the player shows the DJ in its place
 - (double)heard:(double)position;                 // of the song that plays, which can have started near its singing
 @end

@@ -43,6 +43,7 @@
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "Shared/LocalFiles/LocalFiles.h"
+#import "Shared/Player/PlayerVoice.h"
 #import "Redesigned/Theme/PlayerSkin.h"
 #import "Player.h"
 
@@ -1130,6 +1131,7 @@ static void headerUnitLaidOut(UIViewController *unit) {
 
 @implementation SGRPlayerLyricsWatcher {
     NSString *_track;
+    BOOL _voice;       // the DJ spoke in its place
     BOOL _graceOver;   // the track playing has had its kLyricsGrace
 }
 
@@ -1177,9 +1179,10 @@ static void headerUnitLaidOut(UIViewController *unit) {
         restartRest();
     }
     NSString *track = SGURIString(state.track.URI);
-    if (!track || [track isEqualToString:_track]) return;
+    if (!track || ([track isEqualToString:_track] && SGPlayerVoice() == _voice)) return;
     _track = track;
-    if ([track hasPrefix:@"spotify:media:"]) {
+    _voice = SGPlayerVoice();
+    if (_voice || [track hasPrefix:@"spotify:media:"]) {
         // A DJ narration has no lyrics. Its visualization uses the same
         // collection view the lyrics overlay hid for the previous song.
         _graceOver = YES;

@@ -398,12 +398,16 @@ static NSString *sKeptSong;                      // that ended a search
 
 // The seconds go by, and what is heard is written down.
 static NSMutableArray<NSArray *> *sParts;       // @[what, from, its place in the song]
+static NSMutableArray<NSNumber *> *sScreen;     // when the player began to show the DJ in the song's place, and when it ended, in turn
+static double sBehind;                          // the longest that it did with the song heard, in all sessions
 static void live(double seconds) {
     for (double end = sNow + seconds; sNow < end - 0.001;) {
         step();
         if (sLoading != (sPlays && !sPaused && sNow < sLoads)) { sReported = sNow; [sShow reports:nowPlaying()]; }
         NSString *what = sOut < -0.01f ? @"voice" : sOut > kSong * 0.99f ? sSong : sOut == 0 ? @"silence" : sParts.lastObject[0] ?: @"silence";
         if (![what isEqualToString:sParts.lastObject[0]]) [sParts addObject:@[what, @(sNow), @(sPosition)]];
+        if (sShow.speaks != sScreen.count % 2) [sScreen addObject:@(sNow)];
+        if (sShow.speaks && sHere && sOut > kSong * 0.99f) sBehind = MAX(sBehind, sNow - MAX(sScreen.lastObject.doubleValue, [sParts.lastObject[1] doubleValue]));
         for (NSArray *due in [sLater copy]) if ([due[0] doubleValue] <= sNow) { [sLater removeObjectIdenticalTo:due]; ((dispatch_block_t)due[1])(); }
         // At each tenth of a second, and when the song is back at its start.
         if (sShow.talks && (sReported == sNow || fmod(sNow + 0.001, 0.1) < 0.02)) [sShow position:nowPlaying()];
@@ -458,7 +462,7 @@ static void skips(int songs, double each) { while (songs--) { skip(); live(each)
 // Nothing of the DJ's yet: an album plays.
 static void fresh(void) {
     SGPlayerSpeak(nil, 0, NO);
-    sLater = [NSMutableArray array]; sLines = [NSMutableArray array]; sParts = [NSMutableArray array];
+    sLater = [NSMutableArray array]; sLines = [NSMutableArray array]; sParts = [NSMutableArray array]; sScreen = [NSMutableArray array];
     sStuck = NO; sTold = 0;
     sHere = sPlays = YES; sPaused = sLosesSeek = sFades = sNoSongs = sOneByOne = sLeads = sRequested = sPlain = NO;
     sSource = sMadeFrom = nil; sLate = nil; sLed = [NSMutableArray array];
@@ -745,6 +749,47 @@ static void checkLeads(void) {
     sContext = @"album"; sQueue = [NSMutableArray array]; plays(@"album", 0); live(16 * 60); sLed = [NSMutableArray array];
     [sShow start:NO]; live(8);
     CHECK([led() isEqualToString:@"0"], "after a quarter of an hour without the DJ it greets again");
+}
+
+// When the player shows the DJ in the song's place, in seconds after `from`: "0.0-6.3 9.0-", with no end while it still does.
+static NSString *screens(double from) {
+    NSMutableString *all = [NSMutableString string];
+    [sScreen enumerateObjectsUsingBlock:^(NSNumber *at, NSUInteger i, BOOL *stop) { [all appendFormat:i % 2 ? @"%.1f" : i ? @" %.1f-" : @"%.1f-", at.doubleValue - from]; }];
+    return all;
+}
+static BOOL screenIs(NSUInteger times) { return sScreen.count == 2 * times && !sShow.speaks; }
+
+static void checkScreen(void) {
+    printf("The DJ in the song's place:\n");
+    double from;
+    fresh(); from = sNow; [sShow start:NO]; live(10);
+    CHECK(screenIs(1) && fabs(sScreen[0].doubleValue + 0.4 - from - heardAt(@"voice", from, NULL)) < 0.1 && near(sScreen[1].doubleValue - from, heardAt(@"s1a", from, NULL)), "as the song loads for the introduction, 0.4 s before its first word, until the song is heard (%s)", screens(from).UTF8String);
+    leads(); from = sNow; [sShow start:NO]; live(12);
+    CHECK(screenIs(1) && near(sScreen[0].doubleValue, from) && near(sScreen[1].doubleValue - from, heardAt(@"s1a", from, NULL)), "without a break from the greeting on (%s)", screens(from).UTF8String);
+    leads(); from = sNow; [sShow hear]; live(5);
+    CHECK(spokenSince(from) > 1 && screenIs(0), "not for words over a song that goes on");
+    started(); skips(4, 1.5); sScreen = [NSMutableArray array]; from = sNow; skip(); live(10);
+    CHECK(spokenSince(from) > 1 && logged(@"over the song") && screenIs(0), "nor for an introduction over the first bars");
+    fresh(); sLate = @{@"s1b": @40}; [sShow start:NO]; live(10); sScreen = [NSMutableArray array]; skip(); live(5);
+    CHECK(sPosition > 30 && screenIs(0), "nor for the silence in which a song jumps to its singing");
+    sLate = nil;
+    fresh(); [sShow start:NO]; live(2); from = sNow; BOOL shown = sShow.speaks; skip(); live(1);
+    CHECK(shown && screenIs(1) && sScreen[1].doubleValue - from < MIN(0.6, heardAt(@"s1b", from, NULL) + 0.05), "a skip ends it before the other song is heard, after %.2f s", sScreen.lastObject.doubleValue - from);
+    fresh(); [sShow start:NO]; live(2); from = sNow; shown = sShow.speaks; sPaused = YES; plays(sSong, sPosition); live(3);
+    CHECK(shown && screenIs(1) && sScreen[1].doubleValue - from < 0.15, "and a pause, after %.2f s", sScreen.lastObject.doubleValue - from);
+    fresh(); [sShow start:NO]; live(2); from = sNow; shown = sShow.speaks; sContext = @"album2"; [sShow drop]; plays(@"other", 0); live(3);
+    CHECK(shown && screenIs(1) && sScreen[1].doubleValue - from < MIN(0.6, heardAt(@"other", from, NULL) + 0.05), "other music, after %.2f s", sScreen.lastObject.doubleValue - from);
+    leads(); sPicks = 8; [sShow start:NO]; live(1); from = sNow; shown = sShow.speaks; [sShow drop]; sContext = @"album2"; plays(@"other", 0); live(3);
+    CHECK(shown && screenIs(1) && sScreen[1].doubleValue - from < 0.15, "also after a greeting whose songs were not found yet (%.2f s)", sScreen.lastObject.doubleValue - from);
+    fresh(); [sShow start:NO]; live(2); shown = sShow.speaks; sSong = @""; for (int i = 0; i < 2; i++) { if (i) sContext = nil; SGDJNow *none = nowPlaying(); none.song = nil; none.plays = NO; [sShow now:none left:0]; } live(4);
+    CHECK(shown && screenIs(1), "and the end of the session");
+    fresh(); sWhy = @"DJ voice is off"; [sShow start:NO]; live(10);
+    CHECK([sSong isEqualToString:@"s1a"] && screenIs(0), "with the voice off it never comes");
+    leads(); sPlayTakes = 8; sRecords = -1; from = sNow; [sShow start:NO]; live(20);
+    CHECK(screenIs(1) && sScreen[1].doubleValue - from < heardAt(@"album", from, NULL) && heardAt(@"album", from, NULL) < 7, "what played before is back when Spotify takes 8 s to play the first song (%s)", screens(from).UTF8String);
+    fresh(); sHere = NO; from = sNow; [sShow start:NO]; live(12);
+    CHECK(screenIs(1) && sScreen[1].doubleValue - sScreen[0].doubleValue < 1.2 && sPosition > 5, "a song that another device plays is shown (%s)", screens(from).UTF8String);
+    CHECK(sBehind < 0.15, "in none of the sessions above was a song heard under it for more than %.2f s", sBehind);
 }
 
 static NSString *setsOf(NSArray<SGDJSet *> *sets) {
@@ -1048,6 +1093,7 @@ int DJTalkChecks(void) {
     checkShow();
     checkEnds();
     checkLeads();
+    checkScreen();
     checkBack();
     checkSearch();
     checkStuck();
