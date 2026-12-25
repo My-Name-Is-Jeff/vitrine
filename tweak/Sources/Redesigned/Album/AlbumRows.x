@@ -107,13 +107,49 @@ static UILabel *onlyLabel(UIView *view) {
     return count == 1 ? found : nil;
 }
 
-// The badge as it draws, rendered the moment before it goes: an unplayable row's is grayed, so it is not cached.
-static UIImage *pictureOf(UIView *badge) {
+// The badge as it draws, in a view of its own, kept on the badge with what it looked like: an unplayable row's is grayed.
+@interface SGRDrawnBadge : NSObject
+@property (nonatomic, copy) NSArray *look;
+@property (nonatomic, strong) UIImageView *view;
+@end
+
+@implementation SGRDrawnBadge
+@end
+
+// All that the picture of the badge depends on.
+static NSArray *lookOf(UIView *badge) {
+    NSMutableArray *look = [NSMutableArray arrayWithObject:@(badge.traitCollection.displayScale)];
+    SGForEachView(badge, ^(UIView *v) {
+        UILabel *label = [v isKindOfClass:UILabel.class] ? (UILabel *)v : nil;
+        // The badge's own place is not in its picture.
+        [look addObject:[NSValue valueWithCGRect:v == badge ? v.bounds : v.frame]];
+        [look addObject:@(v.hidden ? 0 : v.alpha)];
+        [look addObject:v.backgroundColor ?: NSNull.null];
+        [look addObject:(label ? label.textColor : v.tintColor) ?: NSNull.null];
+        [look addObject:label.font ?: NSNull.null];
+        [look addObject:(label ? label.text : v.layer.contents) ?: NSNull.null];
+    });
+    return look;
+}
+
+static UIImageView *drawnBadgeOf(UIView *badge) {
+    static char kDrawnKey;
+    SGRDrawnBadge *drawn = objc_getAssociatedObject(badge, &kDrawnKey);
+    NSArray *look = lookOf(badge);
+    if ([drawn.look isEqualToArray:look]) return drawn.view;
+    if (!drawn) {
+        drawn = [SGRDrawnBadge new];
+        drawn.view = [UIImageView new];
+        drawn.view.isAccessibilityElement = NO;
+        objc_setAssociatedObject(badge, &kDrawnKey, drawn, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
     UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat formatForTraitCollection:badge.traitCollection];
     UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:badge.bounds.size format:format];
-    return [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
+    drawn.view.image = [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
         [badge.layer renderInContext:context.CGContext];
     }];
+    drawn.look = look;
+    return drawn.view;
 }
 
 // Puts back what the last change took. YES when there was one.
@@ -196,9 +232,7 @@ static void liftTitle(SGRCreditChange *change, UIView *row, UILabel *title, BOOL
     change.playing.transform = change.shift;
 
     if (badge) {
-        UIImageView *drawn = [[UIImageView alloc] initWithImage:pictureOf(badge)];
-        drawn.userInteractionEnabled = NO;
-        drawn.isAccessibilityElement = NO;
+        UIImageView *drawn = drawnBadgeOf(badge);
         BOOL rtl = title.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
         BOOL textAtRight = title.textAlignment == NSTextAlignmentRight || (title.textAlignment == NSTextAlignmentNatural && rtl);
         CGFloat x = textAtRight ? width - text - kBadgeGap - size.width : text + kBadgeGap;
@@ -501,7 +535,7 @@ static void applyRow(UIView *cell, UIView *page) {
         if (![label.textColor isEqual:SGRPageSecondary()]) label.textColor = SGRPageSecondary();
     });
 
-    SGRTintPlayingRow(row, SGRAlbumFieldColor(cell));
+    SGRTintPlayingSong(row, title, SGRFindByIdentifier(row, @"Components.UI.PlayIndicator", &kPlayingKey), SGRAlbumFieldColor(cell));
     // Before the artist line, which measures the title in the room that is left.
     CGFloat inset = applyNumber((UICollectionViewCell *)cell, row, page);
     if (!SGRAlbumIsLocalFiles(page)) SGRRowPlaceMore(row, title);

@@ -937,6 +937,10 @@ static NSString *pageURI(UIView *page) {
 
 BOOL SGRAlbumIsLocalFiles(UIView *page) { return [pageURI(page) isEqualToString:@"spotify:local-files"]; }
 BOOL SGRAlbumIsShow(UIView *page) { return [pageURI(page) hasPrefix:@"spotify:show:"]; }
+BOOL SGRAlbumMayBeEpisode(UIView *page) {
+    NSString *uri = pageURI(page);
+    return !uri.length || [uri hasPrefix:@"spotify:episode:"];
+}
 
 static void applyHeader(UIView *header, UIView *page);
 
@@ -1640,12 +1644,14 @@ static void clearOfMore(UIView *page, UIView *row, CGFloat gap) {
     if (!CGAffineTransformEqualToTransform(row.transform, level)) row.transform = level;
 }
 
-// The page's find toolbar and find row in one walk. Most albums have neither, so the walk leaves out the lists' cells,
-// which hold most of the page's views and never one of these two.
+static NSString *const kFindRow = @"CreativeWorkPlatform.Components.UI.FindRow";
+
+// The page's find toolbar and find row in one walk, which leaves out the lists' cells: they hold most of the page's views
+// and never one of these two.
 static void findBars(UIView *view, UIView **toolbar, UIView **row) {
     NSString *identifier = view.accessibilityIdentifier;
     if (!*toolbar && [identifier isEqualToString:@"Components.Header.UI.Toolbar.Content"]) *toolbar = view;
-    if (!*row && [identifier isEqualToString:@"CreativeWorkPlatform.Components.UI.FindRow"]) *row = view;
+    if (!*row && [identifier isEqualToString:kFindRow]) *row = view;
     if ([view isKindOfClass:UICollectionViewCell.class]) return;
     for (UIView *sub in view.subviews) {
         if (*toolbar && *row) return;
@@ -1658,8 +1664,14 @@ static void findBars(UIView *view, UIView **toolbar, UIView **row) {
 static void glassAlbumToolbar(UIView *page) {
     static char kFieldKey, kSortBoxKey, kFieldGlassKey, kSortGlassKey, kRowFieldKey, kRowGlassKey;
     SGRMirrorButton *back = SGRPinnedBack(page, page);
+    // From iOS 26 on only the row is dressed, and it is a view of the page itself (every recorded tree that has one), so an
+    // album, which has none, is not walked on each step of a scroll. The page of a podcast or Local Files is walked while
+    // it has no such row.
     UIView *toolbar = nil, *row = nil;
-    findBars(page, &toolbar, &row);
+    for (UIView *sub in page.subviews) {
+        if ([sub.accessibilityIdentifier isEqualToString:kFindRow]) row = sub;
+    }
+    if (SGBelowiOS26() || (!row && (SGRAlbumIsShow(page) || SGRAlbumIsLocalFiles(page)))) findBars(page, &toolbar, &row);
     if (toolbar) {
         SGRGlassFlatBox(SGRFindByIdentifier(toolbar, @"Components.Header.UI.Toolbar.SearchField", &kFieldKey), &kFieldGlassKey, NO);
         SGRGlassFlatBox(SGRFindByIdentifier(toolbar, @"Components.Header.UI.Toolbar.ButtonContainer", &kSortBoxKey), &kSortGlassKey, NO);

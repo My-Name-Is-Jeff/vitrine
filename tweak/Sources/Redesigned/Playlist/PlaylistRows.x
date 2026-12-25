@@ -33,7 +33,7 @@ static const CGFloat kHairlineGap = 12;
 static const CGFloat kRowPadding = 4;
 static const CGFloat kRowHeight = 56;   // a track row with that padding
 
-static char kRowKey, kTrackRowKey, kArtKey, kArtHolderKey, kTitleKey, kSubtitleKey, kLineKey;
+static char kRowKey, kTrackRowKey, kArtKey, kArtHolderKey, kTitleKey, kSubtitleKey, kPlayingKey, kLineKey;
 // Whether the action row closes up, as of launch.
 static BOOL sCollapsesActions;
 
@@ -107,7 +107,7 @@ static BOOL applyRow(UIView *cell) {
     clearSurface(row);
 
     CGFloat leading = SGRSideMargin + 48 + kHairlineGap;
-    UIView *art = identified(row, @"Encore.ImageView", &kArtKey) ?: artHolderIn(row);
+    UIView *cover = identified(row, @"Encore.ImageView", &kArtKey), *art = cover ?: artHolderIn(row);
     if (art) {
         if (art.layer.cornerRadius != SGRRadiusThumb) {
             art.layer.cornerRadius = SGRRadiusThumb;
@@ -128,9 +128,10 @@ static BOOL applyRow(UIView *cell) {
 
     // A new row has no size in its views before the pass.
     if (UIContentSizeCategoryIsAccessibilityCategory(cell.traitCollection.preferredContentSizeCategory)) [SGCellContent(cell) layoutIfNeeded];
-    SGRRowPlaceMore(row, identified(row, @"Track.Row.Content.Title", &kTitleKey));
+    UIView *title = identified(row, @"Track.Row.Content.Title", &kTitleKey);
+    SGRRowPlaceMore(row, title);
 
-    SGRTintPlayingRow(row, SGRPlaylistFieldColor(cell));
+    SGRTintPlayingSong(row, title, identified(row, @"Components.UI.PlayIndicator", &kPlayingKey), SGRPlaylistFieldColor(cell));
     applyHairline(row, cell, leading);
     return YES;
 }
