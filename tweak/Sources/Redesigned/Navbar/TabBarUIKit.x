@@ -27,6 +27,7 @@
 
 typedef __attribute__((swiftcall)) bool (*IsNativeDuo)(const void *type, const void *witness, __attribute__((swift_context)) const void *device);
 static IsNativeDuo sg_isNativeDuo;
+static BOOL sg_made;   // Spotify was told yes, so the container is the option's and not a Duo's own
 
 static BOOL askedByTabBar(const void *returnAddress) {
     Dl_info image;
@@ -37,28 +38,27 @@ static BOOL askedByTabBar(const void *returnAddress) {
 }
 
 static __attribute__((swiftcall)) bool isNativeDuo(const void *type, const void *witness, __attribute__((swift_context)) const void *device) {
-    if (askedByTabBar(__builtin_return_address(0))) {
-        SGLog(@"system tab bar: Spotify makes its UIKit container");
-        return true;
-    }
-    return sg_isNativeDuo(type, witness, device);
+    if (sg_isNativeDuo(type, witness, device)) return true;
+    if (!askedByTabBar(__builtin_return_address(0))) return false;
+    SGLog(@"system tab bar: Spotify makes its UIKit container");
+    sg_made = YES;
+    return true;
 }
 
 BOOL SGRSystemTabBarAvailable(void) {
-    // An app look draws the mod's own bar as something else, which it cannot do with UIKit's.
-    if (@available(iOS 27.0, *)) return !SGRLookNow() && UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone
+    // A Duo has this bar already. An app look draws the mod's own bar as something else, which it cannot do with UIKit's.
+    if (@available(iOS 27.0, *)) return (sg_made || !SGRSystemTabBarOn()) && !SGRLookNow() && UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone
         && NSClassFromString(@"_TtC23NavigationUI_TabBarImpl21NativeTabBarContainer") != nil;
     return NO;
 }
 
 BOOL SGRUIKitTabBarOn(void) {
-    static BOOL on;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{ on = SGRedesignedUI() && SGHidden(SGRKeySystemTabBar) && SGRSystemTabBarAvailable(); });
-    return on;
+    return sg_made;
 }
 
 #pragma mark - the mini player's place
+
+static void follow(void);
 
 API_AVAILABLE(ios(26.0))
 @interface SGRAccessoryPlace : UIView
@@ -66,12 +66,14 @@ API_AVAILABLE(ios(26.0))
 
 static __weak UIView *sg_place;
 static __weak UITabBarController *sg_uikitContainer;
+static CGRect sg_placed;       // the place in its window as the card last followed it
+static CGFloat sg_placeEdge;   // how far the place stands from the window's side above the bar
 
 @implementation SGRAccessoryPlace
 
 - (void)layoutSubviews {
     [super layoutSubviews];
-    SGRNowPlayingBarFollowTabBar();
+    follow();
 }
 
 // The card brings its own glass, which leaves with it as the player opens. UIKit's would stay behind, empty.
@@ -82,7 +84,7 @@ static __weak UITabBarController *sg_uikitContainer;
 
 - (void)didMoveToWindow {
     [super didMoveToWindow];
-    if (self.window) SGRNowPlayingBarFollowTabBar();
+    if (self.window) follow();
 }
 
 // The card is not in here: its touches are its own, wherever it stands.
@@ -92,6 +94,19 @@ static __weak UITabBarController *sg_uikitContainer;
 
 @end
 
+static void follow(void) {
+    UIView *place = sg_place;
+    sg_placed = [place convertRect:place.bounds toView:nil];
+    if (!SGRUIKitTabBarMinimized()) sg_placeEdge = CGRectGetMinX(sg_placed);
+    SGRNowPlayingBarFollowTabBar();
+}
+
+// UIKit does not lay the place out where only a view above it moves, as Spotify's Offline message comes in under the bar.
+void SGRUIKitTabBarLaidOut(void) {
+    UIView *place = sg_place;
+    if (place.window && !CGRectEqualToRect([place convertRect:place.bounds toView:nil], sg_placed)) follow();
+}
+
 BOOL SGRUIKitTabBarMinimized(void) {
     if (@available(iOS 26.0, *)) return sg_place.window && sg_place.traitCollection.tabAccessoryEnvironment == UITabAccessoryEnvironmentInline;
     return NO;
@@ -100,6 +115,13 @@ BOOL SGRUIKitTabBarMinimized(void) {
 CGRect SGRUIKitAccessoryFrame(UIView *host) {
     UIView *place = sg_place;
     return host && place.window && place.window == host.window && place.bounds.size.width > 0 ? [host convertRect:place.bounds fromView:place] : CGRectNull;
+}
+
+CGRect SGRUIKitMinimizedRow(UIView *host) {
+    CGRect place = SGRUIKitTabBarMinimized() ? SGRUIKitAccessoryFrame(host) : CGRectNull;
+    if (CGRectIsNull(place)) return place;
+    CGRect window = [host convertRect:host.window.bounds fromView:nil];
+    return CGRectMake(CGRectGetMinX(window) + sg_placeEdge, CGRectGetMinY(place), CGRectGetWidth(window) - 2 * sg_placeEdge, CGRectGetHeight(place));
 }
 
 void SGRUIKitTabBarMinimizeChanged(void) {
@@ -112,7 +134,7 @@ void SGRUIKitTabBarLoaded(UITabBarController *container) {
         SGRAccessoryPlace *place = [SGRAccessoryPlace new];
         sg_place = place;
         [place registerForTraitChanges:@[UITraitTabAccessoryEnvironment.class] withHandler:^(__unused id<UITraitEnvironment> view, __unused UITraitCollection *before) {
-            SGRNowPlayingBarFollowTabBar();
+            follow();
         }];
         sg_uikitContainer = container;
         SGRUIKitTabBarMinimizeChanged();
@@ -128,8 +150,19 @@ void SGRUIKitTabBarLoaded(UITabBarController *container) {
 // UIKit leaves the pages room for the bar and the accessory. Spotify leaves them room for its now playing bar too, and only
 // while one is there, so the accessory's 56 pt would be there twice.
 %hook _TtC23NavigationUI_TabBarImpl21NativeTabBarContainer
+// As the phone turns, UIKit moves its place before Spotify moves the view the card stands in, so it is followed again after.
+- (void)viewWillTransitionToSize:(CGSize)size withTransitionCoordinator:(id<UIViewControllerTransitionCoordinator>)coordinator {
+    %orig;
+    if (!sg_made) return;
+    [coordinator animateAlongsideTransition:^(__unused id<UIViewControllerTransitionCoordinatorContext> context) {
+        [sg_place.window layoutIfNeeded];
+        follow();
+    } completion:^(__unused id<UIViewControllerTransitionCoordinatorContext> context) { follow(); }];
+}
+
 - (UIEdgeInsets)_edgeInsetsForChildViewController:(UIViewController *)child insetsAreAbsolute:(BOOL *)absolute {
     UIEdgeInsets insets = %orig;
+    if (!sg_made) return insets;
     CGFloat counted = absolute && *absolute ? 0 : self.view.safeAreaInsets.bottom;   // UIKit adds the home indicator's itself
     insets.bottom = MIN(insets.bottom, self.tabBar.bounds.size.height - counted);
     return insets;
@@ -169,7 +202,8 @@ static void nameList(UIScrollView *list) {
 
 %ctor {
     if (!SGRedesignedUI()) return;
-    if (!SGRUIKitTabBarOn()) return;
+    // Search's field in the tab bar needs the mod's own bar, which makes room for it.
+    if (!SGHidden(SGRKeySystemTabBar) || SGHidden(SGRKeyBottomSearch) || !SGRSystemTabBarAvailable()) return;
     %init;
     if (!SGRebindStrippedImport(kIsNativeDuo, (void *)isNativeDuo, (void **)&sg_isNativeDuo)) SGLog(@"system tab bar: Spotify does not ask for the Duo, its bar stays");
 }

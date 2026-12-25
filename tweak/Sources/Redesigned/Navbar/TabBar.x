@@ -1820,7 +1820,7 @@ void SGRTabBarTurned(void) {
 }
 
 BOOL SGRTabBarKeepsMinimized(void) {
-    if (SGRUIKitTabBarOn()) return YES;
+    if (SGRUIKitTabBarOn()) return !SGRReduceMotion();   // the player fades there, and does not grow out of the card
     // At an iPad's width Spotify's own transition runs (followTransition in PlayerMorph.x).
     return !SGRLegacyTabBarOn() && ((SGEnabled(SGRKeyNavbarKeepMinimized) && !SGRReduceMotion()) || SGRSideways(sg_stockBar.window)) &&
            sg_stockBar.window.traitCollection.horizontalSizeClass != UIUserInterfaceSizeClassRegular;
@@ -1871,6 +1871,7 @@ CGRect SGRTabBarInlineSlot(UIView *host, CGFloat height) {
 
 CGRect SGRTabBarMinimizedRow(UIView *host) {
     if (SGRLegacyTabBarOn()) return SGRLegacyTabBarMinimizedRow(host);
+    if (SGRUIKitTabBarOn()) return SGRUIKitMinimizedRow(host);
     CGRect slot = SGRTabBarInlineSlot(host, kApartItemWidth);
     if (CGRectIsNull(slot) || sg_searchMode) return CGRectNull;
     CGRect row = CGRectInset([sg_stockBar convertRect:sg_stockBar.bounds toView:host], minimizedInset(), 0);

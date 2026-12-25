@@ -399,6 +399,7 @@ static void colorPlatters(UITabBarController *container) {
     }
     colorPlatters(self);
     if (SGStartPagePending) SGStartPageTabsPlaced();
+    SGRUIKitTabBarLaidOut();
 }
 
 - (BOOL)tabBarController:(UITabBarController *)controller shouldSelectTab:(UITab *)tab {

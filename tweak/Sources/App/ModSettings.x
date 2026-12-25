@@ -112,9 +112,11 @@ static UIViewController *modSettingsPage(void) {
     SGModRow *nativeHome = screen(pageRow(@"Home", @"house.fill", SGColorRGB(kScreensTile), ^UIViewController *{ return SGHomeSettingsPage(); }), native);
     nativeHome.searchAliases = @[@"Home & Library"];
     SGModRow *search = pageRow(@"Search", @"magnifyingglass", SGColorRGB(kScreensTile), ^UIViewController *{
+        SGModRow *inBar = SGFormerly(SGHideRow(@"Search field in the tab bar", @"In place of the one at the top of the page", SGRKeyBottomSearch), @"Bottom Search");
+        inBar.visible = ^BOOL { return !SGHidden(SGRKeySystemTabBar) || !SGRSystemTabBarAvailable(); };   // Apple's bar has no room for it
         return [[SGModPage alloc] initWithTitle:@"Search" intro:SGRestartNote sections:@[
             SGSection(nil, @[
-                SGFormerly(SGHideRow(@"Search field in the tab bar", @"In place of the one at the top of the page", SGRKeyBottomSearch), @"Bottom Search"),
+                inBar,
                 SGRSearchCodesRow(),
                 SGRSearchResultColorRow(),
                 SGRSearchTopCardRow(),
