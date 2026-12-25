@@ -75,17 +75,26 @@ Class SGRSwiftClass(NSString *module, NSString *name) {
 // Player state (PlayerState.x, PlayerEvents.x): the player is shut, and nothing plays but in `marquee`, which plays and pauses.
 @interface SGHarnessState : NSObject
 @property (nonatomic) BOOL isPaused;
+@property (nonatomic, strong) SGHarnessState *track;
+@property (nonatomic, copy) NSString *URI;
 @end
 @implementation SGHarnessState
 @end
 static SGHarnessState *sgHarnessState;
 static NSHashTable *sgHarnessObservers;
+static NSString *sgHarnessSong = @"spotify:track:first";
 void SGHarnessSetPaused(BOOL paused) {
     sgHarnessState = [SGHarnessState new];
     sgHarnessState.isPaused = paused;
+    sgHarnessState.track = [SGHarnessState new];
+    sgHarnessState.track.URI = sgHarnessSong;
     for (id<SGPlayerStateObserver> observer in sgHarnessObservers.allObjects) [observer playerStateDidChange:(id)sgHarnessState];
 }
-NSString *SGURIString(id uri) { return nil; }
+void SGHarnessSetSong(NSString *uri) {
+    sgHarnessSong = uri;
+    SGHarnessSetPaused(sgHarnessState.isPaused);
+}
+NSString *SGURIString(id uri) { return uri; }
 void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer) {
     if (!sgHarnessObservers) sgHarnessObservers = [NSHashTable weakObjectsHashTable];
     [sgHarnessObservers addObject:observer];
@@ -97,6 +106,15 @@ void SGRBarMotionBarStyled(void) {}
 id SGPlayer(void) { return nil; }
 CFTimeInterval SGPlayerTransitionEnds(void) { return 0; }
 BOOL SGPlayerIsOpen(void) { return NO; }
+// The open player over the page, in `under`.
+static BOOL sgHarnessCovered;
+static void (^sgHarnessTransitionEnded)(id owner);
+BOOL SGPlayerCovers(UIWindow *window) { return sgHarnessCovered; }
+void SGRObservePlayerTransition(id owner, void (^began)(id owner), void (^ended)(id owner)) { sgHarnessTransitionEnded = ended; }
+void SGHarnessSetCovered(BOOL covered) {
+    sgHarnessCovered = covered;
+    if (sgHarnessTransitionEnded) sgHarnessTransitionEnded(nil);
+}
 // Search, the chat composer and the mini player's Connect button, which the harness does not mock.
 @implementation SGRBrowseSearchPill
 - (void)updateSource:(UIView *)source frame:(CGRect)frame from:(CGRect)collapsed {}
