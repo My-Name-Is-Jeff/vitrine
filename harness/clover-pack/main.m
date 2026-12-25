@@ -2,11 +2,23 @@
 #import "Draft.h"
 #import "Shared/ShaderPort/SGShaderPort.h"
 #import "Core/SGCore.h"
+#import <objc/runtime.h>
 
 BOOL SGFlag(NSString *key, BOOL fallback) { return fallback; }
 static NSString *picked;
 NSString *SGString(NSString *key) { return picked; }
 void SGPrefsChanged(void) {}
+static NSMutableString *logged;
+void SGTestLog(NSString *line) { @synchronized (NSURL.class) { [logged appendFormat:@"%@\n", line]; } }
+
+// The free space the import is told, when it is set.
+static NSNumber *room;
+static BOOL (*realValue)(NSURL *, SEL, id *, NSURLResourceKey, NSError **);
+static BOOL testValue(NSURL *url, SEL cmd, id *value, NSURLResourceKey key, NSError **error) {
+    if (!room || ![key isEqual:NSURLVolumeAvailableCapacityForImportantUsageKey]) return realValue(url, cmd, value, key, error);
+    *value = room;
+    return YES;
+}
 char *clover_msl(const char *wgsl, char **error) { return NULL; }
 void clover_free(char *p) {}
 
@@ -234,6 +246,25 @@ int main(int argc, char **argv) { @autoreleasepool {
     bundle(@"cut.zip", @"four");
     reload();
     check(!imported() && [[defaults stringForKey:@"clover.bundledPack"] isEqual:@"four"], @"a damaged one is tried once");
+    logged = [NSMutableString string];
+    Method method = class_getInstanceMethod(NSURL.class, @selector(getResourceValue:forKey:error:));
+    realValue = (void *)method_setImplementation(method, (IMP)testValue);
+    room = @100;
+    bundle(@"whole.zip", @"five");
+    reload();
+    check(!imported() && ![[NSFileManager.defaultManager contentsOfDirectoryAtPath:SGShaderPortImportDir() error:nil] count] &&
+          [[defaults stringForKey:@"clover.bundledPack"] isEqual:@"four"] && [logged containsString:@"no space left"],
+          @"without room for it nothing is written, the log says so and it is not marked as done");
+    room = nil;
+    reload();
+    check(imported() == 5 && [[defaults stringForKey:@"clover.bundledPack"] isEqual:@"five"], @"with room again it comes in");
+    empty();
+    import(@"half-a.zip", &problem);
+    [logged setString:@""];
+    bundle(@"half-b.zip", @"six");
+    reload();
+    check(imported() == 9 && [logged containsString:@"larger than 64 MB"] && [[defaults stringForKey:@"clover.bundledPack"] isEqual:@"six"],
+          @"one that stops at the limit says why in the log and is not tried at each start");
     bundle(nil, nil);
     [defaults removeObjectForKey:@"clover.bundledPack"];
 

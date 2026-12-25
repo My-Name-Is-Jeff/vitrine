@@ -10,7 +10,7 @@ cd "$(dirname "$0")"
 mkdir -p build
 clover=../../vendor/clover
 port=$clover/harness/shader-port
-xcrun clang -fobjc-arc -O1 -g -fsanitize=address,undefined -Wall -Wno-undefined-internal -Wno-unused-variable -DSG_SHADER_COMPANION=1 \
+xcrun clang -fobjc-arc -O1 -g -fsanitize=address,undefined -Wall -Wno-undefined-internal -DSG_SHADER_COMPANION=1 \
     -I stub -I "$clover/tweak/Sources" -I "$port/companion" -I "$port/wgsl/include" -framework Foundation -lz \
     main.m "$port/companion/Pack.m" "$port/companion/Draft.m" "$clover/tweak/Sources/Shared/ShaderPort/SGShaderPortStore.m" -o build/clover-pack
 [ $# = 1 ] || rm -rf build/packs

@@ -116,8 +116,10 @@ static NSString *install(NSString *name, NSData *data, NSDictionary<NSString *, 
     return nil;
 }
 
-// full: the disk had no room, so the same pack can come in another time.
-static CloverPack *importPack(NSData *zip, NSString **problem, BOOL *full) {
+static NSString *const kNoRoom = @"no space left on the disk";
+
+// room: how much the pack may unpack to. stop: why the import ended early, without the name of a file, for the log.
+static CloverPack *importPack(NSData *zip, unsigned long long room, NSString **problem, NSString **stop) {
     NSMutableDictionary<NSString *, Read> *packages = [NSMutableDictionary dictionary], *resources = [NSMutableDictionary dictionary];
     NSMutableArray<NSString *> *tooLarge = [NSMutableArray array];
     __block unsigned long long total = 0, source = 0;
@@ -132,9 +134,10 @@ static CloverPack *importPack(NSData *zip, NSString **problem, BOOL *full) {
         if (package) source += size;
         (package ? packages : resources)[name] = [read copy];
     });
-    if (!whole) { *problem = @"The ZIP is damaged. Download it again."; return nil; }
-    if (total > kPackLimit) { *problem = @"The pack is larger than 512 MB unpacked."; return nil; }
-    if (source > kSourceLimit) { *problem = @"The pack has more than 64 MB of shaders."; return nil; }
+    *stop = !whole ? @"The ZIP is damaged. Download it again." :
+        total > kPackLimit ? @"The pack is larger than 512 MB unpacked." :
+        source > kSourceLimit ? @"The pack has more than 64 MB of shaders." : total > room ? kNoRoom : nil;
+    if (*stop) { *problem = *stop; return nil; }
 
     NSURL *root = [NSURL fileURLWithPath:SGShaderPortImportDir() isDirectory:YES];
     NSURL *stage = [NSFileManager.defaultManager.temporaryDirectory URLByAppendingPathComponent:NSUUID.UUID.UUIDString isDirectory:YES];
@@ -142,7 +145,7 @@ static CloverPack *importPack(NSData *zip, NSString **problem, BOOL *full) {
     for (NSURL *file in [NSFileManager.defaultManager enumeratorAtURL:root includingPropertiesForKeys:nil options:0 errorHandler:nil])
         if ([file.pathExtension.lowercaseString isEqual:@"json"]) pack.source += fileSize(file);
     NSMutableSet<NSString *> *installed = [NSMutableSet set];
-    NSString *stopped = nil;
+    NSString *stopped = nil, *full = nil;
     void (^fail)(NSString *, NSString *) = ^(NSString *name, NSString *why) {
         pack.failed++;
         if (!pack.problem) pack.problem = [NSString stringWithFormat:@"%@: %@", name.lastPathComponent.stringByDeletingPathExtension, why];
@@ -157,7 +160,7 @@ static CloverPack *importPack(NSData *zip, NSString **problem, BOOL *full) {
             stopped = @"The import stopped: all imported shaders together are larger than 64 MB. Delete some in the Files app.";
             break;
         }
-        if (writing.code == NSFileWriteOutOfSpaceError) { stopped = writing.localizedDescription; *full = YES; break; }
+        if (writing.code == NSFileWriteOutOfSpaceError) { stopped = kNoRoom; full = writing.localizedDescription; break; }
         if (why || writing) fail(name, why ?: writing.localizedDescription);
     }
     if (!stopped) for (NSString *name in resources) @autoreleasepool {
@@ -168,20 +171,21 @@ static CloverPack *importPack(NSData *zip, NSString **problem, BOOL *full) {
         NSError *writing = nil;
         if (data) save(data, [root URLByAppendingPathComponent:
             [NSString pathWithComponents:[parts subarrayWithRange:NSMakeRange(fonts, parts.count - fonts)]]], &writing);
-        if (writing.code == NSFileWriteOutOfSpaceError) { stopped = writing.localizedDescription; *full = YES; break; }
+        if (writing.code == NSFileWriteOutOfSpaceError) { stopped = kNoRoom; full = writing.localizedDescription; break; }
         if (writing && !pack.problem)
             pack.problem = [NSString stringWithFormat:@"%@: %@", name.lastPathComponent, writing.localizedDescription];
     }
     [NSFileManager.defaultManager removeItemAtURL:stage error:nil];
-    if (stopped) pack.problem = stopped;
+    if (stopped) pack.problem = full ?: stopped;
+    *stop = stopped;
     if (pack.player + pack.lyrics + pack.lockScreen) return pack;
     *problem = pack.problem ?: @"The ZIP has no shaders in it.";
     return nil;
 }
 
 CloverPack *CloverInstallPack(NSData *zip, NSString **problem) {
-    BOOL full = NO;
-    @synchronized (CloverPack.class) { return importPack(zip, problem, &full); }
+    NSString *stop = nil;
+    @synchronized (CloverPack.class) { return importPack(zip, ULLONG_MAX, problem, &stop); }
 }
 
 // Not under "spotifyglass.": it says what this install has done, so it is not for a settings file, and a reset would
@@ -197,12 +201,16 @@ void CloverInstallBundledPack(void) {
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     @synchronized (CloverPack.class) {
         if ([[defaults stringForKey:kBundledPack] isEqual:digest]) return;
-        NSString *problem = nil;
-        BOOL full = NO;
-        CloverPack *pack = importPack([NSData dataWithContentsOfURL:file options:NSDataReadingMappedAlways error:nil], &problem, &full);
-        SGLog(@"shader port: the app's own pack brought %lu shaders, %lu left out%@",
-              (unsigned long)(pack.player + pack.lyrics + pack.lockScreen), (unsigned long)pack.failed, full ? @", no space left" : @"");
-        // After the import, so one that Spotify was closed in starts again.
-        if (!full) [defaults setObject:digest forKey:kBundledPack];
+        // Asked first: a pack that fills the disk and is tried again at each start would fill it each time.
+        NSNumber *room = nil;
+        [[NSURL fileURLWithPath:SGShaderPortImportDir() isDirectory:YES] getResourceValue:&room
+            forKey:NSURLVolumeAvailableCapacityForImportantUsageKey error:nil];
+        NSString *problem = nil, *stop = nil;
+        CloverPack *pack = importPack([NSData dataWithContentsOfURL:file options:NSDataReadingMappedAlways error:nil],
+                                      room.unsignedLongLongValue, &problem, &stop);
+        SGLog(@"shader port: the app's own pack brought %lu shaders, %lu left out. %@",
+              (unsigned long)(pack.player + pack.lyrics + pack.lockScreen), (unsigned long)pack.failed, stop ?: @"");
+        // After the import, so one that Spotify was closed in starts again, and so does one without room.
+        if (stop != kNoRoom) [defaults setObject:digest forKey:kBundledPack];
     }
 }

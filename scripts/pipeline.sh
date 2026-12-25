@@ -83,8 +83,9 @@ if [ -n "$SHADERS" ]; then
   ! grep -qE '^[/\\]|^[A-Za-z]:|(^|[/\\])\.\.([/\\]|$)' <<<"$PACK_NAMES" || pack_error "a file in it has a path that leaves its folder"
   # The import the app does, with its limits, run here on the Mac in a temporary folder.
   echo "==> trying the import of the shader pack"
-  PACK_REPORT="$("$ROOT/harness/clover-pack/build.sh" "$SHADERS" 2>&1)" || pack_error "$(tail -1 <<<"$PACK_REPORT")"
-  sed 's/^/    /' <<<"$PACK_REPORT"
+  # It can name a file of the pack, and GitHub's runner takes "::" and "##[" in a line for a command.
+  PACK_REPORT="$("$ROOT/harness/clover-pack/build.sh" "$SHADERS" 2>&1 | LC_ALL=C tr -d '\r' | LC_ALL=C sed 's/:::*/:/g; s/##\[/[/g')" || pack_error "$(tail -1 <<<"$PACK_REPORT")"
+  LC_ALL=C sed 's/^/    /' <<<"$PACK_REPORT"
 fi
 
 APP_DIR="$(unzip -Z1 "$IN" | grep -oE '^Payload/[^/]+\.app/' | sort -u | head -1 || true)"

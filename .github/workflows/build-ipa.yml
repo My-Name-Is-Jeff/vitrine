@@ -46,9 +46,6 @@ jobs:
       - uses: actions/checkout@v5
 
       - uses: levibostian/action-hide-sensitive-inputs@39cfbde19b3251728d2357dd0648172d1202c1ee # v1
-        with:
-          # An empty value cannot be hidden, and GitHub warns about it.
-          exclude_inputs: ${{ inputs.shader_pack_url == '' && 'shader_pack_url' || '' }}
 
       - name: A shader pack needs Clover
         if: inputs.shader_pack_url != '' && !inputs.clover

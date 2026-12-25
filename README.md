@@ -65,7 +65,7 @@ To build in [Pixie](docs/pixie.md), the download manager, tick **Build in Pixie*
 For [Clover](docs/clover.md), shader effects behind the player and the lyrics, tick **Build in Clover**.
 To have a shader pack in it from the start, also give the direct link to its ZIP
 ([a pack in the IPA](docs/clover.md#a-pack-in-the-ipa)). Use your own pack or one you may use: anyone signed in to
-GitHub can download what a public fork built.
+GitHub can download what a public fork built, and anyone with the link what went to filebin.net.
 For 32 more [app icons](docs/eevee-icons.md), EeveeSpotify's, tick **Add EeveeSpotify's app icons**.
 To open Spotify links from Safari in the app, tick **Open Spotify links from Safari in the app**
 ([Safari links](docs/safari-links.md)); it takes one more App ID when you sign.

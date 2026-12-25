@@ -36,12 +36,18 @@ You can build your own shader pack into the IPA. Its shaders are then in Clover 
 
 The ZIP is laid out as **Use** says, with the same limits. The build first tries the app's own import on it, and stops
 with the reason when no shader of it can be used. A pack must be your own or one you may use: Vitrine comes with none.
-Anyone signed in to GitHub can download what a public fork built, the pack included.
+Anyone signed in to GitHub can download what a public fork built, the pack included. With filebin.net as the upload,
+anyone who has the link can.
 
 The pack is copied to Clover's folder in the background, the first time Clover's page is opened or Spotify starts with
 Clover on. This happens once for each pack. A shader you delete afterwards stays deleted, and importing the same ZIP by
-hand brings nothing twice. An update with another pack adds that one, and replaces the shaders both have. The ZIP stays
-in the app, so a pack takes its space there too.
+hand brings nothing twice. The same shaders zipped again count as a new pack, so deleted ones come back with it.
+An update with another pack adds that one, and replaces the shaders both have. The ZIP stays in the app, so a pack takes
+its space there too.
+
+The shaders you already imported count towards the 64 MB limit below. If the pack stops there, only a part of it comes
+in, and the log says why. Delete some shaders and import the same ZIP by hand to get the rest. A pack that the iPhone
+has no room for is not copied, and Clover tries again at a later start.
 
 ## Use
 

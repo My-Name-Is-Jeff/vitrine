@@ -18,7 +18,7 @@ CLOVER ?= 0
 CLOVER_ARG := $(if $(filter 1,$(CLOVER)),--clover,)
 # A shader pack of your own for Clover, in the app from the start: make release CLOVER=1 SHADERS=pack.zip.
 SHADERS ?=
-SHADERS_ARG := $(if $(SHADERS),--shaders "$(SHADERS)",)
+SHADERS_ARG := $(if $(SHADERS),--shaders "$(patsubst ~/%,$(HOME)/%,$(SHADERS))",)
 
 # EeveeSpotify's app icons (docs/eevee-icons.md), the same way: make release EEVEE_ICONS=1.
 EEVEE_ICONS ?= 0
