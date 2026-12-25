@@ -26,7 +26,30 @@
 #import <stdatomic.h>
 
 @interface SPTPlayerTrack (SGRQueueConstruct)
++ (instancetype)trackWithURI:(NSURL *)uri andUID:(NSString *)uid;
 - (instancetype)initWithURI:(NSURL *)uri albumURI:(NSURL *)album artistURI:(NSURL *)artist andUID:(NSString *)uid;
+@end
+
+@interface SGRQueueContextPage : NSObject
+@property (nonatomic, copy) NSArray *tracks;
+@end
+
+@interface SGRQueuePlayerContext : NSObject
+@property (nonatomic, copy) NSURL *URI;
+@property (nonatomic, copy) NSArray *pages;
+@end
+
+@interface SGRQueueOptionOverrides : NSObject
+@property (nonatomic, copy) NSNumber *shufflingContext, *repeatingContext, *repeatingTrack;
+@end
+
+@interface SGRQueuePlayOptions : NSObject
+@property (nonatomic, copy) NSNumber *seekTo;
+@property (nonatomic, copy) SGRQueueOptionOverrides *playerOptionsOverride;
+@end
+
+@protocol SGRQueueContextPlayer <SPTPlayer>
+- (id)playContext:(id)context options:(id)options;
 @end
 
 @interface SGRQueueSPTask : NSObject
@@ -957,6 +980,8 @@ static BOOL SGRIsNonContextURI(NSString *ctxURI) {
 - (void)deleteItemsWithKeys:(NSSet<NSString *> *)keys;
 - (BOOL)canMoveItemsUpWithKeys:(NSSet<NSString *> *)keys;
 - (void)moveItemsUpWithKeys:(NSSet<NSString *> *)keys;
+- (NSString *)effectiveContextURIForState:(SPTPlayerState *)state;
+- (BOOL)replaceContextWithSingleTrackForState:(SPTPlayerState *)state;
 - (void)clearContinuePlaying;
 - (void)clearAllUpcoming;
 - (void)moveContinuePlayingItemFromIndex:(NSUInteger)fromIdx toIndex:(NSUInteger)toIdx;
@@ -994,6 +1019,7 @@ static atomic_bool sBlockSkipToNext;
     NSMutableArray<SGRQueueItem *> *_optimisticUserQueuedItems;
     BOOL _userQueueCleared;
     BOOL _continuePlayingCleared;
+    CFTimeInterval _ignoreOwnPlayCommandUntil;
 
     SGRQueueItem *_nowPlayingItem;
     NSString *_activeContextURI;
@@ -1076,6 +1102,11 @@ static atomic_bool sBlockSkipToNext;
 }
 
 - (void)noteExplicitPlayCommand {
+    if (_ignoreOwnPlayCommandUntil > 0.0) {
+        CFTimeInterval until = _ignoreOwnPlayCommandUntil;
+        _ignoreOwnPlayCommandUntil = 0.0;
+        if (CACurrentMediaTime() < until) return;
+    }
     if (_djModeActive) return;
     if (![self resetClearedContinueState]) return;
     _lastReportSig = nil;
@@ -1693,8 +1724,92 @@ static BOOL SGRItemsHaveMovableSelectionUp(NSArray<SGRQueueItem *> *items,
     [_continuePlayingItems removeAllObjects];
     [_customOrderedKeys removeAllObjects];
     [_unshuffledContinueItems removeAllObjects];
-    [self syncMutationsToSpotifyQueue];
+    BOOL replacedContext = NO;
+    if (_userQueuedItems.count == 0 && _optimisticUserQueuedItems.count == 0) {
+        replacedContext = [self replaceContextWithSingleTrackForState:(SGPlayerState() ?: _uncappedState)];
+    }
+    if (!replacedContext) {
+        [self syncMutationsToSpotifyQueue];
+    }
     [self notifyObservers];
+}
+
+- (BOOL)replaceContextWithSingleTrackForState:(SPTPlayerState *)state {
+    if (!state || !state.track || _djModeActive || SGDJQueueEnabledForState(state)) return NO;
+    NSString *ctxURI = [self effectiveContextURIForState:state];
+    if (SGRIsNonContextURI(ctxURI)) return NO;
+    NSString *trackURI = SGURIString(state.track.URI);
+    if (![trackURI hasPrefix:@"spotify:track:"] && ![trackURI hasPrefix:@"spotify:episode:"]) return NO;
+
+    id<SGRQueueContextPlayer> player = (id<SGRQueueContextPlayer>)SGPlayer();
+    if (!player || ![player respondsToSelector:@selector(playContext:options:)]) return NO;
+
+    Class trackCls = NSClassFromString(@"SPTPlayerTrack");
+    Class pageCls = NSClassFromString(@"SPTPlayerContextPage");
+    Class ctxCls = NSClassFromString(@"SPTPlayerContext");
+    Class optCls = NSClassFromString(@"SPTPlayOptions");
+    Class ovrCls = NSClassFromString(@"SPTPlayerOptionOverrides");
+    if (!trackCls || !pageCls || !ctxCls || !optCls) return NO;
+    if (![trackCls respondsToSelector:@selector(trackWithURI:andUID:)]) return NO;
+
+    NSURL *url = [NSURL URLWithString:trackURI];
+    if (!url) return NO;
+    NSString *uid = [NSString stringWithFormat:@"sgr-clear:%@", NSUUID.UUID.UUIDString];
+    SPTPlayerTrack *singleTrack = [trackCls trackWithURI:url andUID:uid];
+    if (!singleTrack) return NO;
+
+    double speed = (state.playbackSpeed > 0.0) ? state.playbackSpeed : 1.0;
+    double elapsed = (!state.isPaused && state.isPlaying && state.timestamp)
+        ? MAX(0.0, -state.timestamp.timeIntervalSinceNow * speed)
+        : 0.0;
+    double posSec = MAX(0.0, state.positionAsOfTimestamp + elapsed);
+    if (state.duration > 1.0) posSec = MIN(posSec, MAX(0.0, state.duration - 0.25));
+
+    SGRQueueContextPage *page = [pageCls new];
+    if (![page respondsToSelector:@selector(setTracks:)]) return NO;
+    page.tracks = @[singleTrack];
+
+    SGRQueuePlayerContext *context = [ctxCls new];
+    if (![context respondsToSelector:@selector(setURI:)] || ![context respondsToSelector:@selector(setPages:)]) return NO;
+    context.URI = url;
+    context.pages = @[page];
+
+    SGRQueuePlayOptions *options = [optCls new];
+    if ([options respondsToSelector:@selector(setSeekTo:)]) {
+        options.seekTo = @(posSec);
+    }
+    if (ovrCls && [options respondsToSelector:@selector(setPlayerOptionsOverride:)]) {
+        SGRQueueOptionOverrides *plain = [ovrCls new];
+        if ([plain respondsToSelector:@selector(setShufflingContext:)]) plain.shufflingContext = @NO;
+        if ([plain respondsToSelector:@selector(setRepeatingContext:)]) plain.repeatingContext = @NO;
+        if ([plain respondsToSelector:@selector(setRepeatingTrack:)]) {
+            plain.repeatingTrack = @(state.options ? state.options.repeatingTrack : NO);
+        }
+        options.playerOptionsOverride = plain;
+    }
+
+    BOOL wasPaused = state.isPaused;
+    BOOL setPausedOption = NO;
+    if (wasPaused && [options respondsToSelector:NSSelectorFromString(@"setInitiallyPaused:")]) {
+        @try {
+            [(id)options setValue:@YES forKey:@"initiallyPaused"];
+            setPausedOption = YES;
+        } @catch (__unused NSException *e) {}
+    }
+
+    _ignoreOwnPlayCommandUntil = CACurrentMediaTime() + 2.0;
+    @try {
+        [player playContext:context options:options];
+    } @catch (__unused NSException *e) {
+        _ignoreOwnPlayCommandUntil = 0.0;
+        return NO;
+    }
+    if (wasPaused && !setPausedOption && [player respondsToSelector:@selector(pause:)]) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.08 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            @try { [player pause:nil]; } @catch (__unused NSException *e) {}
+        });
+    }
+    return YES;
 }
 
 - (void)clearAllUpcoming {
