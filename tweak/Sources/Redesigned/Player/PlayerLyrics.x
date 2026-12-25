@@ -3391,7 +3391,7 @@ static void redirectPresentedLegacyQueueVC(UIViewController *vc) {
 %group SGRQueuePlayCommandHooks
 %hook SPTEsperantoCosmosTransport
 - (id)callSingle:(NSString *)service method:(NSString *)method payload:(NSData *)payload onResponse:(id)response {
-    if (SGRPlayerQueueInlineEnabled() && [method isEqualToString:@"Play"]) {
+    if (SGRPlayerQueueInlineEnabled() && ([method isEqualToString:@"Play"] || [method isEqualToString:@"PlayPrepared"])) {
         dispatch_async(dispatch_get_main_queue(), ^{ [SGRQueueView noteExplicitPlayCommand]; });
     }
     return %orig;
