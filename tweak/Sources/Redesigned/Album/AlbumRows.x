@@ -54,6 +54,8 @@ static const CGFloat kBadgeGap = 4;
 static const CGFloat kHairlineEnd = 20;
 // Between the number's column and the text.
 static const CGFloat kNumberGap = 12;
+// The room of a download mark and an explicit badge before the second line.
+static const CGFloat kLateBadges = 34;
 
 static char kMeasuredKey;
 static char kPlayingKey, kRowKey, kSubtitleKey, kLineKey, kTitleKey, kBadgeKey, kArtistKey, kChangeKey, kRowSizeKey;
@@ -388,6 +390,30 @@ static void noteBreak(UICollectionViewCell *cell, BOOL again) {
     }
 }
 
+// Whether anything drawn under `view` may go on further than `limit` from the start of `text`. A label counts with the whole of
+// its text: a row that is used again has its new text before its new layout.
+static BOOL mayDrawPast(UIView *view, UIView *text, CGFloat limit, BOOL rtl) {
+    CGFloat width = text.bounds.size.width;
+    for (UIView *sub in view.subviews) {
+        if (sub.hidden || sub.alpha == 0) continue;
+        CGRect box = [text convertRect:sub.bounds fromView:sub];
+        CGFloat start = rtl ? width - CGRectGetMaxX(box) : CGRectGetMinX(box), end = start + box.size.width;
+        BOOL draws = sub.layer.contents || CGColorGetAlpha(sub.layer.backgroundColor) > 0 || sub.layer.class != CALayer.class;
+        if ([sub isKindOfClass:UILabel.class]) {
+            UILabel *label = (UILabel *)sub;
+            // One set from its middle or its end, as a badge's letter is, stays in its box.
+            draws = YES;
+            if (label.textAlignment == NSTextAlignmentNatural || label.textAlignment == (rtl ? NSTextAlignmentRight : NSTextAlignmentLeft)) {
+                CGRect all = CGRectMake(0, 0, CGFLOAT_MAX, CGFLOAT_MAX);
+                end = start + [label textRectForBounds:all limitedToNumberOfLines:label.numberOfLines].size.width;
+            }
+        }
+        if (draws && end > limit) return YES;
+        if (mayDrawPast(sub, text, limit, rtl)) return YES;
+    }
+    return NO;
+}
+
 // Gives the row its number and makes room for it. Returns the room taken at the leading edge, 0 for none.
 //
 // Nothing of Spotify's layout is changed: a frame set inside its list row is put back by the row's next layout, and
@@ -457,6 +483,12 @@ static CGFloat applyNumber(UICollectionViewCell *cell, UIView *row, UIView *page
     if (number.superview != row) [row addSubview:number];
 
     CAGradientLayer *mask = (CAGradientLayer *)text.layer.mask;
+    // A masked text is drawn aside first, for every row on every frame of a scroll, and most end before the fade. Two badges
+    // that come before the second line later still fit.
+    if (!mayDrawPast(text, text, text.bounds.size.width - inset - kLateBadges, rtl)) {
+        if (mask) text.layer.mask = nil;
+        return inset;
+    }
     if (![mask isKindOfClass:CAGradientLayer.class]) {
         mask = [CAGradientLayer layer];
         mask.colors = @[(id)UIColor.blackColor.CGColor, (id)UIColor.blackColor.CGColor, (id)UIColor.clearColor.CGColor];
