@@ -112,7 +112,7 @@ SGLyricsAsk SGKuGouAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *re
             SGLyricsPageLines(lines, &starts, &texts);
             result.starts = starts;
             result.texts = texts;
-            done(result);
+            done(SGLyricsWithoutCredits(result, query.title, query.artist));
         });
     };
     // KuGou's search finds a Chinese song only by its simplified title; Spotify often has the traditional one. The

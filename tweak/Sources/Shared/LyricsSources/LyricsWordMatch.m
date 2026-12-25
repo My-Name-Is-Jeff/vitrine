@@ -495,12 +495,14 @@ NSArray<NSString *> *SGLyricsFilledTexts(NSArray<NSString *> *texts, NSArray<NSN
 
 // Of the shorter song's runs of three words, the part the other song has too, below which the two are other songs; how many
 // it needs for that to say anything; and how much of the shorter one's words the other must know. By the letter two songs
-// share more. A translation shares the song and no runs, so the two must be in one language as well.
+// share more. Romanised another way it shares few words but most of its consonants. A translation shares the song and no runs, so the two must be in one language as well.
 //
 // Measured on 2026-12-25. One song's words: 238 pairs of 23 copies of two songs, remixes among them, had 79 % of the runs or
 // more in common, and none was turned down. Two songs' words: at most 0.7 %, and 160 of 168 pairs were. For translations, of
 // which there were none at hand, 24 pieces of the mod's own texts in 13 languages: none of 1872 pairs was turned down.
-static const double kSameSong = 0.04, kSameSongLetters = 0.1;
+static const double kSameSong = 0.04, kSameSongLetters = 0.1, kSameConsonants = 0.15;
+// And above which they are surely one.
+static const double kOneSong = 0.4;
 static const NSUInteger kLeastRuns = 40, kLeastShared = 12;
 static const double kSameLanguage = 0.15;
 
@@ -570,17 +572,62 @@ static NSUInteger sharedBy(NSSet<NSString *> *a, NSSet<NSString *> *b) {
     return shared;
 }
 
-BOOL SGLyricsAreOtherSongs(NSArray<NSString *> *a, NSArray<NSString *> *b) {
-    NSMutableSet<NSString *> *words = [NSMutableSet set], *runs = [NSMutableSet set], *otherWords = [NSMutableSet set], *otherRuns = [NSMutableSet set];
-    SGScript script = wordsIn(a, words, runs);
-    if (script != wordsIn(b, otherWords, otherRuns)) return NO;
-    NSUInteger least = MIN(runs.count, otherRuns.count), known = sharedBy(words, otherWords);
-    if (least < kLeastRuns || known < kLeastShared || known < kSameLanguage * MIN(words.count, otherWords.count)) return NO;
-    BOOL letters = script != SGScriptWords && script != SGScriptCyrillic;
-    if (sharedBy(runs, otherRuns) >= (letters ? kSameSongLetters : kSameSong) * least) return NO;
-    NSString *language = [NLLanguageRecognizer dominantLanguageForString:[a componentsJoinedByString:@"\n"]];
-    NSString *other = [NLLanguageRecognizer dominantLanguageForString:[b componentsJoinedByString:@"\n"]];
-    return language && ([language isEqualToString:other] || ([language hasPrefix:@"zh"] && [other hasPrefix:@"zh"]));
+// The consonants of the text in runs of seven, those the systems of romanisation mix up made one, so that one song romanised in
+// two ways ("tum hi ho", "tum hee ho") shares them where it shares few words.
+static NSSet<NSString *> *consonantsIn(NSArray<NSString *> *texts) {
+    static char classes[128];
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        const char *of[] = {"bpfvw", "dt", "gkcqx", "szj", "lr", "m", "n"};
+        for (NSUInteger i = 0; i < sizeof(of) / sizeof(*of); i++) for (const char *c = of[i]; *c; c++) classes[(int)*c] = of[i][0];
+    });
+    NSString *text = [[texts componentsJoinedByString:@" "] stringByFoldingWithOptions:NSCaseInsensitiveSearch | NSDiacriticInsensitiveSearch | NSWidthInsensitiveSearch locale:nil];
+    NSMutableString *bones = [NSMutableString string];
+    char last = 0;
+    for (NSUInteger i = 0; i < text.length; i++) {
+        unichar c = [text characterAtIndex:i];
+        char bone = c < 128 ? classes[c] : 0;
+        if (bone && bone != last) [bones appendFormat:@"%c", bone];
+        if (bone || c == 'a' || c == 'e' || c == 'i' || c == 'o' || c == 'u') last = bone;
+    }
+    NSMutableSet<NSString *> *runs = [NSMutableSet set];
+    for (NSUInteger i = 0; i + 7 <= bones.length; i++) [runs addObject:[bones substringWithRange:NSMakeRange(i, 7)]];
+    return runs;
+}
+
+@implementation SGLyricsWordSets {
+    @package
+    NSMutableSet<NSString *> *_words, *_runs;
+    NSSet<NSString *> *_consonants;
+    NSString *_language;
+    SGScript _script;
+}
++ (instancetype)setsOf:(NSArray<NSString *> *)texts {
+    if (!texts.count) return nil;
+    SGLyricsWordSets *sets = [self new];
+    sets->_words = [NSMutableSet set];
+    sets->_runs = [NSMutableSet set];
+    sets->_script = wordsIn(texts, sets->_words, sets->_runs);
+    if (sets->_script == SGScriptWords) sets->_consonants = consonantsIn(texts);
+    NSString *language = [NLLanguageRecognizer dominantLanguageForString:[texts componentsJoinedByString:@"\n"]];
+    sets->_language = [language hasPrefix:@"zh"] ? @"zh" : language;
+    return sets;
+}
+@end
+
+BOOL SGLyricsAreOtherSongs(SGLyricsWordSets *a, SGLyricsWordSets *b) {
+    if (!a || !b || a->_script != b->_script || !a->_language || ![a->_language isEqualToString:b->_language]) return NO;
+    NSUInteger least = MIN(a->_runs.count, b->_runs.count), known = sharedBy(a->_words, b->_words);
+    if (least < kLeastRuns || known < kLeastShared || known < kSameLanguage * MIN(a->_words.count, b->_words.count)) return NO;
+    BOOL letters = a->_script != SGScriptWords && a->_script != SGScriptCyrillic;
+    if (sharedBy(a->_runs, b->_runs) >= (letters ? kSameSongLetters : kSameSong) * least) return NO;
+    return sharedBy(a->_consonants, b->_consonants) < kSameConsonants * MAX(1, MIN(a->_consonants.count, b->_consonants.count)) || !a->_consonants;
+}
+
+BOOL SGLyricsAreOneSong(SGLyricsWordSets *a, SGLyricsWordSets *b) {
+    if (!a || !b || a->_script != b->_script) return NO;
+    NSUInteger least = MIN(a->_runs.count, b->_runs.count);
+    return least >= kLeastRuns && sharedBy(a->_runs, b->_runs) >= kOneSong * least;
 }
 
 #pragma mark - one source's words on another's timing

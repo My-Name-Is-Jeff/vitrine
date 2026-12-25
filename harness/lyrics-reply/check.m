@@ -46,7 +46,6 @@ void SGLyricsCacheSavePick(NSString *track, NSString *source, SGLyricsResult *re
 void SGLyricsCachePickMissed(NSString *track, NSString *source) {}
 void SGLyricsCacheDropPick(NSString *track) {}
 void SGLyricsCacheDropNone(NSString *track) {}
-void SGLyricsCacheDropLyrics(NSString *track) {}
 void SGLyricsCacheSaveNone(NSString *track, NSString *order, SGLyricsResult *asked, BOOL leftToSpotify) {}
 static NSString *sg_saved;   // the page's text of the words saved last
 void SGLyricsCacheSaveWords(NSString *track, SGLyricsResult *result) { sg_saved = [result.texts componentsJoinedByString:@"/"]; }

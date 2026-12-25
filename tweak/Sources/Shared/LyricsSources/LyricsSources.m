@@ -444,7 +444,7 @@ static SGLRU<NSString *, NSString *> *sg_credits;
 // eviction would never call.
 static NSMutableDictionary<NSString *, NSNumber *> *sg_spotifyHas;
 // Spotify's own words for the last tracks it sent lyrics of, which an answer is held against (isAnotherSong). Main queue.
-static SGLRU<NSString *, NSArray<NSString *> *> *sg_spotifyWords;
+static SGLRU<NSString *, SGLyricsWordSets *> *sg_spotifyWords;
 static const NSUInteger kKeptWords = 20;
 static const NSUInteger kNotedTracks = 200;
 
@@ -580,7 +580,9 @@ void SGLyricsOpenCreditLinks(NSArray<SGLyricsLink *> *links, UIView *from) {
 @property (nonatomic) BOOL failed;     // a request of the source's was lost meanwhile, so nothing may not be no lyrics
 @property (nonatomic) BOOL refused;    // or refused (SGLyricsNoteRefusal)
 @property (nonatomic, strong) SGLyricsResult *result;
-@property (nonatomic) NSUInteger heldAgainst;   // how many other answers `another` was found with (isAnotherSong)
+// Found with that many other answers, one more, and those words of Spotify's (isAnotherSong).
+@property (nonatomic) NSUInteger heldAgainst;
+@property (nonatomic, strong) SGLyricsWordSets *heldBeside;
 @property (nonatomic) BOOL another;
 @end
 
@@ -615,7 +617,8 @@ void SGLyricsOpenCreditLinks(NSArray<SGLyricsLink *> *links, UIView *from) {
 // What merge() makes of their answers. `ended`: one of them ends the walk, and the asks after it do not count.
 // `open` and `failed`: of those that count, one is still out, and one lost a request.
 @property (nonatomic, strong) SGLyricsResult *merged;
-@property (nonatomic) BOOL ended, open, failed, refused;
+// `turnedDown`: one was another song's words, so an empty walk is no "no lyrics" to save.
+@property (nonatomic) BOOL ended, open, failed, refused, turnedDown;
 // An untimed source was left out, as Spotify has lyrics for the track.
 @property (nonatomic) BOOL leftToSpotify;
 // kHigherWait has begun, and is over with no pick still out.
@@ -655,50 +658,68 @@ static NSArray<NSString *> *textsOf(SGLyricsResult *result) {
     return texts;
 }
 
+void SGLyricsPrepareWords(SGLyricsResult *result, void (^then)(void)) {
+    NSArray<NSString *> *texts = result.wordSets || result.own || result.linked ? nil : textsOf(result);
+    if (!texts.count) {
+        then();
+        return;
+    }
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        SGLyricsWordSets *sets = [SGLyricsWordSets setsOf:texts];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            result.wordSets = sets;
+            then();
+        });
+    });
+}
+
 // Whether the source sent another song's words for the track: next to nothing of them is in Spotify's own. When Spotify's
-// are not known, or the two cannot be compared, the answer counts.
+// are not known, or the two cannot be compared, the answer counts. So it does when Spotify's are found to be the wrong ones.
 BOOL SGLyricsIsAnotherSong(NSString *trackID, SGLyricsResult *result) {
     setUp();
-    NSArray<NSString *> *spotify = trackID ? sg_spotifyWords[trackID] : nil;
-    if (!spotify || result.own || result.linked || !(result.karaokeLines.count || result.texts.count)) return NO;
+    SGLyricsWordSets *spotify = trackID ? sg_spotifyWords[trackID] : nil;
+    SGLyricsResult *kept = trackID && [sg_kept[trackID] isKindOfClass:SGLyricsResult.class] ? sg_kept[trackID] : nil;
+    if (!spotify || !result.wordSets || result.agreed || kept.agreed) return NO;
     if (result.comparedWith != spotify) {
         result.comparedWith = spotify;
-        result.anotherSong = SGLyricsAreOtherSongs(textsOf(result), spotify);
+        result.anotherSong = SGLyricsAreOtherSongs(result.wordSets, spotify);
     }
     return result.anotherSong;
 }
 
-// The same for one a walk asked. Without Spotify's words two other sources that agree with each other are held against it;
-// one alone would not say which of the two is wrong. A pick and the user's own file always count.
+// The same for one a walk asked. Two sources that agree with each other outweigh Spotify's words, or a third source where there
+// are none of Spotify's; one alone would not say which of two is wrong. Musixmatch has no say against Spotify, whose words it
+// most likely supplies. A pick and the user's own file always count.
 static BOOL isAnotherSong(SGLyricsWalk *walk, SGLyricsWalkAsk *ask) {
     SGLyricsResult *result = ask.result;
     NSString *trackID = walk.query.trackID, *key = ask.provider.key;
-    if (!result || result.own || [key isEqualToString:SGImportedLRCKey] || ([key isEqualToString:walk.picked] && [key isEqualToString:SGLyricsChosenSource(trackID)])) return NO;
-    if (sg_spotifyWords[trackID]) {
-        BOOL known = result.comparedWith == sg_spotifyWords[trackID];
-        BOOL another = SGLyricsIsAnotherSong(trackID, result);
-        if (another && !known) SGLog(@"lyrics: %@ has another song's words for %@, not taken", key, trackID);
-        return another;
-    }
-    NSMutableArray<NSArray<NSString *> *> *others = [NSMutableArray array];
+    if (!result.wordSets || ([key isEqualToString:walk.picked] && [key isEqualToString:SGLyricsChosenSource(trackID)])) return NO;
+    SGLyricsWordSets *spotify = sg_spotifyWords[trackID];
+    if (spotify && !SGLyricsIsAnotherSong(trackID, result)) return NO;
+    NSMutableArray<SGLyricsWordSets *> *others = [NSMutableArray array];
     for (SGLyricsWalkAsk *each in walk.asks) {
-        if (each != ask && !each.result.own && textsOf(each.result).count) [others addObject:textsOf(each.result)];
+        if (each != ask && each.result.wordSets && !(spotify && [each.provider.key isEqualToString:@"musixmatch"])) [others addObject:each.result.wordSets];
     }
-    if (others.count < 2 || !textsOf(result).count) return NO;
-    if (ask.heldAgainst != others.count) {
-        ask.heldAgainst = others.count;
-        NSArray<NSString *> *mine = textsOf(result), *against = nil;
-        ask.another = NO;
-        for (NSArray<NSString *> *each in others) {
-            if (!SGLyricsAreOtherSongs(mine, each)) {
+    if (ask.heldAgainst == others.count + 1 && ask.heldBeside == spotify) return ask.another;
+    ask.heldAgainst = others.count + 1;
+    ask.heldBeside = spotify;
+    ask.another = spotify != nil;
+    if (spotify) {
+        if (![key isEqualToString:@"musixmatch"]) for (SGLyricsWordSets *each in others) {
+            if (!SGLyricsAreOneSong(result.wordSets, each)) continue;
+            result.agreed = YES;
+            ask.another = NO;
+        }
+    } else {
+        for (SGLyricsWordSets *each in others) {
+            if (!SGLyricsAreOtherSongs(result.wordSets, each)) {
                 ask.another = NO;
                 break;
             }
-            if (against && !SGLyricsAreOtherSongs(against, each)) ask.another = YES;
-            against = each;
+            for (SGLyricsWordSets *third in others) ask.another |= third != each && SGLyricsAreOneSong(each, third);
         }
-        if (ask.another) SGLog(@"lyrics: %@ has other words for %@ than %lu other sources, not taken", key, trackID, (unsigned long)others.count);
     }
+    if (ask.another) SGLog(@"lyrics: %@ has another song's words for %@, not taken", key, trackID);
     return ask.another;
 }
 
@@ -764,10 +785,7 @@ static void finish(SGLyricsWalk *walk) {
     // An answer every source had its say in. One found while a request failed or a source went unasked may
     // be the lesser one: it neither replaces saved lyrics nor is saved, to stand on disk until it expired.
     BOOL sure = lyrics && everyoneAsked && !failed;
-    if (!walk.expired.picked && SGLyricsIsAnotherSong(trackID, walk.expired)) {
-        SGLyricsCacheDropLyrics(trackID);
-        walk.expired = nil;
-    }
+    if (!walk.expired.picked && SGLyricsIsAnotherSong(trackID, walk.expired)) walk.expired = nil;
     // A pick's answer, or the user's own file for the track, is what the walk was for: saved lyrics never stand over it.
     if (walk.expired && !sure && !walk.pickedAnswered) {
         SGLog(@"lyrics: %@ keeps its saved lyrics, the sources asked again had nothing sure", trackID);
@@ -804,7 +822,7 @@ static void finish(SGLyricsWalk *walk) {
             lyrics.artist = walk.asked.artist;
             lyrics.seconds = walk.asked.seconds;
             SGLyricsCacheSave(trackID, walk.saveAs, lyrics);
-        } else if (!lyrics && everyoneAsked && !failed && !walk.refused && walk.saveAs && walk.asked.seconds > 0 && !spicyRefused(walk)) {
+        } else if (!lyrics && everyoneAsked && !failed && !walk.refused && !walk.turnedDown && walk.saveAs && walk.asked.seconds > 0 && !spicyRefused(walk)) {
             // Without the song's length NetEase cannot be asked, and the others may pass over a song that is it. A source can
             // give the length, but some were asked before that.
             SGLyricsResult *none = [SGLyricsResult new];
@@ -866,6 +884,8 @@ static BOOL take(SGLyricsWalk *walk, SGLyricsWalkAsk *ask) {
         // As the source gave them: an answer a source keeps can have had its words filled in as a pick.
         merged.karaokeLines = fresh.givenLines ?: fresh.karaokeLines;
         merged.own |= fresh.own;
+        merged.wordSets = fresh.wordSets;
+        merged.agreed = fresh.agreed;
         merged.wordTimed = fresh.wordTimed;
         merged.provider = fresh.provider ?: provider.name;
     }
@@ -875,6 +895,7 @@ static BOOL take(SGLyricsWalk *walk, SGLyricsWalkAsk *ask) {
         merged.own |= fresh.own;
         merged.synced = fresh.synced;
         if (!merged.provider) merged.provider = fresh.provider ?: provider.name;
+        if (!merged.wordSets) merged.wordSets = fresh.wordSets;
         // Spotify's page names the source of its own text, which can be another than the lines'.
         merged.pageProvider = fresh.provider ?: provider.name;
     }
@@ -885,7 +906,7 @@ static BOOL take(SGLyricsWalk *walk, SGLyricsWalkAsk *ask) {
 // whichever came in first: the finest timed lines, and the first in the order among equals.
 static void merge(SGLyricsWalk *walk) {
     walk.merged = [SGLyricsResult new];
-    walk.ended = walk.open = walk.failed = walk.refused = walk.pickedAnswered = NO;
+    walk.ended = walk.open = walk.failed = walk.refused = walk.turnedDown = walk.pickedAnswered = NO;
     BOOL joins = walk.joins;
     for (SGLyricsWalkAsk *ask in walk.asks) {
         NSString *partner = joins ? partnerOf(ask.provider.key) : nil;
@@ -905,7 +926,10 @@ static void merge(SGLyricsWalk *walk) {
         }
         if (ask.failed) walk.failed = YES;
         if (ask.refused) walk.refused = YES;
-        if (isAnotherSong(walk, ask)) continue;
+        if (isAnotherSong(walk, ask)) {
+            walk.turnedDown = YES;
+            continue;
+        }
         if (take(walk, ask)) {
             walk.ended = YES;
             return;
@@ -1006,16 +1030,16 @@ static BOOL join(SGLyricsWalk *walk, SGLyricsWalkAsk *ask) {
     timed = [[NSArray alloc] initWithArray:timed copyItems:YES];
     words = [[NSArray alloc] initWithArray:words copyItems:YES];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        NSArray<SGKaraokeLine *> *lines = SGLyricsJoinedLines(timed, words);
+        SGLyricsResult *result = [SGLyricsResult new];
+        result.karaokeLines = SGLyricsJoinedLines(timed, words);
+        result.provider = provider;
+        result.wordTimed = YES;
+        addPageLines(result);
+        result.wordSets = [SGLyricsWordSets setsOf:textsOf(result)];
+        BOOL lines = result.karaokeLines.count > 0;
         dispatch_async(dispatch_get_main_queue(), ^{
             joined.answered = YES;
-            if (lines) {
-                SGLyricsResult *result = joined.result = [SGLyricsResult new];
-                result.provider = provider;
-                result.karaokeLines = lines;
-                result.wordTimed = YES;
-                addPageLines(result);
-            }
+            if (lines) joined.result = result;
             SGLog(@"lyrics: %@ %@", walk.query.trackID, lines ? @"has Musixmatch's words on NetEase's timing" : @"is not joined, Musixmatch and NetEase have too little in common");
             if (!walk.over) proceed(walk);
             else if (stands(walk) && (lines || ask != walk.beside)) takeLate(walk, lines ? joined : ask);
@@ -1029,12 +1053,12 @@ static void sendAsk(SGLyricsWalk *walk, SGLyricsWalkAsk *ask) {
     SGLyricsProvider *provider = ask.provider;
     NSString *key = provider.key;
     NSUInteger failures = SGLyricsFailures(key), refusals = refusalsOf(key);
-    provider.ask(query, ^(SGLyricsResult *fresh) {
+    void (^take)(SGLyricsResult *, BOOL, BOOL) = ^(SGLyricsResult *fresh, BOOL failed, BOOL refused) {
         if (walk.over && !stands(walk)) return;
         ask.answered = YES;
         ask.result = fresh;
-        ask.failed = SGLyricsFailures(key) != failures;
-        ask.refused = refusalsOf(key) != refusals;
+        ask.failed = failed;
+        ask.refused = refused;
         learnFrom(query, fresh);
         noteCredit(fresh);
         BOOL lyrics = fresh.karaokeLines.count || fresh.texts.count;
@@ -1061,6 +1085,10 @@ static void sendAsk(SGLyricsWalk *walk, SGLyricsWalkAsk *ask) {
         BOOL joining = join(walk, ask);
         if (!walk.over) proceed(walk);
         else if (!joining && ask != walk.beside) takeLate(walk, ask);
+    };
+    provider.ask(query, ^(SGLyricsResult *fresh) {
+        BOOL failed = SGLyricsFailures(key) != failures, refused = refusalsOf(key) != refusals;
+        SGLyricsPrepareWords(fresh, ^{ take(fresh, failed, refused); });
     });
     if (ask.answered) return;
     after(kHeadStart, ^{
@@ -1170,6 +1198,12 @@ static NSString *cacheOrder(void) {
             SGFlag(SGKeyLyricsPreferWordTiming, NO) ? @"+words" : @"", SGLyricsJoinsPair() ? @"+pair" : @"", SGSpicyLyricsKeySet() ? @"+spicy" : @""];
 }
 
+// Saved before the credits were left out (LyricsCredits.m), by the sources that send them.
+static SGLyricsResult *savedClean(SGLyricsResult *saved, SGLyricsQuery *query) {
+    if (!saved.karaokeLines.count || ![@[@"KuGou", @"QQ Music", @"NetEase"] containsObject:saved.provider ?: @""]) return saved;
+    return SGLyricsWithoutCredits(saved, query.title, query.artist);
+}
+
 static void runWalk(SGLyricsWalk *walk, SGLyricsResult *old, NSString *source, SGLyricsResult *saved, BOOL savedExpired, BOOL missing);
 
 // `again`: how many walks the track had before this one for being renamed, and `old` the lyrics it had under its other
@@ -1188,7 +1222,7 @@ static void startWalk(NSString *trackID, SGLyricsQuery *query, NSUInteger again,
     asked.walk = walk;
     sg_askedAs[trackID] = asked;
     SGLyricsCacheReadPick(trackID, ^(NSString *source, SGLyricsResult *saved, BOOL expired, BOOL missing) {
-        if (!walk.over) runWalk(walk, old, source, saved, expired, missing);
+        if (!walk.over) runWalk(walk, old, source, savedClean(saved, query), expired, missing);
     });
 }
 
@@ -1271,11 +1305,11 @@ static void runWalk(SGLyricsWalk *walk, SGLyricsResult *old, NSString *source, S
         ask();
         return;
     }
-    SGLyricsCacheRead(trackID, walk.saveAs, ^(SGLyricsResult *saved, BOOL expired) {
+    void (^read)(SGLyricsResult *, BOOL) = ^(SGLyricsResult *saved, BOOL expired) {
         if (walk.over) return;   // the track was renamed meanwhile
         if (SGLyricsIsAnotherSong(trackID, saved)) {
+            // The file stays until the walk's answer takes its place.
             SGLog(@"lyrics: the saved lyrics of %@ are another song's, asking again", trackID);
-            SGLyricsCacheDropLyrics(trackID);
             saved = nil;
         }
         // Without lines it is the answer that no source has the song, which never stands over what the sources say now.
@@ -1296,6 +1330,10 @@ static void runWalk(SGLyricsWalk *walk, SGLyricsResult *old, NSString *source, S
             if (own.karaokeLines.count || own.texts.count) ask();
             else use(saved);
         });
+    };
+    SGLyricsCacheRead(trackID, walk.saveAs, ^(SGLyricsResult *saved, BOOL expired) {
+        SGLyricsResult *clean = savedClean(saved, query);
+        SGLyricsPrepareWords(clean, ^{ read(clean, expired); });
     });
 }
 
@@ -1548,15 +1586,7 @@ UIViewController *SGLyricsSourcesPage(void) {
 
 // Spotify's words can come after a source's are shown, from the saved lyrics above all. When those turn out to be another
 // song's, Spotify's own go up at once, and the sources are asked again, each answer held against Spotify's words.
-void SGLyricsNoteSpotifyLines(NSString *trackID, NSArray<SGKaraokeLine *> *lines) {
-    setUp();
-    if (!trackID.length) return;
-    if (lines.count) {
-        SGLyricsResult *spotify = [SGLyricsResult new];
-        spotify.karaokeLines = lines;
-        NSArray<NSString *> *words = textsOf(spotify);
-        if (![sg_spotifyWords[trackID] isEqualToArray:words]) sg_spotifyWords[trackID] = words;
-    }
+static void lookAtKept(NSString *trackID, NSArray<SGKaraokeLine *> *lines) {
     SGLyricsResult *kept = [sg_kept[trackID] isKindOfClass:SGLyricsResult.class] ? sg_kept[trackID] : nil;
     if (!kept) {
         SGLyricsWalk *walk = sg_waiting[trackID] ? sg_askedAs[trackID].walk : nil;
@@ -1566,12 +1596,25 @@ void SGLyricsNoteSpotifyLines(NSString *trackID, NSArray<SGKaraokeLine *> *lines
     if (kept.picked || !SGLyricsIsAnotherSong(trackID, kept)) return;
     SGLog(@"lyrics: %@ shows another song's words from %@, asking again", trackID, kept.provider);
     [sg_kept removeObjectForKey:trackID];
-    SGLyricsCacheDropLyrics(trackID);
     if (lines.count && [SGLyricsCreditFor(trackID) isEqualToString:kept.provider]) SGLyricsShow(trackID, @"Spotify", lines);
     SGLyricsFetch(trackID, ^(SGLyricsResult *next) {
         if (!next.karaokeLines.count) return;
         if (!next.picked && lines.count && SGKaraokeLinesTiming(next.karaokeLines) > SGKaraokeLinesTiming(lines)) return;
         SGLyricsShow(trackID, next.provider, next.karaokeLines);
+    });
+}
+
+void SGLyricsNoteSpotifyLines(NSString *trackID, NSArray<SGKaraokeLine *> *lines, void (^then)(void)) {
+    setUp();
+    SGLyricsResult *spotify = [SGLyricsResult new];
+    // Asked for twice (the page, the card), the lines are read once.
+    if (!sg_spotifyWords[trackID ?: @""]) spotify.karaokeLines = lines;
+    SGLyricsPrepareWords(spotify, ^{
+        if (trackID.length) {
+            if (spotify.wordSets) sg_spotifyWords[trackID] = spotify.wordSets;
+            lookAtKept(trackID, lines);
+        }
+        if (then) then();
     });
 }
 
