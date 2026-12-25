@@ -1031,6 +1031,7 @@ static void finish(SGLyricsWalk *walk) {
     // Before the answer goes out, so who saves it can wait for the words; none is in before this has returned.
     // Those of the track up next wait until it plays, as Musixmatch may be asked for them.
     if (![sg_ahead containsObject:trackID]) SGLyricsFillWords(trackID, lyrics, query, walk.answers);
+    else sg_standing[trackID] = walk;   // for its answers then
     NSArray *waiting = sg_waiting[trackID];
     [sg_waiting removeObjectForKey:trackID];
     for (void (^done)(SGLyricsResult *) in waiting) done(lyrics);
@@ -1262,6 +1263,12 @@ static BOOL join(SGLyricsWalk *walk, SGLyricsWalkAsk *ask) {
 
 static BOOL askBeside(SGLyricsWalk *walk, NSString *key);
 
+// What a source has, whole or so far. Whether it is another song's, and any other's, is judged afresh.
+static void takeResult(SGLyricsWalk *walk, SGLyricsWalkAsk *ask, SGLyricsResult *fresh) {
+    ask.result = fresh;
+    for (SGLyricsWalkAsk *each in walk.asks) each.heldAgainst = 0;
+}
+
 // Whether a walk for the track up next is not to come to this source yet: Musixmatch, or the one its words are joined with, whose
 // answer could end the walk without them. While Musixmatch is paused it is sent nothing.
 static BOOL holdsBefore(SGLyricsWalk *walk, NSString *key) {
@@ -1277,7 +1284,7 @@ static void sendAsk(SGLyricsWalk *walk, SGLyricsWalkAsk *ask) {
     void (^take)(SGLyricsResult *, BOOL, BOOL) = ^(SGLyricsResult *fresh, BOOL failed, BOOL refused) {
         if (walk.over && !stands(walk)) return;
         ask.answered = YES;
-        ask.result = fresh;
+        takeResult(walk, ask, fresh);
         ask.failed = failed;
         ask.refused = refused;
         learnFrom(query, fresh);
@@ -1318,7 +1325,7 @@ static void sendAsk(SGLyricsWalk *walk, SGLyricsWalkAsk *ask) {
         if (!fresh.provider) fresh.provider = provider.name;
         SGLyricsPrepareWords(query.trackID, fresh, ^{
             if (walk.over || ask.answered) return;
-            ask.result = fresh;
+            takeResult(walk, ask, fresh);
             proceed(walk);
         });
     };
@@ -1414,11 +1421,15 @@ static BOOL askNext(SGLyricsWalk *walk) {
 
 // The first timed lines go to the mod's own views while the walk looks on, once: what it ends with takes their place. Only lines
 // that can be judged, against Spotify's words or with none of Spotify's to judge them by; until its reply is in they wait.
-// Spotify's own timed lines are LyricsHook.x's to hand on. Not for the track up next, which nothing shows.
+// Spotify's own timed lines are LyricsHook.x's to hand on. Not for the track up next, which nothing shows, nor before the names a
+// track plays under have settled, which can be another recording's than it was asked for under, nor with a source picked for
+// the track, whose lines are the ones to show.
+static NSString *sg_settling;   // the track whose names have not stood for kNamesSettle yet
 static void offerEarly(SGLyricsWalk *walk) {
     NSString *trackID = walk.query.trackID;
     SGLyricsResult *merged = walk.merged;
-    if (walk.over || walk.offered || !timed(merged) || [sg_ahead containsObject:trackID]) return;
+    if (walk.over || walk.offered || !timed(merged) || [sg_ahead containsObject:trackID]
+        || [trackID isEqualToString:sg_settling] || SGLyricsChosenSource(trackID)) return;
     SGLyricsWordSets *spotify = sg_spotifyWords[trackID];
     if (spotify ? spotify.starts != nil : SGLyricsSpotifyHas(trackID) != 0) return;
     walk.offered = YES;
@@ -1683,15 +1694,17 @@ static void noLongerAhead(NSString *trackID) {
     [sg_ahead removeObject:trackID];
     SGLyricsWalk *walk = sg_askedAs[trackID].walk;
     if (sg_waiting[trackID]) {
-        if (walk.held) {
+        BOOL held = walk.held;
+        if (held) {
             walk.held = NO;
             [sg_standing removeObjectForKey:trackID];
             limit(walk);
         }
-        // Not one still reading what is saved.
-        if (walk.asks.count && !walk.over) proceed(walk);
+        // Not one still reading what is saved, which has asked nothing and stands before nothing.
+        if ((held || walk.asks.count) && !walk.over) proceed(walk);
         return;
     }
+    [sg_standing removeObjectForKey:trackID];
     SGLyricsResult *kept = [sg_kept[trackID] isKindOfClass:SGLyricsResult.class] ? sg_kept[trackID] : nil;
     SGLyricsFillWords(trackID, kept, SGLyricsQueryFor(trackID), walk.answers);
 }
@@ -1701,8 +1714,10 @@ void SGLyricsPrefetchNext(NSString *trackID) {
     // One that stood still for another track, which did not come to play.
     for (NSString *track in sg_standing.allKeys) {
         if ([track isEqualToString:trackID]) continue;
+        BOOL found = sg_standing[track].over;   // its starred words are still to be filled when it plays
         sg_standing[track].over = YES;
         [sg_standing removeObjectForKey:track];
+        if (found) continue;
         [sg_ahead removeObject:track];
         [sg_waiting removeObjectForKey:track];   // whoever else asks ends the standing still
     }
@@ -1767,8 +1782,7 @@ static void askUnderOwnNames(NSString *trackID, SGLyricsQuery *query) {
     [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsRenamedNotification object:trackID];
 }
 
-// Main queue only. The track whose names have not stood for kNamesSettle yet, and who waits for them.
-static NSString *sg_settling;
+// Main queue only. Who waits for sg_settling's names to settle.
 static NSMutableArray<dispatch_block_t> *sg_settlingWaiting;
 
 static void settledNames(void) {
@@ -1791,7 +1805,6 @@ void SGLyricsFetchForPage(NSString *trackID, void (^done)(SGLyricsResult *result
 
 void SGLyricsPlaying(NSString *trackID, SPTPlayerTrack *track) {
     if (!trackID.length) return;
-    SGLyricsPrefetch(trackID);
     SGLyricsQuery *query = queryFrom(trackID, track);
     dispatch_async(dispatch_get_main_queue(), ^{
         static NSUInteger newest;
@@ -1802,8 +1815,11 @@ void SGLyricsPlaying(NSString *trackID, SPTPlayerTrack *track) {
             if (report != newest) return;
             askUnderOwnNames(trackID, query);
             settledNames();
+            SGLyricsWalk *walk = sg_askedAs[trackID].walk;
+            if (sg_waiting[trackID] && walk) offerEarly(walk);
         });
     });
+    SGLyricsPrefetch(trackID);   // after the names are known to be settling
 }
 
 void SGLyricsDropNone(void) {

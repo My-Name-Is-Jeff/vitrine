@@ -269,7 +269,7 @@ static BOOL sg_lowPower;
 // The song up next is asked for 3 s into the one playing and once that one's own search is over. Not for a song skipped before
 // that, and not on Low Power Mode.
 static void checkNext(void) {
-    Method power = class_getInstanceMethod(NSProcessInfo.class, @selector(isLowPowerModeEnabled));
+    Method power = class_getInstanceMethod(object_getClass(NSProcessInfo.processInfo), @selector(isLowPowerModeEnabled));
     method_setImplementation(power, imp_implementationWithBlock(^BOOL(id info) { return sg_lowPower; }));
     sg_ahead = [NSMutableArray array];
     void (^playBefore)(NSString *, NSString *) = ^(NSString *title, NSString *next) {

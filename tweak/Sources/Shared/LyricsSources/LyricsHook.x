@@ -216,7 +216,8 @@ static BOOL decide(NSString *track, SGLyricsResult *chain, NSData *spotifyBody, 
 // change lines at any time, where Spotify's page reads its text once and is held for it. What the sources have takes their
 // place (decide).
 static void showAtOnce(NSString *track, NSArray<SGKaraokeLine *> *spotifyLines) {
-    if (SGKaraokeLinesTiming(spotifyLines) == SGKaraokeTimingNone || SGLyricsKeptAnswer(track)
+    // With a source picked for the track, its lines are the ones to show.
+    if (SGKaraokeLinesTiming(spotifyLines) == SGKaraokeTimingNone || SGLyricsKeptAnswer(track) || SGLyricsChosenSource(track)
         || SGKaraokeLinesTiming(SGKaraokeLinesForTrack(track)) != SGKaraokeTimingNone) return;
     SGLyricsSetCredit(track, @"Spotify");
     SGKaraokeKeepLines(track, spotifyLines);

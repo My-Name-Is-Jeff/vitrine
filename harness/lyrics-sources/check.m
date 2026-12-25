@@ -774,6 +774,10 @@ static void checkLrcLibCopies(void) {
     named = @[];
     got = answer(@"get all names");
     CHECK(!got.wordTimed && [first(got) hasPrefix:@"the lamp is on"]);
+    // Nor when it is the only copy the searches find: the exact one stands.
+    all = named = @[lrclibCopy(11, 200, other, YES)];
+    got = answer(@"get all names");
+    CHECK(!got.wordTimed && [first(got) hasPrefix:@"the lamp is on"]);
 
     // A lookup that hangs holds the search back for its head start and no longer; its late answer changes nothing.
     exact = word;

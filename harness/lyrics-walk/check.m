@@ -1144,7 +1144,7 @@ static void checkNext(void) {
     SGLyricsPlaying(@"g1", nil);
     settle();
     CHECK([sg_asked isEqualToArray:(@[@"binilyrics:g1", @"musixmatch:g1", @"lrclib:g1"])]);
-    CHECK(shows(@"g1", @"LRCLIB", song) && !SGLyricsFetching(@"g1"));
+    CHECK([[SGLyricsKeptAnswer(@"g1") provider] isEqualToString:@"LRCLIB"] && !SGLyricsFetching(@"g1"));
     // Another song is up next instead: the first one's search is let go of, and begins anew when it does play.
     [sg_asked removeAllObjects];
     SGLyricsPrefetchNext(@"g2");
@@ -1173,6 +1173,25 @@ static void checkNext(void) {
     settle();
     CHECK([sg_asked containsObject:@"netease:g5"] && !SGLyricsFetching(@"g5"));
     sg_quiet = NO;
+    // Musixmatch first in the order: nothing is asked ahead, and it is asked as soon as the song plays.
+    joining(@[@"musixmatch", @"lrclib"], NO, YES);
+    [sg_asked removeAllObjects];
+    SGLyricsPrefetchNext(@"g6");
+    settle();
+    CHECK(!sg_asked.count && SGLyricsFetching(@"g6"));
+    SGLyricsPlaying(@"g6", nil);
+    settle();
+    CHECK([sg_asked isEqualToArray:(@[@"musixmatch:g6", @"lrclib:g6"])] && [[SGLyricsKeptAnswer(@"g6") provider] isEqualToString:@"LRCLIB"]);
+    // What answers before the names it plays under have settled is not shown early: it can be another recording's.
+    joining(@[@"binilyrics", @"netease"], NO, YES);
+    [sg_hung setSet:[NSSet setWithObject:@"netease"]];
+    SGLyricsNoteSpotifyHas(@"g7", NO);
+    SGLyricsPlaying(@"g7", nil);
+    soon();
+    CHECK(!sg_shown[@"g7"] && SGLyricsFetching(@"g7"));
+    [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.6 * SGLyricsSecond]];
+    CHECK(shows(@"g7", @"BiniLyrics", song) && SGLyricsFetching(@"g7"));
+    sg_out[@"netease"]();
 }
 
 int main(int argc, char **argv) {

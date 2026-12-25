@@ -244,9 +244,10 @@ static SGLyricsResult *resultOf(NSArray<NSDictionary *> *records, NSInteger seco
     return resultFrom(top.record, worded);
 }
 
-// Which of two answers to hand on: the finer timed, `first` when they are timed alike.
+// Which of two answers to hand on: the finer timed, `first` when they are timed alike or the other has another song's words.
 static SGLyricsResult *finer(SGLyricsResult *first, SGLyricsResult *second) {
     if (!first || !second) return first ?: second;
+    if (first.texts.count && second.texts.count && SGLyricsAreOtherSongs([SGLyricsWordSets setsOf:first.texts], [SGLyricsWordSets setsOf:second.texts])) return first;
     if (second.wordTimed != first.wordTimed) return second.wordTimed ? second : first;
     return second.synced && !first.synced ? second : first;
 }
