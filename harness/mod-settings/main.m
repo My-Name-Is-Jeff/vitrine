@@ -278,6 +278,8 @@ static void addBars(UIWindow *window) {
     void (^check)(NSString *, BOOL) = ^(NSString *moment, BOOL turns) {
         CABasicAnimation *turn = (CABasicAnimation *)[colors() animationForKey:@"turn"];
         CGFloat angle = [[(colors().presentationLayer ?: colors()) valueForKeyPath:@"transform.rotation.z"] doubleValue];
+        // Core Animation may take an ended turn away late.
+        if (turn && CACurrentMediaTime() > [colors() convertTime:turn.beginTime + turn.duration toLayer:nil]) turn = nil;
         BOOL right = colors() && (turns ? turn && turn.repeatCount <= 1 && fabs([turn.toValue doubleValue] - 2 * M_PI) < 1e-6 : !turn && fabs(angle) < 1e-3);
         NSLog(@"[harness] rainbow %@: %@, at %.3f -- %@", moment, turn ? @"turns once" : @"rests", angle, right ? @"ok" : @"WRONG");
     };

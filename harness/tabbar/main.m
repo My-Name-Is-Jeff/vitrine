@@ -780,6 +780,7 @@ static NSString *const kWatched[4] = {@"platter", @"glyph", @"split platter", @"
 
 extern void SGHarnessSetPaused(BOOL paused);
 extern void SGHarnessSetCovered(BOOL covered);
+extern void SGHarnessSetSong(NSString *uri);
 
 // The turn each of the bar's two lines was given, title first: NSNull for a line that has none.
 static NSArray *turnsIn(UIView *root) {
@@ -1109,7 +1110,7 @@ static void after(double seconds, dispatch_block_t block) {
         });
         after(7, ^{ checkTurns(chrome, @"the player is gone, both leave together", ^BOOL(NSArray *turns, CFTimeInterval now) { return together(turns) && [turns[0] beginTime] > now; }); });
     }
-    // `turns`: two turns, then rest. A layout pass starts no other; a new text and the app coming to the front do.
+    // `turns`: two turns, then rest. A layout pass starts no other; a new song, its lines the same, and the app coming to the front do.
     if ([mode isEqualToString:@"turns"]) {
         SGHarnessSetPaused(NO);
         BOOL (^leaves)(NSArray *, CFTimeInterval) = ^BOOL(NSArray *turns, CFTimeInterval now) { return together(turns) && [turns[0] beginTime] > now; };
@@ -1131,14 +1132,14 @@ static void after(double seconds, dispatch_block_t block) {
         });
         after(33, ^{
             checkTurns(chrome, @"a layout pass starts none", rests);
-            for (UIView *line in lines()) [line setValue:[@"Another " stringByAppendingString:[line valueForKey:@"text"]] forKey:@"text"];
+            SGHarnessSetSong(@"spotify:track:second");
         });
         after(34, ^{ checkTurns(chrome, @"a new song starts them", leaves); });
-        after(68, ^{
+        after(66, ^{
             checkTurns(chrome, @"both rest again", rests);
             [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationWillEnterForegroundNotification object:UIApplication.sharedApplication];
         });
-        after(69, ^{ checkTurns(chrome, @"the app at the front starts them", leaves); });
+        after(67, ^{ checkTurns(chrome, @"the app at the front starts them", leaves); });
     }
     // `show=<rgb>`: that color (0xRRGGBB as a number) and nothing else, for a picture; with `mini`, minimized.
     for (NSString *word in args) if ([word hasPrefix:@"show="]) setColor(chrome, [word substringFromIndex:5].integerValue);
