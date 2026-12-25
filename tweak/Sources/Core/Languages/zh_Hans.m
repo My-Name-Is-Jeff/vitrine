@@ -357,6 +357,8 @@ const char *const SGLanguage_zh_Hans[] = {
     "Color", "颜色",
     "Color behind Top picks", "“精选推荐”后面的颜色",
     "Color the device button", "为设备按钮着色",
+    "Device name", "设备名称",
+    "Under the device button, on headphones, a speaker or another device. Always shown in landscape.", "使用耳机、音箱或其他设备时显示在设备按钮下方。横屏时始终显示。",
     "Chorus", "副歌",
     "Next chorus", "下一段副歌",
     "Show choruses", "显示副歌",

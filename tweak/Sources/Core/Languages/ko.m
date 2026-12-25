@@ -357,6 +357,8 @@ const char *const SGLanguage_ko[] = {
     "Color", "색상",
     "Color behind Top picks", "인기 추천 뒤의 색상",
     "Color the device button", "기기 버튼 색상 적용",
+    "Device name", "기기 이름",
+    "Under the device button, on headphones, a speaker or another device. Always shown in landscape.", "헤드폰, 스피커 또는 다른 기기를 쓸 때 기기 버튼 아래에 표시해요. 가로 화면에서는 항상 표시돼요.",
     "Chorus", "후렴",
     "Next chorus", "다음 후렴",
     "Show choruses", "후렴 표시",

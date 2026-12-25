@@ -357,6 +357,8 @@ const char *const SGLanguage_es[] = {
     "Color", "Color",
     "Color behind Top picks", "Color detrás de Destacados",
     "Color the device button", "Colorear el botón de dispositivo",
+    "Device name", "Nombre del dispositivo",
+    "Under the device button, on headphones, a speaker or another device. Always shown in landscape.", "Debajo del botón de dispositivo, con auriculares, un altavoz u otro dispositivo. En horizontal se muestra siempre.",
     "Chorus", "Estribillo",
     "Next chorus", "Siguiente estribillo",
     "Show choruses", "Mostrar estribillos",

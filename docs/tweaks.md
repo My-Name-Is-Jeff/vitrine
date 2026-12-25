@@ -1296,7 +1296,10 @@ Redesigned:
                   (PlayerFooter.x). Hide on the player's Shuffle and Repeat (spotifyglass.redesign.player.hideShuffle,
                   .hideRepeat, read at launch) take those buttons off the controls by alpha in their slots, as the
                   Music app keeps them off its own (PlayerControls.x). With both off, previous and next are
-                  translated to 106 points either side of play, the Music app's spacing (issue #162). While a hidden one is on, a small disc
+                  translated to 106 points either side of play, the Music app's spacing (issue #162). Device name
+                  (PlayerDeviceName.m, off by default) writes the name of the headphones, speaker or other device under the
+                  footer's device button, and under that of the Handheld and Deep water styles; the phone's own speaker has none,
+                  and the landscape player always shows it. While a hidden one is on, a small disc
                   on the footer's queue button and its VoiceOver value say so (PlayerFooter.x). A Free account gets it too: Spotify's Reinvented Free player mode, whose units none of
                   the hooks reach, declines while the redesign runs, so the track falls to Spotify's other Free mode,
                   built from the units the redesign styles (PlayerFree.x, read from the binary, not yet seen on a Free

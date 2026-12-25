@@ -357,6 +357,8 @@ const char *const SGLanguage_vi[] = {
     "Color", "Màu",
     "Color behind Top picks", "Màu nền Gợi ý hàng đầu",
     "Color the device button", "Tô màu nút thiết bị",
+    "Device name", "Tên thiết bị",
+    "Under the device button, on headphones, a speaker or another device. Always shown in landscape.", "Dưới nút thiết bị, khi dùng tai nghe, loa hoặc thiết bị khác. Luôn hiện khi xoay ngang.",
     "Chorus", "Điệp khúc",
     "Next chorus", "Điệp khúc tiếp theo",
     "Show choruses", "Hiện điệp khúc",

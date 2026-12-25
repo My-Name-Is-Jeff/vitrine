@@ -357,6 +357,8 @@ const char *const SGLanguage_ja[] = {
     "Color", "色",
     "Color behind Top picks", "トップピックの背景色",
     "Color the device button", "デバイスボタンに色を付ける",
+    "Device name", "デバイス名",
+    "Under the device button, on headphones, a speaker or another device. Always shown in landscape.", "ヘッドフォン、スピーカー、ほかのデバイスの使用中に、デバイスボタンの下に表示します。横向きでは常に表示されます。",
     "Chorus", "サビ",
     "Next chorus", "次のサビ",
     "Show choruses", "サビを表示",

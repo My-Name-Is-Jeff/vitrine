@@ -357,6 +357,8 @@ const char *const SGLanguage_nl[] = {
     "Color", "Kleur",
     "Color behind Top picks", "Kleur achter Topkeuzes",
     "Color the device button", "Kleur de apparaatknop",
+    "Device name", "Apparaatnaam",
+    "Under the device button, on headphones, a speaker or another device. Always shown in landscape.", "Onder de apparaatknop, bij een koptelefoon, speaker of ander apparaat. In liggende stand altijd zichtbaar.",
     "Chorus", "Refrein",
     "Next chorus", "Volgend refrein",
     "Show choruses", "Refreinen tonen",

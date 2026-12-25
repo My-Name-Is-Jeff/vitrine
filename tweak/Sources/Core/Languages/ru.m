@@ -358,6 +358,8 @@ const char *const SGLanguage_ru[] = {
     "Color", "Цвет",
     "Color behind Top picks", "Цветной фон под «Лучшим выбором»",
     "Color the device button", "Окрашивать кнопку устройств",
+    "Device name", "Название устройства",
+    "Under the device button, on headphones, a speaker or another device. Always shown in landscape.", "Под кнопкой устройств: наушники, колонка или другое устройство. В альбомной ориентации показывается всегда.",
     "Chorus", "Припев",
     "Next chorus", "Следующий припев",
     "Show choruses", "Показывать припевы",

@@ -357,6 +357,8 @@ const char *const SGLanguage_fr[] = {
     "Color", "Couleur",
     "Color behind Top picks", "Couleur derrière la Sélection",
     "Color the device button", "Colorer le bouton d'appareil",
+    "Device name", "Nom de l'appareil",
+    "Under the device button, on headphones, a speaker or another device. Always shown in landscape.", "Sous le bouton d'appareil, avec un casque, une enceinte ou un autre appareil. Toujours affiché en mode paysage.",
     "Chorus", "Refrain",
     "Next chorus", "Refrain suivant",
     "Show choruses", "Afficher les refrains",
