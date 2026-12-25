@@ -2765,5 +2765,7 @@ const char *const SGLanguage_ko[] = {
     "Yesterday", "어제",
     "Your Queue is Empty. Episodes you add to the queue will appear here.", "대기열이 비어 있습니다. 추가한 에피소드가 여기에 표시됩니다.",
     "Your Queue is Empty\n", "대기열이 비어 있습니다\n",
+    "Previous", "이전",
+    "Track %lu", "트랙 %lu",
     0,
 };

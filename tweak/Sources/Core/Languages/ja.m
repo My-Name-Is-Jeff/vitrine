@@ -2765,5 +2765,7 @@ const char *const SGLanguage_ja[] = {
     "Yesterday", "昨日",
     "Your Queue is Empty. Episodes you add to the queue will appear here.", "キューは空です。追加したエピソードがここに表示されます。",
     "Your Queue is Empty\n", "キューは空です\n",
+    "Previous", "前へ",
+    "Track %lu", "トラック %lu",
     0,
 };

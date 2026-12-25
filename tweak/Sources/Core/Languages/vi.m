@@ -2765,5 +2765,7 @@ const char *const SGLanguage_vi[] = {
     "Yesterday", "Hôm qua",
     "Your Queue is Empty. Episodes you add to the queue will appear here.", "Hàng đợi trống. Các tập bạn thêm sẽ hiện ở đây.",
     "Your Queue is Empty\n", "Hàng đợi trống\n",
+    "Previous", "Trước đó",
+    "Track %lu", "Bài %lu",
     0,
 };

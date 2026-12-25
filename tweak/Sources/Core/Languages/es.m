@@ -2765,5 +2765,7 @@ const char *const SGLanguage_es[] = {
     "Yesterday", "Ayer",
     "Your Queue is Empty. Episodes you add to the queue will appear here.", "Tu cola está vacía. Los episodios que añadas aparecerán aquí.",
     "Your Queue is Empty\n", "Tu cola está vacía\n",
+    "Previous", "Anterior",
+    "Track %lu", "Pista %lu",
     0,
 };

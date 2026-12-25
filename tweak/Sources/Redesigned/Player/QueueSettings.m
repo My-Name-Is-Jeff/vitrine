@@ -483,7 +483,10 @@ static UIImage *buttonGlyph(NSString *ident, SGRQueueDomain domain) {
 
 - (void)layoutSubviews {
     [super layoutSubviews];
-    _check.frame = CGRectMake(4, (self.contentView.bounds.size.height - 44) * 0.5, 44, 44);
+    BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    CGFloat w = self.contentView.bounds.size.width;
+    CGFloat x = rtl ? w - 4 - 44 : 4;
+    _check.frame = CGRectMake(x, (self.contentView.bounds.size.height - 44) * 0.5, 44, 44);
 }
 
 @end

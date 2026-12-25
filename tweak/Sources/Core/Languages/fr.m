@@ -2765,5 +2765,7 @@ const char *const SGLanguage_fr[] = {
     "Yesterday", "Hier",
     "Your Queue is Empty. Episodes you add to the queue will appear here.", "Votre file est vide. Les épisodes ajoutés apparaîtront ici.",
     "Your Queue is Empty\n", "Votre file est vide\n",
+    "Previous", "Précédent",
+    "Track %lu", "Titre %lu",
     0,
 };

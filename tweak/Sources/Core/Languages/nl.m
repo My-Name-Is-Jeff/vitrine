@@ -2765,5 +2765,7 @@ const char *const SGLanguage_nl[] = {
     "Yesterday", "Gisteren",
     "Your Queue is Empty. Episodes you add to the queue will appear here.", "Je wachtrij is leeg. Toegevoegde afleveringen verschijnen hier.",
     "Your Queue is Empty\n", "Je wachtrij is leeg\n",
+    "Previous", "Vorige",
+    "Track %lu", "Nummer %lu",
     0,
 };
