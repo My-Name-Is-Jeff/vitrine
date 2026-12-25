@@ -270,6 +270,7 @@ SGLyricsAsk SGLrcLibAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *r
     // The replies are read on the session's queue. The names are set by now and stay; another source can still bring the length,
     // so each reply is read by one.
     BOOL words = SGFlag(SGKeyLyricsPreferWordTiming, NO);
+    void (^soFar)(SGLyricsResult *) = query.soFar;
     NSDictionary<NSString *, NSString *> *names = @{@"track_name": query.title, @"artist_name": query.artist};
     NSMutableDictionary<NSString *, NSString *> *filed = [names mutableCopy];
     if (query.album.length) filed[@"album_name"] = query.album;
@@ -329,7 +330,7 @@ SGLyricsAsk SGLrcLibAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *r
             answer();
             return;
         }
-        if (result.synced && query.soFar) query.soFar(result);
+        if (result.synced && soFar) soFar(result);
         if (!searching) begin();
         else if (!out) answer();
     });
