@@ -35,6 +35,8 @@ NSArray<SGQueueEntry *> *SGQueueEntries(NSArray<SPTPlayerTrack *> *next);
 - (instancetype)initWithPlayer:(id<SGQueueEditPlayer>)player changed:(void (^)(void))changed;
 // What is shown: Spotify's last report, with the edits on their way to it already in.
 @property (nonatomic, copy, readonly) NSArray<SGQueueEntry *> *entries;
+// An edit is on its way to Spotify.
+@property (nonatomic, readonly) BOOL busy;
 - (void)reload;
 // Spotify reported its queue.
 - (void)queueIs:(NSArray<SPTPlayerTrack *> *)next;

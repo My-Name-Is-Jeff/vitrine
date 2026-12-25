@@ -147,6 +147,7 @@ void SGRHarnessRunQueue(UIWindow *window) {
     queue.nextTracks = next;
     sg_player.queue = queue;
     __block double at = 2;
+    __block CGFloat scrolledTo = 0;
     void (^then)(double, dispatch_block_t) = ^(double wait, dispatch_block_t block) {
         at += wait;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(at * NSEC_PER_SEC)), dispatch_get_main_queue(), block);
@@ -201,6 +202,47 @@ void SGRHarnessRunQueue(UIWindow *window) {
     });
     then(1.5, ^{
         check(SGRPlayerQueueOpen(), @"open again");
+        UICollectionView *list = (UICollectionView *)SGFirstView(find(window, SGRQueueView.class), ^BOOL(UIView *view) { return [view isKindOfClass:UICollectionView.class]; });
+        list.contentOffset = CGPointMake(0, list.contentOffset.y + 160);   // as VoiceOver scrolls, with no finger
+        [list layoutIfNeeded];
+        scrolledTo = list.contentOffset.y;
+        act(rowNamed(window, @"Foxglove"), @"Move down");
+        [SGPlayerState() setValue:@{@"context_description": @"Other Shores"} forKey:@"contextMetadata"];
+        SGReportPlayerStateAgain();
+    });
+    then(1, ^{
+        UICollectionView *list = (UICollectionView *)SGFirstView(find(window, SGRQueueView.class), ^BOOL(UIView *view) { return [view isKindOfClass:UICollectionView.class]; });
+        check([names() containsString:@"Station Clock, Foxglove"] && fabs(list.contentOffset.y - scrolledTo) < 1, @"an edit further down leaves the list where it is");
+        list.contentOffset = CGPointMake(0, scrolledTo - 160);
+        [list layoutIfNeeded];
+        check(SGFirstView(list, ^BOOL(UIView *view) { return [view isKindOfClass:UILabel.class] && [((UILabel *)view).text containsString:@"Other Shores"]; }) != nil,
+              @"the header names the playlist that came on");
+        // Two edits, and the player goes at once.
+        act(rowNamed(window, @"Foxglove"), @"Remove");
+        act(rowNamed(window, @"Station Clock"), @"Remove");
+        SGRPlayerToggleQueue();
+    });
+    then(1.5, ^{
+        check(![names() containsString:@"Foxglove"] && ![names() containsString:@"Station Clock"] && !sg_player.observer, @"both edits are written after the list closed, then it stops listening");
+        tapIdentifier(window, @"QueueButtonNowPlaying");
+    });
+    then(1.5, ^{
+        check(SGRPlayerQueueOpen(), @"open before the DJ");
+        [SGPlayerState() setValue:@"spotify:internal:vitrine-dj:1" forKey:@"contextURI"];
+        NSUInteger writes = sg_player.writes;
+        act(rowNamed(window, @"Night Ferry"), @"Remove");
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC / 2), dispatch_get_main_queue(), ^{
+            check(sg_player.writes == writes && [names() containsString:@"Night Ferry"], @"an edit once the DJ took over is not written");
+            SGReportPlayerStateAgain();
+        });
+    });
+    then(1.8, ^{
+        check(!SGRPlayerStageOpen(), @"and the list closes on the same song");
+        [SGPlayerState() setValue:nil forKey:@"contextURI"];
+        tapIdentifier(window, @"QueueButtonNowPlaying");
+    });
+    then(1.5, ^{
+        check(SGRPlayerQueueOpen(), @"open for a picture");
         NSLog(@"[harness] queue checks: %lu of %lu right -- %@", (unsigned long)sg_right, (unsigned long)sg_all, sg_right == sg_all ? @"PASS" : @"FAIL");
     });
 }

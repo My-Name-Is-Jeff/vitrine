@@ -101,6 +101,8 @@ static NSArray<SGQueueEntry *> *moved(NSArray<SGQueueEntry *> *entries, NSString
     _changed();
 }
 
+- (BOOL)busy { return _changes.count > 0; }
+
 - (void)reload {
     if (_changes.count) return;   // read at its end anyway
     NSUInteger turn = ++_turn;

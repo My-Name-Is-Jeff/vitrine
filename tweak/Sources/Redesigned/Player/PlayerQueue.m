@@ -35,6 +35,8 @@ BOOL SGRPlayerQueueFits(void) {
     SPTPlayerState *state = SGPlayerState();
     NSString *context = SGURIString(state.contextURI), *jam = state.options.modes[@"jam"];
     if (!state.track || [context hasPrefix:@"spotify:internal:"] || [context isEqualToString:SGDJPlaylistURI]) return NO;
+    // Spotify's DJ under another address, as DJQueueState.inc's isDJSession tells it.
+    if ([context hasPrefix:@"spotify:playlist:"] && state.track.metadata[@"segment"]) return NO;
     if (jam && ![jam isEqualToString:@"off"]) return NO;
     static BOOL has;
     static dispatch_once_t once;
@@ -124,7 +126,13 @@ static SGRQueueSong *songIn(NSArray<SGPBField *> *track) {
 // What played has no part of its own: it is not in Spotify's list of what comes.
 static const NSInteger kPlayed = -1;
 
-@interface SGRQueueView () <SGQueueEditPlayer, UICollectionViewDelegate>
+@interface SGRQueueCell : UICollectionViewListCell
+@property (nonatomic, copy) NSString *identifier;
+@end
+@implementation SGRQueueCell
+@end
+
+@interface SGRQueueView () <SGQueueEditPlayer, SGPlayerStateObserver, UICollectionViewDelegate>
 @end
 
 @implementation SGRQueueView {
@@ -138,7 +146,9 @@ static const NSInteger kPlayed = -1;
     NSMutableDictionary<NSString *, SGRQueueSong *> *_songs;  // by address, those Spotify's queue left out
     NSMutableSet<NSString *> *_asked;
     __weak id<SGRQueuePlayer> _observed;
+    SGRQueueView *_held;                                      // itself, off screen, until the edits on their way are written
     BOOL _asking, _scrolled;
+    BOOL _placing;                                            // the list moves by this view's hand
     CGFloat _next;                                            // where what comes begins, down the list
 }
 
@@ -148,7 +158,7 @@ static const NSInteger kPlayed = -1;
     _asked = [NSMutableSet set];
     _played = @[];
     __weak SGRQueueView *weakSelf = self;
-    _editor = [[SGQueueEditor alloc] initWithPlayer:self changed:^{ [weakSelf show]; }];
+    _editor = [[SGQueueEditor alloc] initWithPlayer:self changed:^{ [weakSelf changed]; }];
 
     UICollectionViewCompositionalLayout *layout = [[UICollectionViewCompositionalLayout alloc]
         initWithSectionProvider:^(NSInteger index, id<NSCollectionLayoutEnvironment> environment) { return [weakSelf section:index in:environment]; }];
@@ -179,8 +189,8 @@ static const NSInteger kPlayed = -1;
 
 - (void)makeSource {
     __weak SGRQueueView *weakSelf = self;
-    UICollectionViewCellRegistration *rows = [UICollectionViewCellRegistration registrationWithCellClass:UICollectionViewListCell.class
-        configurationHandler:^(UICollectionViewListCell *cell, NSIndexPath *path, NSString *identifier) { [weakSelf fill:cell with:identifier]; }];
+    UICollectionViewCellRegistration *rows = [UICollectionViewCellRegistration registrationWithCellClass:SGRQueueCell.class
+        configurationHandler:^(SGRQueueCell *cell, NSIndexPath *path, NSString *identifier) { [weakSelf fill:cell with:identifier]; }];
     UICollectionViewSupplementaryRegistration *headers = [UICollectionViewSupplementaryRegistration
         registrationWithSupplementaryClass:UICollectionViewListCell.class elementKind:UICollectionElementKindSectionHeader
         configurationHandler:^(UICollectionViewListCell *header, NSString *kind, NSIndexPath *path) { [weakSelf fillHeader:header at:path.section]; }];
@@ -219,7 +229,8 @@ static const NSInteger kPlayed = -1;
     return SGTrackPicture(track.metadata, YES) ?: _songs[SGURIString(track.URI) ?: @""].cover;
 }
 
-- (void)fill:(UICollectionViewListCell *)cell with:(NSString *)identifier {
+- (void)fill:(SGRQueueCell *)cell with:(NSString *)identifier {
+    cell.identifier = identifier;
     SPTPlayerTrack *track = _tracks[identifier];
     SGRQueueSong *song = _songs[SGURIString(track.URI) ?: @""];
     BOOL played = [identifier hasPrefix:@"<"];
@@ -274,17 +285,13 @@ static const NSInteger kPlayed = -1;
     ];
 }
 
-// The rows on screen that show the picture at `cover`, or the songs just named.
+// Fills the rows on screen that show the picture at `cover`, or all of them once songs are named. Not through the source,
+// where a new snapshot would drop a row that is under the finger.
 - (void)again:(NSURL *)cover {
-    NSMutableArray<NSString *> *rows = [NSMutableArray array];
-    for (NSIndexPath *path in _list.indexPathsForVisibleItems) {
-        NSString *identifier = [_source itemIdentifierForIndexPath:path];
-        if (identifier && (!cover || [[self coverOf:_tracks[identifier]] isEqual:cover])) [rows addObject:identifier];
+    for (SGRQueueCell *cell in _list.visibleCells) {
+        SPTPlayerTrack *track = _tracks[cell.identifier ?: @""];
+        if (track && (!cover || [[self coverOf:track] isEqual:cover])) [self fill:cell with:cell.identifier];
     }
-    if (!rows.count) return;
-    NSDiffableDataSourceSnapshot *snapshot = _source.snapshot;
-    [snapshot reconfigureItemsWithIdentifiers:rows];
-    [_source applySnapshot:snapshot animatingDifferences:NO];
 }
 
 - (NSString *)titleOf:(NSInteger)part {
@@ -318,7 +325,24 @@ static const NSInteger kPlayed = -1;
     header.accessories = @[trailing];
 }
 
+// The header that names the album or playlist, which can change while its section stays.
+- (void)nameContext {
+    for (NSIndexPath *path in [_list indexPathsForVisibleSupplementaryElementsOfKind:UICollectionElementKindSectionHeader]) {
+        if ([self partAt:path.section] != SGQueuePartComing) continue;
+        [self fillHeader:(UICollectionViewListCell *)[_list supplementaryViewForElementKind:UICollectionElementKindSectionHeader atIndexPath:path] at:path.section];
+    }
+}
+
+- (void)playerStateDidChange:(SPTPlayerState *)state {
+    if (self.window) [self nameContext];
+}
+
 #pragma mark what is shown
+
+- (void)changed {
+    if (self.window) [self show];
+    else if (!_editor.busy) [self unobserve];
+}
 
 - (void)show {
     NSMutableDictionary<NSString *, SPTPlayerTrack *> *tracks = [NSMutableDictionary dictionary];
@@ -354,7 +378,8 @@ static const NSInteger kPlayed = -1;
     BOOL same = [before.sectionIdentifiers isEqualToArray:snapshot.sectionIdentifiers];
     for (NSNumber *section in same ? snapshot.sectionIdentifiers : @[])
         same = same && [[before itemIdentifiersInSectionWithIdentifier:section] isEqualToArray:[snapshot itemIdentifiersInSectionWithIdentifier:section]];
-    if (same) return;
+    if (same) { [self nameContext]; return; }
+    _placing = YES;
     // A row under the finger would be dropped into a list that is no longer there.
     [_list cancelInteractiveMovement];
     // Another song plays: what comes stays where it is on screen, so only an edit is animated.
@@ -363,11 +388,15 @@ static const NSInteger kPlayed = -1;
     [_source applySnapshot:snapshot animatingDifferences:edit && self.window && !SGRReduceMotion()];
     CGFloat from = _next;
     [self settle];
+    _placing = YES;
     if (_scrolled && !edit && before.numberOfItems) _list.contentOffset = CGPointMake(0, MAX(0, _list.contentOffset.y + _next - from));
+    _placing = NO;
+    [self nameContext];
 }
 
 // What comes is at the top until the listener scrolls, with what played above it, out of sight.
 - (void)settle {
+    _placing = YES;
     [_list layoutIfNeeded];
     NSArray<NSNumber *> *sections = _source.snapshot.sectionIdentifiers;
     NSInteger first = [sections.firstObject integerValue] == kPlayed ? 1 : 0;
@@ -378,6 +407,7 @@ static const NSInteger kPlayed = -1;
     CGFloat foot = MAX(kFade, _list.bounds.size.height - (all - _next));
     if (fabs(_list.contentInset.bottom - foot) > 0.5) _list.contentInset = UIEdgeInsetsMake(0, 0, foot, 0);
     if (!_scrolled && fabs(_list.contentOffset.y - _next) > 0.5) _list.contentOffset = CGPointMake(0, _next);
+    _placing = NO;
 }
 
 - (void)layoutSubviews {
@@ -390,6 +420,7 @@ static const NSInteger kPlayed = -1;
     _fade.frame = bounds;
     _fade.locations = @[@0, @(kFade / 2 / height), @(1 - kFade / height), @1];
     [CATransaction commit];
+    _placing = YES;
     if (!CGRectEqualToRect(_list.frame, bounds)) _list.frame = bounds;
     _empty.font = SGRFont(UIFontTextStyleBody, UIFontWeightRegular, UIContentSizeCategoryAccessibilityExtraLarge);
     _empty.frame = CGRectInset(bounds, _margin, 0);
@@ -402,18 +433,29 @@ static const NSInteger kPlayed = -1;
     [_list reloadData];
 }
 
-// Listens to Spotify only while on screen.
+// Listens to Spotify only while on screen, or until the edits made there are in its queue.
 - (void)didMoveToWindow {
     [super didMoveToWindow];
     if (!self.window) {
-        [_observed removePlayerQueueObserver:self];
-        _observed = nil;
-    } else if (!_observed) {
+        if (_editor.busy) _held = self;
+        else [self unobserve];
+        return;
+    }
+    _held = nil;
+    if (!_observed) {
         id<SGRQueuePlayer> player = SGPlayer();
         _observed = player;
         [player addPlayerQueueObserver:self];
-        [_editor reload];
+        SGAddPlayerStateObserver(self);
     }
+    [_editor reload];
+}
+
+- (void)unobserve {
+    [_observed removePlayerQueueObserver:self];
+    _observed = nil;
+    // Not in the middle of the editor's own work.
+    if (_held) dispatch_async(dispatch_get_main_queue(), ^{ if (!self.window) self->_held = nil; });
 }
 
 - (void)dealloc {
@@ -424,7 +466,7 @@ static const NSInteger kPlayed = -1;
 
 - (void)player:(id)player queueDidChange:(SPTPlayerQueueImplementation *)queue {
     dispatch_async(dispatch_get_main_queue(), ^{
-        if (!self.window || ![queue respondsToSelector:@selector(nextTracks)]) return;
+        if (!self->_observed || ![queue respondsToSelector:@selector(nextTracks)]) return;
         self->_played = queue.prevTracks ?: @[];
         [self->_editor queueIs:queue.nextTracks ?: @[]];
     });
@@ -434,9 +476,10 @@ static const NSInteger kPlayed = -1;
     [(id<SGRQueuePlayer>)SGPlayer() getQueueWithCallback:^(SPTPlayerQueueImplementation *queue) {
         dispatch_async(dispatch_get_main_queue(), ^{
             self->_played = queue.prevTracks ?: @[];
-            // One of an earlier song is shown and not written to: Spotify's next report is on its way.
+            // One of an earlier song is shown and not written to: Spotify's next report is on its way. Nor is a Jam's or
+            // the DJ's that began since.
             NSString *playing = SGPlayerState().track.UID;
-            done(playing && [queue.track.UID isEqualToString:playing] ? queue : nil, queue.nextTracks ?: @[]);
+            done(playing && [queue.track.UID isEqualToString:playing] && SGRPlayerQueueFits() ? queue : nil, queue.nextTracks ?: @[]);
         });
     }];
 }
@@ -497,8 +540,9 @@ static const NSInteger kPlayed = -1;
     dispatch_async(dispatch_get_main_queue(), ^{ [self nameFrom:path]; });
 }
 
-- (void)scrollViewWillBeginDragging:(UIScrollView *)scroll {
-    _scrolled = YES;
+// By a finger, VoiceOver, or a row held at the edge.
+- (void)scrollViewDidScroll:(UIScrollView *)scroll {
+    if (!_placing) _scrolled = YES;
 }
 
 - (void)collectionView:(UICollectionView *)list didSelectItemAtIndexPath:(NSIndexPath *)path {

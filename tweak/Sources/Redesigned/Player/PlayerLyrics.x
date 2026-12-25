@@ -1257,6 +1257,11 @@ static void headerUnitLaidOut(UIViewController *unit) {
     setOpen(NO, sg_playerVisible && sg_host.window != nil);
 }
 
+// A Jam or the DJ, whose queue has its own page, can begin on the song that plays, which is no change of the state.
+- (void)playerStateDidReport:(SPTPlayerState *)state {
+    if (SGRPlayerQueueOpen() && state.track && !SGRPlayerQueueFits()) setOpen(NO, sg_playerVisible && sg_host.window != nil);
+}
+
 - (void)playerStateDidChange:(SPTPlayerState *)state {
     syncAwake();
     // A pause brings the controls back and keeps them; playing again starts the clock.
@@ -1282,8 +1287,6 @@ static void headerUnitLaidOut(UIViewController *unit) {
         return;
     }
     _graceOver = NO;
-    // The DJ took over, whose queue has its own page.
-    if (SGRPlayerQueueOpen() && !SGRPlayerQueueFits()) setOpen(NO, YES);
     SGRPlayerLyricsChanged();
     bringBack();
     // The lines already up wait out a grace for the new track's before they go, a track after it its own.
