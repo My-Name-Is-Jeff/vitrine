@@ -195,7 +195,7 @@ Shared:
                   (harness/jam-invites)
     ArtistBlock/  blocked songs and tracks by blocked artists skipped as they start (ArtistSkip.x), at most 10 in a row, then
                   one plays; Block This Song in a song's menu (SongBlockMenu.x; the song is read off the menu's own rows,
-                  SheetSong.swift), kept by URI and by ISRC (SGSpotifyISRC in Haptics/SystemMusicHaptics.x), so the
+                  SheetSong.swift), kept by URI and by ISRC (SGSpotifyISRC in Haptics/SpotifyISRC.m), so the
                   recording is blocked on every album; the lists and the Blocked artists & songs page under Player (harness/artist-block)
     Flags/        Spotify's remote-config flags: the provider hook, the generated table, the All flags page and the Labs page;
                   the provider pins 9.1.88's ios-reprise-liquid-glass-override.mode to default in both looks (after an All flags
@@ -246,7 +246,7 @@ Shared:
     LyricsSources/ the sources lyrics come from, asked in the order the Lyrics page puts them in and merged into the
                   best answer (LyricsSources.m, the list to drag built by SGSourcesPageMake in Settings/SGSourcesPage.m): Apple Music's TTML from
                   BiniLyrics.m (now lrc.red: first the TTML filed under Spotify's ISRC for the track, from
-                  SGSpotifyISRC in Haptics/SystemMusicHaptics.x, else its search by name), Unison.m and
+                  SGSpotifyISRC in Haptics/SpotifyISRC.m, else its search by name), Unison.m and
                   AMLL.m (the AMLL TTML DB's API, api.amll.dev, by Spotify's track id alone; a
                   small CC0 collection timed by the word, after BiniLyrics, which files most of the same songs; a miss is
                   kept for an hour, and lines running more than 4 s past the track are refused), all read by SGTTML.m,
@@ -1210,7 +1210,8 @@ Redesigned:
                   each end. These are defaults: Compact mini player (not at the accessibility text sizes, where Spotify's card grows),
                   Artwork shape, Next button and Like button say otherwise, and Reset all settings, an iPad and an open Duo have the 56 pt card with Spotify's buttons and cover. The card's text is the Music
                   app's, the title over the artists with no device line, drawn inside Spotify's own text on each swipe page
-                  so it slides and fades with it; Spotify lays a page out as "title • artists" over the device line or as
+                  so it slides and fades with it. A line too long for the card scrolls round only while the song plays, and the two rest at the same
+                  time, since a line that moves keeps the screen drawing (harness/tabbar/, marquee). Spotify lays a page out as "title • artists" over the device line or as
                   title over artists, and both are read. Above the bar the card is as wide as the glass bar's row under it
                   (SGRTabBarGlassRow, 21 pt in from each side where Spotify keeps 8; below iOS 26 no wider than that row or 360 pt, SGRTabPinnedCardWidth), as the Music app's mini player is. On an open iPhone Duo
                   it is wider and in the middle, and half open it stays on the half where Spotify puts it, as wide as that leaves. In the minimized row
