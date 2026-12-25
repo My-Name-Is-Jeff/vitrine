@@ -96,6 +96,13 @@ void SGRHarnessSetTrack(NSString *uri, NSString *imageURI, BOOL paused) {
     sg_state = state;
     for (id<SGPlayerStateObserver> observer in sg_observers.allObjects) [observer playerStateDidChange:state];
 }
+// The state as it is now, as the player reports one with another context.
+void SGReportPlayerStateAgain(void) {
+    for (id<SGPlayerStateObserver> observer in sg_observers.allObjects) {
+        if ([observer respondsToSelector:@selector(playerStateDidReport:)]) [observer playerStateDidReport:sg_state];
+        [observer playerStateDidChange:sg_state];
+    }
+}
 
 #pragma mark - Shared/Haptics
 
@@ -371,7 +378,12 @@ void SGRDJPlayerMenuWatch(UIView *button) {}
 // Shared/LyricsPiP.
 void SGLyricsPiPWatch(UIView *lyrics) { NSLog(@"harness: the Picture in Picture window is told of the lyrics in %@", lyrics.window.class); }
 // SGRPlainCheck.x.
-BOOL SGRPlainCheckOn(void) { return NSProcessInfo.processInfo.environment[@"HARNESS_PLAIN"] != nil; }
+static BOOL starLook(void) { return NSProcessInfo.processInfo.environment[@"HARNESS_STAR"] != nil; }
+BOOL SGRPlainCheckOn(void) { return starLook() || NSProcessInfo.processInfo.environment[@"HARNESS_PLAIN"] != nil; }
+NSString *SGRSaveSymbol(BOOL saved) {
+    if (starLook()) return saved ? @"star.fill" : @"star";
+    return saved ? @"checkmark" : @"plus";
+}
 // ArtistBlock.m: the mock tracks have one artist each, which the landscape player reads from the track itself.
 NSString *const SGArtistName = @"name";
 NSArray<NSDictionary *> *SGArtistsOfTrack(id track) { return @[]; }

@@ -20,6 +20,8 @@
 //     PlayerScroll.x     the list held at its top, so the player is one screen and cannot be scrolled up,
 //                        and its pull held off while the progress bar is scrubbed
 //     PlayerLyrics.x     the lyrics in the player: the cover as a thumbnail, the title up beside it
+//     PlayerQueue.m      the queue where the lyrics go: what played, was queued and comes, moved, removed and cleared through
+//                        Shared/Player/SGQueueEdit.h
 //     PlayerLyricLine.x  the line being sung over the progress bar (SGRLyricLine.h), and the room it stands in
 //     PlayerGestures.x   the gestures' hookup
 //     PlayerMorph.x      the open and close grown out of the now playing bar's card, the cover flown
@@ -139,6 +141,14 @@ BOOL SGRPlayerLyricsAvailable(void);
 // None yet, but they are being looked for: the button works, and the page says so until they are here.
 BOOL SGRPlayerLyricsComing(void);
 BOOL SGRPlayerLyricsOpen(void);
+// The queue in the lyrics' place (PlayerQueue.h): on until switched off.
+#define SGRKeyPlayerQueue @"spotifyglass.redesign.player.queue"
+BOOL SGRPlayerQueueOpen(void);
+// Whether the cover is the thumbnail, with the lyrics or the queue under it.
+BOOL SGRPlayerStageOpen(void);
+// Opens the queue in the player, in the lyrics' place when they are up, or puts the cover back. NO when Spotify's own page is
+// to open instead.
+BOOL SGRPlayerToggleQueue(void);
 // The listener touched the player: lyrics that the DJ's words put away do not come back with the song.
 void SGRPlayerLyricsStayAway(void);
 // Opens the transcript of the podcast episode playing, which stands in for lyrics. NO for anything else.
@@ -287,6 +297,22 @@ void SGRPlayerShowRoute(SGRGlyphView *glyph);
 NSString *SGRPlayerRouteName(void);
 void SGRPlayerOpenConnect(void);
 extern NSNotificationName const SGRPlayerRouteDidChangeNotification;
+
+// Device name (PlayerDeviceName.m): that name under the device button of the upright player and of the player styles that
+// have one. Off until switched on; SGRPlayerDeviceNameChanged after the switch applies it at once.
+#define SGRKeyPlayerDeviceName @"spotifyglass.redesign.player.deviceName"
+void SGRPlayerDeviceNameChanged(void);
+// The name, hidden while the switch is off or the phone's own speaker plays. It keeps itself up to date, and a tap opens
+// the device picker. The text is at the top of its bounds, in the middle.
+@interface SGRDeviceName : UIControl
+@property (nonatomic) UIFont *font;
+@property (nonatomic) UIColor *textColor;
+- (void)refresh;
+@end
+// Under `glyph`, Connect's in the footer `row`, whose next glyph is `spacing` away. SGRPlayerDeviceNameIn is the one in
+// `row`, nil if none was ever shown.
+void SGRPlayerPlaceDeviceName(UIView *row, UIView *glyph, CGFloat spacing);
+SGRDeviceName *SGRPlayerDeviceNameIn(UIView *row);
 // The color of a lit control: the accent, or the cover's with Follow the cover (PlayerCoverAccent.x).
 UIColor *SGRPlayerLitColor(void);
 // The player's ⋯ menu on the landscape screen's own ⋯, whose touch up inside runs Spotify's, with the way back first

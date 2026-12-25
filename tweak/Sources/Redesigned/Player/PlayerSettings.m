@@ -91,6 +91,8 @@ static const CGFloat kCardPadding = 16, kCoverSide = 64;
     _artist = [SGMarqueeLabel new];
     _artist.textColor = SGRSecondary();
     _artist.isAccessibilityElement = NO;
+    _title.partner = _artist;
+    _artist.partner = _title;
     [self addSubview:_artist];
 
     // The player's slider as it is drawn at rest: a track, and in it a fill up to where the song is.
@@ -350,6 +352,8 @@ UIViewController *SGRPlayerSettingsPage(NSArray *beforeControls, id onPlayer, NS
         (void)on;
         SGRPlayerRefreshConnect();
     };
+    SGModRow *deviceName = SGOptionRow(@"Device name", @"Under the device button, on headphones, a speaker or another device. Always shown in landscape.", SGRKeyPlayerDeviceName);
+    deviceName.changed = ^(BOOL on) { SGRPlayerDeviceNameChanged(); };
     SGModRow *covered = SGStatRow(@"Covered by the player style", nil);
     covered.subtitle = @"The background shows on the lyrics page and wherever the Standard player appears";
     covered.visible = ^BOOL { return SGRPlayerStylePicked() != SGRPlayerStyleStandard; };
@@ -364,11 +368,12 @@ UIViewController *SGRPlayerSettingsPage(NSArray *beforeControls, id onPlayer, NS
     [sections addObjectsFromArray:beforeControls];
     [sections addObjectsFromArray:@[
         SGNotedSection(@"Controls", @[choruses,
+                                      SGSwitchRow(@"Queue in the player", @"The queue button shows it in place of the cover", SGRKeyPlayerQueue),
                                       SGOptionRow(@"Streaming quality under the progress bar", nil, SGRKeyPlayerQuality),
                                       SGNeedsRestart(SGSwitchRow(@"Lyrics line", @"The words as they are sung, over the progress bar", SGRKeyPlayerLyricLine)),
                                       SGNeedsRestart(SGFormerly(SGSwitchRow(@"Volume slider", @"Under the controls, for the device that is playing", SGRKeyPlayerVolume), @"Volume")),
                                       SGNeedsRestart(SGFormerly(SGOptionRow(@"Buttons in the cover's color", @"Like, shuffle, repeat, device and queue", SGRKeyPlayerFollowsCover), @"Follow the cover")),
-                                      litDevice,
+                                      litDevice, deviceName,
                                       SGNeedsRestart(SGOptionRow(@"Spotify's icons", @"Lyrics, device, queue and the AI DJ's button", SGRKeyPlayerSpotifyIcons))],
                        @"Streaming quality shows nothing while Lossless files is on."),
         onPlayer,

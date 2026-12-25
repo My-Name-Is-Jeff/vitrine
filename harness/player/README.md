@@ -43,6 +43,11 @@ come late, out of order, or not at all.
   the one logged after `want`. At 21.5 s the lyrics close. Then the progress bar is dragged, which must seek
   once, to where it was let go, and at 22.5 s VoiceOver's escape must take the window away and make the player's
   window the key window again. Each check logs `ok` or `WRONG`; there is no summary line.
+- `queue` is the queue in the player (`queue.m`), over a made-up player with made-up songs. The queue button must open it
+  in the cover's place, with what was queued first at the top and what played above; a song moved, removed, cleared,
+  tapped and played on must leave the player's list as it should be, and the lyrics button must swap the two. The log ends with
+  `queue checks: n of m right -- PASS` or `FAIL`, and the queue stays open for a picture. `HARNESS_QUEUE=empty` has
+  nothing to come, launched with `-NSForceRightToLeftWritingDirection YES -AppleTextDirection YES` it is laid out right to left.
 - `scroll` moves the list up and down in code and logs whether it stayed at its top, then scrubs a mock of
   the progress bar's slider in code (issue #172): the list's pan off while it tracks, back at its end, at a
   cancel and when the slider leaves the window, and a pan that was off already left off. The log ends
@@ -156,8 +161,13 @@ come late, out of order, or not at all.
 - `refuse`, with `HARNESS_DJ=1`, is the DJ's X in the title row (`PlayerHeader.x`). It checks its place between the title and the add
   button, that the title ends before it, its 44 pt of touch and a tap, closed and with the lyrics open, and that it goes and the title
   gets its room back on a song the listener asked for. Launch it with `-AppleTextDirection YES -NSForceRightToLeftWritingDirection YES`
-  for right to left. `HARNESS_PLAIN=1` is the Plain checkmark option and `HARNESS_ASKED=1` a song that was asked for, in every scenario.
+  for right to left. `HARNESS_PLAIN=1` is Save button's No circle, `HARNESS_STAR=1` its Star, and `HARNESS_ASKED=1` a song that was asked for, in every scenario.
   The log ends with `refuse checks: n of 12 right -- PASS` or `FAIL`.
+- `device` is Device name (`PlayerDeviceName.m`), the name under the footer's device button. The audio session reports made-up
+  Bluetooth headphones: nothing while the switch is off, the name in its place with the row's glyphs unmoved, its touches and a tap, one too
+  long, and none for the phone's own speaker. The log ends with `device checks: n of 13 right -- PASS` or `FAIL`.
+  `HARNESS_ROUTE=<name>` turns the switch on over headphones of that name in every other scenario, and
+  `HARNESS_STYLE=SGRSkinHandheld` or `SGRSkinWater` lays that player style over the player.
 - `still` does nothing to the player, for a picture of it. `HARNESS_TOP` is where the header begins (59 on an iPhone 15 Pro, 62 if unset),
   `HARNESS_SONG`, `HARNESS_BY` and `HARNESS_NAME` the title, the artist and what plays (Spotify writes "Queue" or nothing over the DJ's songs), `HARNESS_REASON` why the DJ picked the set,
   `HARNESS_COVER=light` a light cover and `HARNESS_LYRICS=0` a song without lyrics. They work in every scenario.
