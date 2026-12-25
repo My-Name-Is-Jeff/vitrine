@@ -112,10 +112,10 @@ static CGFloat ramp(CGFloat from, CGFloat to, CGFloat t) {
     return x * x * (3 - 2 * x);
 }
 
-// Cubic Bezier ordinates (0, 0.48, 0.52, 1) with uniformly spaced x:
+// Cubic Bezier ordinates (0, 0.80, 0.20, 1) with uniformly spaced x:
 // a little more travel at either end and more time through the middle.
 static CGFloat sheetProgress(CGFloat t) {
-    return t + 0.44 * t * (1 - t) * (1 - 2 * t);
+    return t + 1.40 * t * (1 - t) * (1 - 2 * t);
 }
 
 static void updateGlassSheet(UIView *sheet, UIView *miniGlass, UIView *fieldFill, CGFloat *lastGlassRadius, CGFloat radius, CGFloat t) {
@@ -132,7 +132,7 @@ static void updateGlassSheet(UIView *sheet, UIView *miniGlass, UIView *fieldFill
     }
     fieldFill.frame = sheet.bounds;
     fieldFill.layer.cornerRadius = radius;
-    fieldFill.alpha = ramp(0.04, kPlayerShownAt, t);
+    fieldFill.alpha = ramp(0.20, kPlayerShownAt, t);
 }
 
 static CGFloat screenRadius(void) {
@@ -401,7 +401,7 @@ static CGRect coverTarget(UIView *overlay) {
             _playerFill.backgroundColor = _fieldFill.backgroundColor;
             [overlay insertSubview:_playerFill atIndex:0];
         }
-    } else if (!_miniMorph) {
+    } else if (!_miniMorph && !_miniGlass) {
         // Placed on screen by the display link, the sheet was a frame behind the player under a fast finger, a dark band over
         // its top. In the player it moves and fades with it.
         [_overlay insertSubview:_sheet atIndex:0];
@@ -525,11 +525,12 @@ static CGRect coverTarget(UIView *overlay) {
     UIColor *sheetColor = (_syncsHost ? [self opaqueFieldColor:fieldColor] : fieldColor) ?: UIColor.blackColor;
     _sheet = [[UIView alloc] initWithFrame:card];
     _sheet.userInteractionEnabled = NO;
-    _sheet.backgroundColor = _miniMorph ? UIColor.clearColor : sheetColor;
+    BOOL liveSheet = _miniMorph || (follows && !SGUseLegacyGlass() && SGRNowPlayingBarGlassPane());
+    _sheet.backgroundColor = liveSheet ? UIColor.clearColor : sheetColor;
     _sheet.layer.cornerCurve = kCACornerCurveContinuous;
     _sheet.layer.cornerRadius = radius;
     _sheet.clipsToBounds = YES;
-    if (_miniMorph) {
+    if (liveSheet) {
         if (SGUseLegacyGlass()) {
             // Preserve the SAME live glass material and darkening used by the
             // inline player. Only the presentation view is separate: reparenting
@@ -650,7 +651,7 @@ static CGRect coverTarget(UIView *overlay) {
         // Where Spotify's animation has the player now: its frame's model value is already the end. Not drawn yet (an
         // open's first frame), it is at the bar.
         CALayer *drawn = overlay.layer.presentationLayer;
-        CGFloat defaultY = (_syncsHost && _closing) ? 0 : self.restY;
+        CGFloat defaultY = _closing ? 0 : self.restY;
         _spotifyFrame = drawn ? drawn.frame : (CGRect){{_spotifyFrame.origin.x, defaultY}, _spotifyFrame.size};
     }
     CGRect full = container.bounds;
@@ -690,6 +691,9 @@ static CGRect coverTarget(UIView *overlay) {
         CGFloat coverSX = 1, coverSY = 1, coverAvgScale = 1;
         CGRect coverSheetRect = sheet;
 
+        // Fade all player content (including the live Canvas) above the glass.
+        // Leave the last part of the trip fully transparent for the handoff.
+        self->_mask.opacity = self->_miniGlass && self->_closing ? ramp(0.20, 0.78, fadeT) : 1;
         if (self->_syncsHost) {
             CGPoint ap = overlay.layer.anchorPoint;
             CGPoint anchor = CGPointMake(size.width * ap.x, size.height * ap.y);
@@ -705,8 +709,6 @@ static CGRect coverTarget(UIView *overlay) {
             CGFloat radiusInHost = radius / avgScale;
 
             overlay.layer.sublayerTransform = CATransform3DScale(CATransform3DMakeTranslation(shiftLocal.x, shiftLocal.y, 0), scaleX, scaleY, 1);
-
-            self->_mask.opacity = self->_closing ? ramp(0.04, 0.70, fadeT) : 1.0;
 
             if (self->_sheetHost) syncHostLayer(self->_sheetHost.layer, overlay.layer);
             if (self->_coverHost) syncHostLayer(self->_coverHost.layer, overlay.layer);
@@ -743,7 +745,6 @@ static CGRect coverTarget(UIView *overlay) {
             CGPoint shift = CGPointMake(target.x - middle.x + scale * middle.x, target.y - middle.y + scale * middle.y);
 
             overlay.layer.sublayerTransform = CATransform3DScale(CATransform3DMakeTranslation(shift.x, shift.y, 0), scale, scale, 1);
-            self->_mask.opacity = 1;
             if (!self->_follows) overlay.alpha = ramp(0.04, 0.70, fadeT);
 
             BOOL inPlayer = self->_sheet.superview == overlay;
@@ -755,7 +756,7 @@ static CGRect coverTarget(UIView *overlay) {
             }
             // The first open makes the field after the sheet, which was black until then.
             UIColor *fieldColor = SGRPlayerField().fieldColor;
-            if (fieldColor && !self->_miniMorph && ![fieldColor isEqual:self->_sheet.backgroundColor]) self->_sheet.backgroundColor = fieldColor;
+            if (fieldColor && !self->_miniGlass && ![fieldColor isEqual:self->_sheet.backgroundColor]) self->_sheet.backgroundColor = fieldColor;
             if (self->_miniMorph && SGUseLegacyGlass()) {
                 // Do NOT fade the entire sheet: it now contains real glass. Keep
                 // its corner radius and the overlay's clipping mask identical.
@@ -772,6 +773,12 @@ static CGRect coverTarget(UIView *overlay) {
                 self->_sheet.alpha = 1;
                 self->_coverClip.frame = sheet;
                 self->_coverClip.layer.cornerRadius = radius;
+            } else if (self->_miniGlass) {
+                self->_sheet.hidden = fadeT >= kPlayerShownAt;
+                if (!self->_sheet.hidden) {
+                    if (fieldColor) self->_fieldFill.backgroundColor = [self opaqueFieldColor:fieldColor];
+                    updateGlassSheet(self->_sheet, self->_miniGlass, self->_fieldFill, &self->_lastGlassRadius, radius, fadeT);
+                }
             } else {
                 self->_sheet.alpha = inPlayer ? 1 : ramp(0, 0.15, fadeT);
             }
@@ -1000,7 +1007,7 @@ static void runAtSpeed(CALayer *layer, float speed) {
             rest -= inlineShift;
     }
     // An open's first frame has no presentation layer yet and its model already holds the end; Spotify starts it at the bar.
-    CGFloat y = drawn ? drawn.frame.origin.y : (self.morph.syncsHost && self.closing ? 0 : rest);
+    CGFloat y = drawn ? drawn.frame.origin.y : (self.closing ? 0 : rest);
     self.lastT = rest > 0 ? MIN(1, MAX(0, 1 - y / rest)) : 1;
     self.morph.interactive = self.context.isInteractive;
     [self.morph apply:self.lastT];
