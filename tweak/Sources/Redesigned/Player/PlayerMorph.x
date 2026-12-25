@@ -115,6 +115,14 @@ static CGFloat ramp(CGFloat from, CGFloat to, CGFloat t) {
 // Cubic Bezier ordinates (0, 0.80, 0.20, 1) with uniformly spaced x:
 // a little more travel at either end and more time through the middle.
 static CGFloat sheetProgress(CGFloat t) {
+    // Round the first and last 8% of time. Match position and velocity
+    // where the time ramp rejoins the main curve.
+    CGFloat edge = MIN(t, 1 - t);
+    if (edge < 0.08) {
+        CGFloat u = edge / 0.08;
+        CGFloat rounded = edge * u * (2 - u);
+        t = t < 0.5 ? rounded : 1 - rounded;
+    }
     return t + 1.40 * t * (1 - t) * (1 - 2 * t);
 }
 
@@ -655,8 +663,31 @@ static CGRect coverTarget(UIView *overlay) {
         _spotifyFrame = drawn ? drawn.frame : (CGRect){{_spotifyFrame.origin.x, defaultY}, _spotifyFrame.size};
     }
     CGRect full = container.bounds;
-    CGRect sheet = lerpRect(_card, full, motionT);
-    CGFloat radius = lerp(_cardRadius, screenRadius(), motionT);
+    CGRect card = _card;
+    CGFloat cardRadius = _cardRadius;
+    CGRect artInCard = CGRectOffset(_barArtwork, -card.origin.x, -card.origin.y);
+    if (_follows && _closing) {
+        UIView *pane = SGRNowPlayingBarGlassPane();
+        CALayer *host = container.layer.presentationLayer;
+        CALayer *glass = pane.layer.presentationLayer;
+        if (pane && pane.window == container.window) {
+            CGRect live = host && glass ? [host convertRect:glass.bounds fromLayer:glass]
+                                        : SGRNowPlayingCardFrameIn(container, NULL);
+            if (!CGRectIsEmpty(live) && CGRectContainsPoint(full, CGPointMake(CGRectGetMidX(live), CGRectGetMidY(live)))) {
+                card = live;
+                cardRadius = MIN(cardRadius, card.size.height / 2);
+                CGRect modelCard = SGRNowPlayingCardFrameIn(container, NULL);
+                CGRect art = SGRNowPlayingArtworkFrameIn(container);
+                if (!CGRectIsEmpty(modelCard) && !CGRectIsEmpty(art)) {
+                    artInCard = CGRectOffset(art, -modelCard.origin.x, -modelCard.origin.y);
+                    artInCard = CGRectApplyAffineTransform(artInCard, CGAffineTransformMakeScale(
+                        card.size.width / modelCard.size.width, card.size.height / modelCard.size.height));
+                }
+            }
+        }
+    }
+    CGRect sheet = lerpRect(card, full, motionT);
+    CGFloat radius = lerp(cardRadius, screenRadius(), motionT);
     CGFloat scale = full.size.width > 0 ? sheet.size.width / full.size.width : 1;
     CGPoint origin = _follows ? _spotifyFrame.origin : CGPointMake(_spotifyFrame.origin.x, sheet.origin.y);
     CGSize size = overlay.bounds.size;
@@ -725,8 +756,8 @@ static CGRect coverTarget(UIView *overlay) {
                 updateGlassSheet(self->_sheet, self->_miniGlass, self->_fieldFill, &self->_lastGlassRadius, radiusInHost, fadeT);
                 self->_sheet.alpha = 1;
                 if (self->_miniContent) {
-                    CGFloat contentW = self->_card.size.width / sx;
-                    CGFloat contentH = self->_card.size.height / sy;
+                    CGFloat contentW = card.size.width / sx;
+                    CGFloat contentH = card.size.height / sy;
                     self->_miniContent.frame = CGRectMake((sheetInHost.size.width - contentW) * 0.5, 0, contentW, contentH);
                     self->_miniContent.alpha = 1 - ramp(0, 0.35, fadeT);
                 }
@@ -801,7 +832,7 @@ static CGRect coverTarget(UIView *overlay) {
         if (self->_cover) {
             // Worked out relative to the sheet, so the cover stays on it the whole way rather than
             // heading for where the player's cover is while that is still below the screen.
-            CGRect from = CGRectOffset(self->_barArtwork, -self->_card.origin.x, -self->_card.origin.y);
+            CGRect from = artInCard;
             // Hold whichever cover target is visible hidden while the stand-in flies.
             if (lyricsOpen) {
                 if (self->_coverHidden) { SGRPlayerSetCoverHidden(NO); self->_coverHidden = NO; }
