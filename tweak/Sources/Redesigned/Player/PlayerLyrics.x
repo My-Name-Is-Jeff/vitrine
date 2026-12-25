@@ -3316,11 +3316,33 @@ static void redirectPresentedLegacyQueueVC(UIViewController *vc) {
 %end
 %end
 
+%group SGRQueueSkipHooks
+%hook SPTEsperantoPlayer
+- (id)skipToNextTrackWithOptions:(id)options track:(SPTPlayerTrack *)track loggingParams:(id)params {
+    if (!SGRPlayerQueueInlineEnabled() || track != nil || ![SGRQueueView shouldBlockSkipToNext]) return %orig;
+    return @YES;
+}
+%end
+%end
+
+%group SGRQueuePlayCommandHooks
+%hook SPTEsperantoCosmosTransport
+- (id)callSingle:(NSString *)service method:(NSString *)method payload:(NSData *)payload onResponse:(id)response {
+    if (SGRPlayerQueueInlineEnabled() && [method isEqualToString:@"Play"]) {
+        dispatch_async(dispatch_get_main_queue(), ^{ [SGRQueueView noteExplicitPlayCommand]; });
+    }
+    return %orig;
+}
+%end
+%end
+
 %ctor {
     if (!SGRedesignedUI()) return;
     if (SGRPlayerQueueInlineEnabled()) [SGRQueueView startSessionIfNeeded];
     %init;
     if (objc_getClass("_TtC14Queue_ViewImpl19QueueViewController")) { %init(SGRLegacyQueueVCHooks); }
+    if (objc_getClass("SPTEsperantoPlayer")) { %init(SGRQueueSkipHooks); }
+    if (objc_getClass("SPTEsperantoCosmosTransport")) { %init(SGRQueuePlayCommandHooks); }
     Class djInformation = SGRDJClass(@"DJMInformationUnitViewController");
     if (djInformation) { %init(SGRDJInformationHooks, SGRDJInformationUnit = djInformation); }
     Class djDuration = SGRDJClass(@"DJMDurationElementsUnit");

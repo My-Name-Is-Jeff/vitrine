@@ -944,6 +944,9 @@ static BOOL SGRIsNonContextURI(NSString *ctxURI) {
 @property (nonatomic, readonly) BOOL djModeActive;
 
 + (instancetype)shared;
++ (instancetype)existingShared;
++ (BOOL)shouldBlockSkipToNext;
+- (void)noteExplicitPlayCommand;
 - (void)ensureResolvedIfNeeded;
 - (void)clearHistory;
 - (void)clearUserQueue;
@@ -961,6 +964,7 @@ static BOOL SGRIsNonContextURI(NSString *ctxURI) {
 - (void)cancelPendingReorder;
 - (void)invalidateUncappedStateAndRefetch;
 - (void)refreshForAutoplaySettingChange;
+- (BOOL)isAutoplayAllowedForState:(SPTPlayerState *)state;
 - (BOOL)isOptimisticRepeatOffForState:(SPTPlayerState *)state;
 - (void)setOptimisticShuffle:(BOOL)shuffling;
 - (BOOL)hasOptimisticSavedStateForURI:(NSString *)uri;
@@ -974,6 +978,9 @@ static BOOL SGRIsNonContextURI(NSString *ctxURI) {
 - (SPTPlayerTrack *)liveReverseTrackForItem:(SGRQueueItem *)item state:(SPTPlayerState *)state;
 @end
 
+static SGRQueueSession *sSharedQueueSession = nil;
+static atomic_bool sBlockSkipToNext;
+
 @implementation SGRQueueSession {
     NSMutableArray<SGRQueueItem *> *_historyItems;
     NSMutableArray<SGRQueueItem *> *_previousContextItems;
@@ -986,6 +993,7 @@ static BOOL SGRIsNonContextURI(NSString *ctxURI) {
     NSMutableArray<NSString *> *_customUserQueueOrderKeys;
     NSMutableArray<SGRQueueItem *> *_optimisticUserQueuedItems;
     BOOL _userQueueCleared;
+    BOOL _continuePlayingCleared;
 
     SGRQueueItem *_nowPlayingItem;
     NSString *_activeContextURI;
@@ -1020,12 +1028,53 @@ static BOOL SGRIsNonContextURI(NSString *ctxURI) {
 }
 
 + (instancetype)shared {
-    static SGRQueueSession *session;
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        session = [[SGRQueueSession alloc] init];
+        sSharedQueueSession = [[SGRQueueSession alloc] init];
     });
-    return session;
+    return sSharedQueueSession;
+}
+
++ (instancetype)existingShared {
+    return sSharedQueueSession;
+}
+
++ (BOOL)shouldBlockSkipToNext {
+    return atomic_load(&sBlockSkipToNext);
+}
+
+- (void)updateSkipBlockState {
+    SPTPlayerState *st = SGPlayerState() ?: _uncappedState;
+    BOOL blocked = (!_djModeActive &&
+                    _continuePlayingCleared &&
+                    st.track != nil &&
+                    _userQueuedItems.count == 0 &&
+                    _optimisticUserQueuedItems.count == 0 &&
+                    _continuePlayingItems.count == 0 &&
+                    ![self isAutoplayAllowedForState:st]);
+    atomic_store(&sBlockSkipToNext, blocked);
+}
+
+- (void)noteExplicitPlayCommand {
+    if (_djModeActive) return;
+    BOOL hadCleared = _continuePlayingCleared;
+    NSMutableArray<NSString *> *contextDeleted = nil;
+    for (NSString *key in _deletedKeys) {
+        if (![key hasPrefix:@"uq|"]) {
+            if (!contextDeleted) contextDeleted = [NSMutableArray array];
+            [contextDeleted addObject:key];
+        }
+    }
+    if (!hadCleared && !contextDeleted.count) return;
+    _continuePlayingCleared = NO;
+    for (NSString *key in contextDeleted) {
+        [_deletedKeys removeObject:key];
+    }
+    [_customOrderedKeys removeAllObjects];
+    _uncappedState = nil;
+    _lastUncappedFetchKey = nil;
+    _lastReportSig = nil;
+    [self updateSkipBlockState];
 }
 
 - (instancetype)init {
@@ -1635,10 +1684,7 @@ static BOOL SGRItemsHaveMovableSelectionUp(NSArray<SGRQueueItem *> *items,
         [self notifyObservers];
         return;
     }
-    for (SGRQueueItem *it in _continuePlayingItems) {
-        if (it.key.length) [_deletedKeys addObject:it.key];
-        SGRMarkItemDeleted(it, _deletedKeys);
-    }
+    _continuePlayingCleared = YES;
     [_continuePlayingItems removeAllObjects];
     [_customOrderedKeys removeAllObjects];
     [_unshuffledContinueItems removeAllObjects];
@@ -1762,6 +1808,8 @@ static BOOL SGRItemsHaveMovableSelectionUp(NSArray<SGRQueueItem *> *items,
     NSArray<SGRQueueItem *> *desiredItems = [desiredUser arrayByAddingObjectsFromArray:desiredContinue];
     NSSet<NSString *> *deleted = [_deletedKeys copy];
     BOOL clearedUserQueue = _userQueueCleared;
+    BOOL clearedContinue = (!djMode && _continuePlayingCleared);
+    BOOL allowAutoplay = [self isAutoplayAllowedForState:(SGPlayerState() ?: _uncappedState)];
     NSSet<NSString *> *expectedSet = expectedKeys.count ? [NSSet setWithArray:expectedKeys] : nil;
     __weak typeof(self) weakSelf = self;
     @try {
@@ -1775,6 +1823,7 @@ static BOOL SGRItemsHaveMovableSelectionUp(NSArray<SGRQueueItem *> *items,
             NSMutableSet<NSValue *> *effUserQueuedPtrs = [NSMutableSet setWithCapacity:origNext.count];
             NSMutableArray<SPTPlayerTrack *> *djPreservedNonUserTracks = djMode ? [NSMutableArray array] : nil;
             NSMutableArray<SPTPlayerTrack *> *delimiterTail = [NSMutableArray array];
+            SPTPlayerTrack *delimiterMarker = nil;
             BOOL pastDelimiter = NO;
             NSUInteger occ = 0;
             NSUInteger expectedOcc = 0;
@@ -1783,11 +1832,15 @@ static BOOL SGRItemsHaveMovableSelectionUp(NSArray<SGRQueueItem *> *items,
                 SPTPlayerTrack *t = (SPTPlayerTrack *)obj;
                 if (SGRIsDelimiterTrack(t)) {
                     pastDelimiter = YES;
-                    [delimiterTail addObject:t];
+                    delimiterMarker = t;
+                    if (!clearedContinue) [delimiterTail addObject:t];
                     continue;
                 }
                 if (pastDelimiter) {
-                    [delimiterTail addObject:t];
+                    if (!clearedContinue || SGRIsUserQueuedTrack(t) ||
+                        (allowAutoplay && (SGRIsAutoplayTrack(t) || SGRTrackProviderLooksAutoplay(t)))) {
+                        [delimiterTail addObject:t];
+                    }
                     continue;
                 }
                 NSString *u = SGURIString(t.URI);
@@ -1811,6 +1864,8 @@ static BOOL SGRItemsHaveMovableSelectionUp(NSArray<SGRQueueItem *> *items,
                 }
                 if ((!djMode || isTrackUserQueued) && ([deleted containsObject:key] || (plainUIDKey && [deleted containsObject:plainUIDKey]))) continue;
                 if (clearedUserQueue && isTrackUserQueued) continue;
+                if (clearedContinue && !isTrackUserQueued &&
+                    !(allowAutoplay && (SGRIsAutoplayTrack(t) || SGRTrackProviderLooksAutoplay(t)))) continue;
                 if (isTrackUserQueued) {
                     [effUserQueuedPtrs addObject:[NSValue valueWithNonretainedObject:t]];
                 } else if (djMode) {
@@ -1877,6 +1932,7 @@ static BOOL SGRItemsHaveMovableSelectionUp(NSArray<SGRQueueItem *> *items,
                 return;
             }
             if (delimiterTail.count > 0) {
+                if (clearedContinue && delimiterMarker) [rebuilt addObject:delimiterMarker];
                 [rebuilt addObjectsFromArray:delimiterTail];
             }
 
@@ -1964,6 +2020,7 @@ static BOOL SGRItemsHaveMovableSelectionUp(NSArray<SGRQueueItem *> *items,
 }
 
 - (void)notifyObservers {
+    [self updateSkipBlockState];
     [NSNotificationCenter.defaultCenter postNotificationName:SGRQueueSessionDidUpdateNotification object:self];
 }
 
@@ -2120,6 +2177,7 @@ static BOOL SGRItemsHaveMovableSelectionUp(NSArray<SGRQueueItem *> *items,
         [_customUserQueueOrderKeys removeAllObjects];
         [_optimisticUserQueuedItems removeAllObjects];
         _userQueueCleared = NO;
+        _continuePlayingCleared = NO;
         if (!SGDJQueueEnabledForState(state)) {
             [self resolveContextIfSupported:ctxURI triesLeft:3];
         }
@@ -2333,7 +2391,7 @@ static BOOL SGRItemsHaveMovableSelectionUp(NSArray<SGRQueueItem *> *items,
             if (!_userQueueCleared) [userQueued addObject:it];
         } else if (it.isAutoplay) {
             [liveAutoplayFuture addObject:it];
-        } else {
+        } else if (!_continuePlayingCleared) {
             [liveContextNonAuto addObject:it];
         }
     }
@@ -2386,6 +2444,7 @@ static BOOL SGRItemsHaveMovableSelectionUp(NSArray<SGRQueueItem *> *items,
                                       liveContextNonAuto:(NSArray<SGRQueueItem *> *)liveContextNonAuto
                                            outUnshuffled:(NSMutableArray<SGRQueueItem *> *)unshuffled
                                              outAllOther:(NSMutableArray<SGRQueueItem *> *)allOtherContextItems {
+    if (_continuePlayingCleared) return;
     if (!_nowPlayingItem.isAutoplay && !SGRIsNonContextURI(_activeContextURI) && _contextEntries.count > 0 && _nowPlayingItem) {
         NSInteger curIdx = [self indexOfItem:_nowPlayingItem inContextEntries:_contextEntries];
         if (curIdx != NSNotFound) {
@@ -4426,6 +4485,14 @@ static NSString *SGRQueueDefaultsSnapshot(void) {
 
 + (void)startSessionIfNeeded {
     [SGRQueueSession shared];
+}
+
++ (BOOL)shouldBlockSkipToNext {
+    return [SGRQueueSession shouldBlockSkipToNext];
+}
+
++ (void)noteExplicitPlayCommand {
+    [[SGRQueueSession existingShared] noteExplicitPlayCommand];
 }
 
 - (CGFloat)sideMargin {
