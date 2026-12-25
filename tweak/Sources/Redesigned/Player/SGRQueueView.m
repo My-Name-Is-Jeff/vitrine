@@ -1055,8 +1055,7 @@ static atomic_bool sBlockSkipToNext;
     atomic_store(&sBlockSkipToNext, blocked);
 }
 
-- (void)noteExplicitPlayCommand {
-    if (_djModeActive) return;
+- (BOOL)resetClearedContinueState {
     BOOL hadCleared = _continuePlayingCleared;
     NSMutableArray<NSString *> *contextDeleted = nil;
     for (NSString *key in _deletedKeys) {
@@ -1065,7 +1064,7 @@ static atomic_bool sBlockSkipToNext;
             [contextDeleted addObject:key];
         }
     }
-    if (!hadCleared && !contextDeleted.count) return;
+    if (!hadCleared && !contextDeleted.count) return NO;
     _continuePlayingCleared = NO;
     for (NSString *key in contextDeleted) {
         [_deletedKeys removeObject:key];
@@ -1073,6 +1072,12 @@ static atomic_bool sBlockSkipToNext;
     [_customOrderedKeys removeAllObjects];
     _uncappedState = nil;
     _lastUncappedFetchKey = nil;
+    return YES;
+}
+
+- (void)noteExplicitPlayCommand {
+    if (_djModeActive) return;
+    if (![self resetClearedContinueState]) return;
     _lastReportSig = nil;
     [self updateSkipBlockState];
 }
@@ -2217,6 +2222,20 @@ static BOOL SGRItemsHaveMovableSelectionUp(NSArray<SGRQueueItem *> *items,
     if (!prevURI.length && newURI.length) {
         _nowPlayingItem = incomingNP;
     } else if (newURI.length && ![newURI isEqualToString:prevURI]) {
+        if (_continuePlayingCleared && !_djModeActive && !incomingNP.isAutoplay && !incomingNP.isUserQueued) {
+            BOOL wasExpectedUserQueued = NO;
+            for (SGRQueueItem *uq in _userQueuedItems) {
+                if ([uq.uri isEqualToString:newURI]) { wasExpectedUserQueued = YES; break; }
+            }
+            if (!wasExpectedUserQueued) {
+                for (SGRQueueItem *oq in _optimisticUserQueuedItems) {
+                    if ([oq.uri isEqualToString:newURI]) { wasExpectedUserQueued = YES; break; }
+                }
+            }
+            if (!wasExpectedUserQueued) {
+                [self resetClearedContinueState];
+            }
+        }
         if (_historyItems.count > 0 && [_historyItems.lastObject.uri isEqualToString:newURI]) {
             // User skipped backward into the most recent History item: pop it
             [_historyItems removeLastObject];
@@ -8487,8 +8506,7 @@ static void SGROpenURIAndMinimizePlayer(NSString *uri) {
             if (!clearingContinueOnly && s->_userQueueItems.count > 0) {
                 [[SGRQueueSession shared] clearUserQueue];
             } else if (clearingContinueOnly || s->_futureItems.count > 0) {
-                if (!SGRPlayerQueueSeparateSections()) [[SGRQueueSession shared] clearAllUpcoming];
-                else [[SGRQueueSession shared] clearContinuePlaying];
+                [[SGRQueueSession shared] clearContinuePlaying];
             }
             if (s->_isEditMode) [s setEditMode:NO animated:NO];
             BOOL wasLastDelete = (s->_activeDeleteAnimations <= 1);
