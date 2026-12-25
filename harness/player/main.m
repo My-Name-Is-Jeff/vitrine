@@ -1710,7 +1710,7 @@ static UIView *withIdentifier(UIView *root, NSString *identifier) {
             SGRKaraokeView *view = (SGRKaraokeView *)firstOfClass(self.window, @"SGRKaraokeView");
             [self expect:seen() < 0.05 && !view.hidden && [[view valueForKey:@"shown"] count] step:@"the lines came"
                   detail:[NSString stringWithFormat:@"they are up, the words gone (%.2f)", seen()]];
-            SGKaraokeKeepLines(@"harness", nil);
+            SGRHarnessNames(@"three", @{});
             SGRHarnessLooking(YES);
             SGRHarnessSetTrack(@"spotify:track:three", nil, NO);
         });
