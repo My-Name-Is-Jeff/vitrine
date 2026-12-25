@@ -43,7 +43,7 @@
 @end
 
 static const CGFloat kScreenRadiusFallback = 55;
-static const CGFloat kPlayerShownAt = 0.55;   // the player covers the minimized bar's glass sheet from here on
+static const CGFloat kPlayerShownAt = 0.85;   // the player covers the minimized bar's glass sheet from here on
 static char kMorphCardDimKey;
 static char kMorphCardGlassKey;
 static UIImage *captureMiniContent(UIView *container, CGRect cardInContainer, CGRect artworkInContainer) {
@@ -117,7 +117,7 @@ static CGFloat easedT(CGFloat t) { return t * t * (3 - 2 * t); }
 
 static void updateGlassSheet(UIView *sheet, UIView *miniGlass, UIView *fieldFill, CGFloat *lastGlassRadius, CGFloat radius, CGFloat t) {
     if (miniGlass) {
-        BOOL glassHidden = (t >= 0.50);
+        BOOL glassHidden = (t >= kPlayerShownAt);
         if (!glassHidden && fabs(radius - *lastGlassRadius) >= 0.5) {
             *lastGlassRadius = radius;
             SGShapeGlass(miniGlass, radius, NO);
@@ -129,7 +129,7 @@ static void updateGlassSheet(UIView *sheet, UIView *miniGlass, UIView *fieldFill
     }
     fieldFill.frame = sheet.bounds;
     fieldFill.layer.cornerRadius = radius;
-    fieldFill.alpha = ramp(0.04, 0.65, t);
+    fieldFill.alpha = ramp(0.04, kPlayerShownAt, t);
 }
 
 static CGFloat screenRadius(void) {
@@ -303,6 +303,8 @@ static CGRect coverTarget(UIView *overlay) {
 }
 
 @implementation SGRPlayerMorph {
+    BOOL _wasDragged;
+    CGFloat _dragT;
     __weak UIView *_container;
     __weak UIView *_overlay;
     __weak UIView *_bar;
@@ -621,6 +623,21 @@ static CGRect coverTarget(UIView *overlay) {
     UIView *container = _container, *overlay = _overlay, *bar = _bar;
     if (!container || !overlay) return;
     t = MIN(1, MAX(0, t));
+    CGFloat coverT = easedT(t), fadeT = t;
+    if (_interactive) {
+        _wasDragged = YES;
+        _dragT = t;
+    }
+    if (_wasDragged) {
+        // Keep the cover on the finger. Ease the remaining distance from the
+        // release position, including when Spotify reverses a cancelled swipe.
+        CGFloat end = t < _dragT ? 0 : 1;
+        CGFloat u = t == _dragT ? 0 : (t - _dragT) / (end - _dragT);
+        coverT = lerp(_dragT, end, u + u * u * (1 - u));
+        CGFloat start = _closing ? 1 : 0;
+        fadeT = lerp(start, end, u);
+        if (t == 0 || t == 1) fadeT = coverT = t;
+    }
     _spotifyAlpha = overlay.alpha;
     _spotifyFrame = overlay.frame;
 
@@ -684,7 +701,7 @@ static CGRect coverTarget(UIView *overlay) {
 
             overlay.layer.sublayerTransform = CATransform3DScale(CATransform3DMakeTranslation(shiftLocal.x, shiftLocal.y, 0), scaleX, scaleY, 1);
 
-            self->_mask.opacity = self->_closing ? ramp(0.04, 0.70, t) : 1.0;
+            self->_mask.opacity = self->_closing ? ramp(0.04, 0.70, fadeT) : 1.0;
 
             if (self->_sheetHost) syncHostLayer(self->_sheetHost.layer, overlay.layer);
             if (self->_coverHost) syncHostLayer(self->_coverHost.layer, overlay.layer);
@@ -693,17 +710,18 @@ static CGRect coverTarget(UIView *overlay) {
             if (opaqueColor && ![opaqueColor isEqual:self->_fieldFill.backgroundColor]) self->_fieldFill.backgroundColor = self->_playerFill.backgroundColor = opaqueColor;
             // Covers the same lag as in followFrom:.
             self->_playerFill.frame = self->_mask.frame;
-            self->_sheet.hidden = t >= kPlayerShownAt;
+            self->_playerFill.alpha = ramp(0.15, kPlayerShownAt, fadeT);
+            self->_sheet.hidden = fadeT >= kPlayerShownAt;
             if (!self->_sheet.hidden) {
                 self->_sheet.frame = sheetInHost;
                 self->_sheet.layer.cornerRadius = radiusInHost;
-                updateGlassSheet(self->_sheet, self->_miniGlass, self->_fieldFill, &self->_lastGlassRadius, radiusInHost, t);
+                updateGlassSheet(self->_sheet, self->_miniGlass, self->_fieldFill, &self->_lastGlassRadius, radiusInHost, fadeT);
                 self->_sheet.alpha = 1;
                 if (self->_miniContent) {
                     CGFloat contentW = self->_card.size.width / sx;
                     CGFloat contentH = self->_card.size.height / sy;
                     self->_miniContent.frame = CGRectMake((sheetInHost.size.width - contentW) * 0.5, 0, contentW, contentH);
-                    self->_miniContent.alpha = 1 - ramp(0, 0.35, t);
+                    self->_miniContent.alpha = 1 - ramp(0, 0.35, fadeT);
                 }
             }
             self->_coverClip.frame = sheetInHost;
@@ -721,7 +739,7 @@ static CGRect coverTarget(UIView *overlay) {
 
             overlay.layer.sublayerTransform = CATransform3DScale(CATransform3DMakeTranslation(shift.x, shift.y, 0), scale, scale, 1);
             self->_mask.opacity = 1;
-            if (!self->_follows) overlay.alpha = ramp(0.04, 0.70, t);
+            if (!self->_follows) overlay.alpha = ramp(0.04, 0.70, fadeT);
 
             BOOL inPlayer = self->_sheet.superview == overlay;
             self->_sheet.frame = inPlayer ? self->_mask.frame : sheet;
@@ -739,17 +757,18 @@ static CGRect coverTarget(UIView *overlay) {
                 SGLegacyGlassView *legacyGlass = (SGLegacyGlassView *)self->_miniGlass;
                 legacyGlass.frame = self->_sheet.bounds;
                 legacyGlass.cornerRadius = radius;
-                legacyGlass.alpha = 1 - ramp(0.10, 0.80, t);
+                legacyGlass.alpha = 1;
+                legacyGlass.hidden = fadeT >= 0.70;
                 self->_miniDim.frame = legacyGlass.contentView.bounds;
                 self->_miniDim.layer.cornerRadius = radius;
                 self->_fieldFill.frame = self->_sheet.bounds;
                 self->_fieldFill.layer.cornerRadius = radius;
-                self->_fieldFill.alpha = ramp(0.06, 0.70, t);
+                self->_fieldFill.alpha = ramp(0.06, 0.70, fadeT);
                 self->_sheet.alpha = 1;
                 self->_coverClip.frame = sheet;
                 self->_coverClip.layer.cornerRadius = radius;
             } else {
-                self->_sheet.alpha = inPlayer ? 1 : ramp(0, 0.15, t);
+                self->_sheet.alpha = inPlayer ? 1 : ramp(0, 0.15, fadeT);
             }
         }
 
@@ -759,10 +778,10 @@ static CGRect coverTarget(UIView *overlay) {
             CGRect frame = bar.frame;
             frame.origin.y = self->_barRest.origin.y + rise;
             bar.frame = frame;
-            bar.alpha = 1 - ramp(0, 0.40, t);
+            bar.alpha = 1 - ramp(0, 0.40, fadeT);
         } else if (self->_stripPart) {
             // Under Spotify's own crossfade of the stand-in, which stays its own.
-            CGFloat strip = 1 - ramp(0, 0.40, t);
+            CGFloat strip = 1 - ramp(0, 0.40, fadeT);
             self->_stripPart.opacity = strip;
             self->_stripPane.alpha = self->_stripPaneAlpha * strip;
         }
@@ -789,7 +808,7 @@ static CGRect coverTarget(UIView *overlay) {
                                        coverInPlayer.size.width * scale,
                                        coverInPlayer.size.height * scale);
                 self->_cover.hidden = NO;
-                CGRect flying = lerpRect(from, to, self->_interactive ? t : easedT(t));
+                CGRect flying = lerpRect(from, to, coverT);
                 self->_cover.frame = self->_coverClip
                     ? CGRectMake(flying.origin.x / coverSX, flying.origin.y / coverSY,
                                  flying.size.width / coverSX, flying.size.height / coverSY)
@@ -799,10 +818,10 @@ static CGRect coverTarget(UIView *overlay) {
                 // Interpolate from the bar artwork's shape to the active player target (8pt lyrics thumbnail vs the scaled cover).
                 CGFloat barRadius = SGRNowPlayingArtworkCornerRadius(from.size.width);
                 CGFloat targetRadius = (lyricsOpen ? SGRRadiusCover : SGRPlayerCoverRadius() * SGRPlayerCoverScale()) * scale;
-                self->_cover.layer.cornerRadius = lerp(barRadius, targetRadius, self->_interactive ? t : easedT(t)) / coverAvgScale;
+                self->_cover.layer.cornerRadius = lerp(barRadius, targetRadius, coverT) / coverAvgScale;
                 // When lyrics are open, the 72pt thumbnail stays visible even over animated artwork unless controls auto-hid it.
                 BOOL hidesAtTop = lyricsOpen ? !SGRPlayerLyricsThumbShown() : SGRPlayerMotionShowing();
-                self->_cover.alpha = hidesAtTop ? 1 - ramp(0.45, 1, t) : 1;
+                self->_cover.alpha = hidesAtTop ? 1 - ramp(0.45, 1, fadeT) : 1;
             }
         }
     }];
@@ -989,7 +1008,7 @@ static void runAtSpeed(CALayer *layer, float speed) {
         self.heldSince = 0;
     }
     BOOL interactive = self.context.isInteractive;
-    // A close dragged by a finger runs faster from the moment it is let go.
+    // A close dragged by a finger runs slower from the moment it is let go.
     if (self.closing && self.wasInteractive && !interactive && !self.sped) {
         runAtSpeed(container.layer, kCloseSpeed);
         self.sped = YES;
@@ -1111,7 +1130,7 @@ static void followTransition(id transition, id<UIViewControllerContextTransition
     follower.context = context;
     follower.lastY = CGFLOAT_MAX;
     if (SGRNowPlayingStripHeight() > 0) follower.npbFrame = morph.syncsHost ? npbFrame : rectIvarOf(transition, "npbFrame");
-    // A close plays faster: its slide, its stand-ins and so the morph that follows them. One Spotify runs on its own
+    // A close plays slower: its slide, its stand-ins and so the morph that follows them. One Spotify runs on its own
     // from the start, one dragged by a finger from when it is let go (tick:).
     follower.closing = !to.isBeingPresented;
     follower.wasInteractive = context.isInteractive;
