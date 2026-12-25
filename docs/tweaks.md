@@ -1444,7 +1444,8 @@ Redesigned:
                   continuous corners on the covers, and, under the Home look switch (the Home page's first row; off, none of
                   its hooks install and Home is as before it): at the trailing edge a glass pill of the filter (a menu that
                   drives Spotify's own chips, with the device picker and the top shelf's Show all) and the avatar, on a Friday
-                  a thin ring of pinks and purples turning round that pill (at 30 frames a second, still under Reduce Motion,
+                  a thin ring of pinks and purples round that pill (one turn of 3 s as Home first shows in a launch or after half an
+                  hour out of the app, then at rest; no turn under Reduce Motion or in Low Power Mode;
                   going and coming back with the pill as the title row scrolls), Top picks
                   (the first shelf, or the one Cards from names, found in Spotify's feed model before its cells are
                   built, moved above the shortcuts and drawn as large cards in their covers' colors with no heading
