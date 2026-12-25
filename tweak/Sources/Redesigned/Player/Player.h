@@ -138,6 +138,8 @@ void SGRPlayerSetCoverHidden(BOOL hidden);
 #pragma mark - the lyrics in the player (PlayerLyrics.x)
 
 BOOL SGRPlayerLyricsAvailable(void);
+// None yet, but they are being looked for: the button works, and the page says so until they are here.
+BOOL SGRPlayerLyricsComing(void);
 BOOL SGRPlayerLyricsOpen(void);
 // The queue in the lyrics' place (PlayerQueue.h): on until switched off.
 #define SGRKeyPlayerQueue @"spotifyglass.redesign.player.queue"
