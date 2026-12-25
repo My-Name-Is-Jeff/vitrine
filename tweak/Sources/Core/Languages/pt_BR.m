@@ -2209,6 +2209,7 @@ const char *const SGLanguage_pt_BR[] = {
     "Hand-timed, few tracks", "Sincronizada à mão, poucas músicas",
     "Word timing, censored", "Palavra por palavra, censurada",
     "Mostly line timing, some word timing or untimed", "Quase sempre verso por verso, às vezes por palavra ou sem sincronia",
+    "Another song's words", "Letra de outra música",
     "Word, line or no timing, your own key", "Por palavra, por verso ou sem sincronia, com sua própria chave",
     "Line timing, Chinese catalog", "Verso por verso, catálogo chinês",
     "Word timing, Chinese catalog", "Palavra por palavra, catálogo chinês",

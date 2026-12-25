@@ -233,6 +233,7 @@ void SGLyricsChooseAutomatic(NSString *trackID) {
     SGLyricsShow(trackID, automatic.credit, automatic.lines);
     if (![automatic.kept isKindOfClass:SGLyricsResult.class]) return;
     SGLyricsFillWords(trackID, automatic.kept, SGLyricsQueryFor(trackID), nil);
+    SGLyricsNoteSpotifyLines(trackID, nil);   // Spotify's words may have come in while the pick stood
 }
 
 void SGLyricsForgetChoices(void) {

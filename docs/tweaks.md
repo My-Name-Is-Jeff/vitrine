@@ -267,7 +267,14 @@ Shared:
                   ("- Remastered 2011", "(Live)"), accents and punctuation do not count, another part ("Pt. 2") does, a
                   translated name NetEase lists for the song is as good as its own, and a title in another script is taken only
                   when no title can be compared. What BiniLyrics' search by name and Unison send back is passed over when it
-                  names another song or singer (SGLyricsNamedOtherwise). QQMusic.m takes its candidates from QQ's search suggestions, asked
+                  names another song or singer (SGLyricsNamedOtherwise). The right record can still hold another
+                  song's words, so an answer is held against Spotify's own (SGLyricsIsAnotherSong, SGLyricsAreOtherSongs in
+                  LyricsWordMatch.m): with next to nothing in common in the same script and language it does not count, and
+                  the walk goes on to the next source. No request is made for this. LyricsHook.x and KaraokeSource.x hand
+                  Spotify's lines over as they come in (SGLyricsNoteSpotifyLines); lyrics already shown or saved that turn out
+                  wrong are dropped, Spotify's go up, and the sources are asked again. Where Spotify has none, two other
+                  answers that agree are needed. A pick and the user's own files are never turned down, and a translation, a
+                  short song or anything else that cannot be told is kept. QQMusic.m takes its candidates from QQ's search suggestions, asked
                   with title and artist and then with the title alone, because QQ's full search refuses most
                   requests; it asks each candidate's length together with its lyrics. KuGou's search knows a
                   Chinese song by its simplified title only, so KuGou.m asks it with the title as Spotify has

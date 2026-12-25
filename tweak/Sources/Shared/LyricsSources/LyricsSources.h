@@ -68,6 +68,9 @@
 @property (nonatomic, copy) NSArray<NSString *> *givenTexts, *fullTexts;
 // Until then no source is asked about the starred words again; nil when none was yet.
 @property (nonatomic, strong) NSDate *starsAskAgain;
+// Spotify's words the lines were last held against, and what came of it (SGLyricsIsAnotherSong).
+@property (nonatomic, strong) NSArray<NSString *> *comparedWith;
+@property (nonatomic) BOOL anotherSong;
 @end
 
 // What is known about the track when a source is asked. Only trackID is always there; the rest is
@@ -304,6 +307,14 @@ NSString *SGLyricsFoldedText(NSString *text);
 NSString *SGLyricsBareTitle(NSString *title);
 NSSet<NSString *> *SGLyricsTitleVersion(NSString *title);
 NSInteger SGLyricsSongRank(NSString *title, NSString *artist, NSString *songTitle, NSArray<NSString *> *songArtists);
+// Whether two texts are other songs (LyricsWordMatch.m): both long enough, in one script and one language, and next to nothing
+// of the shorter is in the longer. NO whenever that cannot be told: a translation, romanised words, a short or wordless song.
+BOOL SGLyricsAreOtherSongs(NSArray<NSString *> *a, NSArray<NSString *> *b);
+// Whether a source's answer for the track is another song's by Spotify's own words for it. Main queue.
+BOOL SGLyricsIsAnotherSong(NSString *trackID, SGLyricsResult *result);
+// Spotify's own lines for the track, as they come in. Lyrics kept for it that turn out to be another song's are dropped, and
+// the sources asked again. nil lines look at what is kept again, with the words known already. Main queue.
+void SGLyricsNoteSpotifyLines(NSString *trackID, NSArray<SGKaraokeLine *> *lines);
 // For a catalog whose own search has matched the artist or the length already. Whether the title it found names the track's
 // song: guests, versions ("- Remastered 2011", "(Live)", "(From ...)"), accents, punctuation, traditional characters and
 // censored letters aside, but not another part of it ("Pt. 2"). Whether one of the two is in Latin letters and the other in
@@ -416,6 +427,8 @@ void SGLyricsCacheSaveNone(NSString *trackID, NSString *order, SGLyricsResult *a
 void SGLyricsCacheSaveWords(NSString *trackID, SGLyricsResult *result);
 void SGLyricsCacheDelete(NSString *trackID);
 // Drops "no lyrics" alone, for a track asked again.
+// The order's saved lyrics for the track, not its pick's nor its translations.
+void SGLyricsCacheDropLyrics(NSString *trackID);
 void SGLyricsCacheDropNone(NSString *trackID);
 // The source picked for a track and the lyrics it gave, nil for those of the user's own file. `missing`: it was asked in the
 // last week and had none. `asked` holds the names it was asked under.

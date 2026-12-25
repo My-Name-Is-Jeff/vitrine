@@ -498,6 +498,8 @@ static void finishSpotify(id delegate, NSURLSession *session, NSURLSessionDataTa
         return;
     }
     NSArray<SGKaraokeLine *> *own = SGKaraokeLinesFromBody(body);
+    // Before the sources' answer is asked for, which is held against these.
+    SGLyricsNoteSpotifyLines(state.track, own);
     __block BOOL answered = NO;
     void (^answer)(SGLyricsResult *) = ^(SGLyricsResult *chain) {
         answered = YES;

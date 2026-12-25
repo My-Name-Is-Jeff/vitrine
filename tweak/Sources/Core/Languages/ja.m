@@ -2209,6 +2209,7 @@ const char *const SGLanguage_ja[] = {
     "Hand-timed, few tracks", "手作業の同期、曲数は少なめ",
     "Word timing, censored", "単語同期、検閲あり",
     "Mostly line timing, some word timing or untimed", "主に行同期、一部は単語同期または同期なし",
+    "Another song's words", "別の曲の歌詞",
     "Word, line or no timing, your own key", "単語同期、行同期または同期なし、自分のキーが必要",
     "Line timing, Chinese catalog", "行同期、中国語カタログ",
     "Word timing, Chinese catalog", "単語同期、中国語カタログ",

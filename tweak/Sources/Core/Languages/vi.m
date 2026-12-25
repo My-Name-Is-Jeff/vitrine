@@ -2209,6 +2209,7 @@ const char *const SGLanguage_vi[] = {
     "Hand-timed, few tracks", "Đồng bộ thủ công, ít bài hát",
     "Word timing, censored", "Đồng bộ từng từ, bị kiểm duyệt",
     "Mostly line timing, some word timing or untimed", "Chủ yếu đồng bộ từng câu, đôi khi từng từ hoặc không đồng bộ",
+    "Another song's words", "Lời của bài hát khác",
     "Word, line or no timing, your own key", "Đồng bộ từng từ, từng câu hoặc không đồng bộ, dùng khóa của bạn",
     "Line timing, Chinese catalog", "Đồng bộ từng câu, danh mục Trung Quốc",
     "Word timing, Chinese catalog", "Đồng bộ từng từ, danh mục Trung Quốc",

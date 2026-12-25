@@ -2,6 +2,7 @@
 // LyricsPick.m) without the phone or the network: every source is answered here, by key, so a walk, a pick,
 // a later walk with the pick's request failing or answering nothing, a pick landing while the walk runs, and
 // Automatic after each can be driven on the Mac. Exits non-zero on the first wrong answer.
+#import "../lyrics-words/songs.h"
 #import <QuartzCore/QuartzCore.h>
 #import <UIKit/UIKit.h>
 #import "Shared/LyricsSources/LyricsSources.h"
@@ -257,6 +258,82 @@ static void walkOthers(BOOL picked) {
         offers(track);
         SGLyricsChooseSource(track, @"musixmatch");
     }
+}
+
+static NSArray<SGKaraokeLine *> *spotifysOwn(NSArray<NSString *> *texts) { return saying(@"Spotify", NO, texts)().karaokeLines; }
+
+// The source whose lyrics are saved for the track under the order of these checks.
+static NSString *savedFrom(NSString *track) {
+    __block BOOL read = NO;
+    __block NSString *provider = nil;
+    SGLyricsCacheRead(track, @"musixmatch,lrclib,netease,genius", ^(SGLyricsResult *result, BOOL expired) {
+        provider = result.provider;
+        read = YES;
+    });
+    pump(^BOOL { return read; });
+    return provider;
+}
+
+// A source that sends another song's words for the track (SGLyricsIsAnotherSong).
+static void checkAnotherSong(void) {
+    NSArray<NSString *> *song = SGMadeUpSong(), *other = SGMadeUpOtherSong();
+    order(@[@"musixmatch", @"lrclib", @"netease", @"genius"], NO);
+    sg_answers[@"musixmatch"] = saying(@"Musixmatch", YES, other);
+    sg_answers[@"lrclib"] = saying(@"LRCLIB", YES, song);
+    sg_answers[@"netease"] = lines(YES);
+    sg_answers[@"genius"] = lines(NO);
+
+    // Spotify's words are in first: the next source's answer is the track's, and the list tells the one turned down.
+    SGLyricsNoteSpotifyLines(@"w1", spotifysOwn(song));
+    [sg_asked removeAllObjects];
+    CHECK([fetch(@"w1").provider isEqualToString:@"LRCLIB"] && [sg_asked isEqualToArray:(@[@"musixmatch:w1", @"lrclib:w1"])]);
+    NSDictionary<NSString *, SGLyricsResult *> *offered = offers(@"w1");
+    CHECK(SGLyricsIsAnotherSong(@"w1", offered[@"musixmatch"]) && !SGLyricsIsAnotherSong(@"w1", offered[@"lrclib"]) && !SGLyricsIsAnotherSong(@"w1", offered[@"netease"]));
+    // Picked by hand it stands, whatever Spotify's words are.
+    SGLyricsChooseSource(@"w1", @"musixmatch");
+    SGLyricsNoteSpotifyLines(@"w1", spotifysOwn(song));
+    CHECK([fetch(@"w1").provider isEqualToString:@"Musixmatch"] && fetch(@"w1").picked);
+    SGLyricsChooseAutomatic(@"w1");
+    CHECK([fetch(@"w1").provider isEqualToString:@"LRCLIB"]);
+
+    // Spotify's words come after the wrong ones are shown and saved: its own go up at once, then the next source's.
+    play(@"w2");
+    SGLyricsSetCredit(@"w2", @"Musixmatch");
+    CHECK([shownText(sg_shown[@"w2"]) hasPrefix:other[0]] && [savedFrom(@"w2") isEqualToString:@"Musixmatch"]);
+    SGLyricsNoteSpotifyLines(@"w2", spotifysOwn(song));
+    CHECK([SGLyricsCreditFor(@"w2") isEqualToString:@"Spotify"] && [shownText(sg_shown[@"w2"]) hasPrefix:song[0]]);
+    CHECK([fetch(@"w2").provider isEqualToString:@"LRCLIB"]);
+    settle();
+    CHECK([SGLyricsCreditFor(@"w2") isEqualToString:@"LRCLIB"] && [shownText(sg_shown[@"w2"]) hasPrefix:song[0]] && [savedFrom(@"w2") isEqualToString:@"LRCLIB"]);
+
+    // Saved before: looked at as they are read, and the right ones saved in their place. Right ones ask no source.
+    [sg_asked removeAllObjects];
+    sg_answers[@"musixmatch"] = saying(@"Musixmatch", YES, other);
+    fetch(@"w3");
+    CHECK([savedFrom(@"w3") isEqualToString:@"Musixmatch"]);
+    SGLyricsRestoreKept(@"w3", nil);
+    SGLyricsNoteSpotifyLines(@"w3", spotifysOwn(song));
+    CHECK([fetch(@"w3").provider isEqualToString:@"LRCLIB"] && [savedFrom(@"w3") isEqualToString:@"LRCLIB"]);
+    SGLyricsRestoreKept(@"w3", nil);
+    [sg_asked removeAllObjects];
+    CHECK([fetch(@"w3").provider isEqualToString:@"LRCLIB"] && !sg_asked.count);
+
+    // Every source wrong: nothing of theirs, so Spotify's own stand. Nothing to go by: the first answer, as ever.
+    sg_answers[@"lrclib"] = sg_answers[@"netease"] = sg_answers[@"genius"] = saying(@"All", YES, other);
+    SGLyricsNoteSpotifyLines(@"w4", spotifysOwn(song));
+    CHECK(!fetch(@"w4"));
+    CHECK([fetch(@"w5").provider isEqualToString:@"Musixmatch"]);
+    SGLyricsNoteSpotifyLines(@"w6", spotifysOwn(@[@"Oh", @"Oh"]));
+    CHECK([fetch(@"w6").provider isEqualToString:@"Musixmatch"]);
+
+    // Spotify has no words: two sources that agree say that the third is wrong, one alone does not.
+    sg_answers[@"musixmatch"] = saying(@"Musixmatch", NO, other);
+    sg_answers[@"lrclib"] = saying(@"LRCLIB", NO, song);
+    sg_answers[@"netease"] = nil;
+    sg_answers[@"genius"] = nil;
+    CHECK([fetch(@"w7").provider isEqualToString:@"Musixmatch"]);
+    sg_answers[@"netease"] = saying(@"NetEase", NO, song);
+    CHECK([fetch(@"w8").provider isEqualToString:@"LRCLIB"]);
 }
 
 int main(int argc, char **argv) {
@@ -1605,6 +1682,10 @@ int main(int argc, char **argv) {
         SGLyricsForgetChoices();
         CHECK(!SGLyricsKeptAnswer(@"p1") && !SGLyricsKeptAnswer(@"p5") && !sg_shown.count);
         CHECK(!SGLyricsChosenSource(@"p5") && !SGLyricsChosenSource(@"p9") && !onDisk(@"p5"));
+
+        checkAnotherSong();
+        SGLyricsCacheDelete(nil);
+        drain();
 
         // The 500 read last stay: of 501 saved one after another, the first goes unless it was read since.
         for (NSUInteger i = 0; i < 500; i++) {

@@ -419,6 +419,11 @@ void SGLyricsCacheDelete(NSString *trackID) {
     }));
 }
 
+void SGLyricsCacheDropLyrics(NSString *trackID) {
+    NSURL *file = fileFor(trackID);
+    if (file) dispatch_async(queue(), ^{ if ([NSFileManager.defaultManager removeItemAtURL:file error:nil]) changed(); });
+}
+
 void SGLyricsCacheDropNone(NSString *trackID) {
     NSURL *file = fileIn(noneFolder(), trackID);
     if (file) dispatch_async(queue(), ^{ if ([NSFileManager.defaultManager removeItemAtURL:file error:nil]) changed(); });

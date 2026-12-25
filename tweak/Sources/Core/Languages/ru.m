@@ -2210,6 +2210,7 @@ const char *const SGLanguage_ru[] = {
     "Hand-timed, few tracks", "Синхронизация вручную, мало треков",
     "Word timing, censored", "Пословно, с цензурой",
     "Mostly line timing, some word timing or untimed", "Чаще построчно, иногда пословно или без синхронизации",
+    "Another song's words", "Текст другой песни",
     "Word, line or no timing, your own key", "Пословно, построчно или без синхронизации, свой ключ",
     "Line timing, Chinese catalog", "Построчно, китайский каталог",
     "Word timing, Chinese catalog", "Пословно, китайский каталог",
