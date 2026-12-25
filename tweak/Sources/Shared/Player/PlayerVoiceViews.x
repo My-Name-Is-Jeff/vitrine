@@ -1,5 +1,6 @@
 // What Spotify looks up by the song's address and not in the player's state, while the DJ speaks before the song (PlayerVoice.h): the
 // title and the artist in the player, and the cover in the now playing bar and on the Lock Screen. The song keeps its address, so they stay the song's.
+// The player's cover does too, unless Spotify brings its own DJ page for the mark.
 // Here the two labels are written over, and get Spotify's text back when the song is heard, and the other covers
 // are Spotify's circle.
 //
@@ -63,12 +64,12 @@ static UIImage *circle(void) {
     static UIImage *image;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        CGRect bounds = CGRectMake(0, 0, 200, 200);
+        CGRect bounds = CGRectMake(0, 0, 400, 400);
         image = [[[UIGraphicsImageRenderer alloc] initWithBounds:bounds] imageWithActions:^(UIGraphicsImageRendererContext *context) {
             [[UIColor colorWithRed:0x0A / 255.0 green:0x59 / 255.0 blue:0xB8 / 255.0 alpha:1] setFill];
             [context fillRect:bounds];
-            UIBezierPath *path = [UIBezierPath bezierPathWithOvalInRect:CGRectInset(bounds, 45, 45)];
-            path.lineWidth = 14;
+            UIBezierPath *path = [UIBezierPath bezierPathWithOvalInRect:CGRectInset(bounds, 90, 90)];
+            path.lineWidth = 28;
             [[UIColor colorWithRed:0x19 / 255.0 green:0xE6 / 255.0 blue:0x8C / 255.0 alpha:1] setStroke];
             [path stroke];
         }];
@@ -83,24 +84,38 @@ static void coverInfo(void) {
 }
 
 static __weak UIView *sBar;
-static __weak UIImageView *sCover;
+static NSHashTable<UIView *> *sPages;      // the player's covers
+static NSHashTable<UIImageView *> *sCovers;   // the circles that lie on Spotify's covers
 
-static void coverBar(void) {
-    static char kCardKey, kImageKey;
-    if (!SGPlayerVoice()) {
-        [sCover removeFromSuperview];
-        return;
-    }
-    UIView *holder = SGFindIdentifier(SGFindIdentifier(sBar, @"SPTNowPlayingBar", &kCardKey), @"Encore.ImageView", &kImageKey);
-    if (!holder || (sCover && sCover.superview == holder)) return;
-    [sCover removeFromSuperview];
+static void coverIn(UIView *place, const void *key) {
+    UIView *holder = SGFindIdentifier(place, @"Encore.ImageView", key);
+    if (!holder) return;
+    for (UIImageView *cover in sCovers) if (cover.superview == holder) return;
     UIImageView *cover = [[UIImageView alloc] initWithImage:circle()];
     cover.frame = holder.bounds;
     cover.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     cover.contentMode = UIViewContentModeScaleAspectFill;
     cover.clipsToBounds = YES;
     [holder addSubview:cover];
-    sCover = cover;
+    [sCovers addObject:cover];
+}
+
+static void coverBar(void) {
+    static char kCardKey, kImageKey;
+    coverIn(SGFindIdentifier(sBar, @"SPTNowPlayingBar", &kCardKey), &kImageKey);
+}
+
+// Only the page in front: the ones beside it are other songs. Spotify puts a used page in its place when it is told of the DJ, so this
+// waits for the end of that.
+static void coverPages(void) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        static char kImageKey;
+        if (!SGPlayerVoice()) return;
+        for (UIView *page in sPages.allObjects) {
+            UIView *list = page.superview;
+            if (list && !page.hidden && CGRectContainsPoint(page.frame, CGPointMake(CGRectGetMidX(list.bounds), CGRectGetMidY(list.bounds)))) coverIn(page, &kImageKey);
+        }
+    });
 }
 
 %hook _TtC18NowPlaying_BarImpl27NowPlayingBarViewController
@@ -111,8 +126,25 @@ static void coverBar(void) {
 }
 %end
 
+%hook _TtC28NowPlaying_ContentLayersImpl16CoverArtCellImpl
+- (void)layoutSubviews {
+    %orig;
+    [sPages addObject:(UIView *)self];
+    if (SGPlayerVoice()) coverPages();
+}
+
+- (void)prepareForReuse {
+    %orig;
+    if (!SGPlayerVoice()) return;
+    for (UIImageView *cover in sCovers.allObjects) if ([cover isDescendantOfView:(UIView *)self]) [cover removeFromSuperview];
+    coverPages();
+}
+%end
+
 %ctor {
     sMarquees = [NSHashTable weakObjectsHashTable];
+    sPages = [NSHashTable weakObjectsHashTable];
+    sCovers = [NSHashTable weakObjectsHashTable];
     %init;
     [NSNotificationCenter.defaultCenter addObserverForName:SGPlayerVoiceDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
         for (UIView *marquee in sMarquees.allObjects) {
@@ -120,7 +152,10 @@ static void coverBar(void) {
             [marquee invalidateIntrinsicContentSize];
             [marquee setNeedsLayout];
         }
-        coverBar();
+        if (SGPlayerVoice()) {
+            coverBar();
+            coverPages();
+        } else for (UIImageView *cover in sCovers.allObjects) [cover removeFromSuperview];
         coverInfo();
     }];
 }

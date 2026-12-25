@@ -43,6 +43,7 @@ static int sSeeks;
 // What was heard since the talk began: the loudest that the song was under the voice, seconds of the voice, and where in
 // the song it was first heard whole again.
 static double sUnder, sSpoken, sBackAt;
+static double sQuiet;                           // seconds of silence with which each song begins
 static double sBegan;                           // the voice's first word
 static float sOut;                              // what is heard now: below 0 the voice, else the song
 
@@ -67,9 +68,9 @@ static void step(void) {
     sNow += 0.02;
     if (sSeekAt && sNow >= sSeekAt) { sPosition = sSeekTo; sReported = sNow; sSeekAt = 0; look(); sOld = sNow + 0.02; sLoads = sOld + 0.04; }
     BOOL old = sNow < sOld;   // the output is a buffer behind
-    BOOL sounds = !sPaused && (sNow >= sLoads || old);
+    BOOL goes = !sPaused && (sNow >= sLoads || old), sounds = goes && (old || sPosition >= sQuiet);
     sOut = 0;
-    if (sounds && !old) sPosition += 0.02;
+    if (goes && !old) sPosition += 0.02;
     if (sHere && !sPaused) {
         static float samples[kFrames];
         for (int i = 0; i < kFrames; i++) samples[i] = sounds ? kSong : sFlagged ? 9 : 0;   // what a flagged buffer holds is not to be heard
@@ -311,6 +312,7 @@ static NSString *sKeptSong;                      // that ended a search
 - (NSString *)speech { return sTongue; }
 - (double)speed { return 1; }
 - (double)position { return sPosition; }
+- (BOOL)elsewhere { return !sHere; }
 - (double)said { return SGPlayerSaid(); }
 - (void)after:(double)seconds do:(dispatch_block_t)block { later(seconds, block); }
 - (void)pick:(void (^)(SGDJSet *))done {
@@ -466,7 +468,7 @@ static void fresh(void) {
     sStuck = NO; sTold = 0;
     sHere = sPlays = YES; sPaused = sLosesSeek = sFades = sNoSongs = sOneByOne = sLeads = sRequested = sPlain = NO;
     sSource = sMadeFrom = nil; sLate = nil; sLed = [NSMutableArray array];
-    sLoads = sSeekAt = sOld = 0;
+    sLoads = sSeekAt = sOld = sQuiet = 0;
     sPicks = 0.5; sRecords = 1; sSpeech = 3;
     sMade = sUnpicked = sPlayed = sNothing = 0;
     sSettings = @"account"; sTongue = @"en"; sWhy = nil;
@@ -788,7 +790,13 @@ static void checkScreen(void) {
     leads(); sPlayTakes = 8; sRecords = -1; from = sNow; [sShow start:NO]; live(20);
     CHECK(screenIs(1) && sScreen[1].doubleValue - from < heardAt(@"album", from, NULL) && heardAt(@"album", from, NULL) < 7, "what played before is back when Spotify takes 8 s to play the first song (%s)", screens(from).UTF8String);
     fresh(); sHere = NO; from = sNow; [sShow start:NO]; live(12);
-    CHECK(screenIs(1) && sScreen[1].doubleValue - sScreen[0].doubleValue < 1.2 && sPosition > 5, "a song that another device plays is shown (%s)", screens(from).UTF8String);
+    CHECK(screenIs(0) && sPosition > 5, "nor for a song that another device plays (%s)", screens(from).UTF8String);
+    fresh(); sQuiet = 2; from = sNow; [sShow start:NO]; live(12);
+    CHECK(spokenSince(from) > 1 && screenIs(1), "without a break when the song begins with 2 s of silence (%s)", screens(from).UTF8String);
+    leads(); sPicks = 8; [sShow start:NO]; live(1); from = sNow; shown = sShow.speaks; sPaused = YES; plays(sSong, sPosition); live(3);
+    CHECK(shown && screenIs(1) && near(sScreen[1].doubleValue, from), "a pause ends it in a greeting too, after %.2f s", sScreen.lastObject.doubleValue - from);
+    leads(); sPaused = YES; plays(sSong, sPosition); from = sNow; [sShow start:NO]; live(14);
+    CHECK([sSong isEqualToString:@"s1a"] && screenIs(1) && near(sScreen[1].doubleValue - from, heardAt(@"s1a", from, NULL)), "with the DJ started from a pause it comes once, until the song is heard (%s)", screens(from).UTF8String);
     CHECK(sBehind < 0.15, "in none of the sessions above was a song heard under it for more than %.2f s", sBehind);
 }
 

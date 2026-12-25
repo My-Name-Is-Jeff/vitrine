@@ -12,7 +12,6 @@ static const double kStopped = 0.3;    // from a session's end, which is reporte
 static const double kStarts = 15;      // the longest from the command to play until the song
 static const double kWhile = 15 * 60;  // seconds without the DJ, after which it greets the listener again
 static const double kHolds = 2;        // the output keeps the music silent for so long after a lead
-static const double kUnsaid = 0.5;     // seconds of a song on this phone in which the first word is heard
 static const double kHeard = 5;        // seconds of a song after which the session works
 static const double kSilent = 2;       // without a song for so long, an introduction is over
 static const double kShortJump = 5;    // seconds of an intro that are not worth a jump
@@ -103,7 +102,6 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     double _leadAt;
     double _heardAt;              // when its first song was first seen playing, 0 until then
     SGDJTalk *_talk;
-    double _talkAt;               // where the song was then
     NSUInteger _restarts;
     BOOL _ending;   // the session was reported without a song
     NSMutableArray<NSNumber *> *_quick;   // when songs were skipped quickly, one after the other
@@ -196,10 +194,10 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
 - (BOOL)talks { return _talk || _lead; }
 - (BOOL)speaks {
     double said = _studio.said;
-    // The song's first moments pass without a word when another device plays it.
-    if (_talk) return _talk.alone && !_jumps && (said >= 0 || _now.position < _talkAt + kUnsaid);
+    // The first word waits for the first sound of the song, which can begin with seconds of silence.
+    if (_talk) return _talk.alone && !_jumps && !_studio.elsewhere;
     // What played before is heard again when the DJ's song takes longer than the silence after a lead.
-    return _lead && !_hush && !_over && said >= 0 && said < _lead.length + kHolds;
+    return _lead && !_hush && !_over && !_now.paused && said >= 0 && said < _lead.length + kHolds;
 }
 - (NSArray<SGDJSet *> *)sets { return [_sets copy]; }
 // The last one of this account's that has the song.
@@ -741,7 +739,6 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     }
     SGDJClip *silence = [self silence:kSilence];
     _talk = [[SGDJTalk alloc] initWithSong:_now.song length:silence.length alone:YES position:_now.position now:_studio.clock];
-    _talkAt = _now.position;
     _talk.back = to;
     _jumps = YES;
     [_studio say:silence alone:YES];
@@ -778,7 +775,6 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
         if (_studio.said < lead.length + kHolds) {
             if (_studio.said < 0) [_studio say:lead alone:YES];   // nothing played on this phone until now
             _talk = [[SGDJTalk alloc] initWithSong:_now.song length:lead.length alone:YES position:_now.position now:_studio.clock];
-            _talkAt = _now.position;
             _talk.waits = YES;
             if (_jump) _talk.back = _jump;
             return;
@@ -808,7 +804,6 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     BOOL alone = _first || !SGDJFitsIntro(clip.length, _now.position - _leftOut, singing, _studio.speed);
     [_studio log:[NSString stringWithFormat:@"the introduction is said %@ at %.1f s, singing from %.1f s", alone ? @"before the song" : @"over the song", _now.position, _due.singing]];
     _talk = [[SGDJTalk alloc] initWithSong:_now.song length:clip.length alone:alone position:_now.position now:_studio.clock];
-    _talkAt = _now.position;
     if (back >= 0) _talk.back = back;
     if (_jump) _talk.back = _jump;
     [_studio say:clip alone:alone];

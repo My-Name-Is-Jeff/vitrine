@@ -2046,6 +2046,14 @@ static SGDJNow *nowOf(SPTPlayerState *state) {
     return now;
 }
 
+// The player shows the DJ in the song's place until the song is heard.
+static void showVoice(void) {
+    BOOL speaks = sShow.speaks;
+    if (speaks == SGPlayerVoice()) return;
+    SGPlayerSetVoice(speaks);
+    SGRetellPlayerState();
+}
+
 @implementation SGVitrineDJ {
     NSTimer *_looks;
     NSString *_chosen;      // the song of the DJ's that plays, nil for one that the listener queued or asked for by name
@@ -2084,7 +2092,7 @@ static SGDJNow *nowOf(SPTPlayerState *state) {
 }
 - (void)playerStateDidChange:(SPTPlayerState *)state {
     if (!state.track) { [sShow now:nowOf(state) left:0]; return; }   // between two songs, or nothing plays
-    dispatch_async(dispatch_get_main_queue(), ^{ SGVitrineDJReasonChanged(); });   // once the show knows of it
+    dispatch_async(dispatch_get_main_queue(), ^{ SGVitrineDJReasonChanged(); showVoice(); });   // once the show knows of it
     SPTPlayerState *before = sPlaying, *on = sOn;   // the same one, when the DJ played
     // Read once, and before the new song's: at another speed than 1x the mod counts the position itself, and starts over for each other song that is read (SpeedPitch.x).
     double position = on.position, heard = [sShow heard:position];
@@ -2221,6 +2229,7 @@ static SGDJNow *nowOf(SPTPlayerState *state) {
 - (NSString *)speech { return SGLanguageInUse(); }
 - (double)speed { return SGPlayerSpeed(); }
 - (double)position { return SGPlayerState().position; }
+- (BOOL)elsewhere { return SGPlaysElsewhere(); }
 - (double)said { return SGPlayerSaid(); }
 // Introduces the set with what is known to be true of it.
 - (void)record:(SGDJSet *)set done:(dispatch_block_t)done {
@@ -2235,13 +2244,6 @@ static SGDJNow *nowOf(SPTPlayerState *state) {
     SGDJRecord(set, facts, names, done);
 }
 - (SGDJClip *)lead:(SGDJLead)lead { return SGDJTakeLead(lead); }
-// The player shows the DJ in the song's place until the song is heard.
-static void showVoice(void) {
-    BOOL speaks = sShow.speaks;
-    if (speaks == SGPlayerVoice()) return;
-    SGPlayerSetVoice(speaks);
-    SGRetellPlayerState();
-}
 - (void)say:(SGDJClip *)clip alone:(BOOL)alone {
     SGPlayerSpeak(clip.samples, clip.rate, alone);
     [_looks invalidate];

@@ -14,3 +14,7 @@ void SGPlayerSetVoice(BOOL speaks);
 extern NSNotificationName const SGPlayerVoiceDidChangeNotification;
 // The state as a screen is to show it: a copy with the DJ in the song's place, or `state` itself while the DJ is silent. Any thread.
 SPTPlayerState *SGPlayerVoiceShown(SPTPlayerState *state);
+// Whether `state` is such a copy, or a copy of one. Its position is no news of the song's (SpeedPitch.x).
+static inline BOOL SGPlayerVoiceMade(SPTPlayerState *state) {
+    return state.duration == 0 && [@"true" isEqual:state.track.metadata[@"is_narration"]];
+}

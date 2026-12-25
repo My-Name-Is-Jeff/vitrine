@@ -796,6 +796,7 @@ static id<SPTPlayer> player(void) {
 - (void)touching:(BOOL)touching {
     if (touching == _touching) return;
     _touching = touching;
+    if (touching) SGRPlayerLyricsStayAway();
     if (!_alone) [self restartRest];
 }
 
