@@ -526,6 +526,18 @@ static void checkBackingOnly(void) {
     CHECK([SGKaraokeLineText(line) isEqualToString:@"red boat"] && [SGKaraokeLineText(line.backing) isEqualToString:@"(ooh)"]);
 }
 
+#import <objc/runtime.h>
+// The iPhone's languages, in place of this Mac's.
+#define kSpoken @[@"en", @"de", @"zh-Hans"]
+static NSArray<NSString *> *sg_phoneSpeaks;
+static void phoneSpeaks(NSArray<NSString *> *languages) {
+    sg_phoneSpeaks = languages;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        method_setImplementation(class_getClassMethod(NSLocale.class, @selector(preferredLanguages)), imp_implementationWithBlock(^(id locale) { return sg_phoneSpeaks; }));
+    });
+}
+
 static NSString *translationIn(NSString *wanted, NSArray<NSString *> *languages) {
     NSMutableString *head = [NSMutableString string];
     for (NSString *language in languages) [head appendFormat:@"<translation xml:lang=\"%@\"><text for=\"L1\">%@</text></translation>", language, language];
@@ -542,6 +554,23 @@ static void checkScripts(void) {
     CHECK([translationIn(@"zh-Hant-TW", @[@"zh-Hans", @"zh-Hant"]) isEqualToString:@"zh-Hant"]);
     CHECK([translationIn(@"zh-Hant", @[@"zh-Hans"]) isEqualToString:@"zh-Hans"] && !translationIn(@"zh-Hant", @[@"en"]));
     CHECK([translationIn(@"en", @[@"de", @"en-US"]) isEqualToString:@"en-US"]);
+    // "Any": one in a language of the iPhone's, the first of those first, else none.
+    phoneSpeaks(@[@"en-GB", @"de-DE"]);
+    CHECK([translationIn(nil, @[@"zh-CN", @"de", @"en-US"]) isEqualToString:@"en-US"] && [translationIn(nil, @[@"zh-CN", @"de"]) isEqualToString:@"de"]);
+    CHECK(!translationIn(nil, @[@"zh-CN"]) && [translationIn(@"zh-Hans", @[@"zh-CN"]) isEqualToString:@"zh-CN"]);
+    NSString *(^inside)(NSString *, NSString *) = ^(NSString *tag, NSString *text) {
+        return [NSString stringWithFormat:@"<tt><body><p begin=\"1.0\" end=\"2.0\">" SPAN("1.0", "2.0", "red boat") "<span ttm:role=\"x-translation\"%@>%@</span></p></body></tt>", tag, text];
+    };
+    NSString *chinese = @"那艘红色的小船今天早上静静地停在河边等着我们一起回家", *german = @"Das rote Boot liegt heute Morgen still am Ufer und wartet auf uns";
+    CHECK(!SGTTMLLines(inside(@" xml:lang=\"zh-CN\"", chinese))[0].translation);
+    // A span that names no language is judged by what it says.
+    CHECK(!SGTTMLLines(inside(@"", chinese))[0].translation && [SGTTMLLines(inside(@"", german))[0].translation isEqualToString:german]);
+    // A file the listener chose keeps the one it has.
+    BOOL translated = NO;
+    CHECK([SGTTMLLinesWithMeta(inside(@" xml:lang=\"zh-CN\"", chinese), NULL, &translated)[0].translation isEqualToString:chinese] && translated);
+    phoneSpeaks(@[@"en", @"zh-Hant-TW"]);
+    CHECK([translationIn(nil, @[@"zh-CN", @"zh-HK"]) isEqualToString:@"zh-HK"] && [SGTTMLLines(inside(@"", chinese))[0].translation isEqualToString:chinese]);
+    phoneSpeaks(kSpoken);
 }
 
 // A local file's lyrics are asked for by its names, and the log, which Share diagnostics hands on, has none of them. A
@@ -575,6 +604,7 @@ static void checkLoggedNames(void) {
 
 int main(int argc, char **argv) {
     @autoreleasepool {
+        phoneSpeaks(kSpoken);
         checkUntimed();
         checkBackingOnly();
         checkScripts();

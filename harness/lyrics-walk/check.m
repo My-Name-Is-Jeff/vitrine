@@ -364,6 +364,17 @@ static void checkAnotherSong(void) {
     CHECK([fetch(@"w8").provider isEqualToString:@"LRCLIB"]);
 }
 
+#import <objc/runtime.h>
+// The iPhone's languages, in place of this Mac's.
+static NSArray<NSString *> *sg_phoneSpeaks;
+static void phoneSpeaks(NSArray<NSString *> *languages) {
+    sg_phoneSpeaks = languages;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        method_setImplementation(class_getClassMethod(NSLocale.class, @selector(preferredLanguages)), imp_implementationWithBlock(^(id locale) { return sg_phoneSpeaks; }));
+    });
+}
+
 int main(int argc, char **argv) {
     @autoreleasepool {
         sg_shown = [NSMutableDictionary dictionary];
@@ -645,6 +656,28 @@ int main(int argc, char **argv) {
         walkOthers(NO);
         [sg_asked removeAllObjects];
         CHECK(fetch(@"c3").synced && [sg_asked isEqualToArray:@[@"musixmatch:c3"]]);
+
+        // Saved while "Any" took the first translation: one the iPhone's languages do not have goes as the file is read, with no request.
+        // One the listener had made stays.
+        NSArray<SGKaraokeLine *> *foreign = SGKaraokeEstimatedLines(@[@1000, @5000], @[@"made up one", @"made up two"]);
+        foreign[0].translation = @"那艘红色的小船今天早上静静地停在河边等着我们一起回家";
+        foreign[1].translation = @"mine";
+        foreign[1].translationMade = YES;
+        SGLyricsResult *withChinese = [SGLyricsResult new];
+        withChinese.provider = @"Musixmatch";
+        withChinese.synced = withChinese.wordTimed = YES;
+        withChinese.karaokeLines = foreign;
+        sg_answers[@"musixmatch"] = ^{ return withChinese; };
+        phoneSpeaks(@[@"zh-Hans", @"en"]);
+        fetch(@"c9");
+        walkOthers(NO);
+        CHECK([fetch(@"c9").karaokeLines[0].translation isEqualToString:foreign[0].translation]);
+        phoneSpeaks(@[@"en"]);
+        walkOthers(NO);
+        [sg_asked removeAllObjects];
+        SGLyricsResult *left = fetch(@"c9");
+        CHECK(left.karaokeLines.count == 2 && !left.karaokeLines[0].translation && [left.karaokeLines[1].translation isEqualToString:@"mine"] && !sg_asked.count);
+        sg_answers[@"musixmatch"] = lines(YES);
 
         // Lyrics saved in another translation language are asked for again.
         [NSUserDefaults.standardUserDefaults setVolatileDomain:@{SGKeyLyricsProviders: @[@"musixmatch", @"lrclib"], SGKeyLyricsTranslationLanguage: @1} forName:NSArgumentDomain];

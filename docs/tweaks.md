@@ -247,7 +247,9 @@ Shared:
                   kept for an hour, and lines running more than 4 s past the track are refused), all read by SGTTML.m,
                   which carries a second voice and the backing vocals, and in its head Apple's translation and its
                   pronunciation of a line, each keyed to the line by its itunes:key or lrc:key, the pronunciation
-                  timed word by word (the translation taken in the Lyrics page's language); from a file made with AMLL's
+                  timed word by word (the translation taken in the Lyrics page's language, or with Any in one of the iPhone's, else none;
+                  AMLL's are mostly Chinese. One that names no language is judged by its text, SGKaraokeDropForeignTranslations,
+                  as are those of files saved before and Spicy Lyrics'); from a file made with AMLL's
                   TTML tool, the x-translation and x-roman spans inside a line as its translation and pronunciation,
                   never its sung text, and the <amll:meta> that name the song (SGTTMLLinesWithMeta); Musixmatch.m, matched by
                   Spotify's track id with an anonymous token, word timed where it has richsync; NetEase.m, word timing from yrc for what the others only line time; LrcLib.m, open and
@@ -535,7 +537,8 @@ Shared:
                   files (LocalLyrics.m), imported from Files on the Imported lyrics page under Lyrics' sources and kept
                   as UTF-8 in Documents/Vitrine/Lyrics, come before any source, for local files and Spotify's songs
                   alike. A TTML is read by SGTTML.m as Apple Music's is, with AMLL's x-translation and x-roman spans as
-                  the line's translation and pronunciation. Import for current track links a file to the song
+                  the line's translation and pronunciation; with Any and no translation in one of the iPhone's languages, its first
+                  one all the same. Import for current track links a file to the song
                   playing, a local file by its URI or a Spotify track as spotify:track:<id>, in
                   spotifyglass.localFiles.lrcLinks (SGKeyImportedLRCLinks). That file, and a TTML whose AMLL spotifyId
                   names the track, is the track's whatever its tags say (SGImportedLyricsLinkFor): the walk asks it

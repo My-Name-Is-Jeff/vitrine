@@ -474,6 +474,23 @@ BOOL SGKaraokeHasTranslations(NSArray<SGKaraokeLine *> *lines) {
     return NO;
 }
 
+void SGKaraokeDropForeignTranslations(NSArray<SGKaraokeLine *> *lines) {
+    NSMutableString *text = [NSMutableString string];
+    for (SGKaraokeLine *line in lines) {
+        if (line.translation.length && !line.translationMade && text.length < 1000) [text appendFormat:@"%@\n", line.translation];
+    }
+    if (text.length < 20) return;
+    NSString *language = CFBridgingRelease(CFStringTokenizerCopyBestStringLanguage((__bridge CFStringRef)text, CFRangeMake(0, (CFIndex)text.length)));
+    if (!language) return;
+    NSString *(^base)(NSString *) = ^(NSString *tag) { return [tag componentsSeparatedByString:@"-"].firstObject.lowercaseString; };
+    for (NSString *own in NSLocale.preferredLanguages) {
+        if ([base(own) isEqualToString:base(language)]) return;
+    }
+    for (SGKaraokeLine *line in lines) {
+        if (!line.translationMade) line.translation = nil;
+    }
+}
+
 NSArray<SGKaraokeLine *> *SGKaraokeLinesTakingWords(NSArray<SGKaraokeLine *> *lines, NSArray<SGKaraokeLine *> *from, NSArray<SGKaraokeLine *> *to) {
     // A copy of a line shares its words, so they tell which line it was copied from.
     NSMapTable<NSArray<SGKaraokeWord *> *, SGKaraokeLine *> *taking = [NSMapTable mapTableWithKeyOptions:NSPointerFunctionsObjectPointerPersonality | NSPointerFunctionsStrongMemory

@@ -169,6 +169,12 @@ static SGLyricsResult *resultFrom(id plist, NSString *trackID, NSString *order) 
 }
 
 // Whether lyrics read from the file are due to be asked for again.
+// Files saved while "Any" took the first translation can hold one in a language the iPhone is not set to.
+static void dropForeignTranslations(SGLyricsResult *result) {
+    SGKaraokeDropForeignTranslations(result.karaokeLines);
+    SGKaraokeDropForeignTranslations(result.fullLines);
+}
+
 static BOOL expiredIn(NSURL *file, NSDictionary *plist, SGLyricsResult *result, NSString *language) {
     // The lines carry the translation of the language they were fetched in. Expired rather than unread on another, so they
     // still show offline; a file that names none is taken as it is.
@@ -241,6 +247,7 @@ void SGLyricsCacheRead(NSString *trackID, NSString *order, void (^done)(SGLyrics
     dispatch_async(queue(), ^{
         id plist = plistIn(file);
         SGLyricsResult *result = resultFrom(plist, trackID, order);
+        if (!language.length) dropForeignTranslations(result);
         BOOL expired = NO;
         if (result) {
             expired = expiredIn(file, plist, result, language);
@@ -300,6 +307,7 @@ void SGLyricsCacheReadPick(NSString *trackID, void (^done)(NSString *source, SGL
         if (![source isKindOfClass:NSString.class]) source = nil;
         SGLyricsResult *result = source ? resultFrom(plist, trackID, source) : nil;
         result.picked = YES;
+        if (!language.length) dropForeignTranslations(result);
         BOOL expired = result && expiredIn(file, plist, result, language);
         NSDate *missed = source ? plist[@"missed"] : nil;
         BOOL missing = [missed isKindOfClass:NSDate.class] && fabs(missed.timeIntervalSinceNow) < kFreshNone;

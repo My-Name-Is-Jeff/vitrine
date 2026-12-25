@@ -15,6 +15,7 @@
 - titles (`SongMatch.m`) against made-up NetEase, BiniLyrics and Unison records: the artist's other song as long as
   the track is passed over, one song under two ways of writing its title (guests, versions, accents, punctuation,
   traditional characters, a censored letter, a translated name) is taken, and another part of it is not;
+- a TTML's translation with "Any": in one of the iPhone's languages, else none, but for a file the listener chose;
 - romanised titles both ways round against 40 or so pairs of other songs one letter apart, singers in another script or
   word order, and covers (`SGLyricsRecordFit`);
 - LRCLIB's Lyricsfile (`Lyricsfile.m`): the spec's example and LRCLIB's own way of writing it read as word
