@@ -305,7 +305,11 @@ Shared:
                   it and, when that finds nothing, with the simplified one (the title as it is goes first, because
                   the simplified form of a Japanese title is not that song's title). NetEase.m sends its requests
                   without cookies: a search sent with the cookie NetEase sets comes back with
-                  the wrong songs. PetitLyrics.m, a Japanese catalog, line timed: its search (a form POST,
+                  the wrong songs. Some of its yrc lacks the space between two words, which the lrc of the same reply has: a word is
+                  parted where the lrc's line with the same letters has a space and one of its timed pieces ends (SGKaraokeSpacedLines).
+                  Lines saved before have no lrc and no pieces. They get the spaces of the page's text and of Spotify's words once those
+                  are in, a word's time shared by its letters, and are saved so, with no source asked (mendSpaces in LyricsSources.m).
+                  PetitLyrics.m, a Japanese catalog, line timed: its search (a form POST,
                   SGLyricsPostFormThen) maps a romanized artist to the Japanese name itself, so it is asked with title and
                   artist first and with the title alone only when nothing it found fits (an artist it spells another
                   way); of the songs that fit the same title, artist and 8 s length rules, the official copy is taken,
@@ -388,6 +392,8 @@ Shared:
                   the other beside it (askSource()), and the two make one answer at that place, credited to both. SGLyricsJoinedLines
                   (LyricsWordMatch.m) keeps NetEase's lines and times and lays the two texts side by side; a run of up to three words
                   that differ, as many in both and inside one line, takes Musixmatch's when the words around it are the same.
+                  A strong word of NetEase's, or one made up from it, stays when Musixmatch has a tame one there (a clean version's, or
+                  misheard), unless Spotify marks the track as not explicit.
                   A run with a starred word is left to the filling below. Chinese and Japanese go by the letter. No join without word timing
                   at NetEase, with either turned down as another song's words, or with less than half of the shorter text in common; then
                   the walk's answer is what it was. The first one's answer waits the usual 0.5 s for the other, and joined lines that come
@@ -734,6 +740,8 @@ Shared:
                   What is left out moves the position with no report, so SpeedPitch.x's own clock runs at 1x too while it
                   is on, reports go to the mod's observers again (SGReportPlayerStateAgain) and the lock screen is sent its
                   elapsed time once it is 2 s behind. Tested on the Mac against harness/trim-silence/.
+                  Spotify's progress bar, in the now playing bar and the player, is drawn again only once the song has moved it a
+                  pixel, or a second, in place of 20 times a second (ProgressBarSteps.x).
                   Rewind after a pause (EpisodeStep.m, spotifyglass.episodeStep, on until switched off; its row is under Trim
                   silence): an episode (audiobook chapters too) starts 5 s earlier after 5 minutes, 10 s after an hour and
                   15 s after six. The last episode that stopped, its second and the time are stored
@@ -1442,7 +1450,8 @@ Redesigned:
                   continuous corners on the covers, and, under the Home look switch (the Home page's first row; off, none of
                   its hooks install and Home is as before it): at the trailing edge a glass pill of the filter (a menu that
                   drives Spotify's own chips, with the device picker and the top shelf's Show all) and the avatar, on a Friday
-                  a thin ring of pinks and purples turning round that pill (at 30 frames a second, still under Reduce Motion,
+                  a thin ring of pinks and purples round that pill (one turn of 3 s as Home first shows in a launch or after half an
+                  hour out of the app, then at rest; no turn under Reduce Motion or in Low Power Mode;
                   going and coming back with the pill as the title row scrolls), Top picks
                   (the first shelf, or the one Cards from names, found in Spotify's feed model before its cells are
                   built, moved above the shortcuts and drawn as large cards in their covers' colors with no heading
