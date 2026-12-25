@@ -187,7 +187,12 @@ Shared:
                   currently rejected rather than queueing part of an album. Checked by harness/album-queue/;
                   Spotify 9.1.90 simulator evidence and the remaining device checks are in its README.
     Privacy/      telemetry blocking and its counters, and the tracking taken off shared open.spotify.com links
-                  (CleanLinks.x over the cleaner in CleanLinks.m)
+                  (CleanLinks.x over the cleaner in CleanLinks.m). Keep Jam auto-invite off (JamInvites.x over
+                  JamInvites.m, off by default): the server pushes each device's auto-invite state on
+                  social-connect/v2/broadcast_status_update, and the app's Bluetooth and local network invitations
+                  follow it. The push is changed from on to off, without its tokens, before Spotify parses it.
+                  Nothing is written to the account, and a speaker that invites by itself is not covered
+                  (harness/jam-invites)
     ArtistBlock/  blocked songs and tracks by blocked artists skipped as they start (ArtistSkip.x), at most 10 in a row, then
                   one plays; Block This Song in a song's menu (SongBlockMenu.x; the song is read off the menu's own rows,
                   SheetSong.swift), kept by URI and by ISRC (SGSpotifyISRC in Haptics/SystemMusicHaptics.x), so the
@@ -648,7 +653,10 @@ Shared:
                   sliders a Reverb slider sets the audio effects' reverb amount (spotifyglass.dsp.reverb.amount), turning
                   the effects and the reverb on with it. The block goes into Spotify's own context menu sheet
                   and is drawn from its own measures, not the Kit's, so it sits there under either look. Tested on the
-                  Mac against harness/pitch/ and in the simulator against harness/speed/ and harness/menu/. Under the
+                  Mac against harness/pitch/ and in the simulator against harness/speed/ and harness/menu/. Right under
+                  the block is a Karaoke switch, under either look, only while Karaoke can run on what plays (SGSingMenuOffered: its
+                  voice model is in, a song plays on this iPhone, not over AirPlay); in the redesign's ⋯ menu Karaoke is the row after
+                  Speed, Pitch & Reverb, On or Off under its name, or the Karaoke page's words where it is on and the song plays as it is, such as Too slow (PlayerMenu.m; harness/system-menu's `karaoke`). Under the
                   redesign, with the player's background Fluid or Animated, a row under the block switches Animated
                   artwork at once, through functions the redesign's PlayerMotion.x defines. The redesign shows that
                   sheet as the system menu (Redesigned/ContextMenu), whose own items stand in for the block, so the
@@ -1506,6 +1514,7 @@ Redesigned:
                   Spotify 9.2.10 gives some accounts a Local Files on the album page's template instead (imports, a find row and
                   no cover): Album/AlbumHeader.x gives that one the same drawn cover (Kit/SGRDrawnCover.h),
                   and Album/AlbumLocalRows.m places its rows as a playlist's, the badges first on the second line.
+                  Your Episodes has no cover in Spotify's header either and gets a drawn one too, a bookmark.
                   Liked Songs has no cover in Spotify's header: its header is given the height a cover takes
                   (`-headerHeight` of its own header controller class) and Spotify's Liked Songs picture, downloaded once from
                   misc.scdn.co and cached, is drawn as a playlist's cover is. Liked Songs colors (the Library page,
@@ -1531,8 +1540,9 @@ Redesigned:
                   across, and lighter while shuffle is on or the item is added (`SGRKeepFlatCircle`). With Album and
                   playlist covers on Square the cover is 68pt in from each side, 304pt at most, with corners of 10
                   (`SGRSquareCoverSide`), and starts under the pinned buttons on a phone (`SGRSquareCoverTop`), for which
-                  Spotify's header is made taller. Where a large text size would put a playlist's Play behind the now playing
-                  bar, the text and the buttons stand that much higher on the picture (liftOverBar). The cover fades over the first 90pt of the scroll on a playlist. This
+                  Spotify's header is made taller. A square cover the mod draws (Liked Songs, Local Files, Your Episodes) has the
+                  same shadow as the others, and the title stands 16pt under it. Where a large text size would put a playlist's Play behind the now playing
+                  bar, the text and the buttons stand that much higher on the picture (liftOverBar). A square cover scrolls away with the page on every one of these pages, album, playlist, Liked Songs, Local Files and podcast show alike, without shrinking or fading. This
                   multi-control row is derived from [Vitrine-Pixie](https://github.com/Glongq/Vitrine-Pixie);
                   each control fires Spotify's own action. Both pages use `SGRHeaderDownloadControl` in
                   `Kit/SGRHeaderInfo.m` to recognize the granular and plain button identifiers.
@@ -1550,7 +1560,8 @@ Redesigned:
                   48 cover: SGRSetRowPadding sets the room Encore's ListRow keeps above and below. The playing row's title and play indicator take the cover's colour in place of the
                   accent (SGRTintPlayingRow, the playlist page's rows too). With CD cover or Vinyl picked under Album and
                   playlist covers on Appearance the cover is the square one on albums, playlists, Liked Songs and Local Files, and a disc
-                  drawn by the mod (Kit/SGRDiscView.h) slides out once from behind it, the two centered together: a bare silver CD, or a
+                  drawn by the mod (Kit/SGRDiscView.h) slides out once from behind it, the two centered together (editorial mix playlists follow the picker too: with Full width off they show the mix's picture
+                  cut square, like any playlist): a bare silver CD, or a
                   record with the cover on its label. The reflections and the label turn with the scroll, the light with the phone's tilt
                   too; with Reduce Motion the disc is there at once and still. Both scroll away with the title. On its side and in two
                   columns there is no disc. An animated cover covers square and disc alike; a record has an own picture on its label. A long press of the
@@ -1599,9 +1610,11 @@ Redesigned:
                   gives it no Play, Shuffle or Add to library button. The row of buttons under its title is, in
                   order, a gear that opens Spotify's settings page for the show, a Follow capsule that reads Follow
                   or Following (Spotify's own text), and a bell for new-episode notifications, drawn filled while
-                  they are on. Its cover is always the square the Library's Local Files has, whatever Appearance's Cover
-                  choice says, because podcast artwork carries the name up to its edges. The square is 80pt in from each side and 287pt at
-                  most (SGRSpotifyCoverSide), so on an iPad the title and Follow stay on the first screen. The page rests with
+                  they are on. Its cover, and an audiobook's, is always a square, whatever Appearance's cover
+                  picker says, because the artwork carries the name up to its edges. The square is 80pt in from each side and 287pt at
+                  most (SGRSpotifyCoverSide), 68pt down with the title 24pt under it, so the title and Follow stay on the first
+                  screen of an iPad, and it has an album's shadow. A pull makes it smaller to clear the find field. There is no disc
+                  beside it, nor on an episode's page or Your Episodes, which follow the picker otherwise. The page rests with
                   Spotify's find row hidden over it, and on an iPhone Duo open flat or closed with it in view (aboveHeader). A Duo turned
                   ends on the new rest if the page was at the old one (AlbumHeader.x, on Spotify's PCFFTabLayoutViewController). The line under
                   the title is put together from Spotify's labels, which it breaks over lines at the accessibility text
@@ -2688,7 +2701,7 @@ their parts; and Library, its flags. The DJ button and its badge are on the DJ p
 silence and the time it saved, and Rewind after a pause. Then Premium, ads & privacy
 (EeveeSpotify's Hide ads and its Hide upsells, here Hide Premium offers, in the native look hiding the video carousel in Search, and
 an Ad and offer flags page under them, every switch there but Reduce interventions forcing a flag Spotify ships on to off;
-Spoof Premium; Block telemetry; Clean shared links; then Blocked so far, a page of what the ad
+Spoof Premium; Block telemetry; Clean shared links; Keep Jam auto-invite off; then Blocked so far, a page of what the ad
 blocking and the telemetry blocking have stopped) and Labs (features Spotify built and did not ship,
 AI Chat (Martini) first). Last, All flags, Spotify's remote-config flags with a search field and an
 Auto / Off / On control per flag (a text field for the number and text ones), and About: Updates
