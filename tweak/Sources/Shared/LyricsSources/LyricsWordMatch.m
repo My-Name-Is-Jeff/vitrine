@@ -766,7 +766,6 @@ static BOOL dashesInWord(NSArray<NSString *> *texts) {
     NSMutableSet<NSString *> *_words, *_runs;
     NSSet<NSString *> *_consonants;
     NSString *_language;
-    BOOL _toldLanguage;
     SGScript _script;
 }
 + (instancetype)setsOf:(NSArray<NSString *> *)texts {
@@ -779,14 +778,10 @@ static BOOL dashesInWord(NSArray<NSString *> *texts) {
     sets->_strong |= SGLyricsMaskedWords(texts) > 0 || dashesInWord(texts);
     sets->_texts = [texts copy];
     if (sets->_script == SGScriptWords) sets->_consonants = consonantsIn(texts);
+    // A model's work, so it is done here, off the main queue, and not where two are compared.
+    NSString *language = [NLLanguageRecognizer dominantLanguageForString:[texts componentsJoinedByString:@"\n"]];
+    sets->_language = [language hasPrefix:@"zh"] ? @"zh" : language;
     return sets;
-}
-// Told when it is first asked for, as only two that share next to nothing are asked: it is a model's work. Main queue.
-- (NSString *)language {
-    if (_toldLanguage) return _language;
-    _toldLanguage = YES;
-    NSString *language = [NLLanguageRecognizer dominantLanguageForString:[_texts componentsJoinedByString:@"\n"]];
-    return _language = [language hasPrefix:@"zh"] ? @"zh" : language;
 }
 @end
 
@@ -797,13 +792,12 @@ NSUInteger SGLyricsStrongWords(NSArray<NSString *> *texts) {
 }
 
 BOOL SGLyricsAreOtherSongs(SGLyricsWordSets *a, SGLyricsWordSets *b) {
-    if (!a || !b || a->_script != b->_script) return NO;
+    if (!a || !b || a->_script != b->_script || !a->_language || ![a->_language isEqualToString:b->_language]) return NO;
     NSUInteger least = MIN(a->_runs.count, b->_runs.count), known = sharedBy(a->_words, b->_words);
     if (least < kLeastRuns || known < kLeastShared || known < kSameLanguage * MIN(a->_words.count, b->_words.count)) return NO;
     BOOL letters = a->_script != SGScriptWords && a->_script != SGScriptCyrillic;
     if (sharedBy(a->_runs, b->_runs) >= (letters ? kSameSongLetters : kSameSong) * least) return NO;
-    if (a->_consonants && sharedBy(a->_consonants, b->_consonants) >= kSameConsonants * MAX(1, MIN(a->_consonants.count, b->_consonants.count))) return NO;
-    return a.language && [a.language isEqualToString:b.language];
+    return sharedBy(a->_consonants, b->_consonants) < kSameConsonants * MAX(1, MIN(a->_consonants.count, b->_consonants.count)) || !a->_consonants;
 }
 
 BOOL SGLyricsAreOneSong(SGLyricsWordSets *a, SGLyricsWordSets *b) {
