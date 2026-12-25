@@ -2890,24 +2890,18 @@ static BOOL seeksBetween(SGRKaraokeView *lyrics, UIView *host, CGFloat top, CGFl
     // control is 32: a touch 20 pt over or under the middle is the control's own.
     void (^touchFooter)(void) = ^{
         CGFloat bottom = 0;
-        for (NSString *symbol in @[@"list.bullet", @"airpods.pro"]) {
-            __block UIView *found = nil;
-            NSMutableArray *queue = [NSMutableArray arrayWithObject:self.window];
-            while (queue.count && !found) {
-                UIView *v = queue.firstObject;
-                [queue removeObjectAtIndex:0];
-                if ([v isKindOfClass:UIImageView.class] && [((UIImageView *)v).image isEqual:[UIImage systemImageNamed:symbol]]) found = v;
-                [queue addObjectsFromArray:v.subviews];
-            }
+        for (NSString *control in @[@"QueueButtonNowPlaying", @"Components.ConnectButtonOutputSwitcher"]) {
+            UIView *holder = SGFirstView(self.window, ^BOOL(UIView *v) { return [v.accessibilityIdentifier isEqualToString:control]; });
+            UIView *found = SGFirstView(holder, ^BOOL(UIView *v) { return [v isKindOfClass:UIImageView.class]; });
             CGRect drawn = [found convertRect:found.bounds toView:self.window];
             bottom = CGRectGetMaxY(drawn);
             for (NSNumber *dy in @[@0, @8, @-20, @20]) {
                 CGPoint at = CGPointMake(CGRectGetMidX(drawn), CGRectGetMidY(drawn) + dy.doubleValue);
                 UIView *hit = [self.window hitTest:at withEvent:nil];
                 BOOL inRow = NO;
-                BOOL isQueue = [symbol isEqualToString:@"list.bullet"];
+                BOOL isQueue = [control isEqualToString:@"QueueButtonNowPlaying"];
                 for (UIView *v = hit; v; v = v.superview) inRow = inRow || (isQueue ? [v.accessibilityIdentifier isEqualToString:@"QueueButtonNowPlaying"] : [NSStringFromClass(unitOf(v).class) containsString:@"FooterElementsUnit"]);
-                NSLog(@"[harness] touch on %@ at y %.0f (%+.0f): %@ -- %@", symbol, at.y, dy.doubleValue, NSStringFromClass(hit.class), inRow ? @"the footer's" : @"MISSED");
+                NSLog(@"[harness] touch on %@ at y %.0f (%+.0f): %@ -- %@", control, at.y, dy.doubleValue, NSStringFromClass(hit.class), inRow ? @"the footer's" : @"MISSED");
             }
         }
         NSLog(@"[harness] footer glyphs end at %.0f of %.0f", bottom, self.window.bounds.size.height);
