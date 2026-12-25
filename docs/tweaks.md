@@ -16,7 +16,7 @@
                                 (SGModRow.looks), a preview pinned over the rows), SGPageStyle (the system
                                 Settings look), SGRestartBar (the bar that counts what waits for a restart), SGGlowSwitch
                                 (and SGGlowRing, its rainbow, for other views),
-                                SGMarquee (a title that scrolls round as iOS's do when it is too long, for every layer)
+                                SGMarquee (a title that scrolls round as iOS's do when it is too long, for every layer; "…" in Low Power Mode)
     tweak/Sources/Shared/       what works the same with either look, see Layers below
     tweak/Sources/Native/       tweaks on Spotify's own screens, running only while Redesigned UI is off
     tweak/Sources/Redesigned/   the redesign, running only while Redesigned UI is on
@@ -753,6 +753,10 @@ Shared:
                   Spotify's progress bar, in the now playing bar and the player, is drawn again only once the song has moved it a
                   pixel, or a second, in place of 20 times a second, and the times beside it are written out again only then
                   or when one of them shows another second (ProgressBarSteps.x).
+                  What turns for ever on the page under the open player (a list's playing indicator, the rainbow of Mod
+                  Settings, the ring of a waiting download) stands still until the player starts to close: each frame of
+                  it had the whole player drawn again. Hiding it is not enough, a hidden Lottie animation still asks for
+                  frames (UnderPlayer.x).
                   Rewind after a pause (EpisodeStep.m, spotifyglass.episodeStep, on until switched off; its row is under Trim
                   silence): an episode (audiobook chapters too) starts 5 s earlier after 5 minutes, 10 s after an hour and
                   15 s after six. The last episode that stopped, its second and the time are stored
@@ -1089,6 +1093,8 @@ Shared:
                   what a denied Local Network permission gives, is tried again five times in a minute and a half and then when
                   Spotify next comes to the front. No setting. Tested on the Mac against
                   harness/connect/
+                  Google's Cast SDK (seen on 9.1.90; it was not running when 9.2.10 was tried) asked every Cast device again every two seconds in the
+                  background; its scan is left out there unless there is a Cast session (CastScan.x). harness/cast/
     AppIcon/      the home screen icon, picked on the Appearance page from the alternate icons the IPA carries
                   (Vitrine's, which pipeline.sh adds from icons/, EeveeSpotify's with
                   --eevee-icons, and any other mod's), each with its picture; iOS keeps the choice, so the row reads it back from iOS rather than from the settings
@@ -1233,7 +1239,7 @@ Redesigned:
                   each end. These are defaults: Compact mini player (not at the accessibility text sizes, where Spotify's card grows),
                   Artwork shape, Next button and Like button say otherwise, and Reset all settings, an iPad and an open Duo have the 56 pt card with Spotify's buttons and cover. The card's text is the Music
                   app's, the title over the artists with no device line, drawn inside Spotify's own text on each swipe page
-                  so it slides and fades with it. A line too long for the card scrolls round only while the song plays, and the two rest at the same
+                  so it slides and fades with it. A line too long for the card scrolls round only while the song plays and the page is in sight, not under the open player, and the two rest at the same
                   time, since a line that moves keeps the screen drawing (harness/tabbar/, marquee). Spotify lays a page out as "title • artists" over the device line or as
                   title over artists, and both are read. Above the bar the card is as wide as the glass bar's row under it
                   (SGRTabBarGlassRow, 21 pt in from each side where Spotify keeps 8; below iOS 26 no wider than that row or 360 pt, SGRTabPinnedCardWidth), as the Music app's mini player is. On an open iPhone Duo
@@ -1333,7 +1339,7 @@ Redesigned:
                   the artist in a light tint of the player's color, and 17 over 15 beside the lyrics' cover. The type goes
                   onto the label inside each of Spotify's marquees right after Spotify writes it and before it measures it,
                   so its height follows. Spotify's label then stays at alpha 0, its fade mask off, and an SGMarqueeLabel draws the line
-                  in the marquee's place, since Spotify's glides to the end and back; beside the lyrics' cover it is given the room
+                  in the marquee's place, since Spotify's glides to the end and back, and stands still while the song is paused; beside the lyrics' cover it is given the room
                   the row has there (SGRPlayerTitleRoom). The styles keep their own type.
                   An explicit song's badge stands after the title in the artist's tint, and the title's window ends before it;
                   Spotify's own badge goes to alpha 0. Beside a Jam or a speed badge it stays Spotify's, before the artist.
