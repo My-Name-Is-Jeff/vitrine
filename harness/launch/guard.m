@@ -11,7 +11,7 @@ static void run(double seconds) {
     CFRunLoopRunInMode(kCFRunLoopDefaultMode, seconds, false);
 }
 
-// 0 when the launch was the redesign's, 1 when it was native.
+// 0 when the launch was the redesign's, 1 when it was native with the notice of a hang to show, 2 when it was native without.
 static int launch(NSString *how) {
     BOOL redesigned = SGRedesignedUI();
     if ([how containsString:@"later"]) usleep(500000);   // iOS goes on with a prewarmed launch after more than the guard's time
@@ -22,19 +22,19 @@ static int launch(NSString *how) {
         [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationDidEnterBackgroundNotification object:nil];
     }
     [NSUserDefaults.standardUserDefaults synchronize];
-    _exit(redesigned ? 0 : 1);
+    _exit(redesigned ? 0 : SGRedesignFellBack() ? 1 : 2);
 }
 
-static BOOL redesigned(const char *self, NSString *how, BOOL prewarmed) {
+static int look(const char *self, NSString *how, BOOL prewarmed) {
     if (prewarmed) setenv("ActivePrewarm", "1", 1); else unsetenv("ActivePrewarm");
     pid_t child;
     int status = -1;
     char *arguments[] = {(char *)self, (char *)how.UTF8String, NULL};
-    if (posix_spawn(&child, self, NULL, NULL, arguments, environ) || waitpid(child, &status, 0) < 0 || !WIFEXITED(status) || WEXITSTATUS(status) > 1) {
+    if (posix_spawn(&child, self, NULL, NULL, arguments, environ) || waitpid(child, &status, 0) < 0 || !WIFEXITED(status) || WEXITSTATUS(status) > 2) {
         printf("a launch did not run\n");
         exit(1);
     }
-    return WEXITSTATUS(status) == 0;
+    return WEXITSTATUS(status);
 }
 
 int main(int argc, char **argv) {
@@ -58,11 +58,21 @@ int main(int argc, char **argv) {
             [store setBool:YES forKey:SGKeyRedesign];
             [store setBool:YES forKey:SGKeyRedesignUntested];
             [store synchronize];
-            BOOL first = redesigned(argv[0], cases[i].how, cases[i].prewarmed), next = redesigned(argv[0], @"well", NO);
-            BOOL right = first && next == cases[i].nextRedesigned;
-            printf("%s: %s, the next one is %s\n", right ? "ok" : "WRONG", cases[i].what, next ? "redesigned" : "native");
+            [store removeObjectForKey:SGKeyRedesignFellBack];
+            [store synchronize];
+            int first = look(argv[0], cases[i].how, cases[i].prewarmed), next = look(argv[0], @"well", NO);
+            BOOL right = first == 0 && next == (cases[i].nextRedesigned ? 0 : 1);
+            printf("%s: %s, the next one is %s\n", right ? "ok" : "WRONG", cases[i].what, next == 0 ? "redesigned" : next == 1 ? "native and says why" : "native");
             wrong += !right;
         }
-        return wrong ? 1 : 0;
+        // A hang, and the launch that turns the redesign off is a prewarmed one that iOS ends.
+        [store setBool:YES forKey:SGKeyRedesign];
+        [store setBool:YES forKey:SGKeyRedesignUntested];
+        [store synchronize];
+        look(argv[0], @"hang", NO);
+        look(argv[0], @"dies", YES);
+        BOOL says = look(argv[0], @"well", NO) == 1;
+        printf("%s: a hang, then a prewarmed process that iOS ends, the next one is native and says why\n", says ? "ok" : "WRONG");
+        return wrong || !says ? 1 : 0;
     }
 }

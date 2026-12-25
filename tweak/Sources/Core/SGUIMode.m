@@ -9,10 +9,8 @@ BOOL SGRedesignAvailable(void) {
 }
 
 static const NSTimeInterval kStarted = 15;
-static BOOL sg_fellBack;
-
 BOOL SGRedesignFellBack(void) {
-    return sg_fellBack;
+    return SGFlag(SGKeyRedesignFellBack, NO) && !SGRedesignedUIStored();
 }
 
 // Below iOS 26 a launch with the redesign leaves a mark that the main queue takes off once it has run
@@ -34,6 +32,8 @@ static void markStart(void) {
     });
     NSMutableArray *tokens = [NSMutableArray array];
     void (^started)(NSNotification *) = ^(NSNotification *note) {
+        // No Spotify up to 9.2.10 has a scene manifest. With one, every launch is in the background here (iOS 27.0 simulator): keep
+        // dropping the mark, and set it again at the first UISceneWillEnterForegroundNotification.
         if ([note.name isEqualToString:UIApplicationDidFinishLaunchingNotification]
             && UIApplication.sharedApplication.applicationState != UIApplicationStateBackground) {
             if ([store objectForKey:SGKeyRedesignStarting]) [store setObject:@"launched" forKey:SGKeyRedesignStarting];
@@ -78,7 +78,7 @@ static BOOL startsUntested(void) {
         [store removeObjectForKey:SGKeyRedesignStarting];
         SGSetEnabled(SGKeyRedesign, NO);
         SGSetEnabled(SGKeyRedesignUntested, NO);
-        sg_fellBack = YES;
+        SGSetEnabled(SGKeyRedesignFellBack, YES);
         SGLog(@"ui: the last launch with the redesign on iOS %@ did not get going (it got as far as %@), so this one is native",
               NSProcessInfo.processInfo.operatingSystemVersionString, [reached isKindOfClass:NSString.class] ? reached : @"loaded");
         return NO;
