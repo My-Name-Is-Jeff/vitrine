@@ -927,7 +927,7 @@ static const CFTimeInterval kGiveUp = 0.9;   // ticking with no move this long; 
 // render server: the morph was drawn at its start and its end only. An open waits at its start until two frames come this
 // close together after the main queue's first turn, and no longer than kHoldMost.
 static const CFTimeInterval kSteadyFrame = 0.04, kHoldMost = 1.5;
-static const float kCloseSpeed = 1.5;         // how much faster than Spotify's a close it runs on its own plays
+static const float kCloseSpeed = 0.6;          // a close it runs on its own plays slower than Spotify's, with softer ends
 
 @interface SGRMorphFollower : NSObject
 @property (nonatomic, strong) SGRPlayerMorph *morph;
@@ -985,7 +985,7 @@ static void runAtSpeed(CALayer *layer, float speed) {
         BOOL steady = self.lastTick && now - self.lastTick < kSteadyFrame;
         self.lastTick = now;
         if (!steady && now - self.heldSince < kHoldMost) return;
-        runAtSpeed(container.layer, 1);
+        runAtSpeed(container.layer, 0.65);
         self.heldSince = 0;
     }
     BOOL interactive = self.context.isInteractive;
