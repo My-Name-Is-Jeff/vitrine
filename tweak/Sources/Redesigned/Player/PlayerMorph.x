@@ -88,7 +88,8 @@ static UIImage *captureMiniContent(UIView *container, CGRect cardInContainer, CG
 }
 
 static UIImage *captureMiniContentBeforeTransition(id<UIViewControllerContextTransitioning> context) {
-    if (!context || !SGRPlayerMeetsMinimizedBar()) return nil;
+    if (!context) return nil;
+    if (!SGRPlayerMeetsMinimizedBar() && (SGUseLegacyGlass() || SGRNowPlayingStripHeight() > 0)) return nil;
     UIView *container = context.containerView;
     if (!container || container.traitCollection.horizontalSizeClass == UIUserInterfaceSizeClassRegular) return nil;
     CGFloat radius = 0;
@@ -471,7 +472,7 @@ static CGRect coverTarget(UIView *overlay) {
 }
 
 - (void)attachMiniContent:(UIImage *)image {
-    if (!_syncsHost || !_miniMorph || !_sheet) return;
+    if (!_sheet || (!_syncsHost && (!image || !_miniGlass || SGUseLegacyGlass()))) return;
     if (image) {
         _miniContent = [[UIImageView alloc] initWithImage:image];
         _miniContent.userInteractionEnabled = NO;
@@ -624,7 +625,7 @@ static CGRect coverTarget(UIView *overlay) {
     t = MIN(1, MAX(0, t));
     CGFloat motionT = _follows ? ramp(0, 1, t) : t;
     CGFloat coverT = _follows ? motionT : ramp(0, 1, t);
-    CGFloat fadeT = t;
+    CGFloat fadeT = motionT;
     if (_interactive) {
         _wasDragged = YES;
         _dragT = t;
@@ -636,7 +637,7 @@ static CGRect coverTarget(UIView *overlay) {
         CGFloat u = t == _dragT ? 0 : (t - _dragT) / (end - _dragT);
         motionT = coverT = lerp(_dragT, end, ramp(0, 1, u));
         CGFloat start = _closing ? 1 : 0;
-        fadeT = lerp(start, end, u);
+        fadeT = lerp(start, end, ramp(0, 1, u));
         if (t == 0 || t == 1) fadeT = motionT = coverT = t;
     }
     _spotifyAlpha = overlay.alpha;
@@ -711,7 +712,7 @@ static CGRect coverTarget(UIView *overlay) {
 
         // Fade all player content (including the live Canvas) above the glass.
         // Leave the last part of the trip fully transparent for the handoff.
-        self->_mask.opacity = self->_miniGlass && self->_closing ? ramp(0.07, 0.64, fadeT) : 1;
+        self->_mask.opacity = self->_miniGlass && self->_closing ? ramp(0.04, 0.46, fadeT) : 1;
         if (self->_syncsHost) {
             CGPoint ap = overlay.layer.anchorPoint;
             CGPoint anchor = CGPointMake(size.width * ap.x, size.height * ap.y);
@@ -746,7 +747,7 @@ static CGRect coverTarget(UIView *overlay) {
                     CGFloat contentW = card.size.width / sx;
                     CGFloat contentH = card.size.height / sy;
                     self->_miniContent.frame = CGRectMake((sheetInHost.size.width - contentW) * 0.5, 0, contentW, contentH);
-                    self->_miniContent.alpha = 1 - ramp(0, 0.35, fadeT);
+                    self->_miniContent.alpha = 1 - ramp(0, 0.18, fadeT);
                 }
             }
             self->_coverClip.frame = sheetInHost;
@@ -796,6 +797,11 @@ static CGRect coverTarget(UIView *overlay) {
                 if (!self->_sheet.hidden) {
                     if (fieldColor) self->_fieldFill.backgroundColor = [self opaqueFieldColor:fieldColor];
                     updateGlassSheet(self->_sheet, self->_miniGlass, self->_fieldFill, &self->_lastGlassRadius, radius, fadeT, self->_closing);
+                    if (self->_miniContent) {
+                        self->_miniContent.frame = CGRectMake((sheet.size.width - card.size.width) / 2, 0,
+                                                              card.size.width, card.size.height);
+                        self->_miniContent.alpha = 1 - ramp(0, 0.18, fadeT);
+                    }
                 }
             } else {
                 self->_sheet.alpha = inPlayer ? 1 : ramp(0, 0.15, fadeT);
@@ -851,7 +857,7 @@ static CGRect coverTarget(UIView *overlay) {
                 self->_cover.layer.cornerRadius = lerp(barRadius, targetRadius, coverT) / coverAvgScale;
                 // When lyrics are open, the 72pt thumbnail stays visible even over animated artwork unless controls auto-hid it.
                 BOOL hidesAtTop = lyricsOpen ? !SGRPlayerLyricsThumbShown() : SGRPlayerMotionShowing();
-                self->_cover.alpha = hidesAtTop ? 1 - ramp(0.45, 1, fadeT) : 1;
+                self->_cover.alpha = hidesAtTop ? 1 - ramp(0.04, 0.24, fadeT) : 1;
             }
         }
     }];
@@ -976,7 +982,7 @@ static const CFTimeInterval kGiveUp = 0.9;   // ticking with no move this long; 
 // render server: the morph was drawn at its start and its end only. An open waits at its start until two frames come this
 // close together after the main queue's first turn, and no longer than kHoldMost.
 static const CFTimeInterval kSteadyFrame = 0.04, kHoldMost = 1.5;
-static const float kCloseSpeed = 0.95;          // a close it runs on its own plays slower than Spotify's, with softer ends
+static const float kCloseSpeed = 0.78;          // a close it runs on its own plays slower than Spotify's, with softer ends
 
 @interface SGRMorphFollower : NSObject
 @property (nonatomic, strong) SGRPlayerMorph *morph;
@@ -1055,7 +1061,7 @@ static void runAtSpeed(CALayer *layer, float speed) {
             self.flightFrom = self.visualT;
             self.flightTo = end;
         }
-        CFTimeInterval duration = (self.closing ? 0.40 : 0.38) * fabs(end - self.flightFrom);
+        CFTimeInterval duration = (self.closing ? 0.35 : 0.38) * fabs(end - self.flightFrom);
         CGFloat phase = duration > 0 ? MIN(1, (now - self.flightStart) / duration) : 1;
         flightDone = phase >= 1;
         self.visualT = flightDone ? end : lerp(self.flightFrom, end, phase);
@@ -1169,7 +1175,7 @@ static void followTransition(id transition, id<UIViewControllerContextTransition
     morph.closing = !to.isBeingPresented;
     CGRect npbFrame = morph.syncsHost ? rectIvarOf(transition, "npbFrame") : CGRectNull;
     [morph followFrom:ivarOf(transition, "npbView") npbFrame:npbFrame];
-    if (morph.syncsHost) [morph attachMiniContent:miniContent];
+    [morph attachMiniContent:miniContent];
     UIView *tabStandIn = ivarOf(transition, "tabBarSnapshotView");
     tabStandIn.alpha = 0;
     tabStandIn.hidden = YES;   // its alpha is Spotify's to animate as well
