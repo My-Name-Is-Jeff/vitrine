@@ -301,8 +301,6 @@ static void ask(NSString *trackID, NSDictionary<NSString *, NSString *> *match, 
                   : lyrics.synced ? [NSString stringWithFormat:@"%lu line timed lines", (unsigned long)lyrics.karaokeLines.count]
                   : [NSString stringWithFormat:@"%lu untimed lines", (unsigned long)lyrics.texts.count]);
             lyrics = withTrack(lyrics, dig(calls, @"matcher.track.get/message/body/track"));
-            // Neither is always right, so both have to say it.
-            lyrics.saysExplicit = truthy(dig(calls, @"matcher.track.get/message/body/track/explicit")) && truthy(dig(calls, @"track.lyrics.get/message/body/lyrics/explicit"));
             fitToVideo(trackID, lyrics);
             finish(trackID, lyrics, YES);
         });
@@ -515,7 +513,8 @@ NSArray<SGKaraokeLine *> *SGMusixmatchTranslatedLines(NSArray<SGKaraokeLine *> *
     NSMutableArray<SGKaraokeLine *> *translated = nil;
     for (NSUInteger i = 0; i < lines.count; i++) {
         SGKaraokeLine *line = lines[i];
-        NSString *text = byLine[SGMusixmatchLineKey(SGKaraokeLineText(line))];
+        // Also by the text the source gave, where a word was changed since.
+        NSString *text = byLine[SGMusixmatchLineKey(SGKaraokeLineText(line))] ?: (line.givenText ? byLine[SGMusixmatchLineKey(line.givenText)] : nil);
         if (!text.length || line.translation.length) continue;
         if (!translated) translated = [lines mutableCopy];
         SGKaraokeLine *copy = [line copy];

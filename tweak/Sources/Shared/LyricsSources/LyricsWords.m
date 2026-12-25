@@ -8,6 +8,9 @@
 // filled ones, so the switch goes both ways at once, and both go into the saved lyrics with the date the sources may
 // be asked about the stars again. The credit stays: the timing is still the first source's.
 //
+// A track that is not explicit has its stars filled from Spotify's own words alone, once those are known: another source could have
+// the explicit version's.
+//
 // Main queue only, but for the matching.
 #import "Core/SGCore.h"
 #import "LyricsSources.h"
@@ -61,9 +64,9 @@ static void finish(SGWordFill *fill) {
 }
 
 // Whether the words are still wanted: the switch is on, and the track's answer has not become another (a pick, Fetch
-// Lyrics Again).
+// Lyrics Again), nor have its words changed meanwhile (SGLyricsTakeClean).
 static BOOL wanted(SGWordFill *fill) {
-    return SGEnabled(SGKeyLyricsFillWords) && SGLyricsKeptAnswer(fill.trackID) == fill.result;
+    return SGEnabled(SGKeyLyricsFillWords) && SGLyricsKeptAnswer(fill.trackID) == fill.result && sg_fills[fill.trackID] == fill;
 }
 
 static void next(SGWordFill *fill);
@@ -160,7 +163,38 @@ void SGLyricsFillWords(NSString *trackID, SGLyricsResult *result, SGLyricsQuery 
     }
     if (!sg_fills) sg_fills = [NSMutableDictionary dictionary];
     sg_fills[trackID] = fill;
-    next(fill);
+    SGLyricsResult *spotify = SGLyricsSpotifyCleanWords(trackID);
+    if (!spotify) {
+        next(fill);
+        return;
+    }
+    [fill.order removeAllObjects];
+    take(fill, spotify);
+}
+
+BOOL SGLyricsTakeClean(NSString *trackID, SGLyricsResult *result) {
+    SGLyricsResult *clean = result.clean;
+    NSArray<SGKaraokeLine *> *given = result.givenLines ?: result.karaokeLines, *shown = result.karaokeLines;
+    NSArray<NSString *> *texts = result.givenTexts ?: result.texts;
+    BOOL refill = !clean && (result.fullLines || result.fullTexts) && SGLyricsSpotifyCleanWords(trackID)
+        && (SGLyricsStrongWords(SGLyricsTextsOf(result.fullLines)) > SGLyricsStrongWords(SGLyricsTextsOf(given))
+            || SGLyricsStrongWords(result.fullTexts) > SGLyricsStrongWords(texts));
+    if (!clean && !refill) return NO;
+    result.karaokeLines = clean ? clean.karaokeLines : given;
+    result.texts = clean ? clean.texts : texts;
+    if (clean) {
+        result.starts = clean.starts;
+        result.wordSets = clean.wordSets;
+    }
+    result.clean = nil;
+    result.givenLines = result.fullLines = nil;
+    result.givenTexts = result.fullTexts = nil;
+    result.starsAskAgain = nil;
+    SGLyricsCacheSaveClean(trackID, given, result);
+    if (result.karaokeLines != shown) SGKaraokeTakeWords(trackID, shown, result.karaokeLines);
+    SGWordFill *fill = sg_fills[trackID];
+    if (fill.result == result) end(fill);
+    return YES;
 }
 
 void SGLyricsFetchFilled(NSString *trackID, void (^done)(SGLyricsResult *result)) {
