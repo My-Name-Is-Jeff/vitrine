@@ -37,6 +37,10 @@ static BOOL anyCardSwitch(void) {
     return NO;
 }
 
+static BOOL anySwitch(void) {
+    return SGHidden(SGKeyHideAds) || anyCardSwitch();
+}
+
 // Whether the cell is one of the player's cards: its own first subview or its content view's names the page.
 // Spotify's cell has held the name in both places (Redesigned/Player/PlayerCards.x, and the trees above).
 static BOOL onPlayer(UICollectionViewCell *cell) {
@@ -67,8 +71,9 @@ static BOOL holdsAd(UIView *cell) {
 
 static NSString *hiddenKeyFor(UICollectionViewCell *cell) {
     // Only the player's cards are looked into: they name the page, which every other list's cells do not.
+    static SGPrefsAnswer any;
+    if (!SGPrefsAnswered(&any, anySwitch) || !onPlayer(cell)) return nil;
     BOOL hideAds = SGHidden(SGKeyHideAds), anyCard = anyCardSwitch();
-    if (!(hideAds || anyCard) || !onPlayer(cell)) return nil;
     // A cell inside another card's list: the outer card decides.
     for (UIView *v = cell.superview; v; v = v.superview) {
         if ([v isKindOfClass:cell.class]) return nil;
