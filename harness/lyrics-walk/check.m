@@ -385,6 +385,21 @@ static BOOL gives(SGLyricsResult *got, NSString *provider, NSArray<NSString *> *
     return [got.provider isEqualToString:provider] && [shownText(got.karaokeLines) isEqualToString:[said componentsJoinedByString:@"/"]] && [[got.texts componentsJoinedByString:@"/"] hasPrefix:[said componentsJoinedByString:@"/"]];
 }
 
+static NSURL *sg_savedIn;
+// The track's answer forgotten, and the day that its saved lyrics may stand for without one of the two is over.
+static void aDayLater(NSString *track) {
+    drain();
+    SGLyricsRestoreKept(track, nil);
+    NSURL *file = [sg_savedIn URLByAppendingPathComponent:[track stringByAppendingPathExtension:@"plist"]];
+    NSMutableDictionary *plist = [[NSDictionary dictionaryWithContentsOfURL:file error:nil] mutableCopy];
+    CHECK(plist);
+    NSDate *due = plist[@"askAgain"];
+    if (!due) return;
+    CHECK(due.timeIntervalSinceNow > 23 * 3600 && due.timeIntervalSinceNow <= 24 * 3600);
+    plist[@"askAgain"] = [NSDate dateWithTimeIntervalSinceNow:-1];
+    CHECK([plist writeToURL:file error:nil]);
+}
+
 // Musixmatch's words on NetEase's timing (SGKeyLyricsJoinPair): where in the order, with what it waits for, and what it leaves alone.
 static void checkJoined(void) {
     NSArray<NSString *> *right = @[@"I painted the garden gate green", @"the kettle sings beside the window"];
@@ -435,7 +450,7 @@ static void checkJoined(void) {
     SGLyricsRestoreKept(@"j9", nil);
     CHECK(gives(fetch(@"j9"), @"Musixmatch", right) && !sg_asked.count);
 
-    // NetEase without word timing, with nothing, or with too little in common: Musixmatch's as they are. Saved but for a lost request.
+    // NetEase without word timing, with nothing, or with too little in common: Musixmatch's as they are. 
     joining(@[@"musixmatch", @"lrclib", @"netease"], YES, NO);
     sg_answers[@"netease"] = saying(@"NetEase", YES, wrong);
     CHECK(gives(fetch(@"k1"), @"Musixmatch", right));
@@ -448,9 +463,50 @@ static void checkJoined(void) {
     CHECK(gives(fetch(@"k3"), @"Musixmatch", right) && !sg_asked.count);
     sg_answers[@"netease"] = failing();
     CHECK(gives(fetch(@"k4"), @"Musixmatch", right));
+    // That one is saved for a day, not asked for at every play, and joined once both answer. NetEase's too, which would never
+    // be asked for again by its timing.
     sg_answers[@"netease"] = timingWords(@"NetEase", wrong);
     SGLyricsRestoreKept(@"k4", nil);
+    [sg_asked removeAllObjects];
+    CHECK(gives(fetch(@"k4"), @"Musixmatch", right) && !sg_asked.count);
+    aDayLater(@"k4");
     CHECK(gives(fetch(@"k4"), both, right));
+    aDayLater(@"k4");   // nothing is missing now, so it stands
+    [sg_asked removeAllObjects];
+    CHECK(gives(fetch(@"k4"), both, right) && !sg_asked.count);
+    joining(@[@"netease", @"musixmatch"], YES, NO);
+    sg_answers[@"musixmatch"] = failing();
+    CHECK(gives(fetch(@"k7"), @"NetEase", wrong));
+    sg_answers[@"musixmatch"] = saying(@"Musixmatch", YES, right);
+    aDayLater(@"k7");
+    CHECK(gives(fetch(@"k7"), both, right));
+
+    // The song's length is not known at first: NetEase, which answers nothing without it, is asked when Musixmatch has brought
+    // it, and joined; when nobody does it is left to its own turn.
+    NSInteger length = sg_length;
+    SGAnswer byLength = ^SGLyricsResult *{ return sg_length > 0 ? timingWords(@"NetEase", wrong)() : nil; };
+    joining(@[@"musixmatch", @"lrclib", @"netease"], YES, NO);
+    sg_answers[@"netease"] = byLength;
+    sg_length = 0;
+    sg_answers[@"musixmatch"] = ^SGLyricsResult *{
+        SGLyricsResult *result = saying(@"Musixmatch", YES, right)();
+        result.seconds = sg_length = 200;
+        return result;
+    };
+    CHECK(gives(fetch(@"k8"), both, right) && [sg_asked isEqualToArray:(@[@"musixmatch:k8", @"netease:k8"])]);
+    joining(@[@"musixmatch", @"lrclib", @"netease"], YES, NO);
+    sg_length = 0;
+    sg_answers[@"musixmatch"] = nil;
+    sg_answers[@"lrclib"] = ^SGLyricsResult *{
+        SGLyricsResult *result = [SGLyricsResult new];
+        result.seconds = sg_length = 200;
+        return result;
+    };
+    CHECK(gives(fetch(@"k9"), @"NetEase", wrong) && [sg_asked isEqualToArray:(@[@"musixmatch:k9", @"lrclib:k9", @"netease:k9"])]);
+    sg_length = length;
+    sg_answers[@"lrclib"] = saying(@"LRCLIB", YES, lrclib);
+    sg_answers[@"musixmatch"] = saying(@"Musixmatch", YES, right);
+    sg_answers[@"netease"] = timingWords(@"NetEase", wrong);
     // Musixmatch with nothing: the walk goes on in the order, and NetEase, asked already, is not asked again at its turn.
     sg_answers[@"musixmatch"] = nil;
     joining(@[@"musixmatch", @"unison", @"netease", @"lrclib"], YES, NO);
@@ -480,6 +536,10 @@ static void checkJoined(void) {
     sg_out[@"netease"]();
     settle();
     CHECK(gives(SGLyricsKeptAnswer(@"l2"), @"Musixmatch", right));
+    // Saved, now that both have had their say.
+    aDayLater(@"l2");
+    [sg_asked removeAllObjects];
+    CHECK(gives(fetch(@"l2"), @"Musixmatch", right) && !sg_asked.count);
     sg_answers[@"netease"] = timingWords(@"NetEase", wrong);
     // Switched off just as the late answer is being joined: it is not shown.
     play(@"l6");
@@ -504,7 +564,11 @@ static void checkJoined(void) {
     CHECK([play(@"l4") isEqualToString:[wrong componentsJoinedByString:@"/"]]);
     sg_out[@"musixmatch"]();
     settle();
-    CHECK(gives(SGLyricsKeptAnswer(@"l4"), @"NetEase", wrong));
+    CHECK(gives(SGLyricsKeptAnswer(@"l4"), @"NetEase", wrong) && [shownText(sg_shown[@"l4"]) isEqualToString:[wrong componentsJoinedByString:@"/"]]);
+    // The next time they are read from the saved lyrics they are the joined ones.
+    aDayLater(@"l4");
+    [sg_asked removeAllObjects];
+    CHECK(gives(fetch(@"l4"), both, right) && !sg_asked.count);
     [sg_hung removeAllObjects];
     // Both out past their head start, and the walk over with a source below: the two are joined once the second is in.
     joining(@[@"musixmatch", @"netease", @"lrclib"], YES, NO);
@@ -627,7 +691,7 @@ int main(int argc, char **argv) {
         sg_out = [NSMutableDictionary dictionary];
         // The saved lyrics in a folder of this run's own, so nothing a run before saved answers here.
         NSURL *saved = [[NSURL fileURLWithPath:@(getenv("TMPDIR") ?: "/tmp")] URLByAppendingPathComponent:NSUUID.UUID.UUIDString isDirectory:YES];
-        SGLyricsCacheUseFolder(saved);
+        SGLyricsCacheUseFolder(sg_savedIn = saved);
         // The order, read from the defaults, without writing the Mac's.
         [NSUserDefaults.standardUserDefaults setVolatileDomain:@{SGKeyLyricsProviders: @[@"musixmatch", @"lrclib", @"netease", @"genius"]}
                                                        forName:NSArgumentDomain];

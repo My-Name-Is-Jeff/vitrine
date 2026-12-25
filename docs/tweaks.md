@@ -372,7 +372,10 @@ Shared:
                   A run with a starred word is left to the filling below. Chinese and Japanese go by the letter. No join without word timing
                   at NetEase, with either turned down as another song's words, or with less than half of the shorter text in common; then
                   the walk's answer is what it was. The first one's answer waits the usual 0.5 s for the other, and joined lines that come
-                  later replace it as any late source's do. With Prefer word-by-word timing on, a line timed source above does not end
+                  later replace it as any late source's do; timed no finer than the shown ones, they are only saved, for when the song is
+                  next read from the saved lyrics. When the other is out or its request failed, the first one's lyrics are saved for a
+                  day (askAgain in the file). NetEase needs the song's length: when it is not known, it is asked once Musixmatch's
+                  answer has brought it, or else at its own turn (askBeside()). With Prefer word-by-word timing on, a line timed source above does not end
                   the walk, so more songs come to the two; joined lines have words timed, so they end it. A pick is never joined. Both
                   switches are part of what a saved file is made under. The rule comes from a trial in December 2026: in the 31
                   of 60 songs where both could be judged it put 122 words right and made 22 wrong.

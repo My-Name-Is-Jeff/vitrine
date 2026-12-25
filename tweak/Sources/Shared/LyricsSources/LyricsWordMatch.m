@@ -702,7 +702,9 @@ NSArray<SGKaraokeLine *> *SGLyricsJoinedLines(NSArray<SGKaraokeLine *> *timed, N
     for (SGKaraokeLine *line in timed) {
         NSDictionary *own = letters[@(row)];
         row += line.backing ? 2 : 1;
-        [joined addObject:own ? filledLine(line, own) : line];
+        SGKaraokeLine *full = own ? filledLine(line, own) : line;
+        if (own) full.givenText = line.givenText;   // a translation saved for the misheard words is none of the corrected line's
+        [joined addObject:full];
     }
     return joined;
 }

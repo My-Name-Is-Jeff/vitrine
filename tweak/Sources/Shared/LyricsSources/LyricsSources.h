@@ -73,6 +73,8 @@
 @property (nonatomic, strong) NSDate *starsAskAgain;
 // The words as they are compared (SGLyricsPrepareWords), Spotify's that they were last held against, and what came of it.
 @property (nonatomic, strong) SGLyricsWordSets *wordSets, *comparedWith;
+// When saved lyrics are due to be asked for again, however they are timed; nil for the usual time (LyricsCache.m).
+@property (nonatomic, strong) NSDate *askAgain;
 @property (nonatomic) BOOL anotherSong;
 // Another source agrees with these where Spotify's own differ, so Spotify's are the wrong ones. Saved with the lines.
 @property (nonatomic) BOOL agreed;

@@ -82,7 +82,7 @@ int main(void) {
             CHECK(at != NSNotFound && at > 0 && [rows[at - 1].title isEqualToString:@"Prefer word-by-word timing"]);
             SGModRow *joined = rows[at];
             CHECK([joined.key isEqualToString:@"spotifyglass.lyricsMusixmatchOnNetEase"] && [sg_offAtFirst containsObject:joined.key] && [sg_atOnce containsObject:joined.key]);
-            CHECK(joined.subtitle.length && [joined.info containsString:@"both are asked"] && [joined.info containsString:@"NetEase has word timing"]);
+            CHECK(joined.subtitle.length && [joined.info containsString:@"both are asked"] && [joined.info containsString:@"NetEase has word timing"] && [joined.info containsString:@"left to Fill in censored words"]);
             sg_askedAgain = 0;
             joined.changed(YES);
             CHECK(sg_askedAgain == 1);

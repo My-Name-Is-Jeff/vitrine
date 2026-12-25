@@ -509,7 +509,7 @@ static void checkJoined(void) {
     NSArray *broken = SGLyricsJoinedLines(wordTimed(@[@"we carried the ladder over a hill before the rain came"]), timed(@[@"we carried the ladder", @"Up the hill before the rain came"]));
     CHECK([textsOf(broken) isEqualToArray:@[@"we carried the ladder up the hill before the rain came"]]);
 
-    // Backing vocals, the translation and the romanised line stay ours, and our text is kept for the saved translations.
+    // Backing vocals, the translation and the romanised line stay ours.
     NSArray<SGKaraokeLine *> *own = wordTimed(@[@"I painted the garden date green", @"the kettle sings beside the window"]);
     own[0].backing = wordTimed(@[@"painted it grin"])[0];
     SGKaraokeLine *roman = timed(@[@"romanised"])[0];
@@ -520,7 +520,9 @@ static void checkJoined(void) {
     theirs[0].translation = @"u";
     one = SGLyricsJoinedLines(own, theirs);
     CHECK([textsOf(one)[0] isEqualToString:@"I painted the garden gate green"] && [SGKaraokeLineText(one[0].backing) isEqualToString:@"painted it grin"]);
-    CHECK([one[0].translation isEqualToString:@"t"] && one[0].pronunciation == roman && [one[0].givenText isEqualToString:@"I painted the garden date green"]);
+    CHECK([one[0].translation isEqualToString:@"t"] && one[0].pronunciation == roman);
+    // A translation saved for the misheard line is not the corrected one's: only words filled in keep the given text.
+    CHECK(!one[0].givenText);
     CHECK([textsOf(own)[0] isEqualToString:@"I painted the garden date green"] && one[1] == own[1]);
 
     // Chinese goes by the letter, whichever of its two scripts the other source writes, and keeps ours.
