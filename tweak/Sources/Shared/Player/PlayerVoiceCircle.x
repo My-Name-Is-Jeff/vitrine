@@ -13,6 +13,7 @@
 // Read in 9.2.10 (822DE92A-98B6-334D-9B6B-32553FAA105B): 0x103afc1d8 tells of a narration's start and end, 0x10080d538 starts the timer,
 // 0x10080db88 is its work, 0x10080e6dc finds the value for a place, 0x103b151fc makes the mediator's state, 0x103b15aac divides by 255 and
 // 0x103b14714 by the remote limit (0.33).
+#import <objc/runtime.h>
 #import "Core/SGCore.h"
 #import "PlayerVoice.h"
 #import "SpeedPitch.h"
@@ -34,6 +35,7 @@ static Told sMediator, sSource;
 static BOOL (^sLoudness)(NSData *response);   // what the mediator hears the loudness with
 static uint32_t sNumber;                      // the voice that the circle has
 static NSData *sLevels;
+static BOOL sBegins;                          // the narration is told as one that begins now
 static NSString *sPlayback;
 
 NSData *SGPlayerVoiceLevels(void) { return SGPlayerVoice() && SGPlayerSaid() >= 0 ? sLevels : nil; }
@@ -69,16 +71,43 @@ static SPTPlayerState *moving(SPTPlayerState *state) {
     return moves;
 }
 
+static void *field(void *object, const char *name) {
+    Ivar ivar = object ? class_getInstanceVariable(object_getClass((__bridge id)object), name) : NULL;
+    return ivar ? *(void **)((char *)object + ivar_getOffset(ivar)) : NULL;
+}
+
+static void *driver(void) { return field(field((__bridge void *)sMediator.listener, "visualizer"), "djSpeakingAnimationDriver"); }
+
+// For the log: who listens, and whether Spotify's timer draws.
+static NSString *listeners(void) {
+    return [NSString stringWithFormat:@"loudness %d, mediator %d told %d, narration %d told %d, driver %d timer %d", sLoudness != nil, sMediator.listener != nil,
+            sMediator.given != sMediator.told, sSource.listener != nil, sSource.given != sSource.told, driver() != NULL, field(driver(), "timer") != NULL];
+}
+
 void SGPlayerVoiceFollow(void) {
     NSData *samples;
     double rate;
     uint32_t number = SGPlayerSpoken(&samples, &rate);
-    if (!SGPlayerVoice() || !number || number == sNumber || SGPlayerSaid() < 0) return;
+    if (!SGPlayerVoice() || !number || SGPlayerSaid() < 0) return;
+    // The DJ comes on as one song gives way to the next, and Spotify stops the timer once more while the new song's page settles.
+    // The narration goes on, so it is told as one that begins, and the mediator tells the place again, which the stop cleared.
+    if (number == sNumber && driver() && !field(driver(), "timer") && SGPlayerSaid() < sLevels.length * kSGVoiceLevelLength) {
+        SGLog(@"voice %u: Spotify stopped the circle at %.2f s, it is started again", number, SGPlayerSaid());
+        sBegins = YES;
+        retell(&sSource);
+        sBegins = NO;
+        retell(&sMediator);
+        return;
+    }
+    if (number == sNumber) return;
     sNumber = number;
     sLevels = SGVoiceLevels(samples, rate);
     sPlayback = [NSUUID.UUID.UUIDString stringByReplacingOccurrencesOfString:@"-" withString:@""].lowercaseString;
     if (sLoudness) sLoudness(SGVoiceLoudnessResponse(sLevels, sPlayback));
     retell(&sMediator);
+    int loudest = 0;
+    for (NSUInteger i = 0; i < sLevels.length; i++) loudest = MAX(loudest, ((const uint8_t *)sLevels.bytes)[i]);
+    SGLog(@"voice %u: the circle gets %lu levels, at most %d, from %.2f s on; %@", number, (unsigned long)sLevels.length, loudest, SGPlayerSaid(), listeners());
     [NSNotificationCenter.defaultCenter postNotificationName:SGPlayerVoiceDidBeginNotification object:nil];
 }
 
@@ -101,8 +130,8 @@ void SGPlayerVoiceFollow(void) {
 
 %hook _TtC19Endless_DJMusicImpl23DJMNarrationEventSource
 - (void)player:(id)player stateDidChange:(SPTPlayerState *)state fromState:(SPTPlayerState *)from {
-    SPTPlayerState *given = SGPlayerVoiceShown(state);
-    %orig(player, given, give(&sSource, self, player, state, from, given));
+    SPTPlayerState *given = SGPlayerVoiceShown(state), *before = give(&sSource, self, player, state, from, given);
+    %orig(player, given, sBegins ? state : before);
 }
 %end
 
@@ -111,6 +140,7 @@ void SGPlayerVoiceFollow(void) {
                        @"_TtC19Endless_DJMusicImpl23DJMNarrationEventSource"]);
     %init;
     [NSNotificationCenter.defaultCenter addObserverForName:SGPlayerVoiceDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+        if (!SGPlayerVoice()) SGLog(@"voice %u: the DJ leaves the screen at %.2f s; %@", sNumber, SGPlayerSaid(), listeners());
         sLevels = nil;
         sNumber = 0;
         retell(&sSource);
