@@ -734,6 +734,8 @@ Shared:
                   What is left out moves the position with no report, so SpeedPitch.x's own clock runs at 1x too while it
                   is on, reports go to the mod's observers again (SGReportPlayerStateAgain) and the lock screen is sent its
                   elapsed time once it is 2 s behind. Tested on the Mac against harness/trim-silence/.
+                  Spotify's progress bar, in the now playing bar and the player, is drawn again only once the song has moved it a
+                  pixel, or a second, in place of 20 times a second (ProgressBarSteps.x).
                   Rewind after a pause (EpisodeStep.m, spotifyglass.episodeStep, on until switched off; its row is under Trim
                   silence): an episode (audiobook chapters too) starts 5 s earlier after 5 minutes, 10 s after an hour and
                   15 s after six. The last episode that stopped, its second and the time are stored
