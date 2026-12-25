@@ -101,7 +101,7 @@ Below 26 the Redesigned UI switch stores `SGKeyRedesignUntested` instead, and tu
 the redesign risks there and restarts Spotify from the alert; the tour offers the redesign card too, Legacy
 picked, with the same warning under the cards. `SGRedesignedUIStored()` answers YES below 26 only with
 that key set. A launch with the redesign below 26 leaves a mark that the main queue takes off after 15 s
-or as Spotify first leaves the front, so a launch that hung is followed by one in the native look, with both switches off. The stored key
+or as Spotify first leaves the front, so a launch that hung is followed by one in the native look, with both switches off. A prewarmed launch (`ActivePrewarm=1`) is watched only from the start of its run loop, since iOS may end it before that. The stored key
 is left alone on iOS 26, so a phone that updates gets its redesign back.
 
 The two looks never run together, so each hooks the same Spotify class in its own way, and a part of
