@@ -1,3 +1,4 @@
+#import <UIKit/UIGestureRecognizerSubclass.h>
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Settings/SGPageStyle.h"
@@ -83,9 +84,18 @@ static void loadCover(NSURL *url, void (^done)(UIImage *cover)) {
     }] resume];
 }
 
+// Light on the player's field, where SGPlaceholderArtwork's near black looks like a hole.
 static UIImage *noCover(void) {
     static UIImage *image;
-    if (!image) image = SGPlaceholderArtwork(SGRElevated(SGRNeutralField()));
+    if (image) return image;
+    image = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(kCover, kCover)] imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        [[UIColor colorWithWhite:1 alpha:0.1] setFill];
+        [context fillRect:CGRectMake(0, 0, kCover, kCover)];
+        UIImageSymbolConfiguration *size = [UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIImageSymbolWeightMedium];
+        UIImage *note = [[UIImage systemImageNamed:@"music.note" withConfiguration:size] imageWithTintColor:[UIColor colorWithWhite:1 alpha:0.45]
+                                                                                             renderingMode:UIImageRenderingModeAlwaysOriginal];
+        [note drawAtPoint:CGPointMake((kCover - note.size.width) / 2, (kCover - note.size.height) / 2)];
+    }];
     return image;
 }
 
@@ -132,6 +142,39 @@ static const NSInteger kPlayed = -1;
 @implementation SGRQueueCell
 @end
 
+// The player's own pan, which pulls it down, takes a sideways drag as well, before a row's swipe can. A swipe also waits for
+// it, so making it wait stops both: it is off while a finger is on the list, as it is for the volume (PlayerVolume.m).
+@interface SGRQueueHold : UIGestureRecognizer
+@end
+@implementation SGRQueueHold {
+    NSMutableArray<UIGestureRecognizer *> *_off;
+}
+- (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    if (_off) return;
+    _off = [NSMutableArray array];
+    for (UIView *view = self.view.superview; view; view = view.superview)
+        for (UIGestureRecognizer *recognizer in view.gestureRecognizers) {
+            if (!recognizer.enabled || ![recognizer isKindOfClass:UIPanGestureRecognizer.class]) continue;
+            recognizer.enabled = NO;
+            [_off addObject:recognizer];
+        }
+}
+- (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    if (event.allTouches.count == touches.count) self.state = UIGestureRecognizerStateFailed;
+}
+- (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event { self.state = UIGestureRecognizerStateFailed; }
+// Another recognizer, a scroll or a swipe, does not stop this one.
+- (BOOL)canBePreventedByGestureRecognizer:(UIGestureRecognizer *)other { return NO; }
+- (void)reset {
+    [super reset];
+    for (UIGestureRecognizer *recognizer in _off) recognizer.enabled = YES;
+    _off = nil;
+}
+- (void)dealloc {
+    for (UIGestureRecognizer *recognizer in _off) recognizer.enabled = YES;
+}
+@end
+
 @interface SGRQueueView () <SGQueueEditPlayer, SGPlayerStateObserver, UICollectionViewDelegate>
 @end
 
@@ -149,6 +192,7 @@ static const NSInteger kPlayed = -1;
     SGRQueueView *_held;                                      // itself, off screen, until the edits on their way are written
     BOOL _asking, _scrolled;
     BOOL _placing;                                            // the list moves by this view's hand
+    CGFloat _height;                                          // of all rows, as it was measured last
     CGFloat _next;                                            // where what comes begins, down the list
 }
 
@@ -169,6 +213,7 @@ static const NSInteger kPlayed = -1;
     _list.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
     _list.delegate = self;
     SGRHideTopEdge(_list);
+    [_list addGestureRecognizer:[SGRQueueHold new]];
     [self addSubview:_list];
     // Songs go out of sight under the title and over the progress bar without a line. On this view, not on the list, whose
     // layer moves as it scrolls.
@@ -213,6 +258,7 @@ static const NSInteger kPlayed = -1;
     list.backgroundColor = UIColor.clearColor;
     list.showsSeparators = NO;
     list.headerMode = UICollectionLayoutListHeaderModeSupplementary;
+    list.headerTopPadding = 0;
     if ([self partAt:index] != kPlayed) {
         __weak SGRQueueView *weakSelf = self;
         list.trailingSwipeActionsConfigurationProvider = ^UISwipeActionsConfiguration *(NSIndexPath *path) { return [weakSelf swipeAt:path]; };
@@ -220,6 +266,7 @@ static const NSInteger kPlayed = -1;
     NSCollectionLayoutSection *section = [NSCollectionLayoutSection sectionWithListConfiguration:list layoutEnvironment:environment];
     // They have no ground of their own, so rows would show through one that stayed.
     for (NSCollectionLayoutBoundarySupplementaryItem *header in section.boundarySupplementaryItems) header.pinToVisibleBounds = NO;
+    section.contentInsets = NSDirectionalEdgeInsetsMake(0, 0, 12, 0);
     return section;
 }
 
@@ -240,17 +287,18 @@ static const NSInteger kPlayed = -1;
     content.secondaryText = track.artistName.length ? track.artistName : song.artist ?: @" ";
     content.textProperties.font = SGRFont(UIFontTextStyleBody, UIFontWeightRegular, UIContentSizeCategoryAccessibilityExtraLarge);
     content.textProperties.color = played ? SGRSecondary() : SGRPrimary();
-    content.textProperties.numberOfLines = large ? 2 : 1;
+    content.textProperties.numberOfLines = large ? 3 : 1;
     content.secondaryTextProperties.font = SGRFont(UIFontTextStyleSubheadline, UIFontWeightRegular, UIContentSizeCategoryAccessibilityExtraLarge);
     content.secondaryTextProperties.color = SGRSecondary();
-    content.secondaryTextProperties.numberOfLines = 1;
+    content.secondaryTextProperties.numberOfLines = large ? 2 : 1;
     content.textToSecondaryTextVerticalPadding = 1;
     content.imageToTextPadding = 12;
     content.imageProperties.maximumSize = content.imageProperties.reservedLayoutSize = CGSizeMake(kCover, kCover);
     content.imageProperties.cornerRadius = SGRRadiusThumb;
     content.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(kRowPadding, _margin, kRowPadding, 8);
-    content.image = noCover();
-    NSURL *address = [self coverOf:track];
+    // Text that large has the row to itself.
+    content.image = large ? nil : noCover();
+    NSURL *address = large ? nil : [self coverOf:track];
     __block BOOL now = YES;
     __weak SGRQueueView *weakSelf = self;
     if (address) loadCover(address, ^(UIImage *cover) {
@@ -297,18 +345,23 @@ static const NSInteger kPlayed = -1;
 - (NSString *)titleOf:(NSInteger)part {
     if (part == kPlayed) return SGL(@"Recently played");
     if (part == SGQueuePartQueued) return SGL(@"Queued");
-    if (part == SGQueuePartAutoplay) return SGL(@"Autoplay");
-    id name = SGPlayerState().contextMetadata[@"context_description"];
-    return [name isKindOfClass:NSString.class] && [name length] ? [NSString stringWithFormat:SGL(@"Next from %@"), name] : SGL(@"Next up");
+    return part == SGQueuePartAutoplay ? SGL(@"Autoplay") : SGL(@"Continue playing");
 }
 
 - (void)fillHeader:(UICollectionViewListCell *)header at:(NSInteger)section {
     NSInteger part = [self partAt:section];
+    BOOL large = UIContentSizeCategoryIsAccessibilityCategory(self.traitCollection.preferredContentSizeCategory);
     UIListContentConfiguration *content = UIListContentConfiguration.plainHeaderConfiguration;
     content.text = [self titleOf:part];
-    content.textProperties.font = SGRFont(UIFontTextStyleHeadline, UIFontWeightSemibold, UIContentSizeCategoryAccessibilityLarge);
+    content.textProperties.font = SGRFont(UIFontTextStyleTitle3, UIFontWeightSemibold, UIContentSizeCategoryAccessibilityLarge);
     content.textProperties.color = SGRPrimary();
-    content.textProperties.numberOfLines = 1;
+    content.textProperties.numberOfLines = large ? 2 : 1;
+    id name = part == SGQueuePartComing ? SGPlayerState().contextMetadata[@"context_description"] : nil;
+    if ([name isKindOfClass:NSString.class] && [name length]) content.secondaryText = [NSString stringWithFormat:SGL(@"From %@"), name];
+    content.secondaryTextProperties.font = SGRFont(UIFontTextStyleSubheadline, UIFontWeightRegular, UIContentSizeCategoryAccessibilityLarge);
+    content.secondaryTextProperties.color = SGRSecondary();
+    content.secondaryTextProperties.numberOfLines = large ? 2 : 1;
+    content.textToSecondaryTextVerticalPadding = 1;
     content.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(12, _margin, 6, _margin);
     header.contentConfiguration = content;
     header.backgroundConfiguration = UIBackgroundConfiguration.clearConfiguration;
@@ -319,7 +372,7 @@ static const NSInteger kPlayed = -1;
     look.attributedTitle = [[NSAttributedString alloc] initWithString:SGL(@"Clear queue") attributes:@{
         NSFontAttributeName: SGRFont(UIFontTextStyleSubheadline, UIFontWeightRegular, UIContentSizeCategoryAccessibilityLarge)}];
     look.baseForegroundColor = SGRSecondary();
-    look.contentInsets = NSDirectionalEdgeInsetsMake(12, 12, 12, 0);
+    look.contentInsets = NSDirectionalEdgeInsetsMake(15, 12, 9, 0);   // on the title's line, whose margins are 12 and 6
     UIButton *clear = [UIButton buttonWithConfiguration:look primaryAction:[UIAction actionWithHandler:^(UIAction *action) { [weakSelf clear]; }]];
     UICellAccessoryCustomView *trailing = [[UICellAccessoryCustomView alloc] initWithCustomView:clear placement:UICellAccessoryPlacementTrailing];
     header.accessories = @[trailing];
@@ -398,15 +451,21 @@ static const NSInteger kPlayed = -1;
 - (void)settle {
     _placing = YES;
     [_list layoutIfNeeded];
-    NSArray<NSNumber *> *sections = _source.snapshot.sectionIdentifiers;
-    NSInteger first = [sections.firstObject integerValue] == kPlayed ? 1 : 0;
-    CGFloat all = _list.contentSize.height;
-    _next = first == 0 ? 0 : all;
-    if (first && first < (NSInteger)sections.count)
-        _next = CGRectGetMinY([_list layoutAttributesForSupplementaryElementOfKind:UICollectionElementKindSectionHeader atIndexPath:[NSIndexPath indexPathForItem:0 inSection:first]].frame);
-    CGFloat foot = MAX(kFade, _list.bounds.size.height - (all - _next));
-    if (fabs(_list.contentInset.bottom - foot) > 0.5) _list.contentInset = UIEdgeInsetsMake(0, 0, foot, 0);
-    if (!_scrolled && fabs(_list.contentOffset.y - _next) > 0.5) _list.contentOffset = CGPointMake(0, _next);
+    // Rows that come on screen are measured only then, which moves what is under them.
+    for (int pass = 0; pass < 3; pass++) {
+        NSArray<NSNumber *> *sections = _source.snapshot.sectionIdentifiers;
+        NSInteger first = [sections.firstObject integerValue] == kPlayed ? 1 : 0;
+        CGFloat all = _list.contentSize.height;
+        _next = first == 0 ? 0 : all;
+        if (first && first < (NSInteger)sections.count)
+            _next = CGRectGetMinY([_list layoutAttributesForSupplementaryElementOfKind:UICollectionElementKindSectionHeader atIndexPath:[NSIndexPath indexPathForItem:0 inSection:first]].frame);
+        CGFloat foot = MAX(kFade, _list.bounds.size.height - (all - _next));
+        if (fabs(_list.contentInset.bottom - foot) > 0.5) _list.contentInset = UIEdgeInsetsMake(0, 0, foot, 0);
+        if (!_scrolled && fabs(_list.contentOffset.y - _next) > 0.5) _list.contentOffset = CGPointMake(0, _next);
+        [_list layoutIfNeeded];
+        _height = _list.contentSize.height;
+        if (fabs(_height - all) < 0.5) break;
+    }
     _placing = NO;
 }
 
@@ -540,9 +599,13 @@ static const NSInteger kPlayed = -1;
     dispatch_async(dispatch_get_main_queue(), ^{ [self nameFrom:path]; });
 }
 
-// By a finger, VoiceOver, or a row held at the edge.
+// By a finger, VoiceOver, or a row held at the edge. UIKit moves the list as well, when a row or a heading turns out
+// taller than it had guessed.
 - (void)scrollViewDidScroll:(UIScrollView *)scroll {
-    if (!_placing) _scrolled = YES;
+    if (_placing) return;
+    if (scroll.isTracking || scroll.isDecelerating || fabs(scroll.contentSize.height - _height) < 0.5) { _scrolled = YES; return; }
+    _height = scroll.contentSize.height;
+    [self setNeedsLayout];
 }
 
 - (void)collectionView:(UICollectionView *)list didSelectItemAtIndexPath:(NSIndexPath *)path {

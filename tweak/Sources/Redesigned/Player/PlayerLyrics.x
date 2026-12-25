@@ -338,6 +338,8 @@ static SGRLyricsLayout layoutIn(UIView *host) {
     if (title) l.shift = mirrored(title) ? CGRectGetMinX(l.thumb) - kThumbGap - CGRectGetMaxX(untransformed(title, host))
                                          : CGRectGetMaxX(l.thumb) + kThumbGap - CGRectGetMinX(untransformed(title, host));
     CGFloat lines = MAX(CGRectGetMaxY(l.thumb), top + row.size.height) + kLyricsTop;
+    // The queue's heading comes with room of its own, and the row is taller than what is in it.
+    if (sg_queue && title) lines = MAX(CGRectGetMaxY(l.thumb), CGRectGetMidY(l.thumb) + title.bounds.size.height / 2) + SGRGrid;
     // The title row's width: all of a phone's, and the column in the middle of an iPad's full screen player.
     l.stage = CGRectMake(CGRectGetMinX(row), lines, row.size.width, CGRectGetMinY(bar) - kLyricsBottom - lines);
     l.anchor = lines + SGKaraokeAnchorIn(l.stage.size.height);
@@ -948,8 +950,9 @@ static void swap(void) {
     if (!l.ok || !overlay.superview) return;
     setAlone(NO, YES);
     sg_queue = !sg_queue;
+    l = layoutIn(host);
     [UIView transitionWithView:overlay.stage duration:kLyricsIn options:UIViewAnimationOptionTransitionCrossDissolve | UIViewAnimationOptionAllowUserInteraction
-                    animations:^{ fillStage(overlay, l); } completion:nil];
+                    animations:^{ place(overlay, host, l); } completion:nil];
     syncAwake();
     SGRPlayerLyricsChanged();
     restartRest();

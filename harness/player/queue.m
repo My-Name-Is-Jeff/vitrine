@@ -1,11 +1,13 @@
 // The queue in the player over a made-up player, for the `queue` scenario (README.md).
 #import <UIKit/UIKit.h>
+#import <objc/message.h>
 #import "Core/SGCore.h"
 #import "Shared/Player/PlayerState.h"
 #import "Player.h"
 #import "PlayerQueue.h"
 
 extern void SGHarnessTap(UIWindow *window, CGPoint point);
+extern void SGHarnessDrag(UIWindow *window, CGPoint from, CGPoint to, NSTimeInterval seconds);
 
 @interface SPTPlayerQueueImplementation : NSObject <NSCopying>
 @property (nonatomic, strong) SPTPlayerTrack *track;
@@ -43,23 +45,23 @@ static SPTPlayerTrack *track(NSString *title, NSString *artist, NSString *provid
 }
 
 @interface SGRHarnessQueuePlayer : NSObject
-@property (nonatomic, strong) SPTPlayerQueueImplementation *queue;
+@property (nonatomic, strong) SPTPlayerQueueImplementation *held;
 @property (nonatomic, weak) id observer;
 @property (nonatomic, copy) NSString *skipped;
 @property (nonatomic) NSUInteger writes;
 @end
 @implementation SGRHarnessQueuePlayer
 - (void)getQueueWithCallback:(void (^)(id))callback {
-    SPTPlayerQueueImplementation *queue = [self.queue copy];
+    SPTPlayerQueueImplementation *queue = [self.held copy];
     dispatch_async(dispatch_get_global_queue(0, 0), ^{ callback(queue); });
 }
 - (SPTask *)setQueue:(SPTPlayerQueueImplementation *)queue {
-    self.queue = [queue copy];
+    self.held = [queue copy];
     self.writes++;
     [self report];
     return [SPTask new];
 }
-- (void)report { [(id)self.observer performSelector:@selector(player:queueDidChange:) withObject:self withObject:[self.queue copy]]; }
+- (void)report { [(id)self.observer performSelector:@selector(player:queueDidChange:) withObject:self withObject:[self.held copy]]; }
 - (void)player:(id)player queueDidChange:(id)queue {}
 - (void)addPlayerQueueObserver:(id)observer { self.observer = observer; }
 - (void)removePlayerQueueObserver:(id)observer { self.observer = nil; }
@@ -67,12 +69,12 @@ static SPTPlayerTrack *track(NSString *title, NSString *artist, NSString *provid
 - (id)skipToPreviousTrackWithOptions:(id)options track:(SPTPlayerTrack *)track { self.skipped = track.trackTitle; return nil; }
 // The next song plays.
 - (void)playOn {
-    NSMutableArray *next = [self.queue.nextTracks mutableCopy];
-    self.queue.prevTracks = [self.queue.prevTracks arrayByAddingObject:self.queue.track];
-    self.queue.track = next.firstObject;
+    NSMutableArray *next = [self.held.nextTracks mutableCopy];
+    self.held.prevTracks = [self.held.prevTracks arrayByAddingObject:self.held.track];
+    self.held.track = next.firstObject;
     [next removeObjectAtIndex:0];
-    self.queue.nextTracks = next;
-    [SGPlayerState().track setValue:self.queue.track.UID forKey:@"UID"];
+    self.held.nextTracks = next;
+    [SGPlayerState().track setValue:self.held.track.UID forKey:@"UID"];
     [self report];
 }
 @end
@@ -108,7 +110,7 @@ static void check(BOOL ok, NSString *what) {
     sg_right += ok;
     NSLog(@"[harness] queue: %@ -- %@", what, ok ? @"ok" : @"WRONG");
 }
-static NSString *names(void) { return [[sg_player.queue.nextTracks valueForKey:@"trackTitle"] componentsJoinedByString:@", "]; }
+static NSString *names(void) { return [[sg_player.held.nextTracks valueForKey:@"trackTitle"] componentsJoinedByString:@", "]; }
 
 static UIView *find(UIWindow *window, Class kind) { return SGFirstView(window, ^BOOL(UIView *view) { return [view isKindOfClass:kind]; }); }
 static void tapIdentifier(UIWindow *window, NSString *identifier) {
@@ -130,7 +132,6 @@ static BOOL act(UICollectionViewCell *cell, NSString *name) {
 
 void SGRHarnessRunQueue(UIWindow *window) {
     [NSURLProtocol registerClass:SGRHarnessCovers.class];
-    if (getenv("HARNESS_RTL")) window.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;
     sg_player = [SGRHarnessQueuePlayer new];
     SPTPlayerQueueImplementation *queue = [SPTPlayerQueueImplementation new];
     queue.track = track(@"Paper Boats", @"The Lanterns", @"context", 1);
@@ -145,7 +146,7 @@ void SGRHarnessRunQueue(UIWindow *window) {
         for (NSUInteger i = 0; i < 4; i++) [next addObject:track([NSString stringWithFormat:@"Something Like It %lu", (unsigned long)i + 1], @"Tall Pines", @"autoplay", 30 + i)];
     }
     queue.nextTracks = next;
-    sg_player.queue = queue;
+    sg_player.held = queue;
     __block double at = 2;
     __block CGFloat scrolledTo = 0;
     void (^then)(double, dispatch_block_t) = ^(double wait, dispatch_block_t block) {
@@ -163,6 +164,10 @@ void SGRHarnessRunQueue(UIWindow *window) {
         check(SGRPlayerQueueOpen() && !SGRPlayerLyricsOpen() && SGRPlayerStageOpen(), @"the queue button opens it");
         check(rowNamed(window, @"Glass Orchard") && !rowNamed(window, @"Tin Roof"), @"what comes is at the top, what played out of sight");
         UICollectionViewCell *row = rowNamed(window, @"Glass Orchard");
+        UIView *shown = find(window, SGRQueueView.class);
+        UIView *heading = SGFirstView(shown, ^BOOL(UIView *view) { return [view isKindOfClass:UILabel.class] && [((UILabel *)view).text isEqualToString:@"Queued"]; });
+        CGFloat under = [heading convertRect:heading.bounds toView:shown].origin.y;
+        check(heading && under > 4 && under < 20, [NSString stringWithFormat:@"its heading %.0f under the edge", under]);
         check(((UIListContentConfiguration *)row.contentConfiguration).image.size.width > 0, @"with a cover");
         NSLog(@"[harness] queue: a row is %.0f high; VoiceOver has %@", row.bounds.size.height, [[row.accessibilityCustomActions valueForKey:@"name"] componentsJoinedByString:@", "]);
         check(act(row, @"Move down"), @"a song moves down");
@@ -170,10 +175,20 @@ void SGRHarnessRunQueue(UIWindow *window) {
     then(1, ^{
         check([names() hasPrefix:@"A Very Long Name for a Song About the Weather in the North, Glass Orchard, Sundial, Low Tide"], @"in Spotify's queue too");
         check(act(rowNamed(window, @"Low Tide"), @"Move up") == NO, @"the first of the album does not go among the queued ones");
-        act(rowNamed(window, @"Copper Wire"), @"Remove");
+        // By a finger, all the way to the left.
+        UICollectionViewCell *row = rowNamed(window, @"Copper Wire");
+        CGPoint from = [row convertPoint:CGPointMake(CGRectGetMidX(row.bounds) + 60, CGRectGetMidY(row.bounds)) toView:window];
+        // Spotify's player has a pan that is quicker than the row's.
+        UIPanGestureRecognizer *pull = [UIPanGestureRecognizer new];
+        ((void (*)(id, SEL, CGFloat))objc_msgSend)(pull, NSSelectorFromString(@"_setHysteresis:"), 2);
+        [window addGestureRecognizer:pull];
+        SGHarnessDrag(window, from, CGPointMake(10, from.y), 0.4);
     });
     then(1, ^{
-        check(![names() containsString:@"Copper Wire"] && sg_player.queue.nextTracks.count == 14 && !rowNamed(window, @"Copper Wire"), @"a removed song is gone, the others stay");
+        BOOL back = YES;
+        for (UIGestureRecognizer *recognizer in window.gestureRecognizers) back = back && recognizer.enabled;
+        check(back, @"the player's pull works again once the finger is up");
+        check(![names() containsString:@"Copper Wire"] && sg_player.held.nextTracks.count == 14 && !rowNamed(window, @"Copper Wire"), @"a removed song is gone, the others stay");
         [sg_player playOn];
     });
     then(1, ^{

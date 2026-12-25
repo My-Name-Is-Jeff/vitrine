@@ -47,7 +47,7 @@ come late, out of order, or not at all.
   in the cover's place, with what was queued first at the top and what played above; a song moved, removed, cleared,
   tapped and played on must leave the player's list as it should be, and the lyrics button must swap the two. The log ends with
   `queue checks: n of m right -- PASS` or `FAIL`, and the queue stays open for a picture. `HARNESS_QUEUE=empty` has
-  nothing to come, `HARNESS_RTL=1` lays the app out right to left.
+  nothing to come, launched with `-NSForceRightToLeftWritingDirection YES -AppleTextDirection YES` it is laid out right to left.
 - `scroll` moves the list up and down in code and logs whether it stayed at its top, then scrubs a mock of
   the progress bar's slider in code (issue #172): the list's pan off while it tracks, back at its end, at a
   cancel and when the slider leaves the window, and a pan that was off already left off. The log ends

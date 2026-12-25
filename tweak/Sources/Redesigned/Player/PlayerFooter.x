@@ -667,9 +667,8 @@ static void coverQueue(UIView *queue, UIView *glyph, UIView *arranged) {
 @implementation SGRQueueFront
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
-    _disc = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 36, 36)];
-    _disc.backgroundColor = [UIColor colorWithWhite:1 alpha:0.18];
-    _disc.layer.cornerRadius = 18;
+    _disc = [UIView new];
+    _disc.backgroundColor = [UIColor colorWithWhite:1 alpha:SGRIncreaseContrast() ? 1 : 0.62];
     _disc.userInteractionEnabled = NO;
     _disc.alpha = 0;
     [self addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(sgr_tapped)]];
@@ -692,7 +691,7 @@ static void followQueue(BOOL animated) {
     SGRGlyphView *glyph = objc_getAssociatedObject(SGRFindByIdentifier(queue, @"Encore.IconView", &kQueueIconKey), &kStandInKey);
     void (^mark)(void) = ^{
         front.disc.alpha = open ? 1 : 0;
-        glyph.tintColor = open ? SGRPrimary() : SGRSecondary();
+        glyph.tintColor = open ? [UIColor colorWithWhite:0 alpha:0.8] : SGRSecondary();
     };
     if (animated && queue.window && !SGRPlayerIsTransitioning()) SGRAnimate(SGRMotionRespond, mark, nil);
     else mark();
@@ -715,7 +714,11 @@ static void placeQueueFront(UIView *queue, UIView *glyph) {
     if (front.disc.superview != queue) [queue insertSubview:front.disc atIndex:0];
     if (front.superview != queue || queue.subviews.lastObject != front) [queue addSubview:front];
     front.frame = touchSquare(glyph, queue);
-    front.disc.center = front.center;
+    // As high as the button, which clips.
+    CGFloat side = MIN(36, queue.bounds.size.height);
+    front.disc.bounds = CGRectMake(0, 0, side, side);
+    front.disc.layer.cornerRadius = side / 2;
+    front.disc.center = CGPointMake(front.center.x, CGRectGetMidY(queue.bounds));
     followQueue(NO);
 }
 
