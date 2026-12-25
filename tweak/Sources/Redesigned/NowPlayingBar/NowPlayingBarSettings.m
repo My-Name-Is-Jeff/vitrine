@@ -82,9 +82,13 @@ NSArray<SGModRow *> *SGRNowPlayingBarRows(void) {
     NSMutableArray<SGModRow *> *rows = [NSMutableArray arrayWithObject:minimize];
     BOOL uikit = SGRUIKitTabBarOn();
     if (SGRSystemTabBarAvailable()) {
-        SGModRow *apple = SGNeedsRestart(SGOptionRow(@"Apple's tab bar", @"iOS itself shrinks the bar and moves the mini player as you scroll", SGRKeySystemTabBar));
-        // Search's field needs the mod's own bar, so only one of the two is offered at a time (App/ModSettings.x).
-        apple.visible = ^BOOL { return !SGHidden(SGRKeyBottomSearch); };
+        SGModRow *apple = SGNeedsRestart(SGOptionRow(@"Apple's tab bar", @"iOS draws and shrinks the bar, not Vitrine. Turns off the search field in it", SGRKeySystemTabBar));
+        // Search's field needs the mod's own bar, so each of the two turns the other off (App/ModSettings.x).
+        apple.changed = ^(BOOL on) {
+            if (!on || !SGHidden(SGRKeyBottomSearch)) return;
+            SGRestartWillChange(SGRKeyBottomSearch, ^id { return @(SGHidden(SGRKeyBottomSearch)); });
+            SGSetEnabled(SGRKeyBottomSearch, NO);
+        };
         [rows addObject:apple];
     }
     if (expandOnUp) [rows addObject:expandOnUp];

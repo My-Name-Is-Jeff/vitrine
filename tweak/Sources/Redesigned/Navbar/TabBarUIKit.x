@@ -67,6 +67,7 @@ API_AVAILABLE(ios(26.0))
 static __weak UIView *sg_place;
 static __weak UITabBarController *sg_uikitContainer;
 static CGRect sg_placed;       // the place in its window as the card last followed it
+static BOOL sg_wasMinimized;
 static CGFloat sg_placeEdge;   // how far the place stands from the window's side above the bar
 
 @implementation SGRAccessoryPlace
@@ -99,6 +100,9 @@ static void follow(void) {
     sg_placed = [place convertRect:place.bounds toView:nil];
     if (!SGRUIKitTabBarMinimized()) sg_placeEdge = CGRectGetMinX(sg_placed);
     SGRNowPlayingBarFollowTabBar();
+    if (SGRUIKitTabBarMinimized() == sg_wasMinimized) return;
+    sg_wasMinimized = !sg_wasMinimized;
+    [sg_uikitContainer.view setNeedsLayout];   // UIKit gives the bar new glass, which has to get the color again
 }
 
 // UIKit does not lay the place out where only a view above it moves, as Spotify's Offline message comes in under the bar.

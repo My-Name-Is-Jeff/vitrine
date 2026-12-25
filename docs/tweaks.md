@@ -1226,6 +1226,10 @@ Redesigned:
                   controller it makes on an iPhone Duo (TabBarUIKit.x; one of Spotify's 20 questions "is this a Duo?" is
                   answered yes, on the device, and the other 19 truly). UIKit then minimizes the bar, and an empty view as its
                   bottomAccessory says where the card stands. The mod's scroll steps and its spring do not run.
+                  Each page is told its list (UIKit loses its own guess when a page above is closed), the accessory's own glass is
+                  clear, and its height is taken out of the pages' insets, where Spotify's room for the card already is. UIKit opens
+                  the bar again only at the top of a page or on a tap. Search field in the tab bar needs the mod's bar, so each of
+                  the two rows turns the other off. An iPhone Duo has this bar already and gets no row.
                   (A minimized bar comes back when an iPad's window is widened past compact, SGRExpandInWideWindow. The capsule
                   bar below iOS 26 asks on every pass which page is on screen and lights its tab, except under a finger, for a
                   moment after a tap and while Create's menu is up: lightOpenTab in TabBarLegacy.x.) The bars,
