@@ -53,9 +53,9 @@ int main(void) {
         for (size_t i = 0; i < sizeof steps / sizeof *steps; i++) {
             page.frame = (CGRect){CGPointZero, steps[i].size};
             top.constant = feed.safeTop = steps[i].safe;
-            height.constant = steps[i].header;
-            // The first pass comes before the page is laid out at its new size, and the last finds everything in place.
+            // The first pass comes before the page is laid out at its new size and before Spotify has sized the header, and the last finds everything in place.
             for (int pass = 0; pass < 3; pass++) {
+                height.constant = pass ? steps[i].header : 0;
                 [page setNeedsLayout];
                 if (pass) [page layoutIfNeeded];
                 liftFeed(element);

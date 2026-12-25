@@ -1314,8 +1314,9 @@ static void keepHeaderClear(UIView *element) {
 // header's bottom, which Spotify had tied it to; the safe area is left out, as insetFeed takes the feed's own off again.
 static void measureFirstTop(UIView *page, UIView *element) {
     if (sg_firstTop <= 0 || CGSizeEqualToSize(sg_firstTopSize, page.bounds.size)) return;
-    sg_firstTopSize = page.bounds.size;
     [page layoutIfNeeded];
+    if (CGRectGetHeight(element.frame) < 1) return;   // Spotify has not sized it yet: a later pass measures
+    sg_firstTopSize = page.bounds.size;
     sg_firstTop = CGRectGetMaxY(element.frame);
 }
 
