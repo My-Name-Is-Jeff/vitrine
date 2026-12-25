@@ -99,6 +99,8 @@
 @property (nonatomic) BOOL video;   // a music video
 @property (nonatomic) BOOL clean;   // the player has the track's metadata, and it does not mark the track explicit
 @property (nonatomic, copy) NSString *mark;   // what it says of that, for the log; nil without metadata
+// Takes a timed answer a source has while it asks on for a finer one. Main queue; nil outside a walk.
+@property (nonatomic, copy) void (^soFar)(SGLyricsResult *result);
 @end
 
 // The song a query is for as the log may name it.
