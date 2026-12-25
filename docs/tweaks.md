@@ -305,7 +305,11 @@ Shared:
                   it and, when that finds nothing, with the simplified one (the title as it is goes first, because
                   the simplified form of a Japanese title is not that song's title). NetEase.m sends its requests
                   without cookies: a search sent with the cookie NetEase sets comes back with
-                  the wrong songs. PetitLyrics.m, a Japanese catalog, line timed: its search (a form POST,
+                  the wrong songs. Some of its yrc lacks the space between two words, which the lrc of the same reply has: a word is
+                  parted where the lrc's line with the same letters has a space and one of its timed pieces ends (SGKaraokeSpacedLines).
+                  Lines saved before have no lrc and no pieces. They get the spaces of the page's text and of Spotify's words once those
+                  are in, a word's time shared by its letters, and are saved so, with no source asked (mendSpaces in LyricsSources.m).
+                  PetitLyrics.m, a Japanese catalog, line timed: its search (a form POST,
                   SGLyricsPostFormThen) maps a romanized artist to the Japanese name itself, so it is asked with title and
                   artist first and with the title alone only when nothing it found fits (an artist it spells another
                   way); of the songs that fit the same title, artist and 8 s length rules, the official copy is taken,

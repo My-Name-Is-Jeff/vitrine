@@ -84,6 +84,10 @@
 @property (nonatomic, strong) SGLyricsWordSets *cleanedBy;
 // Another source agrees with these where Spotify's own differ, so Spotify's are the wrong ones. Saved with the lines.
 @property (nonatomic) BOOL agreed;
+// NetEase's lines saved before their lost spaces were put back (SGKaraokeSpacedLines), until Spotify's words had their say; and
+// Spotify's words that last had it.
+@property (nonatomic) BOOL unspaced;
+@property (nonatomic, strong) SGLyricsWordSets *spacedBy;
 @end
 
 // What is known about the track when a source is asked. Only trackID is always there; the rest is
@@ -303,6 +307,8 @@ void SGLyricsFillWordsChanged(void);
 
 // NetEase.m. Word timed lines from NetEase's yrc, or with krc from KuGou's KRC text; nil for none.
 NSArray<SGKaraokeLine *> *SGLyricsPieceLines(NSString *body, BOOL krc);
+// NetEase's two texts of one reply: the yrc's lines, which can lack the space between two words, with those the lrc has.
+NSArray<SGKaraokeLine *> *SGNetEaseLines(NSString *yrc, NSString *lrc);
 // QQMusic.m, for it and KuGou. A title as the two are matched by: lowercased, without spaces,
 // punctuation or symbols, ideographic and full width ones included. The artist without whoever is
 // featured ("A feat. B" is A). Whether a credited name and the track's artist name the same one: the
@@ -493,6 +499,8 @@ void SGLyricsCacheSaveNone(NSString *trackID, NSString *order, SGLyricsResult *a
 void SGLyricsCacheSaveWords(NSString *trackID, SGLyricsResult *result);
 // The order's file that holds `lines` gets the lines and page text `result` has now, with no words filled in. A pick's file is left.
 void SGLyricsCacheSaveClean(NSString *trackID, NSArray<SGKaraokeLine *> *lines, SGLyricsResult *result);
+// The saved file and the pick's, where they hold these very lines, get `result`'s, which have the spaces those had lost.
+void SGLyricsCacheSaveSpaces(NSString *trackID, NSArray<SGKaraokeLine *> *lines, SGLyricsResult *result);
 // The files that hold `lines` keep those of `range` alone, with the page text `result` has now; when they were fetched stays.
 void SGLyricsCacheCutLines(NSString *trackID, NSArray<SGKaraokeLine *> *lines, NSRange range, SGLyricsResult *result);
 void SGLyricsCacheDelete(NSString *trackID);
