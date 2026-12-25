@@ -101,7 +101,7 @@ Below 26 the Redesigned UI switch stores `SGKeyRedesignUntested` instead, and tu
 the redesign risks there and restarts Spotify from the alert; the tour offers the redesign card too, Legacy
 picked, with the same warning under the cards. `SGRedesignedUIStored()` answers YES below 26 only with
 that key set. A launch with the redesign below 26 leaves a mark that the main queue takes off after 15 s
-or as Spotify first leaves the front, so a launch that hung is followed by one in the native look, with both switches off. The stored key
+or as Spotify first leaves the front, so a launch that hung is followed by one in the native look, with both switches off. A prewarmed launch (`ActivePrewarm=1`) is watched only from the start of its run loop, since iOS may end it before that. The stored key
 is left alone on iOS 26, so a phone that updates gets its redesign back.
 
 The two looks never run together, so each hooks the same Spotify class in its own way, and a part of
@@ -284,7 +284,16 @@ Shared:
                   wrong are let go, Spotify's go up, and the sources are asked again; the file stays until others take its place.
                   Two answers that agree outweigh Spotify's own (saved as `agreed`; Musixmatch has no say, whose words Spotify's
                   most likely are), or a third answer where Spotify has none. Each answer's words are read once, off the main
-                  queue (SGLyricsPrepareWords). KuGou's, QQ Music's and NetEase's
+                  queue (SGLyricsPrepareWords). A track that Spotify does not mark explicit
+                  (`is_explicit` in the player's metadata, logged as each walk starts) gets Spotify's word where a source has a strong
+                  one (the list in LyricsWordMatch.m) between the same words, on the source's timing: one for one, or up to three for
+                  up to three that share the time (SGLyricsCleanLines). Nothing else of the source changes, and a word that Spotify's
+                  text leaves out stays. The source is turned down only when that cannot be done: a strong word in a run of more than
+                  three words, or in one over a line's end where the two have not as many words, under 0.4 of the runs of three words shared (the share by which two songs are
+                  one), or lines more than 1 s from Spotify's. One strong or starred word in Spotify's text turns all of this off for the song, as
+                  its mark is then taken as wrong. The source's own result keeps its words beside the swapped ones (`clean`), for a
+                  pick. The order's file gets the swapped ones, so they are there offline; Fetch Lyrics Again asks the source anew.
+                  On such a track stars are filled from Spotify's words alone. KuGou's, QQ Music's and NetEase's
                   answers lose the lines nobody sings (LyricsCredits.m): "Title - Artist", roles ("作词：…", "Produced by: …") and a rights
                   notice at the start, roles at the end, as an unbroken run only. "和声：…" can name who sings the line, so it counts only
                   beside another credit. Files saved before are cut the first time they are read (SGLyricsCacheCutLines).
@@ -653,7 +662,10 @@ Shared:
                   sliders a Reverb slider sets the audio effects' reverb amount (spotifyglass.dsp.reverb.amount), turning
                   the effects and the reverb on with it. The block goes into Spotify's own context menu sheet
                   and is drawn from its own measures, not the Kit's, so it sits there under either look. Tested on the
-                  Mac against harness/pitch/ and in the simulator against harness/speed/ and harness/menu/. Under the
+                  Mac against harness/pitch/ and in the simulator against harness/speed/ and harness/menu/. Right under
+                  the block is a Karaoke switch, under either look, only while Karaoke can run on what plays (SGSingMenuOffered: its
+                  voice model is in, a song plays on this iPhone, not over AirPlay); in the redesign's ⋯ menu Karaoke is the row after
+                  Speed, Pitch & Reverb, On or Off under its name, or the Karaoke page's words where it is on and the song plays as it is, such as Too slow (PlayerMenu.m; harness/system-menu's `karaoke`). Under the
                   redesign, with the player's background Fluid or Animated, a row under the block switches Animated
                   artwork at once, through functions the redesign's PlayerMotion.x defines. The redesign shows that
                   sheet as the system menu (Redesigned/ContextMenu), whose own items stand in for the block, so the
@@ -1338,7 +1350,7 @@ Redesigned:
                   (`spotifyglass.redesign.lyrics.landscape`, on by default) was Landscape lyrics and kept its key, so
                   whoever had that off has no player that turns. The layout is michaelmelita1's (PR 199). Checked
                   against harness/player/ (`landscape`)
-    Theme/        player styles (PlayerSkin.h lists its files), picked on the Player page or in Customize Player, at once: Print, Record,
+    Theme/        player styles (PlayerSkin.h lists its files), iPhone only, picked on the Player page or in Customize Player, at once: Print, Record,
                   Handheld and Deep water. Each is one opaque view in the player's list, over Spotify's own controls, which
                   stay laid out under it and are fired from the style's buttons. It shows for songs and local files on an
                   upright iPhone; podcasts, ads, the AI DJ, a music video, iPad and the open lyrics keep the
@@ -1511,6 +1523,7 @@ Redesigned:
                   Spotify 9.2.10 gives some accounts a Local Files on the album page's template instead (imports, a find row and
                   no cover): Album/AlbumHeader.x gives that one the same drawn cover (Kit/SGRDrawnCover.h),
                   and Album/AlbumLocalRows.m places its rows as a playlist's, the badges first on the second line.
+                  Your Episodes has no cover in Spotify's header either and gets a drawn one too, a bookmark.
                   Liked Songs has no cover in Spotify's header: its header is given the height a cover takes
                   (`-headerHeight` of its own header controller class) and Spotify's Liked Songs picture, downloaded once from
                   misc.scdn.co and cached, is drawn as a playlist's cover is. Liked Songs colors (the Library page,
@@ -1536,8 +1549,9 @@ Redesigned:
                   across, and lighter while shuffle is on or the item is added (`SGRKeepFlatCircle`). With Album and
                   playlist covers on Square the cover is 68pt in from each side, 304pt at most, with corners of 10
                   (`SGRSquareCoverSide`), and starts under the pinned buttons on a phone (`SGRSquareCoverTop`), for which
-                  Spotify's header is made taller. Where a large text size would put a playlist's Play behind the now playing
-                  bar, the text and the buttons stand that much higher on the picture (liftOverBar). The cover fades over the first 90pt of the scroll on a playlist. This
+                  Spotify's header is made taller. A square cover the mod draws (Liked Songs, Local Files, Your Episodes) has the
+                  same shadow as the others, and the title stands 16pt under it. Where a large text size would put a playlist's Play behind the now playing
+                  bar, the text and the buttons stand that much higher on the picture (liftOverBar). A square cover scrolls away with the page on every one of these pages, album, playlist, Liked Songs, Local Files and podcast show alike, without shrinking or fading. This
                   multi-control row is derived from [Vitrine-Pixie](https://github.com/Glongq/Vitrine-Pixie);
                   each control fires Spotify's own action. Both pages use `SGRHeaderDownloadControl` in
                   `Kit/SGRHeaderInfo.m` to recognize the granular and plain button identifiers.
@@ -1555,7 +1569,8 @@ Redesigned:
                   48 cover: SGRSetRowPadding sets the room Encore's ListRow keeps above and below. The playing row's title and play indicator take the cover's colour in place of the
                   accent (SGRTintPlayingRow, the playlist page's rows too). With CD cover or Vinyl picked under Album and
                   playlist covers on Appearance the cover is the square one on albums, playlists, Liked Songs and Local Files, and a disc
-                  drawn by the mod (Kit/SGRDiscView.h) slides out once from behind it, the two centered together: a bare silver CD, or a
+                  drawn by the mod (Kit/SGRDiscView.h) slides out once from behind it, the two centered together (editorial mix playlists follow the picker too: with Full width off they show the mix's picture
+                  cut square, like any playlist): a bare silver CD, or a
                   record with the cover on its label. The reflections and the label turn with the scroll, the light with the phone's tilt
                   too; with Reduce Motion the disc is there at once and still. Both scroll away with the title. On its side and in two
                   columns there is no disc. An animated cover covers square and disc alike; a record has an own picture on its label. A long press of the
@@ -1604,9 +1619,11 @@ Redesigned:
                   gives it no Play, Shuffle or Add to library button. The row of buttons under its title is, in
                   order, a gear that opens Spotify's settings page for the show, a Follow capsule that reads Follow
                   or Following (Spotify's own text), and a bell for new-episode notifications, drawn filled while
-                  they are on. Its cover is always the square the Library's Local Files has, whatever Appearance's Cover
-                  choice says, because podcast artwork carries the name up to its edges. The square is 80pt in from each side and 287pt at
-                  most (SGRSpotifyCoverSide), so on an iPad the title and Follow stay on the first screen. The page rests with
+                  they are on. Its cover, and an audiobook's, is always a square, whatever Appearance's cover
+                  picker says, because the artwork carries the name up to its edges. The square is 80pt in from each side and 287pt at
+                  most (SGRSpotifyCoverSide), 68pt down with the title 24pt under it, so the title and Follow stay on the first
+                  screen of an iPad, and it has an album's shadow. A pull makes it smaller to clear the find field. There is no disc
+                  beside it, nor on an episode's page or Your Episodes, which follow the picker otherwise. The page rests with
                   Spotify's find row hidden over it, and on an iPhone Duo open flat or closed with it in view (aboveHeader). A Duo turned
                   ends on the new rest if the page was at the old one (AlbumHeader.x, on Spotify's PCFFTabLayoutViewController). The line under
                   the title is put together from Spotify's labels, which it breaks over lines at the accessibility text
@@ -2142,7 +2159,7 @@ First up, {song} by {artist}." The other songs are not introduced. DJ voice is a
   - The song keeps its address, since Spotify's screens ask the server about each address that they do not know. The player looks up the title and artist by that address, and the now playing bar and the Lock Screen their cover, so `PlayerVoiceViews.x` writes over the two labels and shows the circle as those covers. It does so on the player's cover too: 9.1.90 kept the song's there.
   - The circle moves with the voice (`PlayerVoiceCircle.x`). Spotify's core measures what plays and sends its screen a loudness for each 0.04 s, and a timer of the screen's draws the value for the place in the narration. That timer starts when `DJMNarrationEventSource` hears of a
     narration, and `DJVisualizationMediator` keeps the values and the place. Both listen to the player itself and knew only of the silent song, so the circle stood still. They are told of the DJ too, and at the first word the mediator gets the loudness of the whole clip (`VoiceLevels.m`) and how much of it is said.
-    Spotify's own timer and drawing do the rest. Where Spotify shows an ordinary cover, outside a session of the DJ's, the mod's picture of the circle grows with the same values, except with Reduce Motion. The circles in the now playing bar, on the Lock Screen and in the Live Activity stand still.
+    Spotify's own timer and drawing do the rest. The screen also ends a narration at any player state that says music plays, which `DJMPlayerEventSource` tells it. A new song brings a few of those in its first moments, which is when the DJ mostly comes on, so they wait while the DJ speaks and the last one is told when it is done. The log has a line for each clip (`voice N: the circle gets …`). Where Spotify shows an ordinary cover, outside a session of the DJ's, the mod's picture of the circle grows with the same values, except with Reduce Motion. The circles in the now playing bar, on the Lock Screen and in the Live Activity stand still.
   - Lyrics that are open close, upright and on its side, and open again when the song is heard. They stay closed when the listener touched the player meanwhile, closed it or opened something over it (`bringBack` in `PlayerLyrics.x`).
     Lyrics on the lock screen, in the Live Activity and in Picture in Picture pause. The ⋯ menu is still the song's.
   - It stays until the first word of a song that begins with silence, and goes at once on a pause, also in the words that are said first.
@@ -2243,7 +2260,7 @@ Not run, or only in part:
   closed were not tried.
 - **Playing a playlist from its top for a mood or genre request:** in `harness/vitrine-dj` only.
 - **The DJ in the song's place** (2026-12-24): in the simulator with a silent local file and the display switched on by hand, in both looks on Spotify 9.2.10 and 9.1.90, also with lyrics open, in landscape, and in the Record player style (9.1.90). When it comes and goes is checked in `harness/vitrine-dj` only, and when lyrics come back also in `harness/player`. Not tried: a real set with the voice, the Live Activity, and a locked phone.
-- **The circle moves with the voice** (2026-12-25): in the simulator on Spotify 9.2.10 and 9.1.90, in the redesign, with a silent local file, the display held on by hand and a made-up clip that ran through the real mixing at a volume of 0. Spotify's circle moved with the clip and rested in its silence, and its timer ended with the display. The mod's picture was seen to move on 9.2.10 only.
+- **The circle moves with the voice** (2026-12-25): in the simulator on Spotify 9.2.10 and 9.1.90, in the redesign, with a silent local file, the display held on by hand and a made-up clip that ran through the real mixing at a volume of 0. Spotify's circle moved with the clip and rested in its silence, and its timer ended with the display. The mod's picture was seen to move on 9.2.10 only. With the display switched on as one silent song gave way to the next (9.2.10), the circle stood still, as on the phone, until the states of the new song were held back while the DJ spoke.
   That the values are the voice's at the moment it is heard is checked in `harness/vitrine-dj`. Not tried: a real set, Reduce Motion, and an output that stops in the middle of a sentence, where the circle would go on without the voice.
 - **The voice** is meant to stay silent with VoiceOver and in the sleep timer's fade, and to stop at a phone call. None of these was tried. Nor was a set that
   plays on another device, where the voice stays silent; only the harness has that case.
@@ -2400,9 +2417,9 @@ IPA="ipa/Spotify 9.2.10.ipa"`.
 
 tweak/Makefile runs the source checks (`scripts/check.sh sources`: check-layers.sh, see Layers, check-traps.sh,
 check-settings.py, check-languages.py and check-mistakes.py) before every build. `make check` runs them, check-change.py and the tests.
-check-mistakes.py fails on five mistakes that were made here again and again, for cases that are not in scripts/known-mistakes.txt:
-an ivar read through nil, text that skips `SGL`, a layout that ignores right to left, a repeating timer that does not say why, and an account's data kept without
-the account. check-change.py compares with main: it fails when that list has something new, and warns when a function changed in one of two copies only.
+check-mistakes.py fails on six mistakes that were made here again and again, for cases that are not in scripts/known-mistakes.txt:
+an ivar read through nil, text that skips `SGL`, a layout that ignores right to left, a repeating timer that does not say why, an account's data kept without
+the account, and an SF Symbol newer than iOS 16.1 (on a Mac, from the list macOS keeps of them; Linux has none). check-change.py compares with main: it fails when that list has something new, and warns when a function changed in one of two copies only.
 check-traps.sh fails on the known traps of AGENTS.md that a script can see in the source, Diagnostics/ left
 out: an observer on the main queue for a notification other than a UIApplication…Notification, a repeating
 NSTimer with no tolerance set within 15 lines or a repeating dispatch timer with no leeway, alloc/init sent

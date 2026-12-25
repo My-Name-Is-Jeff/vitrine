@@ -217,10 +217,14 @@ BOOL SGPrefsKeyIsInstallState(NSString *key) {
             @"spotifyglass.update.checked", @"spotifyglass.update.releases", @"spotifyglass.update.told", @"spotifyglass.signing.", @"spotifyglass.onboarding.", @"spotifyglass.whatsnew.seen",
             @"spotifyglass.settingsNewSeen", @"spotifyglass.environment.told", @"spotifyglass.environment.chromaCleanupOffered",
             @"spotifyglass.addon.updateOffered",
+            // The mark of a launch with the redesign below iOS 26, and that one hung (SGUIMode.h).
+            @"spotifyglass.redesign.untested.",
             // Spotify's own values kept to be put back, and state that follows what this install saw.
             @"spotifyglass.navbar.stock", @"spotifyglass.redesign.navbar.stock", @"spotifyglass.tabNames",
             @"spotifyglass.automix.saved", @"spotifyglass.lossless.savedQuality",
             @"spotifyglass.liveActivity.startedAt", @"spotifyglass.audioOutputLast", @"spotifyglass.settingsSearch.visited",
+            // What the lyrics saved for Pixie's downloads on this phone were made under, and the songs still to ask for.
+            @"spotifyglass.pixieOfflineLyricsSources", @"spotifyglass.pixieOfflineLyricsRefresh",
             // The icons learned from Spotify's own menus, as archived images, which no export can hold.
             @"spotifyglass.redesign.player.menuRows.glyphs",
             // Sing's models on this iPhone: where the Neural Engine copy last loaded from, and a paused download.
