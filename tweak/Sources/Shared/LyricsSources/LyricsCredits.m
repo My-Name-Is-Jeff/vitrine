@@ -30,6 +30,16 @@ static BOOL isRole(NSString *text) {
     return matches(role, text);
 }
 
+// "和声：…", "演唱：…", "Vocals: …" can also say who sings the words after the colon.
+static BOOL isVoice(NSString *text) {
+    static NSRegularExpression *voice;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        voice = pattern(@"^\\s*(?:(?:和[声聲音]|伴唱|演唱|노래)\\s*)*(?:[(（]?(?:(?:backing|background|harmony|additional)\\s+)?vocals?[)）]?)?\\s*[:：]");
+    });
+    return matches(voice, text);
+}
+
 static BOOL isNotice(NSString *text) {
     static NSRegularExpression *notice;
     static dispatch_once_t once;
@@ -68,46 +78,45 @@ NSRange SGLyricsSungRange(NSArray<NSString *> *texts, NSString *title, NSString 
     BOOL half = NO;
     for (NSUInteger i = 0; i < texts.count; i++) {
         if (isBlank(texts[i])) continue;
-        BOOL credit = isRole(texts[i]) || isNotice(texts[i]);
-        int name = credit || from || half ? 0 : nameIn(texts[i], title, artist);
+        BOOL role = isRole(texts[i]), credit = (role && (from || !isVoice(texts[i]))) || isNotice(texts[i]);
+        int name = role || credit || from || half ? 0 : nameIn(texts[i], title, artist);
         if (credit || name == 2) from = i + 1;
+        else if (role) continue;   // counts once a credit that cannot be sung follows
         else if (name == 1) half = YES;
         else break;
     }
-    while (to > from && (isBlank(texts[to - 1]) || isRole(texts[to - 1]))) to--;
-    // The blank rows of a song that ends without credits stay: the last says when its last line is over.
-    BOOL credited = NO;
-    for (NSUInteger i = to; i < texts.count; i++) credited |= !isBlank(texts[i]);
-    if (!credited && to > from) to = texts.count;
+    for (NSUInteger i = to; i > from; i--) {
+        if (isBlank(texts[i - 1])) continue;
+        if (!isRole(texts[i - 1])) break;
+        if (to < texts.count || !isVoice(texts[i - 1])) to = i - 1;
+    }
     return NSMakeRange(from, to - from);
 }
 
-static NSArray<SGKaraokeLine *> *sung(NSArray<SGKaraokeLine *> *lines, NSString *title, NSString *artist) {
-    NSMutableArray<NSString *> *texts = [NSMutableArray array];
-    for (SGKaraokeLine *line in lines) [texts addObject:SGKaraokeLineText(line) ?: @""];
-    NSRange range = SGLyricsSungRange(texts, title, artist);
-    return range.length == lines.count ? lines : [lines subarrayWithRange:range];
-}
-
-SGLyricsResult *SGLyricsWithoutCredits(SGLyricsResult *result, NSString *title, NSString *artist) {
-    NSArray<SGKaraokeLine *> *lines = sung(result.karaokeLines, title, artist);
-    if (lines.count == result.karaokeLines.count) return result;
-    if (!lines.count) return nil;
-    BOOL full = result.fullLines && result.fullLines == result.karaokeLines;
-    result.givenLines = result.givenLines ? sung(result.givenLines, title, artist) : nil;
-    result.fullLines = full ? lines : result.fullLines ? sung(result.fullLines, title, artist) : nil;
-    result.karaokeLines = lines;
-    if (!result.starts) return result;
+SGLyricsResult *SGLyricsWithoutCredits(SGLyricsResult *result, NSString *title, NSString *artist, NSRange *kept) {
+    NSArray<SGKaraokeLine *> *given = result.givenLines ?: result.karaokeLines;
+    NSMutableArray<NSString *> *said = [NSMutableArray array];
+    for (SGKaraokeLine *line in given) [said addObject:SGKaraokeLineText(line) ?: @""];
+    NSRange range = SGLyricsSungRange(said, title, artist);
+    if (kept) *kept = range;
+    if (range.length == given.count) return result;
+    if (!range.length) return nil;
+    // Filled words are in as many lines as the source gave.
+    BOOL filled = result.karaokeLines == result.fullLines;
+    if (result.fullLines) result.fullLines = [result.fullLines subarrayWithRange:range];
+    if (result.givenLines) result.givenLines = [result.givenLines subarrayWithRange:range];
+    result.karaokeLines = filled ? result.fullLines : [result.karaokeLines subarrayWithRange:range];
+    // Another source's text for Spotify's page stays as it is.
+    if (!result.starts || (result.pageProvider && ![result.pageProvider isEqualToString:result.provider])) return result;
     NSArray<NSNumber *> *starts;
     NSArray<NSString *> *texts;
-    SGLyricsPageLines(lines, &starts, &texts);
+    SGLyricsPageLines(result.karaokeLines, &starts, &texts);
     result.starts = starts;
     result.texts = texts;
     if (result.givenTexts) {
-        NSArray<NSNumber *> *at;
-        SGLyricsPageLines(result.givenLines ?: lines, &at, &texts);
+        SGLyricsPageLines(result.givenLines ?: result.karaokeLines, &starts, &texts);
         result.givenTexts = texts;
-        SGLyricsPageLines(result.fullLines ?: lines, &at, &texts);
+        SGLyricsPageLines(result.fullLines ?: result.karaokeLines, &starts, &texts);
         result.fullTexts = texts;
     }
     return result;

@@ -248,7 +248,7 @@ Shared:
                   which carries a second voice and the backing vocals, and in its head Apple's translation and its
                   pronunciation of a line, each keyed to the line by its itunes:key or lrc:key, the pronunciation
                   timed word by word (the translation taken in the Lyrics page's language, or with Any in one of the iPhone's, else none;
-                  AMLL's are mostly Chinese. One that names no language is judged by its text, SGKaraokeDropForeignTranslations,
+                  AMLL's are mostly Chinese. One that names no language is judged by its text, from 200 characters on or by its Chinese script, SGKaraokeDropForeignTranslations,
                   as are those of files saved before and Spicy Lyrics'); from a file made with AMLL's
                   TTML tool, the x-translation and x-roman spans inside a line as its translation and pronunciation,
                   never its sung text, and the <amll:meta> that name the song (SGTTMLLinesWithMeta); Musixmatch.m, matched by
@@ -281,7 +281,8 @@ Shared:
                   most likely are), or a third answer where Spotify has none. Each answer's words are read once, off the main
                   queue (SGLyricsPrepareWords). KuGou's, QQ Music's and NetEase's
                   answers lose the lines nobody sings (LyricsCredits.m): "Title - Artist", roles ("作词：…", "Produced by: …") and a rights
-                  notice at the start, roles at the end, as an unbroken run only. Files saved before lose them as they are read.
+                  notice at the start, roles at the end, as an unbroken run only. "和声：…" can name who sings the line, so it counts only
+                  beside another credit. Files saved before are cut the first time they are read (SGLyricsCacheCutLines).
                   A pick and the user's own files are never turned down, and a translation, a
                   short song or anything else that cannot be told is kept. QQMusic.m takes its candidates from QQ's search suggestions, asked
                   with title and artist and then with the title alone, because QQ's full search refuses most

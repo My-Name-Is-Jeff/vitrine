@@ -93,7 +93,7 @@ static void fitting(NSString *keyword, SGLyricsQuery *query, void (^done)(NSArra
 
 SGLyricsAsk SGKuGouAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *result)) {
     NSString *lead = SGLyricsLeadArtist(query.artist);
-    if (!SGLyricsMatchKey(query.title).length || !SGLyricsMatchKey(lead).length) {
+    if (!query.title.length || !SGLyricsMatchKey(lead).length) {
         done(nil);
         return;
     }
@@ -112,7 +112,7 @@ SGLyricsAsk SGKuGouAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *re
             SGLyricsPageLines(lines, &starts, &texts);
             result.starts = starts;
             result.texts = texts;
-            done(SGLyricsWithoutCredits(result, query.title, query.artist));
+            done(SGLyricsWithoutCredits(result, query.title, query.artist, NULL));
         });
     };
     // KuGou's search finds a Chinese song only by its simplified title; Spotify often has the traditional one. The

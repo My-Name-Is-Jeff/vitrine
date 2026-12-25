@@ -128,7 +128,7 @@ SGLyricsAsk SGNetEaseAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *
         SGLyricsResult *result = [SGLyricsResult new];
         result.wordTimed = result.synced = YES;
         result.karaokeLines = lines;
-        done(SGLyricsWithoutCredits(result, query.title, query.artist));
+        done(SGLyricsWithoutCredits(result, query.title, query.artist, NULL));
     };
     NSString *lead = [query.artist componentsSeparatedByString:@" feat"].firstObject.lowercaseString;
     NSString *title = query.title;

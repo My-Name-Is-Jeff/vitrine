@@ -303,6 +303,8 @@ SGLyricsFit SGLyricsTitleFit(NSString *found, NSString *title) {
     if (![found isKindOfClass:NSString.class] || !found.length || !title.length) return SGLyricsFitNone;
     SGTitle *a = titleOf(found), *b = titleOf(title);
     if (![a.part isEqualToString:b.part]) return SGLyricsFitNone;
+    // Of symbols alone ("$$$"), which leave no key.
+    if ([found caseInsensitiveCompare:title] == NSOrderedSame) return SGLyricsFitSame;
     if (sameKey(titleKey(a.whole), titleKey(b.whole))) return SGLyricsFitSame;
     // A name beside the title counts against the other's own name, never against another beside it: two songs "(From ...)" one film.
     NSMutableArray<NSArray<NSString *> *> *pairs = [NSMutableArray arrayWithObject:@[a.name, b.name]];
@@ -325,17 +327,39 @@ static NSString *inOrder(NSString *name) {
     return [[words sortedArrayUsingSelector:@selector(compare:)] componentsJoinedByString:@" "];
 }
 
+// The names' words, without "the".
+static NSArray<NSString *> *wordsOf(NSString *name) {
+    return [[SGLyricsFoldedText(name) componentsSeparatedByString:@" "] filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"length > 0 AND SELF != 'the'"]];
+}
+
+// "Bob Marley & The Wailers" and "Bob Marley", "Ms. Lauryn Hill" and "Lauryn Hill": one of several joined names, or two words or
+// more of a longer name. One word of a name is anybody's: "b key" is not b.
+static BOOL nameWithin(NSString *a, NSString *b) {
+    for (NSString *x in namesJoinedIn(a)) for (NSString *y in namesJoinedIn(b)) if (inOrder(x).length && [inOrder(x) isEqualToString:inOrder(y)]) return YES;
+    NSArray<NSString *> *one = wordsOf(a), *other = wordsOf(b);
+    if (one.count > other.count) {
+        NSArray<NSString *> *longer = one;
+        one = other;
+        other = longer;
+    }
+    for (NSUInteger i = 0; one.count > 1 && i + one.count <= other.count; i++) if ([[other subarrayWithRange:NSMakeRange(i, one.count)] isEqualToArray:one]) return YES;
+    return NO;
+}
+
 // "晴天 (Jay Chou Cover)", "原唱：周杰伦": somebody else sings it, whoever is named.
 static BOOL isCover(NSArray<NSString *> *names) {
     static NSRegularExpression *cover;
     static dispatch_once_t once;
-    dispatch_once(&once, ^{ cover = pattern(@"\\bcover\\b|originally performed|\\bkaraoke\\b|カラオケ|翻自|翻唱|原唱"); });
+    dispatch_once(&once, ^{ cover = pattern(@"\\bcover\\b|originally performed|\\bkaraoke\\b|\\btribute\\b|カラオケ|翻自|翻唱|原唱"); });
     NSString *all = [names componentsJoinedByString:@"\n"];
     return [cover firstMatchInString:all options:0 range:NSMakeRange(0, all.length)] != nil;
 }
 
 SGLyricsFit SGLyricsRecordFit(NSArray<NSString *> *titles, NSArray<NSString *> *artists, NSString *title, NSString *artist) {
-    if (title.length && artist.length && isCover([titles arrayByAddingObjectsFromArray:artists]) && !isCover(@[title, artist])) return SGLyricsFitNone;
+    // The artist's own record of somebody's song is no cover of it by somebody else.
+    BOOL own = NO;
+    for (NSString *name in artists) own |= artist.length && [name isKindOfClass:NSString.class] && [@[artist, SGLyricsLeadArtist(artist)] containsObject:name];
+    if (!own && title.length && artist.length && isCover([titles arrayByAddingObjectsFromArray:artists]) && !isCover(@[title, artist])) return SGLyricsFitNone;
     SGLyricsFit best = titles.count && title.length ? SGLyricsFitNone : SGLyricsFitUnread;
     for (NSString *each in title.length ? titles : @[]) best = MAX(best, SGLyricsTitleFit(each, title));
     if (!best || !artists.count || !artist.length) return best;
@@ -347,7 +371,8 @@ SGLyricsFit SGLyricsRecordFit(NSArray<NSString *> *titles, NSArray<NSString *> *
         // "G.E.M.邓紫棋" is G.E.M.; "b key" is not b.
         else if (!(isAscii(SGLyricsFoldedText(name)) && isAscii(SGLyricsFoldedText(lead))) && SGLyricsSameArtist(name, lead)) return best;
         else if (SGLyricsMatchKey(name).length && [SGLyricsMatchKey(SGLyricsFoldedText(name)) isEqualToString:SGLyricsMatchKey(SGLyricsFoldedText(lead))]) return best;
-        for (NSString *joined in namesJoinedIn(name)) if ([inOrder(joined) isEqualToString:inOrder(lead)] && inOrder(lead).length) return best;
+        // Spotify joins a track's artists with ", ": the first is who the record has to be by.
+        if (nameWithin(name, [lead componentsSeparatedByString:@", "].firstObject)) return best;
         if (readAlike(name, lead)) return best;
     }
     if (byLead(artists, leadNames(artist))) return best;

@@ -48,6 +48,7 @@ void SGLyricsCacheDropPick(NSString *track) {}
 void SGLyricsCacheDropNone(NSString *track) {}
 void SGLyricsCacheSaveNone(NSString *track, NSString *order, SGLyricsResult *asked, BOOL leftToSpotify) {}
 static NSString *sg_saved;   // the page's text of the words saved last
+void SGLyricsCacheCutLines(NSString *track, NSArray<SGKaraokeLine *> *lines, NSRange range, SGLyricsResult *result) {}
 void SGLyricsCacheSaveWords(NSString *track, SGLyricsResult *result) { sg_saved = [result.texts componentsJoinedByString:@"/"]; }
 
 // The mod's own lyrics view: the lines it was given, as one text.

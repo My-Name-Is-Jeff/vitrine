@@ -415,6 +415,30 @@ void SGLyricsCacheSaveWords(NSString *trackID, SGLyricsResult *result) {
     }));
 }
 
+void SGLyricsCacheCutLines(NSString *trackID, NSArray<SGKaraokeLine *> *lines, NSRange range, SGLyricsResult *result) {
+    if (!fileFor(trackID)) return;
+    NSURL *file = fileFor(trackID), *picked = fileIn(pickedFolder(), trackID);
+    NSArray<NSString *> *given = textsOf(lines), *texts = result.givenTexts ?: result.texts, *fullTexts = result.fullTexts;
+    NSArray<NSNumber *> *starts = result.starts;
+    dispatch_async(queue(), dispatch_block_create_with_qos_class(0, QOS_CLASS_UTILITY, 0, ^{
+        for (NSURL *each in @[file, picked]) {
+            NSDictionary *saved = plistIn(each);
+            if (![saved isKindOfClass:NSDictionary.class] || ![textsOf(SGKaraokeLinesFromPlist(saved[@"lines"])) isEqualToArray:given]) continue;
+            // The file's own lines, which can have a translation the ones read were shown without.
+            NSMutableDictionary *plist = [saved mutableCopy];
+            for (NSString *key in @[@"lines", @"fullLines"]) {
+                if ([arrayOf(saved[key], NSDictionary.class) count] == given.count) plist[key] = [saved[key] subarrayWithRange:range];
+            }
+            if (starts.count && starts.count == texts.count) {
+                plist[@"starts"] = starts;
+                plist[@"texts"] = texts;
+            }
+            if (saved[@"fullTexts"]) plist[@"fullTexts"] = fullTexts;
+            rewritePlist(plist, each);
+        }
+    }));
+}
+
 void SGLyricsCacheDelete(NSString *trackID) {
     NSURL *url = trackID ? fileFor(trackID) : folder();
     if (!url) return;

@@ -85,7 +85,7 @@ static void tryLyrics(NSArray<NSNumber *> *songs, NSUInteger index, SGLyricsQuer
             ? [[NSData alloc] initWithBase64EncodedString:lyric options:NSDataBase64DecodingIgnoreUnknownCharacters] : nil;
         NSString *lrc = decoded ? [[NSString alloc] initWithData:decoded encoding:NSUTF8StringEncoding] : nil;
         SGLyricsResult *result = SGLyricsLRCResult(lrc);
-        if (result) result = SGLyricsWithoutCredits(result, query.title, query.artist);
+        if (result) result = SGLyricsWithoutCredits(result, query.title, query.artist, NULL);
         SGLog(@"qqmusic: song %@ of %lds %@, %lu timed lines", song, (long)length, fits ? @"fits" : @"is passed over", (unsigned long)result.karaokeLines.count);
         if (result) done(result);
         else tryLyrics(songs, index + 1, query, done);
@@ -94,7 +94,7 @@ static void tryLyrics(NSArray<NSNumber *> *songs, NSUInteger index, SGLyricsQuer
 
 SGLyricsAsk SGQQMusicAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *result)) {
     NSString *lead = SGLyricsLeadArtist(query.artist);
-    if (!SGLyricsMatchKey(query.title).length || !SGLyricsMatchKey(lead).length) {
+    if (!query.title.length || !SGLyricsMatchKey(lead).length) {
         done(nil);
         return;
     }
