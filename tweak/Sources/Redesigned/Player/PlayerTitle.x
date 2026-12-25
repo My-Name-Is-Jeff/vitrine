@@ -13,6 +13,7 @@
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Shared/Player/PlayerEvents.h"
 #import "Redesigned/Theme/AppLook.h"
 #import "Player.h"
 
@@ -98,6 +99,12 @@ static void scrollAsOurs(UIView *marquee, UILabel *label) {
         [marquee addSubview:ours];
         ours.held = SGPlayerState().isPaused;
         [sg_scrolling addObject:ours];
+        for (UIView *beside in marquee.superview.subviews) {
+            SGMarqueeLabel *other = beside == marquee ? nil : objc_getAssociatedObject(beside, &kScrollKey);
+            if (!other) continue;
+            ours.partner = other;
+            other.partner = ours;
+        }
     }
     CGRect frame = marquee.bounds;
     NSNumber *room = objc_getAssociatedObject(marquee.superview, &kRoomKey);
@@ -317,6 +324,19 @@ void SGRPlayerTitleRoom(UIView *title, CGFloat width) {
     static SGRPlayerTitleWatcher *watcher;
     watcher = [SGRPlayerTitleWatcher new];
     SGAddPlayerStateObserver(watcher);
+    // A swipe down that is let go is announced as a close and then an open: the player was open all along. In a wide window
+    // only the end is announced.
+    static BOOL wasOpen;
+    void (^opens)(void) = ^{
+        if (!wasOpen && SGPlayerIsOpen()) for (SGMarqueeLabel *line in sg_scrolling) [line scrollAgain];
+    };
+    SGRObservePlayerTransition(watcher, ^(id owner) {
+        opens();
+        wasOpen |= SGPlayerIsOpen();
+    }, ^(id owner) {
+        opens();
+        wasOpen = SGPlayerIsOpen();
+    });
     // A new cover's color, which comes after the song's name.
     [NSNotificationCenter.defaultCenter addObserverForName:SGRFieldColorChangedNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
         if (note.object != SGRPlayerField()) return;

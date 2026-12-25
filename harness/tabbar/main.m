@@ -149,7 +149,7 @@ static __weak UIView *sgJamStrip;
     UIStackView *lines = [[UIStackView alloc] initWithArrangedSubviews:@[title, artist]];
     lines.axis = UILayoutConstraintAxisVertical;
     lines.frame = CGRectMake(56, 8, 200, 40);
-    [card addSubview:[NSProcessInfo.processInfo.arguments containsObject:@"marquee"] || [NSProcessInfo.processInfo.arguments containsObject:@"under"] ? longPage(CGRectMake(56, 8, 180, 40)) : lines];
+    [card addSubview:[NSProcessInfo.processInfo.arguments containsObject:@"marquee"] || [NSProcessInfo.processInfo.arguments containsObject:@"under"] || [NSProcessInfo.processInfo.arguments containsObject:@"turns"] ? longPage(CGRectMake(56, 8, 180, 40)) : lines];
     UIButton *play = [UIButton systemButtonWithImage:[UIImage systemImageNamed:@"play.fill"] target:nil action:nil];
     play.tintColor = UIColor.whiteColor;
     play.frame = CGRectMake(330, 12, 32, 32);
@@ -1108,6 +1108,37 @@ static void after(double seconds, dispatch_block_t block) {
             SGHarnessSetCovered(NO);
         });
         after(7, ^{ checkTurns(chrome, @"the player is gone, both leave together", ^BOOL(NSArray *turns, CFTimeInterval now) { return together(turns) && [turns[0] beginTime] > now; }); });
+    }
+    // `turns`: two turns, then rest. A layout pass starts no other; a new text and the app coming to the front do.
+    if ([mode isEqualToString:@"turns"]) {
+        SGHarnessSetPaused(NO);
+        BOOL (^leaves)(NSArray *, CFTimeInterval) = ^BOOL(NSArray *turns, CFTimeInterval now) { return together(turns) && [turns[0] beginTime] > now; };
+        BOOL (^rests)(NSArray *, CFTimeInterval) = ^BOOL(NSArray *turns, CFTimeInterval now) { return still(turns); };
+        NSArray<UIView *> *(^lines)(void) = ^{
+            NSMutableArray *found = [NSMutableArray array];
+            void (^__block look)(UIView *) = ^(UIView *root) {
+                if ([NSStringFromClass(root.class) isEqualToString:@"SGMarqueeLabel"]) [found addObject:root];
+                for (UIView *sub in root.subviews) look(sub);
+            };
+            look(chrome.npb);
+            return found;
+        };
+        after(1.5, ^{ checkTurns(chrome, @"the first turn", leaves); });
+        after(15, ^{ checkTurns(chrome, @"the second turn", leaves); });
+        after(32, ^{
+            checkTurns(chrome, @"both rest after it", rests);
+            for (UIView *line in lines()) [line setNeedsLayout];
+        });
+        after(33, ^{
+            checkTurns(chrome, @"a layout pass starts none", rests);
+            for (UIView *line in lines()) [line setValue:[@"Another " stringByAppendingString:[line valueForKey:@"text"]] forKey:@"text"];
+        });
+        after(34, ^{ checkTurns(chrome, @"a new song starts them", leaves); });
+        after(68, ^{
+            checkTurns(chrome, @"both rest again", rests);
+            [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationWillEnterForegroundNotification object:UIApplication.sharedApplication];
+        });
+        after(69, ^{ checkTurns(chrome, @"the app at the front starts them", leaves); });
     }
     // `show=<rgb>`: that color (0xRRGGBB as a number) and nothing else, for a picture; with `mini`, minimized.
     for (NSString *word in args) if ([word hasPrefix:@"show="]) setColor(chrome, [word substringFromIndex:5].integerValue);
