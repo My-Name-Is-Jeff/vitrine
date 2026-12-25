@@ -285,16 +285,16 @@ NSArray<SGLyricsProvider *> *SGLyricsAllProviders(void) {
             return provider;
         };
         all = @[
-            make(@"binilyrics", @"BiniLyrics", @"Apple Music word timing", @[@"binimum.org", @"lrc.red"], SGBiniLyricsAsk),
+            make(@"binilyrics", @"BiniLyrics", @"Apple Music timing, by word or line", @[@"binimum.org", @"lrc.red"], SGBiniLyricsAsk),
             make(@"amll", @"AMLL", @"Community word timing, few songs", @[@"amll.dev"], SGAMLLAsk),
             make(@"musixmatch", @"Musixmatch", @"Spotify's licensed catalog", @[@"musixmatch.com"], SGMusixmatchAsk),
             make(@"unison", @"Unison", @"Hand-timed, few tracks", @[@"unison.boidu.dev"], SGUnisonAsk),
             make(@"netease", @"NetEase", @"Word timing, censored", @[@"music.163.com"], SGNetEaseAsk),
-            make(@"lrclib", @"LRCLIB", @"Line timing, open fallback", @[@"lrclib.net"], SGLrcLibAsk),
-            make(SGSpicyLyricsKey, @"Spicy Lyrics", @"Community word syncs, your own key", @[@"spicylyrics.org"], SGSpicyLyricsAsk),
+            make(@"lrclib", @"LRCLIB", @"Mostly line timing, some word timing or untimed", @[@"lrclib.net"], SGLrcLibAsk),
+            make(SGSpicyLyricsKey, @"Spicy Lyrics", @"Word, line or no timing, your own key", @[@"spicylyrics.org"], SGSpicyLyricsAsk),
             make(@"qqmusic", @"QQ Music", @"Line timing, Chinese catalog", @[@"y.qq.com"], SGQQMusicAsk),
             make(@"kugou", @"KuGou", @"Word timing, Chinese catalog", @[@"kugou.com"], SGKuGouAsk),
-            make(@"petitlyrics", @"PetitLyrics", @"Line timing, Japanese catalog", @[@"petitlyrics.com"], SGPetitLyricsAsk),
+            make(@"petitlyrics", @"PetitLyrics", @"Line timing or untimed, Japanese catalog", @[@"petitlyrics.com"], SGPetitLyricsAsk),
             make(SGImportedLRCKey, @"Imported lyrics", @"Your own .lrc and .ttml files", @[], SGImportedLRCAsk),
             make(@"genius", @"Genius", @"Untimed, when no other has lyrics", @[@"genius.com"], SGGeniusAsk),
         ];
