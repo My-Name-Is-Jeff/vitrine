@@ -284,7 +284,7 @@ Shared:
                   one (the list in LyricsWordMatch.m) between the same words, on the source's timing: one for one, or up to three for
                   up to three that share the time (SGLyricsCleanLines). Nothing else of the source changes, and a word that Spotify's
                   text leaves out stays. The source is turned down only when that cannot be done: a strong word in a run of more than
-                  three words or over a line's end, under 0.4 of the runs of three words shared (the share by which two songs are
+                  three words, or in one over a line's end where the two have not as many words, under 0.4 of the runs of three words shared (the share by which two songs are
                   one), or lines more than 1 s from Spotify's. One strong or starred word in Spotify's text turns all of this off for the song, as
                   its mark is then taken as wrong. The source's own result keeps its words beside the swapped ones (`clean`), for a
                   pick. The order's file gets the swapped ones, so they are there offline; Fetch Lyrics Again asks the source anew.

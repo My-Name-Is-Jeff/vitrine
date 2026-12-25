@@ -721,6 +721,9 @@ void SGLyricsPrepareWords(NSString *trackID, SGLyricsResult *result, void (^then
     }
     NSArray<SGKaraokeLine *> *lines = result.givenLines ?: result.karaokeLines;
     BOOL compares = spotify && result.cleanedBy != spotify;
+    // What the player knows of the track can come later, and is looked at then.
+    SGLyricsQuery *query = compares && !spotify.strong ? SGLyricsQueryFor(trackID) : nil;
+    if (query && !(query.mark && query.seconds)) compares = NO;
     if (compares && (!cleanWordsOf(trackID) || (sets && !sets.strong && !backingOf(lines).count))) {
         result.cleanedBy = spotify;
         result.clean = nil;
@@ -1766,6 +1769,8 @@ static void layAndLook(NSString *trackID, NSArray<SGKaraokeLine *> *lines, void 
     if (kept && !kept.picked) [answers addObject:kept];
     SGLyricsWalk *walk = sg_waiting[trackID] ? sg_askedAs[trackID].walk : nil;
     for (SGLyricsWalkAsk *ask in walk.asks) if (ask.result) [answers addObject:ask.result];
+    // The saved ones past their time, which the walk can fall back on.
+    if (walk.expired && !walk.expired.picked) [answers addObject:walk.expired];
     if (walk.beside.result) [answers addObject:walk.beside.result];
     if (walk.joined.result) [answers addObject:walk.joined.result];
     dispatch_group_t laying = dispatch_group_create();

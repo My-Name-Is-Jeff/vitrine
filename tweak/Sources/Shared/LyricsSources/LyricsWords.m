@@ -30,6 +30,7 @@ static const NSTimeInterval kAskAgain = 30 * 24 * 3600, kAskAgainUnsure = 24 * 3
 @property (nonatomic, strong) NSMutableArray<NSString *> *order;   // the sources not looked at yet
 @property (nonatomic, copy) NSString *own;   // the key of the source of the lines, asked for its other copies
 @property (nonatomic) BOOL unsure;
+@property (nonatomic) BOOL clean;   // from Spotify's words alone (SGLyricsSpotifyCleanWords)
 @property (nonatomic, strong) NSMutableArray<void (^)(void)> *waiting;
 @end
 
@@ -169,6 +170,7 @@ void SGLyricsFillWords(NSString *trackID, SGLyricsResult *result, SGLyricsQuery 
         return;
     }
     [fill.order removeAllObjects];
+    fill.clean = YES;
     take(fill, spotify);
 }
 
@@ -176,8 +178,10 @@ BOOL SGLyricsTakeClean(NSString *trackID, SGLyricsResult *result) {
     SGLyricsResult *clean = result.clean;
     NSArray<SGKaraokeLine *> *given = result.givenLines ?: result.karaokeLines, *shown = result.karaokeLines;
     NSArray<NSString *> *texts = result.givenTexts ?: result.texts;
-    BOOL refill = !clean && (result.fullLines || result.fullTexts) && SGLyricsSpotifyCleanWords(trackID)
-        && (SGLyricsStrongWords(SGLyricsTextsOf(result.fullLines)) > SGLyricsStrongWords(SGLyricsTextsOf(given))
+    SGWordFill *fill = sg_fills[trackID];
+    BOOL filling = fill.result == result && !fill.clean;   // from the other sources, which can have the strong word
+    BOOL refill = !clean && (filling || result.fullLines || result.fullTexts) && SGLyricsSpotifyCleanWords(trackID)
+        && (filling || SGLyricsStrongWords(SGLyricsTextsOf(result.fullLines)) > SGLyricsStrongWords(SGLyricsTextsOf(given))
             || SGLyricsStrongWords(result.fullTexts) > SGLyricsStrongWords(texts));
     if (!clean && !refill) return NO;
     result.karaokeLines = clean ? clean.karaokeLines : given;
@@ -192,7 +196,6 @@ BOOL SGLyricsTakeClean(NSString *trackID, SGLyricsResult *result) {
     result.starsAskAgain = nil;
     SGLyricsCacheSaveClean(trackID, given, result);
     if (result.karaokeLines != shown) SGKaraokeTakeWords(trackID, shown, result.karaokeLines);
-    SGWordFill *fill = sg_fills[trackID];
     if (fill.result == result) end(fill);
     return YES;
 }

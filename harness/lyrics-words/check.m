@@ -621,8 +621,23 @@ static void checkExplicit(void) {
     CHECK([SGKaraokeLineText(swapped(wordTimed(with(song, 6, @"I know the baker has a s******t he only rings for you")), song)[6]) isEqualToString:song[6]]);
     CHECK(!swapped(wordTimed(with(song, 6, @"I know the baker has a b**l he only rings for you")), song) && !unfit);
 
-    // One run over the end of a line is not in one line.
-    CHECK(!swapped(wordTimed(with(explicit, 2, @"Bitch if the rain is coming in then let it find the bed")), song) && unfit);
+    // Over the end of a line as many words for as many go each into its own row, and one in a row without a strong word stays.
+    CHECK([textsOf(swapped(wordTimed(with(explicit, 2, @"Bitch if the rain is coming in then let it find the bed")), song)) isEqualToArray:with(song, 7, explicit[7])] && !unfit);
+    clean = swapped(wordTimed(with(explicit, 2, @"But if the rain is coming in then let it find the bed")), song);
+    CHECK(!unfit && [SGKaraokeLineText(clean[1]) isEqualToString:song[1]] && [SGKaraokeLineText(clean[2]) hasPrefix:@"But if"]);
+    CHECK(!swapped(wordTimed(with(explicit, 2, @"Bitch please if the rain is coming in then let it find the bed")), song) && unfit);
+    // A backing vocal that Spotify leaves out stays and is in no one's way, also one that sings the line's end again.
+    for (NSString *backing in @[@"oh yeah", @"along the kitchen shit"]) {
+        own = wordTimed(explicit);
+        own[1].backing = wordTimed(@[backing])[0];
+        clean = swapped(own, song);
+        CHECK(!unfit && [textsOf(clean) isEqualToArray:with(song, 7, explicit[7])] && [SGKaraokeLineText(clean[1].backing) isEqualToString:backing]);
+    }
+    // Spotify has it in the line: both have their words, and the line none of the backing vocal's.
+    own = wordTimed(explicit);
+    own[1].backing = wordTimed(@[@"yeah shit"])[0];
+    clean = swapped(own, with(song, 1, [song[1] stringByAppendingString:@" yeah floor"]));
+    CHECK(!unfit && [SGKaraokeLineText(clean[1]) isEqualToString:song[1]] && [SGKaraokeLineText(clean[1].backing) isEqualToString:@"yeah floor"]);
     // Not to be done: Spotify has too many words there, or most of the song is another text. The lines are not the clean version's.
     NSArray<NSString *> *longer = with(song, 6, @"I know the baker has a very old brass bell he only rings for you");
     CHECK(!swapped(wordTimed(explicit), longer) && unfit);
