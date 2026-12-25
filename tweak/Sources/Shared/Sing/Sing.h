@@ -116,7 +116,7 @@ NSString *SGSingStatusDetail(void);
 BOOL SGSingCanRetry(void);
 // Which of the OS, the voice model or the iPhone Sing was built for is missing; nil when none is.
 NSString *SGSingMissing(void);
-// Whether the player's ⋯ has Karaoke's switch: nothing is missing, and what plays is a song, not over AirPlay.
+// Whether the player's ⋯ has Karaoke's switch: nothing is missing, and what plays is a song, on this iPhone, not over AirPlay.
 BOOL SGSingMenuOffered(void);
 
 BOOL SGSingOn(void);

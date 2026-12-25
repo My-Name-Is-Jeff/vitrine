@@ -655,8 +655,8 @@ Shared:
                   and is drawn from its own measures, not the Kit's, so it sits there under either look. Tested on the
                   Mac against harness/pitch/ and in the simulator against harness/speed/ and harness/menu/. Right under
                   the block is a Karaoke switch, under either look, only while Karaoke can run on what plays (SGSingMenuOffered: its
-                  voice model is in, a song plays, not over AirPlay); in the redesign's ⋯ menu Karaoke is the row after
-                  Speed, Pitch & Reverb, On or Off under its name (PlayerMenu.m; harness/system-menu's `karaoke`). Under the
+                  voice model is in, a song plays on this iPhone, not over AirPlay); in the redesign's ⋯ menu Karaoke is the row after
+                  Speed, Pitch & Reverb, On or Off under its name, or the Karaoke page's words where it is on and the song plays as it is, such as Too slow (PlayerMenu.m; harness/system-menu's `karaoke`). Under the
                   redesign, with the player's background Fluid or Animated, a row under the block switches Animated
                   artwork at once, through functions the redesign's PlayerMotion.x defines. The redesign shows that
                   sheet as the system menu (Redesigned/ContextMenu), whose own items stand in for the block, so the

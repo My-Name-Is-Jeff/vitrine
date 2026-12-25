@@ -36,6 +36,9 @@ static NSMutableArray *sg_observers;
 id SGPlayerState(void) { return (id)sg_song; }
 void SGAddPlayerStateObserver(id observer) { [sg_observers ?: (sg_observers = [NSMutableArray array]) addObject:observer]; }
 
+static BOOL sg_connected;
+BOOL SGPlaysElsewhere(void) { return sg_connected; }
+
 static void play(BOOL plays) {
     sg_song.isPaused = !plays;
     for (id<SGPlayerStateObserver> each in sg_observers) [each playerStateDidChange:(id)sg_song];
@@ -271,6 +274,10 @@ int main(void) {
             ((Song *)sg_song.track).URI = uri;
             SAY(SGSingMenuOffered() == [uri hasPrefix:@"spotify:local:"], @"%@: %@", uri, SGSingMenuOffered() ? @"offered" : @"not offered");
         }
+        ((Song *)sg_song.track).URI = @"spotify:track:harness";
+        sg_connected = YES;
+        SAY(!SGSingMenuOffered(), @"another device plays: not offered");
+        sg_connected = NO;
         SAY(!sg_refused, @"asking changes nothing of what Karaoke does");
         sg_song.track = [Song new];
 

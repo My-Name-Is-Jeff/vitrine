@@ -73,6 +73,7 @@
 #import "Core/SGCore.h"
 #import "Shared/HeadGestures/HeadGestures.h"
 #import "Shared/Lyrics/Lyrics.h"
+#import "Shared/Player/EpisodeStep.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Sing.h"
@@ -910,7 +911,7 @@ NSString *SGSingMissing(void) {
 
 // Not sg_refused, which is read only while Karaoke or the stage is on, and not sg_elsewhere, which only the watch keeps true.
 BOOL SGSingMenuOffered(void) {
-    return !SGSingMissing() && !overAirPlay() && playsASong();
+    return !SGSingMissing() && !overAirPlay() && !SGPlaysElsewhere() && playsASong();
 }
 
 // What the engine is doing, for Karaoke, the stage or both.

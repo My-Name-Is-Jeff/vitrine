@@ -18,6 +18,7 @@
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "Shared/Player/PodcastChapters.h"
 #import "Shared/Player/SleepTimer.h"
+#import "Shared/Sing/Sing.h"
 
 // The album footer is exercised by harness/album-queue and the Spotify simulator test. These
 // player-menu fixtures do not provide an album page or the shared album footer.
@@ -64,7 +65,8 @@ static double sg_speed = 1;
 static float sg_pitch, sg_reverb;
 static BOOL sg_follows = YES;
 extern NSUInteger sg_customized;   // stubs.m
-extern BOOL sg_singOn;             // stubs.m
+extern BOOL sg_singOn;             // stubs.m, and Karaoke's state
+extern SGSingState sg_singState;
 double SGPlayerSpeed(void) { return sg_speed; }
 BOOL SGPlayerSpeedAllowed(void) { return YES; }
 void SGSetPlayerSpeed(double speed) { sg_speed = speed; NSLog(@"[harness] speed %.2f", speed); }
@@ -1010,7 +1012,14 @@ static NSArray<NSString *> *quickTitles(void) {
                         pick(@"Karaoke");
                         [self gone:@"picked Karaoke again" selected:nil from:CACurrentMediaTime() finish:^{
                             check(!sg_singOn, @"the second pick turned it off");
-                            finish();
+                            sg_singOn = YES;
+                            sg_singState = SGSingStateBehind;
+                            after(1, ^{
+                                [self tap:^(CFTimeInterval again) {
+                                    check(menuShows(@"Too slow"), @"on, but slower than the song: the page's words, not On");
+                                    finish();
+                                }];
+                            });
                         }];
                     });
                 }];

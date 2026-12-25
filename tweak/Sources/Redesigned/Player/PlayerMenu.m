@@ -627,7 +627,8 @@ static UIAction *karaokeItem(void) {
     BOOL on = SGSingOn();
     UIAction *item = [UIAction actionWithTitle:SGL(@"Karaoke") image:symbol(on ? @"mic.fill" : @"mic") identifier:nil
                                        handler:^(__unused UIAction *action) { SGSetSingOn(!on); }];
-    item.subtitle = on ? SGL(@"On") : SGL(@"Off");
+    // On, but the song plays as it is (too slow, too hot, stopped): the settings page's words say why.
+    item.subtitle = !on ? SGL(@"Off") : SGSingCurrentState() >= SGSingStateBehind ? SGSingStatusText() : SGL(@"On");
     return item;
 }
 
