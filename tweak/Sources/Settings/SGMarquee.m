@@ -171,6 +171,7 @@ static BOOL readsRightToLeft(NSString *text) {
     CGFloat travel = scrolls ? (_rightToLeft ? -turn : turn) : 0;
     if (travel == _scrolled && (!scrolls || _held || _turns >= kTurns || [_strip.layer animationForKey:kScroll])) return;
     _scrolled = travel;
+    if (_begins > CACurrentMediaTime()) _turns--;   // never seen
     [_strip.layer removeAnimationForKey:kScroll];
     [_fade removeAnimationForKey:kScroll];
     _begins = _ends = 0;

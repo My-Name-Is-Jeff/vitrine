@@ -833,7 +833,7 @@ static void barTextsScrollAgain(void);
     // The next song's page may have been laid out long before, beside the bar's window, and had its turns there.
     NSString *uri = SGURIString(state.track.URI);
     if (uri && ![uri isEqualToString:_uri]) barTextsScrollAgain();
-    _uri = uri;
+    _uri = uri ?: _uri;
     [sg_barNextButton updateAvailability:YES];
 }
 - (void)barPlayTapped {
@@ -1397,7 +1397,11 @@ static UIColor *artistsInk(void) {
         if (!CGRectEqualToRect(_title.frame, titleFrame)) _title.frame = titleFrame;
         if (!CGRectEqualToRect(_artists.frame, artistsFrame)) _artists.frame = artistsFrame;
         CGFloat artistsAlpha = two ? 1 : 0;
-        if (_artists.alpha != artistsAlpha) _artists.alpha = artistsAlpha;
+        if (_artists.alpha != artistsAlpha) {
+            _artists.alpha = artistsAlpha;
+            // It had its turns unseen in the tab bar's row.
+            if (two) [self scrollAgain];
+        }
         return;
     }
     static UIFont *compactTitleFont, *compactArtistsFont;

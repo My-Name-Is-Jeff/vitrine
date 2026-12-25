@@ -1126,20 +1126,21 @@ static void after(double seconds, dispatch_block_t block) {
         };
         after(1.5, ^{ checkTurns(chrome, @"the first turn", leaves); });
         after(15, ^{ checkTurns(chrome, @"the second turn", leaves); });
+        // One inside the other: two late timers can be let off together.
         after(32, ^{
             checkTurns(chrome, @"both rest after it", rests);
             for (UIView *line in lines()) [line setNeedsLayout];
+            after(1, ^{
+                checkTurns(chrome, @"a layout pass starts none", rests);
+                SGHarnessSetSong(@"spotify:track:second");
+                after(1, ^{ checkTurns(chrome, @"a new song starts them", leaves); });
+                after(33, ^{
+                    checkTurns(chrome, @"both rest again", rests);
+                    [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationWillEnterForegroundNotification object:UIApplication.sharedApplication];
+                    after(1, ^{ checkTurns(chrome, @"the app at the front starts them", leaves); });
+                });
+            });
         });
-        after(33, ^{
-            checkTurns(chrome, @"a layout pass starts none", rests);
-            SGHarnessSetSong(@"spotify:track:second");
-        });
-        after(34, ^{ checkTurns(chrome, @"a new song starts them", leaves); });
-        after(66, ^{
-            checkTurns(chrome, @"both rest again", rests);
-            [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationWillEnterForegroundNotification object:UIApplication.sharedApplication];
-        });
-        after(67, ^{ checkTurns(chrome, @"the app at the front starts them", leaves); });
     }
     // `show=<rgb>`: that color (0xRRGGBB as a number) and nothing else, for a picture; with `mini`, minimized.
     for (NSString *word in args) if ([word hasPrefix:@"show="]) setColor(chrome, [word substringFromIndex:5].integerValue);

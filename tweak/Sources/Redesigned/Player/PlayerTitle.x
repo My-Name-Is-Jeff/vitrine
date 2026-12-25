@@ -281,9 +281,18 @@ void SGRPlayerTitleRoom(UIView *title, CGFloat width) {
 // A line that scrolls keeps the screen drawing, so long ones stand still while the song does.
 @interface SGRPlayerTitleWatcher : NSObject <SGPlayerStateObserver>
 @end
-@implementation SGRPlayerTitleWatcher
+@implementation SGRPlayerTitleWatcher {
+    NSString *_uri;
+}
 - (void)playerStateDidChange:(SPTPlayerState *)state {
-    for (SGMarqueeLabel *line in sg_scrolling) line.held = state.isPaused;
+    // The next song's lines may read the same.
+    NSString *uri = SGURIString(state.track.URI) ?: _uri;
+    BOOL same = uri == _uri || [uri isEqualToString:_uri];
+    _uri = uri;
+    for (SGMarqueeLabel *line in sg_scrolling) {
+        line.held = state.isPaused;
+        if (!same) [line scrollAgain];
+    }
 }
 @end
 
