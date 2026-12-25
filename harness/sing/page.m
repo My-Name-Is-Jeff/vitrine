@@ -22,9 +22,13 @@ static int sg_wrong;
 @implementation Player
 @end
 @interface Song : NSObject
+@property (nonatomic, copy) NSString *URI;
 @end
 @implementation Song
-- (NSString *)URI { return @"spotify:track:harness"; }
+- (instancetype)init {
+    if ((self = [super init])) _URI = @"spotify:track:harness";
+    return self;
+}
 @end
 
 static Player *sg_song;
@@ -257,6 +261,18 @@ int main(void) {
         sg_stopped = @"stopped";
         SAY(SGSingCurrentState() == SGSingStateFailed && SGSingCanRetry(), @"stopped by itself: offered");
         SGSetSingOn(NO);
+
+        puts("Karaoke in the player's menu");
+        SAY(SGSingMenuOffered(), @"a song, nothing missing: offered");
+        sg_elsewhere = YES;
+        SAY(SGSingMenuOffered(), @"off, what was last seen of another device does not count");
+        sg_elsewhere = NO;
+        for (NSString *uri in @[@"spotify:episode:harness", @"spotify:ad:harness", @"spotify:local:a:b:c:1"]) {
+            ((Song *)sg_song.track).URI = uri;
+            SAY(SGSingMenuOffered() == [uri hasPrefix:@"spotify:local:"], @"%@: %@", uri, SGSingMenuOffered() ? @"offered" : @"not offered");
+        }
+        SAY(!sg_refused, @"asking changes nothing of what Karaoke does");
+        sg_song.track = [Song new];
 
         puts("VoiceOver with Stage off");
         SGSetStageOn(NO);

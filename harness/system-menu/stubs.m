@@ -27,6 +27,11 @@ void SGPixieReadTrackState(NSString *uri, NSTimeInterval timeout, void (^done)(S
 UIViewController *SGPlayerSpeedPitchPanelController(void) { return nil; }
 // Shared/LyricsPiP: the lyrics offer no Picture in Picture here.
 UIAction *SGLyricsPiPAction(void) { return nil; }
+// Shared/Sing: `karaoke` has Karaoke able to run, so the menu has its row; nowhere else.
+BOOL sg_singOn;
+BOOL SGSingMenuOffered(void) { return [NSProcessInfo.processInfo.arguments containsObject:@"karaoke"]; }
+BOOL SGSingOn(void) { return sg_singOn; }
+void SGSetSingOn(BOOL on) { sg_singOn = on; }
 // SponsorBlock: submitting and voting are off, so the menu has no row for them.
 BOOL SGSponsorBlockContributeAvailable(void) { return NO; }
 void SGSponsorBlockShowContribute(void) {}
