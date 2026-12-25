@@ -156,7 +156,7 @@ come late, out of order, or not at all.
 - `refuse`, with `HARNESS_DJ=1`, is the DJ's X in the title row (`PlayerHeader.x`). It checks its place between the title and the add
   button, that the title ends before it, its 44 pt of touch and a tap, closed and with the lyrics open, and that it goes and the title
   gets its room back on a song the listener asked for. Launch it with `-AppleTextDirection YES -NSForceRightToLeftWritingDirection YES`
-  for right to left. `HARNESS_PLAIN=1` is the Plain checkmark option and `HARNESS_ASKED=1` a song that was asked for, in every scenario.
+  for right to left. `HARNESS_PLAIN=1` is Save button's No circle, `HARNESS_STAR=1` its Star, and `HARNESS_ASKED=1` a song that was asked for, in every scenario.
   The log ends with `refuse checks: n of 12 right -- PASS` or `FAIL`.
 - `still` does nothing to the player, for a picture of it. `HARNESS_TOP` is where the header begins (59 on an iPhone 15 Pro, 62 if unset),
   `HARNESS_SONG`, `HARNESS_BY` and `HARNESS_NAME` the title, the artist and what plays (Spotify writes "Queue" or nothing over the DJ's songs), `HARNESS_REASON` why the DJ picked the set,

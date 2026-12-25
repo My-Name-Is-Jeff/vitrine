@@ -2625,7 +2625,11 @@ effect, which opens the system picker in a sheet that stores only from its check
 kept aside while a preset is in place, so Custom brings it back. The redesign has one row in place of those two
 (`Redesigned/Kit/SGRAccentSwatches.m`): circles for Spotify, Apple Music, Apple Music (Classic), Vitrine
 (#37F200, the default), Orange, Purple and a rainbow circle that opens the picker, on the custom color kept aside when there is one.
-The chosen circle wears a white ring, and its name, or a custom color's hex, reads across from the title. On a phone the redesign's page also has a Landscape app row, under Cover. From iOS 26 the redesign's page then has a Liquid Glass section (`SGRGlassSection`):
+The chosen circle wears a white ring, and its name, or a custom color's hex, reads across from the title. Under it Save button
+(`spotifyglass.redesign.plainCheck`, read at launch) picks what adds a song, an album or a playlist: Circle (Spotify's), No circle (a plus, then a
+checkmark) or Star (outlined, then filled), the saved one in the accent. The key was the Plain checkmark switch: a stored on is No circle.
+`Redesigned/Kit/SGRPlainCheck.x` draws it in rows, cards, the player and the mini player, `SGRActionRow.m` on the album and playlist pages and
+`PlayerLandscape.x` in the landscape player. Follow on an artist and Create keep their plus, and the player styles their heart. On a phone the redesign's page also has a Landscape app row, under Cover. From iOS 26 the redesign's page then has a Liquid Glass section (`SGRGlassSection`):
 Glass, Regular or Clear (`spotifyglass.redesign.glassStyle`, 0 Regular, 1 Clear), Tint glass (`spotifyglass.redesign.glassTint`, a 20% tint of the
 accent color) and Glass reacts to touch (`spotifyglass.redesign.glassTouch`, sets `UIGlassEffect.interactive`, which reacts only where the glass view itself takes touches: the SponsorBlock toast, the capsule that confirms an album added to the queue (`SGAlbumQueueNotice`) and the three tiles at the top of Spotify's settings (`SettingsTiles.x`); every other pane has `userInteractionEnabled` off); all default off or Regular.
 `Redesigned/Kit/SGRGlassLook.x` reads them once at launch, so a change shows after a restart, and passes them to
