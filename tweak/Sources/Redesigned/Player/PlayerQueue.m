@@ -215,6 +215,7 @@ static const NSInteger kPlayed = -1;
     _list.showsVerticalScrollIndicator = NO;
     _list.alwaysBounceVertical = YES;
     _list.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+    _list.prefetchingEnabled = NO;   // a row made ahead is not among the visible ones that a late cover or name is put in
     _list.delegate = self;
     SGRHideTopEdge(_list);
     [_list addGestureRecognizer:[SGRQueueHold new]];
@@ -429,6 +430,7 @@ static const NSInteger kPlayed = -1;
         [snapshot appendSectionsWithIdentifiers:@[@(part)]];
         [snapshot appendItemsWithIdentifiers:keys];
     }
+    NSDictionary<NSString *, SPTPlayerTrack *> *old = _tracks;
     _tracks = tracks;
     _empty.hidden = comes;
     NSDiffableDataSourceSnapshot<NSNumber *, NSString *> *before = _source.snapshot;
@@ -439,16 +441,34 @@ static const NSInteger kPlayed = -1;
     _placing = YES;
     // A row under the finger would be dropped into a list that is no longer there.
     [_list cancelInteractiveMovement];
-    // Another song plays: what comes stays where it is on screen, so only an edit is animated.
+    // Another song plays: the rows on screen stay where they are, so only an edit is animated.
     BOOL edit = before.numberOfItems && [before indexOfSectionIdentifier:@(kPlayed)] == [snapshot indexOfSectionIdentifier:@(kPlayed)]
              && (!played.count || [[before itemIdentifiersInSectionWithIdentifier:@(kPlayed)] isEqualToArray:played]);
+    CGFloat from = _next, y = 0;
+    NSString *kept = _scrolled && !edit ? [self rowKeptIn:snapshot of:old at:&y] : nil;
     [_source applySnapshot:snapshot animatingDifferences:edit && self.window && !SGRReduceMotion()];
-    CGFloat from = _next;
     [self settle];
     _placing = YES;
-    if (_scrolled && !edit && before.numberOfItems) _list.contentOffset = CGPointMake(0, MAX(0, _list.contentOffset.y + _next - from));
+    if (kept) _list.contentOffset = CGPointMake(0, MAX(0, CGRectGetMinY([_list layoutAttributesForItemAtIndexPath:[_source indexPathForItemIdentifier:kept]].frame) - y));
+    else if (_scrolled && !edit && before.numberOfItems) _list.contentOffset = CGPointMake(0, MAX(0, _list.contentOffset.y + _next - from));
     _placing = NO;
     [self nameContext];
+}
+
+// The first row on screen that `snapshot` has too, and how far under the list's top it is. A played song is known by its UID:
+// where Spotify drops the oldest one, the others are counted anew.
+- (NSString *)rowKeptIn:(NSDiffableDataSourceSnapshot<NSNumber *, NSString *> *)snapshot of:(NSDictionary<NSString *, SPTPlayerTrack *> *)old at:(CGFloat *)y {
+    for (NSIndexPath *path in [_list.indexPathsForVisibleItems sortedArrayUsingSelector:@selector(compare:)]) {
+        NSString *row = [_source itemIdentifierForIndexPath:path], *kept = nil;
+        if (![row hasPrefix:@"<"]) kept = [snapshot indexOfItemIdentifier:row ?: @""] == NSNotFound ? nil : row;
+        else if (old[row].UID.length && [snapshot indexOfSectionIdentifier:@(kPlayed)] != NSNotFound)
+            for (NSString *played in [snapshot itemIdentifiersInSectionWithIdentifier:@(kPlayed)])
+                if ([_tracks[played].UID isEqualToString:old[row].UID]) kept = played;
+        if (!kept) continue;
+        *y = CGRectGetMinY([_list layoutAttributesForItemAtIndexPath:path].frame) - _list.contentOffset.y;
+        return kept;
+    }
+    return nil;
 }
 
 // What comes is at the top until the listener scrolls, with what played above it, out of sight.

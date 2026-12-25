@@ -125,6 +125,7 @@ static UICollectionViewCell *rowNamed(UIWindow *window, NSString *title) {
         if ([((UIListContentConfiguration *)cell.contentConfiguration).text isEqualToString:title]) return cell;
     return nil;
 }
+static CGFloat onScreen(UIView *row) { return row ? [row convertRect:row.bounds toView:nil].origin.y : NAN; }
 static BOOL act(UICollectionViewCell *cell, NSString *name) {
     for (UIAccessibilityCustomAction *action in cell.accessibilityCustomActions) if ([action.name isEqualToString:name]) return action.actionHandler(action);
     return NO;
@@ -148,7 +149,7 @@ void SGRHarnessRunQueue(UIWindow *window) {
     queue.nextTracks = next;
     sg_player.held = queue;
     __block double at = 2;
-    __block CGFloat scrolledTo = 0;
+    __block CGFloat scrolledTo = 0, rowAt = 0;
     void (^then)(double, dispatch_block_t) = ^(double wait, dispatch_block_t block) {
         at += wait;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(at * NSEC_PER_SEC)), dispatch_get_main_queue(), block);
@@ -232,6 +233,18 @@ void SGRHarnessRunQueue(UIWindow *window) {
         [list layoutIfNeeded];
         check(SGFirstView(list, ^BOOL(UIView *view) { return [view isKindOfClass:UILabel.class] && [((UILabel *)view).text containsString:@"Other Shores"]; }) != nil,
               @"the header names the playlist that came on");
+        list.contentOffset = CGPointMake(0, scrolledTo);
+        [list layoutIfNeeded];
+        rowAt = onScreen(rowNamed(window, @"Foxglove"));
+        [sg_player playOn];
+    });
+    then(1, ^{
+        check(fabs(onScreen(rowNamed(window, @"Foxglove")) - rowAt) < 1, @"a song ends and the rows further down stay under the eye");
+        sg_player.held.prevTracks = [sg_player.held.prevTracks subarrayWithRange:NSMakeRange(1, sg_player.held.prevTracks.count - 1)];
+        [sg_player playOn];
+    });
+    then(1, ^{
+        check(fabs(onScreen(rowNamed(window, @"Foxglove")) - rowAt) < 1, @"also where Spotify forgets the oldest one");
         // Two edits, and the player goes at once.
         act(rowNamed(window, @"Foxglove"), @"Remove");
         act(rowNamed(window, @"Station Clock"), @"Remove");
