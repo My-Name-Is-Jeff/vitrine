@@ -165,6 +165,10 @@ static BOOL SGRPlayerSupportsSetQueue(id<SPTPlayer> player) {
            [player respondsToSelector:@selector(setQueue:)];
 }
 
+// Spotify's Queue_ViewImpl mutates and clears queued tracks through SPTEsperantoPlayer
+// -setQueue:options:loggingParams: using SPTCommandOptions with overrideRestrictions = YES.
+// Matching that path ensures core/Connect accept queue mutations without restarting playback
+// or hitting Free-tier playContext: restrictions.
 static id SGRApplyPlayerQueueNextTracksTask(id<SPTPlayer> player,
                                             id<SGRSpotifyQueueObject> queue,
                                             NSArray<SPTPlayerTrack *> *nextTracks,
@@ -1059,6 +1063,10 @@ static atomic_bool sBlockSkipToNext;
     return atomic_load(&sBlockSkipToNext);
 }
 
+// Spotify's ContextPlayer has no native "clear Continue Playing" RPC: SetQueue may retain
+// context tracks after last_uid (QueueImpl::setQueueWithinSlice) or on Free/Connect sessions.
+// Block manual Skip Next locally whenever Continue Playing was cleared, the user queue is empty,
+// and Autoplay is disabled, rather than tearing down the context via playContext:options:.
 - (void)updateSkipBlockState {
     SPTPlayerState *st = SGPlayerState() ?: _uncappedState;
     BOOL blocked = (!_djModeActive &&
@@ -1417,6 +1425,7 @@ static void SGRRemoveItemWithKeyFromArray(NSMutableArray<SGRQueueItem *> *array,
 
 - (void)deleteUserQueuedItemWithKey:(NSString *)key {
     if (!key.length) return;
+    NSArray<NSString *> *expected = [self snapshotCoreExpectedKeys];
     [_deletedKeys addObject:key];
     for (SGRQueueItem *it in _userQueuedItems) {
         if ([it.key isEqualToString:key]) {
@@ -1427,7 +1436,7 @@ static void SGRRemoveItemWithKeyFromArray(NSMutableArray<SGRQueueItem *> *array,
     [_customUserQueueOrderKeys removeObject:key];
     SGRRemoveItemWithKeyFromArray(_userQueuedItems, key);
     SGRRemoveItemWithKeyFromArray(_optimisticUserQueuedItems, key);
-    [self syncMutationsToSpotifyQueue];
+    [self syncMutationsToSpotifyQueueWithExpectedKeys:expected];
     [self notifyObservers];
 }
 
@@ -1519,17 +1528,19 @@ static void SGRApplyCustomKeyOrder(NSMutableArray<SGRQueueItem *> *items, NSArra
         [self notifyObservers];
         return;
     }
+    NSArray<NSString *> *expected = [self snapshotCoreExpectedKeys];
     [_deletedKeys addObject:key];
     if (matched) SGRMarkItemDeleted(matched, _deletedKeys);
     [_customOrderedKeys removeObject:key];
     SGRRemoveItemWithKeyFromArray(_continuePlayingItems, key);
     SGRRemoveItemWithKeyFromArray(_unshuffledContinueItems, key);
-    [self syncMutationsToSpotifyQueue];
+    [self syncMutationsToSpotifyQueueWithExpectedKeys:expected];
     [self notifyObservers];
 }
 
 - (void)deleteItemsWithKeys:(NSSet<NSString *> *)keys {
     if (!keys.count) return;
+    NSArray<NSString *> *expected = [self snapshotCoreExpectedKeys];
     BOOL needsCoreSync = NO;
     for (NSString *key in keys) {
         if (!key.length) continue;
@@ -1567,7 +1578,7 @@ static void SGRApplyCustomKeyOrder(NSMutableArray<SGRQueueItem *> *items, NSArra
         SGRRemoveItemWithKeyFromArray(_unshuffledContinueItems, key);
     }
     if (needsCoreSync) {
-        [self syncMutationsToSpotifyQueue];
+        [self syncMutationsToSpotifyQueueWithExpectedKeys:expected];
     }
     [self notifyObservers];
 }
@@ -1615,6 +1626,7 @@ static BOOL SGRItemsHaveMovableSelectionUp(NSArray<SGRQueueItem *> *items,
 
 - (void)moveItemsUpWithKeys:(NSSet<NSString *> *)keys {
     if (!keys.count) return;
+    NSArray<NSString *> *expected = [self snapshotCoreExpectedKeys];
     BOOL uqMutated = NO;
     BOOL mutated = NO;
     if (SGRItemsHaveMovableSelectionUp(_userQueuedItems, keys, 0, nil)) {
@@ -1650,7 +1662,7 @@ static BOOL SGRItemsHaveMovableSelectionUp(NSArray<SGRQueueItem *> *items,
                 dest++;
             }
         }
-        if (uqMutated) [self syncMutationsToSpotifyQueue];
+        if (uqMutated) [self syncMutationsToSpotifyQueueWithExpectedKeys:expected];
         if (mutated) [self notifyObservers];
         return;
     }
@@ -1684,11 +1696,14 @@ static BOOL SGRItemsHaveMovableSelectionUp(NSArray<SGRQueueItem *> *items,
         mutated = YES;
     }
     if (mutated) {
-        [self syncMutationsToSpotifyQueue];
+        [self syncMutationsToSpotifyQueueWithExpectedKeys:expected];
         [self notifyObservers];
     }
 }
 
+// Clear Continue Playing via native SetQueue (with overrideRestrictions) + local cleared
+// state and skip blocking rather than playContext:options:, keeping playback uninterrupted
+// and avoiding Free-account and Connect single-track context errors.
 - (void)clearContinuePlaying {
     if (_djModeActive) {
         NSMutableArray<SGRQueueItem *> *kept = [NSMutableArray array];
@@ -1730,12 +1745,21 @@ static BOOL SGRItemsHaveMovableSelectionUp(NSArray<SGRQueueItem *> *items,
     }
 }
 
-- (void)captureReorderSnapshotIfNeeded {
-    if (_expectedReorderKeys) return;
+- (NSArray<NSString *> *)snapshotCoreExpectedKeys {
     // Snapshot the live upcoming track keys from Spotify's current player state so we abort
-    // if Spotify adds, removes, or shifts any upcoming track before the reorder commits.
+    // if Spotify adds, removes, or shifts any upcoming track before the mutation commits.
     BOOL djMode = _djModeActive;
-    SPTPlayerState *st = _uncappedState ?: SGPlayerState();
+    SPTPlayerState *st = _uncappedState;
+    if (!st) {
+        SPTPlayerState *live = SGPlayerState();
+        NSArray *liveFuture = (live && [live respondsToSelector:@selector(future)] && [live.future isKindOfClass:NSArray.class]) ? live.future : nil;
+        NSUInteger shownCount = _userQueuedItems.count + (djMode ? 0 : _continuePlayingItems.count);
+        if (liveFuture.count < 10 || (shownCount + _deletedKeys.count) <= 10) {
+            st = live;
+        } else {
+            return nil;
+        }
+    }
     NSArray *rawFuture = (st && [st respondsToSelector:@selector(future)] && [st.future isKindOfClass:NSArray.class]) ? st.future : nil;
     if (!rawFuture.count) {
         NSMutableArray<NSString *> *snap = [NSMutableArray arrayWithCapacity:_userQueuedItems.count + (djMode ? 0 : _continuePlayingItems.count)];
@@ -1747,8 +1771,7 @@ static BOOL SGRItemsHaveMovableSelectionUp(NSArray<SGRQueueItem *> *items,
                 if (it.key.length && it.playerTrack) [snap addObject:it.key];
             }
         }
-        _expectedReorderKeys = snap.count ? [snap copy] : nil;
-        return;
+        return snap.count ? [snap copy] : nil;
     }
     NSMutableArray<NSString *> *snap = [NSMutableArray arrayWithCapacity:rawFuture.count];
     NSUInteger occ = 0;
@@ -1763,7 +1786,12 @@ static BOOL SGRItemsHaveMovableSelectionUp(NSArray<SGRQueueItem *> *items,
         [snap addObject:(uid.length ? [NSString stringWithFormat:@"%@|%@", u, uid] : SGRQueueKeyForPlayerTrack(t, occ))];
         occ++;
     }
-    _expectedReorderKeys = snap.count ? [snap copy] : nil;
+    return snap.count ? [snap copy] : nil;
+}
+
+- (void)captureReorderSnapshotIfNeeded {
+    if (_expectedReorderKeys) return;
+    _expectedReorderKeys = [self snapshotCoreExpectedKeys];
 }
 
 - (void)moveContinuePlayingItemFromIndex:(NSUInteger)fromIdx toIndex:(NSUInteger)toIdx {
