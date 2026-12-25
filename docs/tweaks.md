@@ -653,7 +653,10 @@ Shared:
                   sliders a Reverb slider sets the audio effects' reverb amount (spotifyglass.dsp.reverb.amount), turning
                   the effects and the reverb on with it. The block goes into Spotify's own context menu sheet
                   and is drawn from its own measures, not the Kit's, so it sits there under either look. Tested on the
-                  Mac against harness/pitch/ and in the simulator against harness/speed/ and harness/menu/. Under the
+                  Mac against harness/pitch/ and in the simulator against harness/speed/ and harness/menu/. Right under
+                  the block is a Karaoke switch, under either look, only while Karaoke can run on what plays (SGSingMenuOffered: its
+                  voice model is in, a song plays on this iPhone, not over AirPlay); in the redesign's ⋯ menu Karaoke is the row after
+                  Speed, Pitch & Reverb, On or Off under its name, or the Karaoke page's words where it is on and the song plays as it is, such as Too slow (PlayerMenu.m; harness/system-menu's `karaoke`). Under the
                   redesign, with the player's background Fluid or Animated, a row under the block switches Animated
                   artwork at once, through functions the redesign's PlayerMotion.x defines. The redesign shows that
                   sheet as the system menu (Redesigned/ContextMenu), whose own items stand in for the block, so the
@@ -1511,6 +1514,7 @@ Redesigned:
                   Spotify 9.2.10 gives some accounts a Local Files on the album page's template instead (imports, a find row and
                   no cover): Album/AlbumHeader.x gives that one the same drawn cover (Kit/SGRDrawnCover.h),
                   and Album/AlbumLocalRows.m places its rows as a playlist's, the badges first on the second line.
+                  Your Episodes has no cover in Spotify's header either and gets a drawn one too, a bookmark.
                   Liked Songs has no cover in Spotify's header: its header is given the height a cover takes
                   (`-headerHeight` of its own header controller class) and Spotify's Liked Songs picture, downloaded once from
                   misc.scdn.co and cached, is drawn as a playlist's cover is. Liked Songs colors (the Library page,
@@ -1536,8 +1540,9 @@ Redesigned:
                   across, and lighter while shuffle is on or the item is added (`SGRKeepFlatCircle`). With Album and
                   playlist covers on Square the cover is 68pt in from each side, 304pt at most, with corners of 10
                   (`SGRSquareCoverSide`), and starts under the pinned buttons on a phone (`SGRSquareCoverTop`), for which
-                  Spotify's header is made taller. Where a large text size would put a playlist's Play behind the now playing
-                  bar, the text and the buttons stand that much higher on the picture (liftOverBar). The cover fades over the first 90pt of the scroll on a playlist. This
+                  Spotify's header is made taller. A square cover the mod draws (Liked Songs, Local Files, Your Episodes) has the
+                  same shadow as the others, and the title stands 16pt under it. Where a large text size would put a playlist's Play behind the now playing
+                  bar, the text and the buttons stand that much higher on the picture (liftOverBar). A square cover scrolls away with the page on every one of these pages, album, playlist, Liked Songs, Local Files and podcast show alike, without shrinking or fading. This
                   multi-control row is derived from [Vitrine-Pixie](https://github.com/Glongq/Vitrine-Pixie);
                   each control fires Spotify's own action. Both pages use `SGRHeaderDownloadControl` in
                   `Kit/SGRHeaderInfo.m` to recognize the granular and plain button identifiers.
@@ -1555,7 +1560,8 @@ Redesigned:
                   48 cover: SGRSetRowPadding sets the room Encore's ListRow keeps above and below. The playing row's title and play indicator take the cover's colour in place of the
                   accent (SGRTintPlayingRow, the playlist page's rows too). With CD cover or Vinyl picked under Album and
                   playlist covers on Appearance the cover is the square one on albums, playlists, Liked Songs and Local Files, and a disc
-                  drawn by the mod (Kit/SGRDiscView.h) slides out once from behind it, the two centered together: a bare silver CD, or a
+                  drawn by the mod (Kit/SGRDiscView.h) slides out once from behind it, the two centered together (editorial mix playlists follow the picker too: with Full width off they show the mix's picture
+                  cut square, like any playlist): a bare silver CD, or a
                   record with the cover on its label. The reflections and the label turn with the scroll, the light with the phone's tilt
                   too; with Reduce Motion the disc is there at once and still. Both scroll away with the title. On its side and in two
                   columns there is no disc. An animated cover covers square and disc alike; a record has an own picture on its label. A long press of the
@@ -1604,9 +1610,11 @@ Redesigned:
                   gives it no Play, Shuffle or Add to library button. The row of buttons under its title is, in
                   order, a gear that opens Spotify's settings page for the show, a Follow capsule that reads Follow
                   or Following (Spotify's own text), and a bell for new-episode notifications, drawn filled while
-                  they are on. Its cover is always the square the Library's Local Files has, whatever Appearance's Cover
-                  choice says, because podcast artwork carries the name up to its edges. The square is 80pt in from each side and 287pt at
-                  most (SGRSpotifyCoverSide), so on an iPad the title and Follow stay on the first screen. The page rests with
+                  they are on. Its cover, and an audiobook's, is always a square, whatever Appearance's cover
+                  picker says, because the artwork carries the name up to its edges. The square is 80pt in from each side and 287pt at
+                  most (SGRSpotifyCoverSide), 68pt down with the title 24pt under it, so the title and Follow stay on the first
+                  screen of an iPad, and it has an album's shadow. A pull makes it smaller to clear the find field. There is no disc
+                  beside it, nor on an episode's page or Your Episodes, which follow the picker otherwise. The page rests with
                   Spotify's find row hidden over it, and on an iPhone Duo open flat or closed with it in view (aboveHeader). A Duo turned
                   ends on the new rest if the page was at the old one (AlbumHeader.x, on Spotify's PCFFTabLayoutViewController). The line under
                   the title is put together from Spotify's labels, which it breaks over lines at the accessibility text
@@ -2142,7 +2150,7 @@ First up, {song} by {artist}." The other songs are not introduced. DJ voice is a
   - The song keeps its address, since Spotify's screens ask the server about each address that they do not know. The player looks up the title and artist by that address, and the now playing bar and the Lock Screen their cover, so `PlayerVoiceViews.x` writes over the two labels and shows the circle as those covers. It does so on the player's cover too: 9.1.90 kept the song's there.
   - The circle moves with the voice (`PlayerVoiceCircle.x`). Spotify's core measures what plays and sends its screen a loudness for each 0.04 s, and a timer of the screen's draws the value for the place in the narration. That timer starts when `DJMNarrationEventSource` hears of a
     narration, and `DJVisualizationMediator` keeps the values and the place. Both listen to the player itself and knew only of the silent song, so the circle stood still. They are told of the DJ too, and at the first word the mediator gets the loudness of the whole clip (`VoiceLevels.m`) and how much of it is said.
-    Spotify's own timer and drawing do the rest. Where Spotify shows an ordinary cover, outside a session of the DJ's, the mod's picture of the circle grows with the same values, except with Reduce Motion. The circles in the now playing bar, on the Lock Screen and in the Live Activity stand still.
+    Spotify's own timer and drawing do the rest. The screen also ends a narration at any player state that says music plays, which `DJMPlayerEventSource` tells it. A new song brings a few of those in its first moments, which is when the DJ mostly comes on, so they wait while the DJ speaks and the last one is told when it is done. The log has a line for each clip (`voice N: the circle gets …`). Where Spotify shows an ordinary cover, outside a session of the DJ's, the mod's picture of the circle grows with the same values, except with Reduce Motion. The circles in the now playing bar, on the Lock Screen and in the Live Activity stand still.
   - Lyrics that are open close, upright and on its side, and open again when the song is heard. They stay closed when the listener touched the player meanwhile, closed it or opened something over it (`bringBack` in `PlayerLyrics.x`).
     Lyrics on the lock screen, in the Live Activity and in Picture in Picture pause. The ⋯ menu is still the song's.
   - It stays until the first word of a song that begins with silence, and goes at once on a pause, also in the words that are said first.
@@ -2243,7 +2251,7 @@ Not run, or only in part:
   closed were not tried.
 - **Playing a playlist from its top for a mood or genre request:** in `harness/vitrine-dj` only.
 - **The DJ in the song's place** (2026-12-24): in the simulator with a silent local file and the display switched on by hand, in both looks on Spotify 9.2.10 and 9.1.90, also with lyrics open, in landscape, and in the Record player style (9.1.90). When it comes and goes is checked in `harness/vitrine-dj` only, and when lyrics come back also in `harness/player`. Not tried: a real set with the voice, the Live Activity, and a locked phone.
-- **The circle moves with the voice** (2026-12-25): in the simulator on Spotify 9.2.10 and 9.1.90, in the redesign, with a silent local file, the display held on by hand and a made-up clip that ran through the real mixing at a volume of 0. Spotify's circle moved with the clip and rested in its silence, and its timer ended with the display. The mod's picture was seen to move on 9.2.10 only.
+- **The circle moves with the voice** (2026-12-25): in the simulator on Spotify 9.2.10 and 9.1.90, in the redesign, with a silent local file, the display held on by hand and a made-up clip that ran through the real mixing at a volume of 0. Spotify's circle moved with the clip and rested in its silence, and its timer ended with the display. The mod's picture was seen to move on 9.2.10 only. With the display switched on as one silent song gave way to the next (9.2.10), the circle stood still, as on the phone, until the states of the new song were held back while the DJ spoke.
   That the values are the voice's at the moment it is heard is checked in `harness/vitrine-dj`. Not tried: a real set, Reduce Motion, and an output that stops in the middle of a sentence, where the circle would go on without the voice.
 - **The voice** is meant to stay silent with VoiceOver and in the sleep timer's fade, and to stop at a phone call. None of these was tried. Nor was a set that
   plays on another device, where the voice stays silent; only the harness has that case.
