@@ -13,6 +13,14 @@
 // Starts the persistent session tracker (chronological history + full spclient context track resolver).
 + (void)startSessionIfNeeded;
 
+// YES when Continue Playing has been cleared with Autoplay off and no upcoming tracks remain,
+// so a plain Skip must not leak into Spotify's underlying context iterator.
++ (BOOL)shouldBlockSkipToNext;
+
+// Resets a cleared Continue Playing state when the user explicitly sends a Play command
+// (including tapping another track in the same playlist/album).
++ (void)noteExplicitPlayCommand;
+
 // Reloads upcoming tracks, history, and playback controls from current player/session state.
 - (void)reloadTracks;
 
