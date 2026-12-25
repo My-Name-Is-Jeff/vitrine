@@ -112,8 +112,11 @@ static CGFloat ramp(CGFloat from, CGFloat to, CGFloat t) {
     return x * x * (3 - 2 * x);
 }
 
-// Softer ends for a tap-driven morph; a finger-driven one keeps t raw so it stays glued to the finger.
-static CGFloat easedT(CGFloat t) { return t * t * (3 - 2 * t); }
+// Cubic Bezier ordinates (0, 0.48, 0.52, 1) with uniformly spaced x:
+// a little more travel at either end and more time through the middle.
+static CGFloat sheetProgress(CGFloat t) {
+    return t + 0.44 * t * (1 - t) * (1 - 2 * t);
+}
 
 static void updateGlassSheet(UIView *sheet, UIView *miniGlass, UIView *fieldFill, CGFloat *lastGlassRadius, CGFloat radius, CGFloat t) {
     if (miniGlass) {
@@ -623,7 +626,9 @@ static CGRect coverTarget(UIView *overlay) {
     UIView *container = _container, *overlay = _overlay, *bar = _bar;
     if (!container || !overlay) return;
     t = MIN(1, MAX(0, t));
-    CGFloat coverT = easedT(t), fadeT = t;
+    CGFloat motionT = _follows ? sheetProgress(t) : t;
+    CGFloat coverT = _follows ? motionT : ramp(0, 1, t);
+    CGFloat fadeT = t;
     if (_interactive) {
         _wasDragged = YES;
         _dragT = t;
@@ -633,10 +638,10 @@ static CGRect coverTarget(UIView *overlay) {
         // release position, including when Spotify reverses a cancelled swipe.
         CGFloat end = t < _dragT ? 0 : 1;
         CGFloat u = t == _dragT ? 0 : (t - _dragT) / (end - _dragT);
-        coverT = lerp(_dragT, end, u + u * u * (1 - u));
+        motionT = coverT = lerp(_dragT, end, sheetProgress(u));
         CGFloat start = _closing ? 1 : 0;
         fadeT = lerp(start, end, u);
-        if (t == 0 || t == 1) fadeT = coverT = t;
+        if (t == 0 || t == 1) fadeT = motionT = coverT = t;
     }
     _spotifyAlpha = overlay.alpha;
     _spotifyFrame = overlay.frame;
@@ -649,8 +654,8 @@ static CGRect coverTarget(UIView *overlay) {
         _spotifyFrame = drawn ? drawn.frame : (CGRect){{_spotifyFrame.origin.x, defaultY}, _spotifyFrame.size};
     }
     CGRect full = container.bounds;
-    CGRect sheet = lerpRect(_card, full, t);
-    CGFloat radius = lerp(_cardRadius, screenRadius(), t);
+    CGRect sheet = lerpRect(_card, full, motionT);
+    CGFloat radius = lerp(_cardRadius, screenRadius(), motionT);
     CGFloat scale = full.size.width > 0 ? sheet.size.width / full.size.width : 1;
     CGPoint origin = _follows ? _spotifyFrame.origin : CGPointMake(_spotifyFrame.origin.x, sheet.origin.y);
     CGSize size = overlay.bounds.size;
