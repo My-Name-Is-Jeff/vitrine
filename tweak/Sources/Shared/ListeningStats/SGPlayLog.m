@@ -407,11 +407,14 @@ static NSArray<SGPlay *> *playsOnce(NSArray<NSArray<SGPlay *> *> *files) {
     return plays;
 }
 
+// The number that is all of the field, -1 when it is none, as with a broken byte in it.
 static int64_t numberIn(const char *at, const char *end) {
-    BOOL less = at < end && *at == '-';
     int64_t number = 0;
-    for (at += less; at < end && *at >= '0' && *at <= '9'; at++) number = number * 10 + (*at - '0');
-    return less ? -number : number;
+    for (; at < end; at++) {
+        if (*at < '0' || *at > '9') return -1;
+        number = number * 10 + (*at - '0');
+    }
+    return number;
 }
 
 static NSMutableArray<SGPlay *> *playsAt(NSString *path) {
@@ -432,13 +435,15 @@ static NSMutableArray<SGPlay *> *playsAt(NSString *path) {
         }
         at = stop + 1;
         if (fields < 6) continue;
+        int64_t ended = numberIn(from[0], to[0]), listened = numberIn(from[1], to[1]);
+        if (ended <= 0 || listened < 0) continue;
         NSString *text[7] = {nil};
         BOOL whole = YES;
         for (int i = 2; i < fields; i++) whole = whole && (text[i] = [[NSString alloc] initWithBytes:from[i] length:to[i] - from[i] encoding:NSUTF8StringEncoding]);
         if (!whole) continue;
         SGPlay *play = [SGPlay new];
-        play.end = numberIn(from[0], to[0]);
-        play.ms = numberIn(from[1], to[1]);
+        play.end = ended;
+        play.ms = listened;
         play.uri = text[2];
         play.title = text[3];
         play.artist = text[4];
