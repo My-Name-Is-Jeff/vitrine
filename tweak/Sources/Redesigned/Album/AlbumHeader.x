@@ -46,7 +46,7 @@ static const CGFloat kDiscTop = 52;
 static char kHeaderKey, kCoverKey, kTitleKey, kParentKey, kMetaKey, kAddKey, kPlayKey, kShuffleKey;
 static char kHeroKey, kHeroHeightKey, kHeaderHeightKey, kInfoKey, kHeaderWatchedKey, kRetryKey;
 static char kExploreKey, kRowWatchedKey, kMoreKey, kPinnedMoreKey, kFollowKey, kBellKey, kSettingsKey;
-static char kPageURIKey, kDrawnHostKey, kLineRoomKey, kShowAskedKey, kShowCoverKey, kRoomWaitsKey, kMissKey;
+static char kPageURIKey, kDrawnHostKey, kLineRoomKey, kShowAskedKey, kShowCoverKey, kRoomWaitsKey, kNoteWaitsKey, kNoteShownKey, kMissKey;
 // From the bottom of Local Files' square cover to the title, as under an album's, and the longer way to it on a podcast
 // and with the cover across the page.
 static const CGFloat kDrawnGap = 16, kDrawnAcrossGap = 24;
@@ -1200,6 +1200,13 @@ static BOOL scrolledPast(UIView *header, UIScrollView *list) {
     return CGRectGetMaxY([header convertRect:header.bounds toView:list]) <= list.contentOffset.y + list.safeAreaInsets.top;
 }
 
+// Spotify lays a list of its own over the header and the songs, and moves the one under it by code: a finger may be on either.
+static BOOL moving(UIView *header, UIView *page) {
+    static char kOverKey;
+    UIScrollView *under = listAbove(header), *over = (UIScrollView *)SGRFindByIdentifier(page, @"PCFFTabLayoutViewController.overlayScrollView", &kOverKey);
+    return under.tracking || under.dragging || under.decelerating || over.tracking || over.dragging || over.decelerating;
+}
+
 static void showLateNote(UIView *header, UIView *page);
 
 // A header out of sight grows with the list moved on by as much, so the songs on the screen stay where they are. Outside its
@@ -1212,7 +1219,7 @@ static void growOutOfSight(UIView *header, NSTimeInterval wait) {
         if (!header) return;
         UIScrollView *list = listAbove(header);
         BOOL past = scrolledPast(header, list);
-        if (past && (list.tracking || list.dragging || list.decelerating)) {
+        if (past && moving(header, SGRAlbumPageOf(header))) {
             growOutOfSight(header, 0.25);
             return;
         }
@@ -1248,6 +1255,29 @@ static void applyNoteRoom(UIView *header, SGRHeaderInfo *info) {
     if (fabs(room - has) < 0.5) return;
     objc_setAssociatedObject(header, &kRoomWaitsKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     growOutOfSight(header, 0);
+}
+
+// A note that comes while the list moves waits until it is still, or its room would push the songs down under the finger.
+static void showNoteAtRest(UIView *header, NSTimeInterval wait) {
+    __weak UIView *weakHeader = header;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        UIView *header = weakHeader, *page = header ? SGRAlbumPageOf(header) : nil;
+        if (page && moving(header, page)) {
+            showNoteAtRest(header, 0.25);
+            return;
+        }
+        if (!header) return;
+        objc_setAssociatedObject(header, &kNoteWaitsKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        if (page) showLateNote(header, page);
+    });
+}
+
+static BOOL noteWaits(UIView *header, UIView *page) {
+    if (objc_getAssociatedObject(header, &kNoteWaitsKey)) return YES;
+    if (!moving(header, page)) return NO;
+    objc_setAssociatedObject(header, &kNoteWaitsKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    showNoteAtRest(header, 0.25);
+    return YES;
 }
 
 #pragma mark - what the header shows
@@ -1390,7 +1420,12 @@ static SGRHeaderInfo *applyInfo(UIView *header, UIView *page, SGRWidePane *pane,
     NSString *genre = length ? SGRAlbumGenre(page) : nil;
     if (genre) length = [NSString stringWithFormat:SGRRightToLeft(header) ? @"\u200F\u2068%@\u2069 • %@" : @"%@ • %@", genre, length];
     // An album's note goes where a playlist's description is.
+    BOOL roomy = !pane && !show && !SGRAlbumIsLocalFiles(page) && header.bounds.size.width >= 1;
     SGAlbumAbout *about = SGRAlbumAboutOf(page);
+    if (roomy && about.teaser.length && !objc_getAssociatedObject(header, &kNoteShownKey)) {
+        if (noteWaits(header, page)) about = nil;
+        else objc_setAssociatedObject(header, &kNoteShownKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
     [info showTitle:*album creator:*artist length:length ?: (SGRAlbumIsLocalFiles(page) ? @" " : nil) about:about.teaser];
     if (!!info.aboutAction != (about.note != nil)) {
         __weak UIView *notePage = page;
@@ -1399,7 +1434,7 @@ static SGRHeaderInfo *applyInfo(UIView *header, UIView *page, SGRWidePane *pane,
     NSString *uri = pageURI(page);
     if ([uri hasPrefix:@"spotify:album:"]) SGRAlbumOfferContinue(info, uri);
     // Local Files and a podcast have their own margins on the column, and no note.
-    if (!pane && !show && !SGRAlbumIsLocalFiles(page) && header.bounds.size.width >= 1) applyNoteRoom(header, info);
+    if (roomy) applyNoteRoom(header, info);
     // The line as it reads, without the accessibility label to fall back on: no line, no row loses its artist.
     // A podcast has none: with one, its rows are an album's (AlbumRows.x).
     SGRAlbumSetArtist(page, show ? nil : line);

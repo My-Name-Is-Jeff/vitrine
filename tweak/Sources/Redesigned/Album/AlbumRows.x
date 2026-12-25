@@ -55,6 +55,7 @@ static const CGFloat kHairlineEnd = 20;
 // Between the number's column and the text.
 static const CGFloat kNumberGap = 12;
 
+static char kMeasuredKey;
 static char kPlayingKey, kRowKey, kSubtitleKey, kLineKey, kTitleKey, kBadgeKey, kArtistKey, kChangeKey, kRowSizeKey;
 static char kMoreKey, kNumberKey, kTextKey, kTitleViewKey, kBreaksKey, kHeadingKey, kImportRowKey;
 
@@ -524,7 +525,10 @@ static void applyRow(UIView *cell, UIView *page) {
     }
 
     // Measured before the page knew its artist, or before a count came.
-    if (padRow(cell, row, page)) [cell invalidateIntrinsicContentSize];
+    if (padRow(cell, row, page)) {
+        objc_setAssociatedObject(cell, &kMeasuredKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [cell invalidateIntrinsicContentSize];
+    }
 
     BOOL own;
     UIView *title = titleViewOf(row, &own);
@@ -585,6 +589,28 @@ static BOOL isTrackContent(UIView *content) {
     return SGClassNamed(object_getClass(content), @"RetrievalListStructuredData");
 }
 
+// What a song's cell measured, kept on the cell, and all of the row that its height comes from.
+@interface SGRMeasuredSong : NSObject
+@property (nonatomic, weak) UIView *row;
+@property (nonatomic) CGSize size;
+@property (nonatomic) NSUInteger mark;
+@end
+
+@implementation SGRMeasuredSong
+@end
+
+// The views under `view` that take part in its height: which there are, which are hidden, and each label's text and font.
+static NSUInteger measureMark(UIView *view) {
+    NSUInteger mark = (NSUInteger)(__bridge void *)view;
+    if (view.hidden) return mark * 31 + 1;
+    if ([view isKindOfClass:UILabel.class]) {
+        UILabel *label = (UILabel *)view;
+        mark = ((mark * 31 + label.text.hash) * 31 + label.font.hash) * 31 + (NSUInteger)label.numberOfLines;
+    }
+    for (UIView *sub in view.subviews) mark = mark * 31 + measureMark(sub);
+    return mark;
+}
+
 // A row says it is 56 tall at the least, and Spotify's cell takes that over a lower measure.
 %hook _TtCE16Encore_LayoutKitO16EncoreFoundation6Encore7ListRow
 - (CGSize)intrinsicContentSize {
@@ -609,8 +635,22 @@ static BOOL isTrackContent(UIView *content) {
     if (isTrackContent(cell.contentView.subviews.firstObject)) {
         UIView *page = SGRAlbumPageOf(cell);
         UIView *row = page && !SGRAlbumIsShow(page) ? SGRFindByIdentifier(cell, @"Components.UI.RetrievalRow*", &kRowKey) : nil;
-        if (row) padRow(cell, row, page);
-        else if (page && SGRAlbumIsLocalFiles(page) && SGRListRowIn(cell)) SGRSetRowPadding(SGRListRowIn(cell), kCoverPadding);   // Import
+        if (row) {
+            BOOL padded = padRow(cell, row, page);
+            // Every row on screen is asked for its height each time one comes in or the header grows, some 25 times each
+            // while an album opens (9.2.10, 2026-12-25). One offered the height it has said says it again without a layout.
+            NSUInteger mark = measureMark(row);
+            SGRMeasuredSong *known = objc_getAssociatedObject(cell, &kMeasuredKey);
+            if (!padded && known.row == row && known.mark == mark && CGSizeEqualToSize(known.size, attributes.size)) return attributes;
+            UICollectionViewLayoutAttributes *result = %orig;
+            if (!known) objc_setAssociatedObject(cell, &kMeasuredKey, (known = [SGRMeasuredSong new]), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            known.row = row;
+            known.size = result.size;
+            known.mark = mark;
+            return result;
+        }
+        // Import, among Local Files.
+        if (page && SGRAlbumIsLocalFiles(page) && SGRListRowIn(cell)) SGRSetRowPadding(SGRListRowIn(cell), kCoverPadding);
     }
     return %orig;
 }
@@ -618,6 +658,7 @@ static BOOL isTrackContent(UIView *content) {
 - (void)prepareForReuse {
     %orig;
     UICollectionViewCell *cell = (UICollectionViewCell *)self;
+    objc_setAssociatedObject(cell, &kMeasuredKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     BOOL restored = restoreCredit(cell);
     if (isTrackContent(cell.contentView.subviews.firstObject)) {
         UIView *row = SGRFindByIdentifier(cell, @"Components.UI.RetrievalRow*", &kRowKey);
