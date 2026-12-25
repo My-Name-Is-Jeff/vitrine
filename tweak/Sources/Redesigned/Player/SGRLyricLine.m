@@ -444,7 +444,7 @@ static NSInteger songMs(void) {
 #pragma mark - touches and VoiceOver
 
 - (void)tapped {
-    if (SGRPlayerLyricsOpen()) return;
+    if (SGRPlayerStageOpen()) return;
     SGRPlayerToggleLyrics();
 }
 
