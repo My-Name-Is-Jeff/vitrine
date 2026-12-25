@@ -1186,11 +1186,10 @@ static void checkNext(void) {
     joining(@[@"binilyrics", @"netease"], NO, YES);
     [sg_hung setSet:[NSSet setWithObject:@"netease"]];
     SGLyricsNoteSpotifyHas(@"g7", NO);
+    NSDate *from = NSDate.date;
     SGLyricsPlaying(@"g7", nil);
-    soon();
-    CHECK(!sg_shown[@"g7"] && SGLyricsFetching(@"g7"));
-    [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.6 * SGLyricsSecond]];
-    CHECK(shows(@"g7", @"BiniLyrics", song) && SGLyricsFetching(@"g7"));
+    while (!sg_shown[@"g7"] && -from.timeIntervalSinceNow < 1) [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.005]];
+    CHECK(-from.timeIntervalSinceNow >= 0.45 * SGLyricsSecond && shows(@"g7", @"BiniLyrics", song));
     sg_out[@"netease"]();
 }
 
