@@ -274,8 +274,10 @@ Shared:
                   LyricsWordMatch.m): with next to nothing in common in the same script and language it does not count, and
                   the walk goes on to the next source. No request is made for this. LyricsHook.x and KaraokeSource.x hand
                   Spotify's lines over as they come in (SGLyricsNoteSpotifyLines); lyrics already shown or saved that turn out
-                  wrong are dropped, Spotify's go up, and the sources are asked again. Where Spotify has none, two other
-                  answers that agree are needed. A pick and the user's own files are never turned down, and a translation, a
+                  wrong are let go, Spotify's go up, and the sources are asked again; the file stays until others take its place.
+                  Two answers that agree outweigh Spotify's own (saved as `agreed`; Musixmatch has no say, whose words Spotify's
+                  most likely are), or a third answer where Spotify has none. Each answer's words are read once, off the main
+                  queue (SGLyricsPrepareWords). A pick and the user's own files are never turned down, and a translation, a
                   short song or anything else that cannot be told is kept. QQMusic.m takes its candidates from QQ's search suggestions, asked
                   with title and artist and then with the title alone, because QQ's full search refuses most
                   requests; it asks each candidate's length together with its lyrics. KuGou's search knows a

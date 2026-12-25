@@ -98,6 +98,7 @@ static NSDictionary *plistOf(SGLyricsResult *result, NSString *trackID, NSString
                                     @"creditRequired": @(result.creditRequired), @"seconds": @(result.seconds)} mutableCopy];
     for (NSString *key in kTexts) plist[key] = [result valueForKey:key];
     NSArray<NSString *> *texts = result.givenTexts ?: result.texts;
+    if (result.agreed) plist[@"agreed"] = @YES;
     if (result.starts.count == texts.count && texts.count) {
         plist[@"starts"] = result.starts;
         plist[@"texts"] = texts;
@@ -135,7 +136,7 @@ static SGLyricsResult *resultFrom(id plist, NSString *trackID, NSString *order) 
     for (NSString *key in kTexts) {
         if ([plist[key] isKindOfClass:NSString.class]) [result setValue:plist[key] forKey:key];
     }
-    for (NSString *key in @[@"synced", @"wordTimed", @"creditRequired", @"seconds"]) {
+    for (NSString *key in @[@"synced", @"wordTimed", @"creditRequired", @"seconds", @"agreed"]) {
         if ([plist[key] isKindOfClass:NSNumber.class]) [result setValue:plist[key] forKey:key];
     }
     NSMutableArray<SGLyricsLink *> *links = [NSMutableArray array];
@@ -417,11 +418,6 @@ void SGLyricsCacheDelete(NSString *trackID) {
         }
         changed();
     }));
-}
-
-void SGLyricsCacheDropLyrics(NSString *trackID) {
-    NSURL *file = fileFor(trackID);
-    if (file) dispatch_async(queue(), ^{ if ([NSFileManager.defaultManager removeItemAtURL:file error:nil]) changed(); });
 }
 
 void SGLyricsCacheDropNone(NSString *trackID) {

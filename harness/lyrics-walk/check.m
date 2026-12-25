@@ -134,6 +134,12 @@ static void plays(NSString *track, NSString *title, NSString *artist, NSInteger 
     SGLyricsPlaying(track, (SPTPlayerTrack *)playing);
 }
 // Long enough for the names to be taken for the track's own (kNamesSettle).
+// The source that is out answers. Its words are read off the main queue before the walk has it.
+static void comesIn(NSString *key) {
+    sg_out[key]();
+    [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.03]];
+}
+
 static void settle(void) { [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.15]]; }
 
 // Two lines, timed by the line or not at all, with the page's text made from them as a source would.
@@ -260,7 +266,11 @@ static void walkOthers(BOOL picked) {
     }
 }
 
-static NSArray<SGKaraokeLine *> *spotifysOwn(NSArray<NSString *> *texts) { return saying(@"Spotify", NO, texts)().karaokeLines; }
+static void spotifySays(NSString *track, NSArray<NSString *> *texts) {
+    __block BOOL looked = NO;
+    SGLyricsNoteSpotifyLines(track, saying(@"Spotify", NO, texts)().karaokeLines, ^{ looked = YES; });
+    pump(^BOOL { return looked; });
+}
 
 // The source whose lyrics are saved for the track under the order of these checks.
 static NSString *savedFrom(NSString *track) {
@@ -284,14 +294,15 @@ static void checkAnotherSong(void) {
     sg_answers[@"genius"] = lines(NO);
 
     // Spotify's words are in first: the next source's answer is the track's, and the list tells the one turned down.
-    SGLyricsNoteSpotifyLines(@"w1", spotifysOwn(song));
+    spotifySays(@"w1", song);
     [sg_asked removeAllObjects];
     CHECK([fetch(@"w1").provider isEqualToString:@"LRCLIB"] && [sg_asked isEqualToArray:(@[@"musixmatch:w1", @"lrclib:w1"])]);
     NSDictionary<NSString *, SGLyricsResult *> *offered = offers(@"w1");
+    settle();
     CHECK(SGLyricsIsAnotherSong(@"w1", offered[@"musixmatch"]) && !SGLyricsIsAnotherSong(@"w1", offered[@"lrclib"]) && !SGLyricsIsAnotherSong(@"w1", offered[@"netease"]));
     // Picked by hand it stands, whatever Spotify's words are.
     SGLyricsChooseSource(@"w1", @"musixmatch");
-    SGLyricsNoteSpotifyLines(@"w1", spotifysOwn(song));
+    spotifySays(@"w1", song);
     CHECK([fetch(@"w1").provider isEqualToString:@"Musixmatch"] && fetch(@"w1").picked);
     SGLyricsChooseAutomatic(@"w1");
     CHECK([fetch(@"w1").provider isEqualToString:@"LRCLIB"]);
@@ -300,7 +311,7 @@ static void checkAnotherSong(void) {
     play(@"w2");
     SGLyricsSetCredit(@"w2", @"Musixmatch");
     CHECK([shownText(sg_shown[@"w2"]) hasPrefix:other[0]] && [savedFrom(@"w2") isEqualToString:@"Musixmatch"]);
-    SGLyricsNoteSpotifyLines(@"w2", spotifysOwn(song));
+    spotifySays(@"w2", song);
     CHECK([SGLyricsCreditFor(@"w2") isEqualToString:@"Spotify"] && [shownText(sg_shown[@"w2"]) hasPrefix:song[0]]);
     CHECK([fetch(@"w2").provider isEqualToString:@"LRCLIB"]);
     settle();
@@ -312,25 +323,42 @@ static void checkAnotherSong(void) {
     fetch(@"w3");
     CHECK([savedFrom(@"w3") isEqualToString:@"Musixmatch"]);
     SGLyricsRestoreKept(@"w3", nil);
-    SGLyricsNoteSpotifyLines(@"w3", spotifysOwn(song));
+    spotifySays(@"w3", song);
     CHECK([fetch(@"w3").provider isEqualToString:@"LRCLIB"] && [savedFrom(@"w3") isEqualToString:@"LRCLIB"]);
     SGLyricsRestoreKept(@"w3", nil);
     [sg_asked removeAllObjects];
     CHECK([fetch(@"w3").provider isEqualToString:@"LRCLIB"] && !sg_asked.count);
 
-    // Every source wrong: nothing of theirs, so Spotify's own stand. Nothing to go by: the first answer, as ever.
-    sg_answers[@"lrclib"] = sg_answers[@"netease"] = sg_answers[@"genius"] = saying(@"All", YES, other);
-    SGLyricsNoteSpotifyLines(@"w4", spotifysOwn(song));
+    // The only answer is wrong: nothing of it, so Spotify's own stand, and "no lyrics" is not saved for want of a right one. What
+    // is saved from before stays until something takes its place.
+    sg_answers[@"lrclib"] = sg_answers[@"netease"] = sg_answers[@"genius"] = nil;
+    spotifySays(@"w4", song);
     CHECK(!fetch(@"w4"));
+    SGLyricsRestoreKept(@"w4", nil);
+    [sg_asked removeAllObjects];
+    CHECK(!fetch(@"w4") && sg_asked.count == 4);
+    fetch(@"w9");
+    spotifySays(@"w9", song);
+    CHECK(!fetch(@"w9") && [savedFrom(@"w9") isEqualToString:@"Musixmatch"]);
+    // Spotify's are the wrong ones when two sources agree on others, Musixmatch not counted, which has its words from the same
+    // place. That is saved with them: no walk the next time.
+    sg_answers[@"lrclib"] = saying(@"LRCLIB", YES, other);
+    spotifySays(@"wa", song);
+    CHECK(!fetch(@"wa"));
+    sg_answers[@"netease"] = saying(@"NetEase", YES, other);
+    spotifySays(@"wb", song);
+    CHECK([fetch(@"wb").provider isEqualToString:@"LRCLIB"] && fetch(@"wb").agreed);
+    SGLyricsRestoreKept(@"wb", nil);
+    [sg_asked removeAllObjects];
+    CHECK([fetch(@"wb").provider isEqualToString:@"LRCLIB"] && !sg_asked.count);
     CHECK([fetch(@"w5").provider isEqualToString:@"Musixmatch"]);
-    SGLyricsNoteSpotifyLines(@"w6", spotifysOwn(@[@"Oh", @"Oh"]));
+    spotifySays(@"w6", @[@"Oh", @"Oh"]);
     CHECK([fetch(@"w6").provider isEqualToString:@"Musixmatch"]);
 
     // Spotify has no words: two sources that agree say that the third is wrong, one alone does not.
     sg_answers[@"musixmatch"] = saying(@"Musixmatch", NO, other);
     sg_answers[@"lrclib"] = saying(@"LRCLIB", NO, song);
-    sg_answers[@"netease"] = nil;
-    sg_answers[@"genius"] = nil;
+    sg_answers[@"netease"] = sg_answers[@"genius"] = nil;
     CHECK([fetch(@"w7").provider isEqualToString:@"Musixmatch"]);
     sg_answers[@"netease"] = saying(@"NetEase", NO, song);
     CHECK([fetch(@"w8").provider isEqualToString:@"LRCLIB"]);
@@ -1027,7 +1055,7 @@ int main(int argc, char **argv) {
         CHECK([got.provider isEqualToString:@"AMLL"] && took > 0.2 && took < 0.5);
         CHECK([sg_asked isEqualToArray:askedFor(at, @[@"binilyrics", @"amll"])]);
         CHECK(!isSaved(at) && !sg_shown[at]);
-        sg_out[@"binilyrics"]();
+        comesIn(@"binilyrics");
         CHECK(fetch(at) == got && [got.provider isEqualToString:@"AMLL"] && !isSaved(at) && !sg_shown[at]);
 
         // Two hang.
@@ -1127,14 +1155,14 @@ int main(int argc, char **argv) {
         CHECK([got.provider isEqualToString:@"BiniLyrics"] && !got.picked && [SGLyricsChosenSource(at) isEqualToString:@"lrclib"] && took > 0.35 && took < 0.6);
         CHECK([sg_asked isEqualToArray:askedFor(at, @[@"lrclib", @"binilyrics"])]);
         // Shown as the pick it is when it answers after that.
-        sg_out[@"lrclib"]();
+        comesIn(@"lrclib");
         got = fetch(at);
         CHECK([got.provider isEqualToString:@"LRCLIB"] && got.picked && sg_shown[at] == got.karaokeLines);
         // It answers in time, after the order's: it is the walk's answer. Its request fails: the order's is, at once.
         for (NSNumber *fails in @[@NO, @YES]) {
             at = pickedSong();
             if (fails.boolValue) sg_answers[@"lrclib"] = failing();
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ sg_out[@"lrclib"](); });
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ comesIn(@"lrclib"); });
             began = CACurrentMediaTime();
             got = fetch(at);
             took = CACurrentMediaTime() - began;
@@ -1165,13 +1193,13 @@ int main(int argc, char **argv) {
             at = over(YES);
             got = fetch(at);
             sg_answers[@"binilyrics"] = worse;
-            sg_out[@"binilyrics"]();
+            comesIn(@"binilyrics");
             CHECK(fetch(at) == got && [got.provider isEqualToString:@"AMLL"] && !sg_shown[at] && answers == 1);
         }
         // Timed lines over plain text do, and are saved now that every source had its say.
         at = over(NO);
         sg_answers[@"binilyrics"] = lines(YES);
-        sg_out[@"binilyrics"]();
+        comesIn(@"binilyrics");
         CHECK(fetch(at).synced && sg_shown[at] == fetch(at).karaokeLines && answers == 1 && isSaved(at));
         CHECK([SGLyricsCreditFor(at) isEqualToString:@"BiniLyrics"]);
         // Plain text over plain text does not, and does not stand in the way of timed lines from the next source.
@@ -1180,9 +1208,9 @@ int main(int argc, char **argv) {
         sg_answers[@"binilyrics"] = sg_answers[@"musixmatch"] = lines(NO);
         sg_answers[@"amll"] = lines(YES);
         got = fetch(at);
-        sg_out[@"binilyrics"]();
+        comesIn(@"binilyrics");
         CHECK(fetch(at) == got && [got.provider isEqualToString:@"Musixmatch"]);
-        sg_out[@"amll"]();
+        comesIn(@"amll");
         CHECK([fetch(at).provider isEqualToString:@"AMLL"] && fetch(at).synced);
         // The first of two that hang answers and ends the walk. The second, below it, has words timed: not asked for.
         at = song();
@@ -1193,9 +1221,9 @@ int main(int argc, char **argv) {
             for (SGKaraokeLine *line in result.karaokeLines) line.timing = SGKaraokeTimingWords;
             return result;
         };
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.7 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ sg_out[@"binilyrics"](); });
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.7 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ comesIn(@"binilyrics"); });
         got = fetch(at);
-        sg_out[@"amll"]();
+        comesIn(@"amll");
         CHECK(fetch(at) == got && [got.provider isEqualToString:@"BiniLyrics"] && !sg_shown[at]);
         // Lines kept with no text for Spotify's page take the late source's text and stay the lines.
         at = song();
@@ -1208,7 +1236,7 @@ int main(int argc, char **argv) {
             return result;
         };
         got = fetch(at);
-        sg_out[@"binilyrics"]();
+        comesIn(@"binilyrics");
         CHECK(fetch(at).karaokeLines == got.karaokeLines && [fetch(at).provider isEqualToString:@"AMLL"]);
         CHECK(fetch(at).texts.count && [fetch(at).pageProvider isEqualToString:@"BiniLyrics"] && !sg_shown[at]);
         // Spotify's own finer lines stay in the views over plain text that comes in after nothing.
@@ -1218,7 +1246,7 @@ int main(int argc, char **argv) {
         id spotifys = sg_shown[at] = lines(YES)().karaokeLines;
         SGLyricsSetCredit(at, @"Spotify");
         sg_answers[@"binilyrics"] = lines(NO);
-        sg_out[@"binilyrics"]();
+        comesIn(@"binilyrics");
         CHECK([fetch(at).provider isEqualToString:@"BiniLyrics"] && sg_shown[at] == spotifys && [SGLyricsCreditFor(at) isEqualToString:@"Spotify"]);
         // A pick made meanwhile stands.
         at = over(YES);
@@ -1249,16 +1277,16 @@ int main(int argc, char **argv) {
         [sg_hung addObjectsFromArray:slow];
         CHECK(!fetch(at));
         sg_answers[@"musixmatch"] = lines(YES);
-        sg_out[@"musixmatch"]();
+        comesIn(@"musixmatch");
         CHECK([SGLyricsKeptAnswer(at) synced] && sg_shown[at] == [SGLyricsKeptAnswer(at) karaokeLines]);
         // The pick answers after another late source that changed nothing.
         at = pickedSong();
         [sg_hung addObject:@"binilyrics"];
         sg_answers[@"amll"] = lines(YES);
         CHECK([fetch(at).provider isEqualToString:@"AMLL"]);
-        sg_out[@"binilyrics"]();
+        comesIn(@"binilyrics");
         CHECK([fetch(at).provider isEqualToString:@"AMLL"] && !fetch(at).picked);
-        sg_out[@"lrclib"]();
+        comesIn(@"lrclib");
         CHECK([fetch(at).provider isEqualToString:@"LRCLIB"] && fetch(at).picked && sg_shown[at] == fetch(at).karaokeLines);
 
         // A request of one source fails while another, asked beside it, says it has nothing: that one is certain. The
@@ -1276,7 +1304,7 @@ int main(int argc, char **argv) {
         sg_answers[@"binilyrics"] = ^SGLyricsResult *{
             NSURL *url = [NSURL URLWithString:@"https://lyrics-api.binimum.org/"];
             SGLyricsNoteReply([[NSHTTPURLResponse alloc] initWithURL:url statusCode:503 HTTPVersion:nil headerFields:nil], nil);
-            sg_out[@"lrclib"]();
+            comesIn(@"lrclib");
             return nil;
         };
         sg_answers[@"amll"] = saying(@"AMLL", YES, @[@"I keep the gr**n lamp", @"Walk along the wall"]);
@@ -1605,7 +1633,7 @@ int main(int argc, char **argv) {
         [sg_hung addObject:@"lrclib"];
         CHECK(isPick(@"p11"));
         sg_answers[@"lrclib"] = nil;
-        sg_out[@"lrclib"]();
+        comesIn(@"lrclib");
         [sg_hung removeAllObjects];
         CHECK([fetch(@"p11").provider isEqualToString:@"Musixmatch"] && !fetch(@"p11").picked && !SGLyricsChosenSource(@"p11"));
         CHECK([sg_shown[@"p11"] isEqualToArray:fetch(@"p11").karaokeLines]);
