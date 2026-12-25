@@ -516,8 +516,8 @@ static NSArray<UITabBarItem *> *itemsFor(NSArray<NSDictionary *> *entries, BOOL 
     NSMutableArray<NSDictionary *> *main = [NSMutableArray array], *apart = [NSMutableArray array];
     for (NSDictionary *entry in shown) if (![splitStock containsObject:entry[SGRNavbarID]]) [main addObject:entry];
     if (custom) [apart addObjectsFromArray:SGRNavbarSplitShown()];
-    // The system's bar sets Create apart itself while no other tab is.
-    if (SGRSystemTabBarOn() && !apart.count) for (NSDictionary *entry in shown) {
+    // The Duo's bar sets Create apart itself while no other tab is.
+    if (SGRSystemTabBarOn() && !SGRUIKitTabBarOn() && !apart.count) for (NSDictionary *entry in shown) {
         if (![entry[SGRNavbarID] isEqual:@"tab:create"]) continue;
         [apart addObject:entry];
         [main removeObject:entry];

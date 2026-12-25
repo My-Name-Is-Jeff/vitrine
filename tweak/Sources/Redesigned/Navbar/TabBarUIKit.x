@@ -74,6 +74,12 @@ static __weak UITabBarController *sg_uikitContainer;
     SGRNowPlayingBarFollowTabBar();
 }
 
+// The card brings its own glass, which leaves with it as the player opens. UIKit's would stay behind, empty.
+- (void)didMoveToSuperview {
+    [super didMoveToSuperview];
+    self.superview.alpha = 0;
+}
+
 - (void)didMoveToWindow {
     [super didMoveToWindow];
     if (self.window) SGRNowPlayingBarFollowTabBar();
@@ -114,8 +120,56 @@ void SGRUIKitTabBarLoaded(UITabBarController *container) {
     }
 }
 
+#pragma mark - the pages' room
+
+@interface _TtC23NavigationUI_TabBarImpl21NativeTabBarContainer : UITabBarController
+@end
+
+// UIKit leaves the pages room for the bar and the accessory. Spotify leaves them room for its now playing bar too, and only
+// while one is there, so the accessory's 56 pt would be there twice.
+%hook _TtC23NavigationUI_TabBarImpl21NativeTabBarContainer
+- (UIEdgeInsets)_edgeInsetsForChildViewController:(UIViewController *)child insetsAreAbsolute:(BOOL *)absolute {
+    UIEdgeInsets insets = %orig;
+    CGFloat counted = absolute && *absolute ? 0 : self.view.safeAreaInsets.bottom;   // UIKit adds the home indicator's itself
+    insets.bottom = MIN(insets.bottom, self.tabBar.bounds.size.height - counted);
+    return insets;
+}
+%end
+
+#pragma mark - the page's list
+
+// UIKit minimizes the bar for the list it takes for the page's. None of Spotify's pages names one, and UIKit's guess is lost when
+// a page above is closed (iOS 27.0: Home after Local Files kept the bar at its full size). So each page is told its list,
+// as the list comes on the screen or gets its content.
+static void nameList(UIScrollView *list) {
+    UITabBarController *container = sg_uikitContainer;
+    CGSize size = list.bounds.size;
+    if (!list.window || size.height < 300 || list.contentSize.height <= size.height || ![list isDescendantOfView:container.viewIfLoaded]) return;
+    UIViewController *page = nil;
+    for (UIResponder *r = list.nextResponder; r && r != container; r = r.nextResponder) {
+        if ([r isKindOfClass:UINavigationController.class]) break;
+        if ([r isKindOfClass:UIViewController.class]) page = (UIViewController *)r;
+    }
+    UIScrollView *named = [page contentScrollViewForEdge:NSDirectionalRectEdgeBottom];
+    if (!page || named == list || (named.window && named.bounds.size.height * named.bounds.size.width >= size.height * size.width)) return;
+    [page setContentScrollView:list forEdge:NSDirectionalRectEdgeBottom];
+}
+
+%hook UIScrollView
+- (void)didMoveToWindow {
+    %orig;
+    nameList(self);
+}
+
+- (void)setContentSize:(CGSize)size {
+    %orig;
+    nameList(self);
+}
+%end
+
 %ctor {
     if (!SGRedesignedUI()) return;
     if (!SGRUIKitTabBarOn()) return;
+    %init;
     if (!SGRebindStrippedImport(kIsNativeDuo, (void *)isNativeDuo, (void **)&sg_isNativeDuo)) SGLog(@"system tab bar: Spotify does not ask for the Duo, its bar stays");
 }
