@@ -50,4 +50,7 @@
 // Reads or restores the vertical scroll offset (e.g. when rotating between Portrait and Landscape).
 @property (nonatomic, assign) CGFloat currentScrollOffset;
 
+// Arms a matching spring animation for the bottom fade mask on the next layout pass.
+- (void)animateBottomFadeMaskOnNextLayoutWithMass:(CGFloat)mass stiffness:(CGFloat)stiffness damping:(CGFloat)damping;
+
 @end

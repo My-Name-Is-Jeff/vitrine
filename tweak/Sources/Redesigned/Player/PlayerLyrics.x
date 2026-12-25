@@ -123,6 +123,7 @@ static CGFloat sg_lastValidArtworkAreaWidth;
 static CGFloat sg_lastValidArtworkAreaSafeTop;
 static BOOL sg_alone;                       // the lines have the player to themselves
 static BOOL sg_queueControlsHidden;         // bottom playback controls tucked away while dragging a queue row
+static UIViewPropertyAnimator *sg_queueControlsMoveAnim;
 static BOOL sg_touching;                    // a finger is on the player, which holds the clock (SGRPlayerTouchWatcher)
 static NSTimer *sg_rest;
 static __weak UIGestureRecognizer *sg_wake; // on the player, on while alone: the tap that brings the controls back
@@ -345,6 +346,8 @@ static BOOL keepsLyricsOnMinimize(void) {
 - (SGRQueueView *)queue {
     if (!_queue) {
         _queue = [[SGRQueueView alloc] initWithFrame:self.bounds];
+        _queue.layer.anchorPoint = CGPointMake(0.5, 0.0);
+        _queue.frame = self.bounds;
     }
     if (_queue.superview != self) [self insertSubview:_queue belowSubview:_thumb];
     return _queue;
@@ -829,7 +832,8 @@ static SGRLyricsLayout layoutIn(UIView *host, SGRPlayerInlineMode mode) {
             if ([slider isKindOfClass:UISlider.class]) {
                 CGRect trackRect = [slider trackRectForBounds:slider.bounds];
                 if (!CGRectIsEmpty(trackRect)) {
-                    CGRect trackInHost = [host convertRect:trackRect fromView:slider];
+                    CGAffineTransform dt = duration.transform;
+                    CGRect trackInHost = CGRectOffset([host convertRect:trackRect fromView:slider], -dt.tx, -dt.ty);
                     if (trackInHost.size.height > 0.0 && CGRectGetMinY(trackInHost) >= CGRectGetMinY(bar)) {
                         queueBottom = CGRectGetMinY(trackInHost);
                     }
@@ -1453,6 +1457,18 @@ static void syncAwake(void) {
 // at the size and place Spotify draws its cover at and moved by its transform alone, so a pass that
 // runs while it is up leaves it exactly where the eye has it: the two are worked out from one
 // measurement. Bounds and a center, not a frame, since both views can be under a transform.
+static void applyQueueStage(SGRQueueView *q, SGRPlayerLyricsOverlay *overlay, UIView *host, SGRLyricsLayout l) {
+    CGRect qStage = [overlay convertRect:l.stage fromView:host];
+    // q.layer.anchorPoint is (0.5, 0.0) so center is the fixed top-center edge while height grows/shrinks downward.
+    CGPoint qTopMid = CGPointMake(CGRectGetMidX(qStage), CGRectGetMinY(qStage));
+    if (!CGSizeEqualToSize(q.bounds.size, qStage.size)) {
+        q.bounds = (CGRect){CGPointZero, qStage.size};
+    }
+    if (hypot(q.center.x - qTopMid.x, q.center.y - qTopMid.y) > 0.25) {
+        q.center = qTopMid;
+    }
+}
+
 static void place(SGRPlayerLyricsOverlay *overlay, UIView *host, SGRLyricsLayout l) {
     if (!CGRectEqualToRect(overlay.frame, host.bounds)) overlay.frame = host.bounds;
     CGRect cover = [overlay convertRect:l.cover fromView:host], stage = [overlay convertRect:l.stage fromView:host];
@@ -1487,17 +1503,12 @@ static void place(SGRPlayerLyricsOverlay *overlay, UIView *host, SGRLyricsLayout
     if (overlay.existingQueue) {
         SGRLyricsLayout ql = (sg_inlineMode == SGRPlayerInlineModeQueue) ? l : layoutIn(host, SGRPlayerInlineModeQueue);
         if (ql.ok) {
-            CGRect qStage = [overlay convertRect:ql.stage fromView:host];
             CGFloat sideMargin = MAX(16.0, round(CGRectGetMinX(ql.thumb)));
             if (fabs(overlay.existingQueue.portraitSideMargin - sideMargin) > 0.25) {
                 overlay.existingQueue.portraitSideMargin = sideMargin;
             }
-            CGPoint qMid = CGPointMake(CGRectGetMidX(qStage), CGRectGetMidY(qStage));
-            if (!CGSizeEqualToSize(overlay.existingQueue.bounds.size, qStage.size)) {
-                overlay.existingQueue.bounds = (CGRect){CGPointZero, qStage.size};
-            }
-            if (hypot(overlay.existingQueue.center.x - qMid.x, overlay.existingQueue.center.y - qMid.y) > 0.25) {
-                overlay.existingQueue.center = qMid;
+            if (!(sg_inlineMode == SGRPlayerInlineModeQueue && sg_queueControlsMoveAnim != nil)) {
+                applyQueueStage(overlay.existingQueue, overlay, host, ql);
             }
         }
     }
@@ -1627,7 +1638,6 @@ static void fadeControls(BOOL faded) {
 
 static NSHashTable<UIView *> *sg_queueControlsFaded;
 static NSMapTable<UIView *, NSValue *> *sg_queueControlsTransforms;
-static UIViewPropertyAnimator *sg_queueControlsMoveAnim;
 static UIViewPropertyAnimator *sg_queueControlsFadeAnim;
 static NSUInteger sg_queueControlsGen;
 static const CGFloat kQueueControlsSlideY = 80.0;
@@ -1720,15 +1730,11 @@ static void setQueueControlsHidden(BOOL hidden, BOOL animated) {
     SGRPlayerLyricsOverlay *overlay = host ? objc_getAssociatedObject(host, &kOverlayKey) : nil;
     SGRLyricsLayout l = (host && sg_inlineMode == SGRPlayerInlineModeQueue) ? layoutIn(host, SGRPlayerInlineModeQueue) : (SGRLyricsLayout){0};
 
-    void (^resizeQueue)(void) = ^{
+    void (^resizeQueue)(BOOL withMaskSpring) = ^(BOOL withMaskSpring){
         if (!overlay.existingQueue || !l.ok) return;
-        CGRect qStage = [overlay convertRect:l.stage fromView:host];
-        CGPoint qMid = CGPointMake(CGRectGetMidX(qStage), CGRectGetMidY(qStage));
-        if (!CGSizeEqualToSize(overlay.existingQueue.bounds.size, qStage.size)) {
-            overlay.existingQueue.bounds = (CGRect){CGPointZero, qStage.size};
-        }
-        if (hypot(overlay.existingQueue.center.x - qMid.x, overlay.existingQueue.center.y - qMid.y) > 0.25) {
-            overlay.existingQueue.center = qMid;
+        applyQueueStage(overlay.existingQueue, overlay, host, l);
+        if (withMaskSpring) {
+            [overlay.existingQueue animateBottomFadeMaskOnNextLayoutWithMass:1.0 stiffness:300.0 damping:40.0];
         }
         [overlay.existingQueue layoutIfNeeded];
     };
@@ -1737,6 +1743,7 @@ static void setQueueControlsHidden(BOOL hidden, BOOL animated) {
             [sg_queueControlsFaded removeAllObjects];
             [sg_queueControlsTransforms removeAllObjects];
             [SGRFindByIdentifier(sg_host, @"npv.bottomStackView", &kStackKey) setNeedsLayout];
+            [overlay.existingQueue setNeedsLayout];
         }
     };
 
@@ -1744,14 +1751,14 @@ static void setQueueControlsHidden(BOOL hidden, BOOL animated) {
         [UIView performWithoutAnimation:^{
             applyQueueControlsAlpha(hidden, targets);
             applyQueueControlsTransform(hidden, reduceMotion, targets);
-            resizeQueue();
+            resizeQueue(NO);
         }];
         cleanup();
         return;
     }
 
     if (reduceMotion) {
-        resizeQueue();
+        resizeQueue(NO);
         UIViewPropertyAnimator *fadeAnim = [[UIViewPropertyAnimator alloc] initWithDuration:0.18 curve:UIViewAnimationCurveEaseOut animations:^{
             applyQueueControlsAlpha(hidden, targets);
         }];
@@ -1771,7 +1778,7 @@ static void setQueueControlsHidden(BOOL hidden, BOOL animated) {
     UIViewPropertyAnimator *moveAnim = [[UIViewPropertyAnimator alloc] initWithDuration:0.0 timingParameters:moveSpring];
     [moveAnim addAnimations:^{
         applyQueueControlsTransform(hidden, NO, targets);
-        resizeQueue();
+        resizeQueue(YES);
     }];
     [moveAnim addCompletion:^(__unused UIViewAnimatingPosition pos) {
         if (gen == sg_queueControlsGen) sg_queueControlsMoveAnim = nil;
@@ -2039,9 +2046,7 @@ static void clearTransitionMasks(SGRPlayerLyricsOverlay *overlay) {
 
 static void positionQueueStage(SGRQueueView *q, SGRPlayerLyricsOverlay *overlay, UIView *host, SGRLyricsLayout l) {
     q.portraitSideMargin = MAX(16.0, round(CGRectGetMinX(l.thumb)));
-    CGRect qStage = [overlay convertRect:l.stage fromView:host];
-    q.bounds = (CGRect){CGPointZero, qStage.size};
-    q.center = CGPointMake(CGRectGetMidX(qStage), CGRectGetMidY(qStage));
+    applyQueueStage(q, overlay, host, l);
 }
 
 static void applyThumbHiddenForInline(SGRPlayerLyricsOverlay *overlay, SGRLyricsLayout l) {
@@ -2877,13 +2882,8 @@ static void replace(void) {
         [q setTransitionArtworkHidden:NO];
         [q setListSlideOffset:0.0];
         [q setListOpacity:1.0];
-        if (CGAffineTransformIsIdentity(q.transform)) {
-            CGRect qStage = [overlay convertRect:l.stage fromView:host];
-            if (!CGSizeEqualToSize(q.bounds.size, qStage.size) ||
-                hypot(q.center.x - CGRectGetMidX(qStage), q.center.y - CGRectGetMidY(qStage)) > 0.5) {
-                q.bounds = (CGRect){CGPointZero, qStage.size};
-                q.center = CGPointMake(CGRectGetMidX(qStage), CGRectGetMidY(qStage));
-            }
+        if (CGAffineTransformIsIdentity(q.transform) && sg_queueControlsMoveAnim == nil) {
+            applyQueueStage(q, overlay, host, l);
         }
         [q setNeedsLayout];
         BOOL live = (!q.landscapeMode && q.usingLivePlayerHeader);
