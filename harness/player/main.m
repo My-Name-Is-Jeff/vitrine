@@ -2886,7 +2886,8 @@ static BOOL seeksBetween(SGRKaraokeView *lyrics, UIView *host, CGFloat top, CGFl
 - (void)runLook {
     UIImage *second = secondArtwork();
     // Issue #54: the footer row moved down past the bottom stack's bounds must still take its touches,
-    // at the bottom edge of each glyph as well as the middle.
+    // at the bottom edge of each glyph as well as the middle. Both take a square 44 pt high, though Spotify's queue
+    // control is 32: a touch 20 pt over or under the middle is the control's own.
     void (^touchFooter)(void) = ^{
         CGFloat bottom = 0;
         for (NSString *symbol in @[@"list.bullet", @"airpods.pro"]) {
@@ -2900,12 +2901,13 @@ static BOOL seeksBetween(SGRKaraokeView *lyrics, UIView *host, CGFloat top, CGFl
             }
             CGRect drawn = [found convertRect:found.bounds toView:self.window];
             bottom = CGRectGetMaxY(drawn);
-            for (NSNumber *dy in @[@0, @8]) {
+            for (NSNumber *dy in @[@0, @8, @-20, @20]) {
                 CGPoint at = CGPointMake(CGRectGetMidX(drawn), CGRectGetMidY(drawn) + dy.doubleValue);
                 UIView *hit = [self.window hitTest:at withEvent:nil];
                 BOOL inRow = NO;
-                for (UIView *v = hit; v; v = v.superview) inRow = inRow || [NSStringFromClass(unitOf(v).class) containsString:@"FooterElementsUnit"] || [v.accessibilityIdentifier isEqualToString:@"QueueButtonNowPlaying"];
-                NSLog(@"[harness] touch on %@ at y %.0f (+%.0f): %@ -- %@", symbol, at.y, dy.doubleValue, NSStringFromClass(hit.class), inRow ? @"the footer's" : @"MISSED");
+                BOOL isQueue = [symbol isEqualToString:@"list.bullet"];
+                for (UIView *v = hit; v; v = v.superview) inRow = inRow || (isQueue ? [v.accessibilityIdentifier isEqualToString:@"QueueButtonNowPlaying"] : [NSStringFromClass(unitOf(v).class) containsString:@"FooterElementsUnit"]);
+                NSLog(@"[harness] touch on %@ at y %.0f (%+.0f): %@ -- %@", symbol, at.y, dy.doubleValue, NSStringFromClass(hit.class), inRow ? @"the footer's" : @"MISSED");
             }
         }
         NSLog(@"[harness] footer glyphs end at %.0f of %.0f", bottom, self.window.bounds.size.height);
