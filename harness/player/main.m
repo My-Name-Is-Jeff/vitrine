@@ -1084,6 +1084,8 @@ static void logLandscape(NSString *step, BOOL wantAlone) {
         return CGAffineTransformIsIdentity(row.transform) && row.alpha == 1;
     };
     [NSUserDefaults.standardUserDefaults setInteger:SGRLyricsHideControls forKey:SGRKeyLyricsAutoHide];
+    setenv("HARNESS_ARTIST", "Canon", 1);
+    after(1, ^{ SGRHarnessSetTrack(@"spotify:track:harnessA", imageURI(@"aaaa"), NO); });
     after(2, ^{ SGRPlayerShowLandscape(YES); });
     after(4, ^{ tap(@"_title"); });
     after(4.6, ^{ expect(@"a tap on the title is the upright title's", @"title"); tap(@"_artist"); });
@@ -1118,10 +1120,12 @@ static void logLandscape(NSString *step, BOOL wantAlone) {
     });
     after(23, ^{ drag(@"_artist", -110, 0); });
     after(23.7, ^{ drag(@"_artist", -110, 0); });
+    after(24.2, ^{ unsetenv("HARNESS_ARTIST"); });
     after(24.3, ^{ SGRHarnessSetTrack(@"spotify:track:harnessB", imageURI(@"bbbb"), NO); });
     after(25.4, ^{
         expect(@"two quick swipes", @"next next");
         [self expect:settled() step:@"the new song's text is in its place" detail:@"after two skips"];
+        [self expect:![[landscapeScreen() valueForKey:@"_artist"] isAccessibilityElement] step:@"VoiceOver" detail:@"passes over an artist with no name"];
         NSLog(@"[harness] turnedtitle checks: %lu of %lu right -- %@", (unsigned long)(self->_checks - self->_failures), (unsigned long)self->_checks, self->_failures ? @"FAIL" : @"PASS");
     });
 }
