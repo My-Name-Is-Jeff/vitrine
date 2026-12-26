@@ -778,6 +778,11 @@ static UIAction *item(NSString *title, NSString *symbol, dispatch_block_t then) 
     return [self lifted:configuration];
 }
 
+// The menu takes the finger from the row, which UIKit can leave highlighted.
+- (void)collectionView:(UICollectionView *)list willEndContextMenuInteractionWithConfiguration:(UIContextMenuConfiguration *)configuration animator:(id<UIContextMenuInteractionAnimating>)animator {
+    for (UICollectionViewCell *cell in list.visibleCells) cell.highlighted = NO;
+}
+
 - (void)moveToTop:(NSString *)key {
     if (key && [_editor move:key after:nil]) SGPlayFeedback(SGFeedbackRelease);
 }

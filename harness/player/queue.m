@@ -264,6 +264,7 @@ static void checkMenu(UIWindow *window, void (^then)(double, dispatch_block_t)) 
     then(1.2, ^{
         check([names() hasPrefix:@"Sundial, Night Ferry, Low Tide"], @"and moves the song it was opened on to the top of the album");
         check(!label(@"Move to Top"), @"then it is gone");
+        check(CGColorGetAlpha(rowNamed(window, @"Night Ferry").backgroundConfiguration.backgroundColor.CGColor) == 0, @"and its row looks pressed no longer");
         check([offers(window, @"Night Ferry") hasPrefix:@"Go to Album"] && ![spoken(window, @"Night Ferry") containsString:@"Move to Top"] && [spoken(window, @"Low Tide") containsString:@"Move to Top"],
               @"and what is first now has no Move to Top");
         BOOL back = YES;
