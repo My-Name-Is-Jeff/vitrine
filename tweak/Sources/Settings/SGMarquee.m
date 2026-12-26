@@ -102,6 +102,7 @@ static BOOL endless(void) {
 }
 
 - (void)scrollAgain {
+    _stills = SGLowPowerStills();   // Low Power Mode or Reduce Motion may be what changed
     if (endless()) {   // it goes on by itself, unless the app went to the background
         [self setNeedsLayout];
         return;
