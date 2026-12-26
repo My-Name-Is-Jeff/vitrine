@@ -94,7 +94,15 @@ void SGRHarnessSetTrack(NSString *uri, NSString *imageURI, BOOL paused) {
     [state setValue:@(!paused) forKey:@"isPlaying"];
     [state setValue:@(paused ? 0 : 1) forKey:@"playbackSpeed"];
     sg_state = state;
-    for (id<SGPlayerStateObserver> observer in sg_observers.allObjects) [observer playerStateDidChange:state];
+    // Their order is a hash table's. HARNESS_KIT_LAST puts the Kit's artwork after everybody who asks for it.
+    NSArray *observers = sg_observers.allObjects;
+    if (env[@"HARNESS_KIT_LAST"]) {
+        observers = [observers sortedArrayUsingComparator:^NSComparisonResult(id a, id b) {
+            Class kit = NSClassFromString(@"SGRArtworkFollower");
+            return [@([a isKindOfClass:kit]) compare:@([b isKindOfClass:kit])];
+        }];
+    }
+    for (id<SGPlayerStateObserver> observer in observers) [observer playerStateDidChange:state];
 }
 // The state as it is now, as the player reports one with another context.
 void SGReportPlayerStateAgain(void) {
@@ -341,7 +349,8 @@ void MSHookMessageEx(Class _class, SEL message, IMP hook, IMP *old) {
 #import "Redesigned/Player/Player.h"
 
 void SGOpenModSettings(UIView *source) {}
-BOOL SGOpenSpotifyURI(NSURL *uri) { NSLog(@"[harness] open %@", uri); return NO; }
+NSURL *sgr_harnessOpened;   // the last one, for queue.m
+BOOL SGOpenSpotifyURI(NSURL *uri) { NSLog(@"[harness] open %@", uri); sgr_harnessOpened = uri; return NO; }
 // The harness's player is the whole screen from the start.
 BOOL SGPlayerIsOpen(void) { return YES; }
 void SGPlayerRememberSpeedPitchChanged(BOOL on) {}

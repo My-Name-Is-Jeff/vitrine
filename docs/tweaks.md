@@ -1326,8 +1326,10 @@ Redesigned:
                   The queue button shows the queue in the
                   lyrics' place (PlayerQueue.m, on until switched off, spotifyglass.redesign.player.queue): what played, out of sight
                   above, then what the listener queued, the rest of the album or playlist and autoplay's. A tap plays a song, the handle
-                  moves it inside its part, a swipe removes it, and Clear queue empties the listener's part. VoiceOver has Move up, Move down
-                  and Remove. Every edit goes through Shared/Player/SGQueueEdit.h, which fetches Spotify's queue again right before it writes
+                  moves it inside its part, a swipe removes it, and Clear queue empties the listener's part. A held
+                  row opens the system's menu: Move to Top (of its part), Go to Album, Go to Artist, Share and Remove, and for a song that
+                  played Add to Queue in place of the first and the last. A file on the phone has no page and no link. VoiceOver has the
+                  menu's actions, and Move up and Move down. Every edit goes through Shared/Player/SGQueueEdit.h, which fetches Spotify's queue again right before it writes
                   and writes nothing when that no longer begins with the songs shown (harness/queue-edit). The view is made as it opens and
                   let go as it closes. With Spotify's DJ or Vitrine DJ, in a Jam and in landscape the button opens Spotify's page.
                   A Free account gets it too: Spotify's Reinvented Free player mode, whose units none of
@@ -1347,7 +1349,13 @@ Redesigned:
                   Contrast), from 0.10 to 0.80, only where text is: a band under the header and from above the title
                   down; behind the lyrics it covers the whole clip, 0.15 darker (issue #101). A track that changes
                   while the player cannot be seen (no window, or the app not in front) takes the last clip away at
-                  once. Checked in the simulator against harness/player/ (`motion`). The Visualizer
+                  once. Checked in the simulator against harness/player/ (`motion`). Cover shape at Full width
+                  (spotifyglass.redesign.player.coverShape 2, iPhone only) gives a song without a clip its still cover the same way:
+                  edge to edge from the top to the title, cut at its sides, eased into the field, which goes on under it, and kept as
+                  one bitmap, so it adds no frame. It uses the 640 pixel picture the Kit has already read, fades away behind the lyrics
+                  and the queue, and does not shrink on a pause. An episode, an ad, a music video, the DJ speaking, a cover under
+                  300 pixels, a song with none and a player less than 1.6 times as tall as wide (an open iPhone Duo) keep the
+                  rounded card. Checked against harness/player/ (`fill`). The Visualizer
                   (PlayerVisualiser.m) draws two soft hills of the song's spectrum across the foot of the player, the kick
                   a mound in the middle (the two bands under 80 Hz are left out, and the kick's bands stand at least as
                   tall as the bands beside them, so the middle is never a notch), as light in the cover's flow colors
