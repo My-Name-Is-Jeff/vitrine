@@ -17,6 +17,12 @@ static BOOL says(SPTPlayerTrack *track, NSString *field) {
     return [[track.metadata[field] description] isEqualToString:@"true"];
 }
 
+// The core's uid, or the address where it gives none.
+static NSString *nameOf(SPTPlayerTrack *track) {
+    if (track.UID.length) return track.UID;
+    return [track.URI isKindOfClass:NSURL.class] ? [track.URI absoluteString] : [track.URI description] ?: @"";
+}
+
 NSArray<SGQueueEntry *> *SGQueueEntries(NSArray<SPTPlayerTrack *> *next) {
     NSMutableArray<SGQueueEntry *> *entries = [NSMutableArray arrayWithCapacity:next.count];
     NSCountedSet<NSString *> *seen = [NSCountedSet set];
@@ -29,7 +35,7 @@ NSArray<SGQueueEntry *> *SGQueueEntries(NSArray<SPTPlayerTrack *> *next) {
         else if ([track.provider isEqualToString:@"queue"] || says(track, @"is_queued")) part = SGQueuePartQueued;
         else if ([track.provider isEqualToString:@"autoplay"] || says(track, @"autoplay.is_autoplay")) part = SGQueuePartAutoplay;
         else if (behind) part = SGQueuePartHidden;
-        NSString *key = track.UID.length ? track.UID : address;
+        NSString *key = nameOf(track);
         [seen addObject:key];
         NSUInteger times = [seen countForObject:key];
         if (times > 1) key = [key stringByAppendingFormat:@"#%lu", (unsigned long)times];
@@ -42,6 +48,17 @@ static NSArray<NSString *> *keysOf(NSArray<SGQueueEntry *> *entries) { return [e
 
 static NSUInteger placeOf(NSArray<SGQueueEntry *> *entries, NSString *key) {
     return [entries indexOfObjectPassingTest:^BOOL(SGQueueEntry *entry, NSUInteger i, BOOL *stop) { return [entry.key isEqualToString:key]; }];
+}
+
+NSString *SGQueueKeyNow(NSArray<SGQueueEntry *> *then, NSString *key, NSArray<SGQueueEntry *> *now) {
+    NSUInteger place = placeOf(then, key);
+    if (place == NSNotFound) return nil;
+    for (NSUInteger played = place < now.count ? 0 : place - now.count + 1; played <= place && now.count; played++) {
+        NSUInteger both = MIN(then.count - played, now.count), same = 0;
+        while (same < both && [nameOf(then[played + same].track) isEqualToString:nameOf(now[same].track)]) same++;
+        if (same == both) return now[place - played].key;
+    }
+    return nil;
 }
 
 // Songs that Spotify added behind the ones shown are no change: they stay where they are.
@@ -73,6 +90,8 @@ static NSArray<SGQueueEntry *> *moved(NSArray<SGQueueEntry *> *entries, NSString
 @interface SGQueueChange : NSObject
 @property (nonatomic, copy) NSArray<NSString *> *shown;   // the keys it was made on
 @property (nonatomic, copy) NSArray<SGQueueEntry *> *(^apply)(NSArray<SGQueueEntry *> *entries);
+@property (nonatomic) SPTPlayerTrack *added;              // or a song to add, with neither of the two above
+@property (nonatomic, copy) void (^done)(BOOL added);
 @end
 @implementation SGQueueChange
 @end
@@ -85,6 +104,7 @@ static NSArray<SGQueueEntry *> *moved(NSArray<SGQueueEntry *> *entries, NSString
     NSArray<NSString *> *_written;               // the queue as it was fetched for the write that is under way
     NSArray<SPTPlayerTrack *> *_reported;        // another one than that, heard since
     BOOL _taken;
+    NSMutableSet<NSString *> *_added;            // came by an add: the edits behind it were made without them
 }
 
 - (instancetype)initWithPlayer:(id<SGQueueEditPlayer>)player changed:(void (^)(void))changed {
@@ -93,6 +113,7 @@ static NSArray<SGQueueEntry *> *moved(NSArray<SGQueueEntry *> *entries, NSString
     _changed = [changed copy];
     _changes = [NSMutableArray array];
     _entries = @[];
+    _added = [NSMutableSet set];
     return self;
 }
 
@@ -140,11 +161,21 @@ static NSArray<SGQueueEntry *> *moved(NSArray<SGQueueEntry *> *entries, NSString
     SGQueueChange *change = [SGQueueChange new];
     change.shown = shown;
     change.apply = apply;
+    if (!_changes.count) [_added removeAllObjects];
     [_changes addObject:change];
     if (_changes.count == 1) [self begin];
     // Only what is still under way is shown ahead of Spotify: a player that answers at once has reported by now.
     if ([_changes containsObject:change]) [self show:after];
     return YES;
+}
+
+- (void)add:(SPTPlayerTrack *)track done:(void (^)(BOOL added))done {
+    SGQueueChange *change = [SGQueueChange new];
+    change.added = track;
+    change.done = done;
+    if (!_changes.count) [_added removeAllObjects];
+    [_changes addObject:change];
+    if (_changes.count == 1) [self begin];
 }
 
 - (void)begin {
@@ -162,35 +193,59 @@ static NSArray<SGQueueEntry *> *moved(NSArray<SGQueueEntry *> *entries, NSString
         SGQueueEditor *editor = weakSelf;
         if (!editor || editor->_turn != turn) return;
         NSArray<SGQueueEntry *> *entries = SGQueueEntries(next);
-        if (!queue || !begins(keysOf(entries), change.shown)) {
-            [editor->_changes removeAllObjects];
+        if (!queue || (!change.added && ![editor holds:change.shown in:entries])) {
+            [editor dropEdits];
             editor->_turn++;
-            [editor show:entries];
+            if (!change.added || !editor->_changes.count) [editor show:entries];
+            if (change.done) change.done(NO);
+            if (editor->_changes.count) [editor begin];
             return;
         }
         editor->_written = keysOf(entries);
-        [editor->_player write:[change.apply(entries) valueForKey:@"track"] in:queue done:^(BOOL taken) {
+        void (^answered)(BOOL) = ^(BOOL taken) {
+            if (change.done) change.done(taken);
             SGQueueEditor *writer = weakSelf;
             if (!writer || writer->_turn != turn) return;
             if (!taken) { [writer giveUp]; return; }
             writer->_taken = YES;
             if (writer->_reported) [writer settle];
-        }];
+        };
+        if (change.added) [editor->_player add:change.added done:answered];
+        else [editor->_player write:[change.apply(entries) valueForKey:@"track"] in:queue done:answered];
     }];
+}
+
+- (BOOL)holds:(NSArray<NSString *> *)shown in:(NSArray<SGQueueEntry *> *)entries {
+    NSPredicate *known = [NSPredicate predicateWithFormat:@"NOT SELF IN %@", _added];
+    return begins([keysOf(entries) filteredArrayUsingPredicate:known], [shown filteredArrayUsingPredicate:known]);
 }
 
 // Spotify has the edit in its queue.
 - (void)settle {
     NSArray<SPTPlayerTrack *> *next = _reported;
+    if (_changes.firstObject.added) {
+        [_added addObjectsFromArray:keysOf(SGQueueEntries(next))];
+        [_added minusSet:[NSSet setWithArray:_written]];
+    }
     [_changes removeObjectAtIndex:0];
     if (_changes.count) { [self begin]; return; }
     _turn++;
     [self show:SGQueueEntries(next)];
 }
 
+// The change under way, and the edits after it, which were made on what it was to leave. A song to add is not, and no edit
+// is made on one.
+- (void)dropEdits {
+    BOOL added = _changes.firstObject.added != nil;
+    [_changes removeObjectAtIndex:0];
+    if (added) return;
+    [_changes filterUsingPredicate:[NSPredicate predicateWithFormat:@"added != nil"]];
+}
+
 // What Spotify has is shown, whatever became of the edits.
 - (void)giveUp {
-    [_changes removeAllObjects];
-    [self reload];
+    [self dropEdits];
+    if (_changes.count) [self begin];
+    else [self reload];
 }
 @end
