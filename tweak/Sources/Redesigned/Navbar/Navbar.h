@@ -77,6 +77,7 @@ BOOL SGRUIKitTabBarMinimized(void);
 CGRect SGRUIKitAccessoryFrame(UIView *host);
 CGRect SGRUIKitMinimizedRow(UIView *host);   // SGRTabBarMinimizedRow's answer for UIKit's bar
 void SGRUIKitTabBarLaidOut(void);            // the container was laid out
+@class UITabBarController;   // harness/stock-tabs has no UIKit
 void SGRUIKitTabBarLoaded(UITabBarController *container);
 void SGRUIKitTabBarMinimizeChanged(void);   // Minimize on scroll was switched
 void SGRRefreshSystemTabBar(void);
