@@ -135,6 +135,9 @@ come late, out of order, or not at all.
 - `volume` drags the volume row in code and reads the taps it asks for: the progress bar's grab, tick at each tenth, end, the
   volume's own tap at full, and release, none at the song's chorus, and none when the volume moves without a finger. It never moves the simulator's
   volume. The log ends with `volume checks: n of 11 right -- PASS` or `FAIL`.
+- `turnedtitle` touches the landscape player's title and artist: a tap fires the upright one's own, a swipe skips, and a drag
+  down, on the progress bar or on the volume does neither. The player is a mock. The log ends with
+  `turnedtitle checks: n of 20 right -- PASS` or `FAIL`. Not checked: Reduce Motion and right to left.
 - `next` begins songs whose lines are kept already, while the player itself still names the song before, and looks at
   the lines of a player style (`Theme/SkinView.m`), the player's own line (`SGRLyricLine.m`) and at whether there are lyrics to open. The log ends with
   `next checks: n of 4 right -- PASS` or `FAIL`.
