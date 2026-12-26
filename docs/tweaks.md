@@ -1070,6 +1070,10 @@ Shared:
                   that day: SGStats.m adds up the period ending on each of the 7 to 13 days in one pass over the plays, off the main
                   thread (100,000 plays in 0.1 to 0.2 s on a Mac), and the page keeps the result until a play comes in or ten minutes
                   passed. With too little history to compare, a row says the day the chart starts. All time has no arrows.
+                  Recently played on that page lists every play in the log, the newest first, day by day (SGRecentPage.m; the idea is
+                  michaelmelita1's). A tap plays the song (SGPlaySong, Player/SGPlace.m). Spotify is asked for the covers of the rows on
+                  screen only, in one request at a time and never while the list coasts. A play of the basic export has no address: it takes
+                  that of the same song elsewhere in the log, and without one a tap says to search for it.
                   Plays from other devices, off until switched on (OtherDevices.m, SGOtherPlays.m): the list of recent plays that
                   Spotify's Recents page shows (GET playlist/v2/list/recents/page) is asked for as the page opens, at most once an hour, and
                   kept in Vitrine/OtherDevices.tsv, never in the log. An entry is a song and the moment the next one began; it names no
@@ -2767,7 +2771,7 @@ a bitrate no lower than the one picked, keeps its file (9.2.10: 0x109f891e0, 0x1
 from the account's Playback Settings and ignores the preference; Spoof Premium keeps it and the page's own flag off, as for crossfade and gapless (AdBlock/Premium.m). Without Spoof Premium such an account's picks on Wi-Fi are not heard.
 Very High is there when the account's `audio-quality` is 1 or more, which is what the page locks it by (2 adds Lossless there); Spoof Premium leaves that attribute alone. Lossless is
 left to the page, which asks about it first. With Data Saver on, Spotify lowers the cellular level itself and the page greys it out, so the menu has only the page then, and also
-while Spotify plays on another device. The chip is touched 44 points high, but the bar above and the play button below keep their own touches; harness/player-quality/),
+while Spotify plays on another device. The chip is touched 44 points high, but the bar above keeps its own touches, and the play button below all but the 10 points under the chip; the log says who got each touch on the chip or within 16 points of it, and when the menu opens; harness/player-quality/),
 Show choruses (on by default, PlayerChorus.h lists its files: each chorus still ahead as a soft lighter stretch in the progress bar, and "Chorus" with two chevrons between the times, which goes to the next one and is gone once the last has begun; portrait, landscape, the AI DJ's player and the player styles; only for a song whose loaded lyrics name their parts, as Apple Music's TTML does (SGLyricsChoruses in Shared/Lyrics/LyricsChorus.m, kept with the lines as `c`), so nothing is asked for or guessed, and lyrics saved before this have none until they are fetched again; a light tap as the scrubber passes a chorus's start; the native look has none of it),
 and Mini player: Minimize on scroll (the tab bar's), Device button when minimized (the now playing bar keeps
 Spotify's device button in that minimized row, off by default), Compact mini player, Next button and Artwork shape, and
