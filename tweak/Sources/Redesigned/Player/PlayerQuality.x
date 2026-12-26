@@ -1,6 +1,7 @@
 // The streaming quality Spotify reports for the file playing, on a chip (PlayerChip.h) between the two times under the
 // progress bar, in their font and color. Set again when the player reports a state, and when the unit lays out or appears; no timer.
-// A tap opens the menu in PlayerQualityMenu.x, and the chip stays as it is until that has closed.
+// A tap opens the menu in PlayerQualityMenu.x, and the chip stays as it is until that has closed. After a pick it names the level
+// to come, "Next: High", until another song plays, and then the level Spotify reports for that one.
 //
 // Tree (trees/clean/player/01.txt): DurationElementUnit's view holds the two time labels PlayerControls.x names.
 // The AI DJ's player has its own unit and shows none.
@@ -125,6 +126,34 @@ NSString *SGRPlayerQualityNow(void) {
     return SGRQualityName(((id (*)(id, SEL, NSUInteger))objc_msgSend)(quality, name, value));
 }
 
+static NSString *sg_next;        // the setting picked during this song, by its name
+static NSString *sg_pickedIn;    // the playback it was picked in
+
+static id quality(NSString *key) {
+    id quality = [(id)SGPlayerState() valueForKey:@"playbackQuality"];
+    return [quality respondsToSelector:NSSelectorFromString(key)] ? [quality valueForKey:key] : nil;
+}
+
+// By playback, not by song: the same one played again is loaded again.
+static NSString *playback(void) {
+    return [(id)SGPlayerState() valueForKey:@"playbackId"];
+}
+
+void SGRQualityPicked(NSInteger setting) {
+    sg_next = SGRQualitySettingName(setting);
+    sg_pickedIn = playback();
+    SGLog(@"redesign player: this song plays at level %@, from %@", quality(@"bitrateLevel"), quality(@"fileOrigin"));
+    showQuality();
+}
+
+// The level of the next song is known a moment after it starts.
+static void dropNext(void) {
+    NSString *now = sg_next ? playback() : nil;
+    if (!now || [now isEqualToString:sg_pickedIn] || !SGRPlayerQualityNow()) return;
+    SGLog(@"redesign player: the song after a pick of %@ plays at level %@, wanted %@, from %@", sg_next, quality(@"bitrateLevel"), quality(@"targetBitrateLevel"), quality(@"fileOrigin"));
+    sg_next = nil;
+}
+
 static void showQuality(void) {
     UIView *host = sg_host;
     if (!host) return;
@@ -157,11 +186,15 @@ static void showQuality(void) {
         pin.active = YES;
         objc_setAssociatedObject(chip, &kPinKey, pin, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    [chip show:SGL(name) like:taken];
     // Only where it fits with room to spare: nothing moves to make way. From the widths, as the times' own frames are
     // not final here either; the row is 24 points in from both edges (the tree).
-    CGFloat side = (CGRectGetWidth(host.bounds) - chip.chipWidth) / 2 - 24 - 8;
-    chip.hidden = MAX(taken.intrinsicContentSize.width, remaining.intrinsicContentSize.width) > side;
+    CGFloat time = MAX(taken.intrinsicContentSize.width, remaining.intrinsicContentSize.width);
+    BOOL (^fits)(NSString *) = ^BOOL(NSString *text) {
+        [chip show:text like:taken];
+        return time <= (CGRectGetWidth(host.bounds) - chip.chipWidth) / 2 - 24 - 8;
+    };
+    BOOL next = sg_next && fits([NSString stringWithFormat:SGL(@"Next: %@"), SGL(sg_next)]);
+    chip.hidden = !next && !fits(SGL(name));
     // The button to the next chorus stands beside it, the two centered together.
     NSLayoutConstraint *middle = objc_getAssociatedObject(host, &kMiddleKey);
     middle.constant = SGRChorusPlaceBetween(host, taken, remaining, chip.hidden ? 0 : chip.chipWidth);
@@ -175,6 +208,7 @@ static void showQuality(void) {
 }
 // Every report, not only changes: the level can move within a song.
 - (void)playerStateDidReport:(SPTPlayerState *)state {
+    dropNext();
     showQuality();
 }
 @end

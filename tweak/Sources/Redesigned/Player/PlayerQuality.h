@@ -35,6 +35,8 @@ static inline NSArray<NSNumber *> *SGRQualityChoices(NSString *account, NSIntege
 }
 
 UIMenu *SGRQualityMenu(void);
+// Another level was picked: until another song plays, the chip says what comes next. Main thread.
+void SGRQualityPicked(NSInteger setting);
 // What it holds, answered on the main thread: the levels for the connection in use, and Spotify's page. Only the page, and why,
 // while Data Saver holds the level or Spotify plays on another device.
 void SGRQualityOffer(void (^answer)(NSArray<UIMenuElement *> *sections));

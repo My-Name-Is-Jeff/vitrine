@@ -1,5 +1,6 @@
 // The menu of the streaming quality chip (PlayerQuality.x): the levels Spotify's own page has for the connection in use, and that
 // page. A level is stored through Spotify's preferences object, as the page does; Spotify takes it up with the next song it streams.
+// Nothing loads the song playing again at another level: no call for that was found outside Spotify's core, and starting the song anew is another play.
 #import <Network/Network.h>
 #import "Core/SGCore.h"
 #import "Shared/AutoMix/AutoMix.h"
@@ -34,7 +35,8 @@ static void store(NSInteger setting, BOOL cellular) {
         SPTPreferences *preferences = SGSpotifyPreferences();
         if (cellular) preferences.audioPlayBitrate = setting;
         else preferences.audioPlayBitrateNonMetered = setting;
-        SGLog(@"redesign player: streaming quality on %@ set to %ld", cellular ? @"cellular" : @"Wi-Fi", (long)setting);
+        NSInteger kept = cellular ? preferences.audioPlayBitrate : preferences.audioPlayBitrateNonMetered;
+        SGLog(@"redesign player: streaming quality on %@ picked %ld, stored %ld", cellular ? @"cellular" : @"Wi-Fi", (long)setting, (long)kept);
     });
 }
 
@@ -47,14 +49,16 @@ static UIMenu *levels(NSInteger stored, BOOL cellular) {
     for (NSNumber *choice in SGRQualityChoices(SGAccountAttribute(@"audio-quality"), stored)) {
         NSInteger setting = choice.integerValue;
         UIAction *row = [UIAction actionWithTitle:SGL(SGRQualitySettingName(setting)) image:nil identifier:nil handler:^(__unused UIAction *action) {
-            if (setting != stored) store(setting, cellular);
+            if (setting == stored) return;
+            store(setting, cellular);
+            SGRQualityPicked(setting);
         }];
         if (setting == stored) row.state = UIMenuElementStateOn;
         [rows addObject:row];
     }
     NSString *title = cellular ? SGL(@"Streaming quality on cellular") : SGL(@"Streaming quality on Wi-Fi");
-    // Spotify's page says so of itself: a quality changes on the next track.
-    return section([NSString stringWithFormat:@"%@\n%@", title, SGL(@"Applies from the next song")], rows);
+    // Spotify's page says so of itself, and its core takes a cached file whose bitrate is no lower than the one wanted.
+    return section([NSString stringWithFormat:@"%@\n%@", title, SGL(@"Applies from the next song, unless it is downloaded or saved in a higher quality")], rows);
 }
 
 // Spotify's own page, under why there are no levels over it.

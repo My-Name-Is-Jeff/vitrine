@@ -2760,7 +2760,11 @@ redesign forces the chip's flag off and the row's and the stored state's on, and
 pick passed on to Spotify's row; with the Lyrics line setting off the row stays under More; harness/player's `switch`, harness/system-menu's `lyrics`),
 Streaming quality (off by default, PlayerQuality.x: Low, Normal, High, Very High or Lossless between the two times, from `-[SPTPlaybackQuality bitrateLevelToString:]` of the player state; nothing for other values, on the AI DJ's player, or while Lossless files is on. A tap opens a menu, PlayerQualityMenu.x: Spotify's levels for the connection in use, Wi-Fi or cellular, the stored one
 ticked, and Quality Settings, which opens Spotify's page (`spotify:settings:quality`). A pick is stored as that page stores it, through SGSpotifyPreferences on its queue
-(`audioPlayBitrateNonMetered` on Wi-Fi, `audioPlayBitrate` on cellular: 0 automatic, 1 low, 2 normal, 3 high, 4 very high; 5 is taken for lossless), and counts from the next song, as the page says.
+(`audioPlayBitrateNonMetered` on Wi-Fi, `audioPlayBitrate` on cellular: 0 automatic, 1 low, 2 normal, 3 high, 4 very high; 5 is taken for lossless), and counts from the next song, as the page says. From the pick until another song plays, the chip
+names the level to come ("Next: High"), or keeps the one playing where that does not fit; then it shows what Spotify reports. The song playing is not loaded again:
+no call for it was found that the app can reach in Spotify's core, and starting the song anew would be another play. A song that is downloaded, or cached at
+a bitrate no lower than the one picked, keeps its file (9.2.10: 0x109f891e0, 0x1099b50e8). While `playback-settings.use_playback_settings_audio_quality` is on, the core takes the Wi-Fi level
+from the account's Playback Settings and ignores the preference; Spoof Premium keeps it and the page's own flag off, as for crossfade and gapless (AdBlock/Premium.m). Without Spoof Premium such an account's picks on Wi-Fi are not heard.
 Very High is there when the account's `audio-quality` is 1 or more, which is what the page locks it by (2 adds Lossless there); Spoof Premium leaves that attribute alone. Lossless is
 left to the page, which asks about it first. With Data Saver on, Spotify lowers the cellular level itself and the page greys it out, so the menu has only the page then, and also
 while Spotify plays on another device. The chip is touched 44 points high, but the bar above and the play button below keep their own touches; harness/player-quality/),
