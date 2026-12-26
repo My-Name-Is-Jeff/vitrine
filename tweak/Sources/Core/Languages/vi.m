@@ -2727,5 +2727,7 @@ const char *const SGLanguage_vi[] = {
     "When this is off, the ring turns once when you open Spotify, and again after half an hour away.", "Khi tắt, vòng xoay một lượt khi bạn mở Spotify và thêm một lượt sau nửa giờ rời đi.",
     "Smoother color motion", "Màu chuyển động mượt hơn",
     "The background's colors drift more smoothly. Uses more battery", "Màu nền trôi mượt hơn. Tốn pin hơn",
+    "Go to Album", "Đi tới album",
+    "Go to Artist", "Đi tới nghệ sĩ",
     0,
 };

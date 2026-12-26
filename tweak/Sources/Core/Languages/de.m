@@ -2727,5 +2727,7 @@ const char *const SGLanguage_de[] = {
     "When this is off, the ring turns once when you open Spotify, and again after half an hour away.", "Wenn dies aus ist, dreht sich der Ring einmal, wenn du Spotify öffnest, und wieder nach einer halben Stunde Abwesenheit.",
     "Smoother color motion", "Flüssigere Farbbewegung",
     "The background's colors drift more smoothly. Uses more battery", "Die Farben des Hintergrunds ziehen flüssiger. Braucht mehr Akku",
+    "Go to Album", "Zum Album",
+    "Go to Artist", "Zum Künstler",
     0,
 };

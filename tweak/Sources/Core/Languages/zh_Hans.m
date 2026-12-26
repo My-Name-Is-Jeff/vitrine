@@ -2727,5 +2727,7 @@ const char *const SGLanguage_zh_Hans[] = {
     "When this is off, the ring turns once when you open Spotify, and again after half an hour away.", "关闭时，光环会在打开 Spotify 时转一圈，离开半小时后再转一圈。",
     "Smoother color motion", "更流畅的色彩动态",
     "The background's colors drift more smoothly. Uses more battery", "背景色彩的移动更流畅。更耗电",
+    "Go to Album", "前往专辑",
+    "Go to Artist", "前往艺人",
     0,
 };

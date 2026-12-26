@@ -2728,5 +2728,7 @@ const char *const SGLanguage_ru[] = {
     "When this is off, the ring turns once when you open Spotify, and again after half an hour away.", "Если выключено, кольцо делает один оборот при открытии Spotify и ещё один после получасового отсутствия.",
     "Smoother color motion", "Более плавное движение цветов",
     "The background's colors drift more smoothly. Uses more battery", "Цвета фона движутся плавнее. Расходует больше заряда",
+    "Go to Album", "Перейти к альбому",
+    "Go to Artist", "Перейти к исполнителю",
     0,
 };

@@ -2727,5 +2727,7 @@ const char *const SGLanguage_nl[] = {
     "When this is off, the ring turns once when you open Spotify, and again after half an hour away.", "Als dit uit staat, draait de ring één keer als je Spotify opent, en nog eens na een half uur afwezigheid.",
     "Smoother color motion", "Vloeiendere kleurbeweging",
     "The background's colors drift more smoothly. Uses more battery", "De kleuren van de achtergrond bewegen vloeiender. Gebruikt meer batterij",
+    "Go to Album", "Naar album",
+    "Go to Artist", "Naar artiest",
     0,
 };

@@ -2727,5 +2727,7 @@ const char *const SGLanguage_ko[] = {
     "When this is off, the ring turns once when you open Spotify, and again after half an hour away.", "끄면 링은 Spotify를 열 때 한 번, 30분 이상 떠나 있다가 돌아오면 다시 한 번 돕니다.",
     "Smoother color motion", "더 부드러운 색 움직임",
     "The background's colors drift more smoothly. Uses more battery", "배경 색이 더 부드럽게 움직입니다. 배터리를 더 사용합니다",
+    "Go to Album", "앨범으로 이동",
+    "Go to Artist", "아티스트로 이동",
     0,
 };

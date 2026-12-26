@@ -2727,5 +2727,7 @@ const char *const SGLanguage_ja[] = {
     "When this is off, the ring turns once when you open Spotify, and again after half an hour away.", "オフの場合、リングはSpotifyを開いたときに1回、30分以上離れたあとにもう1回回ります。",
     "Smoother color motion", "色の動きをなめらかに",
     "The background's colors drift more smoothly. Uses more battery", "背景の色がよりなめらかに動きます。バッテリーの使用量が増えます",
+    "Go to Album", "アルバムへ移動",
+    "Go to Artist", "アーティストへ移動",
     0,
 };

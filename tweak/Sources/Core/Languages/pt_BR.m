@@ -2727,5 +2727,7 @@ const char *const SGLanguage_pt_BR[] = {
     "When this is off, the ring turns once when you open Spotify, and again after half an hour away.", "Quando desativado, o anel gira uma vez quando você abre o Spotify e de novo após meia hora fora.",
     "Smoother color motion", "Cores mais fluidas",
     "The background's colors drift more smoothly. Uses more battery", "As cores do fundo se movem com mais fluidez. Gasta mais bateria",
+    "Go to Album", "Ir para o álbum",
+    "Go to Artist", "Ir para o artista",
     0,
 };
