@@ -980,8 +980,8 @@ Shared:
                   model as both copies with `ane`, as the CPU's alone with `cpu`), the download against its download/
                   (`update` for the old model kept until it, `dev` for the dev folder), the pages in the simulator against harness/stage-page/
     Haptics/      Vibrations (Haptics.h lists its files): a tap of UIKit's feedback generators for the player's and the now
-                  playing bar's controls, the scrubber's tenths, chorus starts and ends, the ends of the redesigned player's volume slider
-                  (Redesigned/Player/PlayerVolume.m), the redesign's landscape player's play, previous, next and progress bar,
+                  playing bar's controls, the scrubber's tenths, chorus starts and ends, the same grab, tenths, ends and release on the
+                  redesigned player's volume slider under a finger, with one heavy tap of its own at full volume (Redesigned/Player/PlayerVolume.m), the redesign's landscape player's play, previous, next and progress bar,
                   which carry no identifier of Spotify's and play their own (PlayerLandscape.x, PlayerScrubber.m), cover swipes, gestures and the lyrics page's tap to
                   seek, at the strength set for them (ControlHaptics.x, SGFeedback.m), with a light one as a
                   finger opens another tab or taps the open one to go to the top of its list (TabHaptics.m); and Music Haptics, Core Haptics
@@ -1622,6 +1622,11 @@ Redesigned:
                   that clears it and "Make this a playlist" are glass. Picking or clearing, the picked genre slides to
                   its place on one spring with the button riding after it, and a cleared one fades from green to glass.
                   Right to left, the genres' widths, places and motion stay Spotify's.
+                  In a playlist's Select mode (PlaylistSelect.x, Spotify 9.2.10) a picked row has its tick and no grey, the
+                  Select chip is in the accent color, and the tiles over the tab bar go down with the now playing bar. From
+                  iOS 26 those tiles, a mix transition's button and the Edit page's buttons are glass only with Glass playlist
+                  chips on; below it they always are. The Sort chip is left out where the header has a Sort (PlaylistSortChip.x), not right to left. A row of
+                  a mixed playlist keeps Spotify's own height and has no hairline (PlaylistRows.x).
                   Glass add buttons (the same page, from iOS 26, `spotifyglass.redesign.playlist.glassAddButtons`, off until
                   switched on, read at launch) puts the square of a playlist's Add songs row (PlaylistAddSongs.x) and of
                   Local Files' Import row (Album/AlbumLocalRows.m) on Liquid Glass, with a cover's corners.

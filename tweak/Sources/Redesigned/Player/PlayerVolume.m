@@ -480,9 +480,6 @@ static UIImageView *glyph(NSString *symbol) {
 
 @end
 
-// How far a drag goes back from an end before reaching it again plays the edge feedback again.
-static const CGFloat kEdgeClear = 0.004;
-
 @implementation SGRVolumeRow {
     MPVolumeView *_system;
     UISlider *_systemSlider;
@@ -493,7 +490,7 @@ static const CGFloat kEdgeClear = 0.004;
     UIColor *_ink;   // a player style's (Theme/), with the knob; nil in the Standard player
     CGFloat _barHeight;   // a style's picture bar (setBar:full:empty:); 0 for the pill
     UIView *_knob;
-    BOOL _atEdge;   // the drag is at 0 or 1 and has played its feedback there
+    SGScrub _scrub;
     CFTimeInterval _lastPush;
     NSUInteger _refreshGeneration;
     NSHashTable<UIGestureRecognizer *> *_suspended;
@@ -826,8 +823,8 @@ static const CGFloat kEdgeClear = 0.004;
 - (BOOL)beginTrackingWithTouch:(UITouch *)touch withEvent:(UIEvent *)event {
     _startX = [touch locationInView:self].x;
     _startValue = _value;
-    // As the scrubber's grab (ControlHaptics.x): a drag that starts at an end plays nothing there until it has left it.
-    _atEdge = _value <= 0 || _value >= 1;
+    // The progress bar's taps, from a finger's moves alone: the hardware buttons and another device play none.
+    SGScrubBegan(&_scrub, _value, NO);
     [self setHeld:YES];
     return YES;
 }
@@ -837,18 +834,14 @@ static const CGFloat kEdgeClear = 0.004;
     CGFloat span = MAX(1, _trackMax - _trackMin);
     CGFloat moved = [touch locationInView:self].x - _startX;
     [self setValue:_startValue + ([self mirrored] ? -moved : moved) / span fromUser:YES];
-    // The scrubber's feedback at either end, once, and again only after the finger has moved clear of it, so a
-    // finger resting on the end does not buzz with every tremor.
-    if (_value <= 0 || _value >= 1) {
-        if (!_atEdge) SGPlayFeedback(SGFeedbackEdge);
-        _atEdge = YES;
-    } else if (_value > kEdgeClear && _value < 1 - kEdgeClear) {
-        _atEdge = NO;
-    }
+    SGScrubMoved(&_scrub, _value);
     return YES;
 }
 
-- (void)endTrackingWithTouch:(UITouch *)touch withEvent:(UIEvent *)event { [self setHeld:NO]; }
+- (void)endTrackingWithTouch:(UITouch *)touch withEvent:(UIEvent *)event {
+    if (_held) SGPlayFeedback(SGFeedbackRelease);
+    [self setHeld:NO];
+}
 - (void)cancelTrackingWithEvent:(UIEvent *)event { [self setHeld:NO]; }
 
 - (NSString *)accessibilityValue { return [NSString stringWithFormat:@"%d%%", (int)round(_value * 100)]; }
