@@ -2193,6 +2193,8 @@ const char *const SGLanguage_ru[] = {
     "End of Track", "Конец трека",
     "End of Show or Playlist", "Конец подкаста или плейлиста",
     "End of Album or Playlist", "Конец альбома или плейлиста",
+    "Playlist or Album", "Плейлист или альбом",
+    "This Song", "Этот трек",
     "The diagnostics file could not be written.", "Не удалось записать файл диагностики.",
     "Karaoke's instruments model", "Модель инструментов Караоке",
     "SCNet · MIT License", "SCNet · Лицензия MIT",
@@ -2730,5 +2732,8 @@ const char *const SGLanguage_ru[] = {
     "The background's colors drift more smoothly. Uses more battery", "Цвета фона движутся плавнее. Расходует больше заряда",
     "Go to Album", "Перейти к альбому",
     "Go to Artist", "Перейти к исполнителю",
+    "Recording is off. To add new plays, turn on Record plays in Listening stats.", "Запись выключена. Чтобы добавлять новые прослушивания, включите «Записывать прослушивания» на странице «Статистика прослушиваний».",
+    "Songs you play appear here after 30 seconds, or after half of a shorter track. Everything stays on this phone.", "Треки, которые вы слушаете, появляются здесь через 30 секунд или после половины короткого трека. Все данные хранятся только на этом iPhone.",
+    "Spotify's data export has no link for this song, so it cannot play from here. Search for it in Spotify.", "В экспорте данных Spotify не указано, где найти этот трек, поэтому его нельзя воспроизвести отсюда. Найдите его в Spotify.",
     0,
 };

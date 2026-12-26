@@ -2192,6 +2192,8 @@ const char *const SGLanguage_nl[] = {
     "End of Track", "Einde van nummer",
     "End of Show or Playlist", "Einde van show of playlist",
     "End of Album or Playlist", "Einde van album of playlist",
+    "Playlist or Album", "Playlist of album",
+    "This Song", "Dit nummer",
     "The diagnostics file could not be written.", "Het diagnosebestand kon niet worden geschreven.",
     "Karaoke's instruments model", "Instrumentenmodel van Karaoke",
     "SCNet · MIT License", "SCNet · MIT-licentie",
@@ -2729,5 +2731,8 @@ const char *const SGLanguage_nl[] = {
     "The background's colors drift more smoothly. Uses more battery", "De kleuren van de achtergrond bewegen vloeiender. Gebruikt meer batterij",
     "Go to Album", "Naar album",
     "Go to Artist", "Naar artiest",
+    "Recording is off. To add new plays, turn on Record plays in Listening stats.", "Registreren staat uit. Zet 'Registreer weergaven' aan in 'Luisterstatistieken' om nieuwe weergaven toe te voegen.",
+    "Songs you play appear here after 30 seconds, or after half of a shorter track. Everything stays on this phone.", "Nummers die je afspeelt verschijnen hier na 30 seconden, of na de helft van een korter nummer. Alles blijft op deze telefoon.",
+    "Spotify's data export has no link for this song, so it cannot play from here. Search for it in Spotify.", "De gegevensexport van Spotify vermeldt niet waar dit nummer te vinden is, dus het kan hier niet worden afgespeeld. Zoek het op in Spotify.",
     0,
 };

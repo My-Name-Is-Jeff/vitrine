@@ -2192,6 +2192,8 @@ const char *const SGLanguage_vi[] = {
     "End of Track", "Cuối bài hát",
     "End of Show or Playlist", "Cuối chương trình hoặc playlist",
     "End of Album or Playlist", "Cuối album hoặc playlist",
+    "Playlist or Album", "Playlist hoặc album",
+    "This Song", "Bài hát này",
     "The diagnostics file could not be written.", "Không thể ghi tệp chẩn đoán.",
     "Karaoke's instruments model", "Mô hình nhạc cụ của Karaoke",
     "SCNet · MIT License", "SCNet · Giấy phép MIT",
@@ -2729,5 +2731,8 @@ const char *const SGLanguage_vi[] = {
     "The background's colors drift more smoothly. Uses more battery", "Màu nền trôi mượt hơn. Tốn pin hơn",
     "Go to Album", "Đi tới album",
     "Go to Artist", "Đi tới nghệ sĩ",
+    "Recording is off. To add new plays, turn on Record plays in Listening stats.", "Tính năng ghi đang tắt. Để thêm lượt phát mới, hãy bật “Ghi lượt phát” trong “Thống kê nghe”.",
+    "Songs you play appear here after 30 seconds, or after half of a shorter track. Everything stays on this phone.", "Bài hát bạn phát sẽ hiện ở đây sau 30 giây, hoặc sau một nửa với bài ngắn hơn. Mọi dữ liệu chỉ nằm trên iPhone này.",
+    "Spotify's data export has no link for this song, so it cannot play from here. Search for it in Spotify.", "Tệp dữ liệu xuất từ Spotify không cho biết bài hát này ở đâu nên không thể phát từ đây. Hãy tìm bài này trong Spotify.",
     0,
 };

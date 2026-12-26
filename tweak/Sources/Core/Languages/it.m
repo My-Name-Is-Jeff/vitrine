@@ -2192,6 +2192,8 @@ const char *const SGLanguage_it[] = {
     "End of Track", "Fine del brano",
     "End of Show or Playlist", "Fine del programma o playlist",
     "End of Album or Playlist", "Fine dell’album o playlist",
+    "Playlist or Album", "Playlist o album",
+    "This Song", "Questo brano",
     "The diagnostics file could not be written.", "Impossibile scrivere il file di diagnostica.",
     "Karaoke's instruments model", "Modello degli strumenti di Karaoke",
     "SCNet · MIT License", "SCNet · Licenza MIT",
@@ -2729,5 +2731,8 @@ const char *const SGLanguage_it[] = {
     "The background's colors drift more smoothly. Uses more battery", "I colori dello sfondo si muovono in modo più fluido. Consuma più batteria",
     "Go to Album", "Vai all'album",
     "Go to Artist", "Vai all'artista",
+    "Recording is off. To add new plays, turn on Record plays in Listening stats.", "La registrazione è disattivata. Per aggiungere nuove riproduzioni, attiva “Registra riproduzioni” in “Statistiche di ascolto”.",
+    "Songs you play appear here after 30 seconds, or after half of a shorter track. Everything stays on this phone.", "I brani che ascolti compaiono qui dopo 30 secondi, o dopo metà di un brano più breve. Tutto resta su questo telefono.",
+    "Spotify's data export has no link for this song, so it cannot play from here. Search for it in Spotify.", "L'esportazione dei dati di Spotify non dice dove si trova questo brano, quindi non può essere riprodotto da qui. Cercalo in Spotify.",
     0,
 };
