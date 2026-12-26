@@ -20,6 +20,9 @@
 // A line shown with this one, set on both: they start over together, and neither leaves its start while the other moves.
 // Two that go round without end each keep their own time.
 @property (nonatomic, weak) SGMarqueeLabel *partner;
+// For a line that is not up for long, as a lyric's: the rest before each turn and the points a second. 0 is the usual.
+@property (nonatomic) CFTimeInterval rest;
+@property (nonatomic) CGFloat speed;
 // From the start and for two turns, the partner too: for a line that came back into sight without leaving its window, or a
 // new song whose line reads the same.
 - (void)scrollAgain;
