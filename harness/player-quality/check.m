@@ -16,9 +16,12 @@
 @property (nonatomic) NSInteger audioPlayBitrate, audioPlayBitrateNonMetered;
 @end
 @implementation FakePreferences
+@synthesize audioPlayBitrate = _audioPlayBitrate, audioPlayBitrateNonMetered = _audioPlayBitrateNonMetered;
 // Spotify's getters and setters wait for its core thread.
 - (NSInteger)audioPlayBitrate { CHECK(!NSThread.isMainThread); return _audioPlayBitrate; }
 - (NSInteger)audioPlayBitrateNonMetered { CHECK(!NSThread.isMainThread); return _audioPlayBitrateNonMetered; }
+- (void)setAudioPlayBitrate:(NSInteger)level { CHECK(!NSThread.isMainThread); _audioPlayBitrate = level; }
+- (void)setAudioPlayBitrateNonMetered:(NSInteger)level { CHECK(!NSThread.isMainThread); _audioPlayBitrateNonMetered = level; }
 @end
 
 @interface FakeQuality : NSObject
@@ -130,6 +133,10 @@ static void stored(NSInteger cellular, NSInteger wifi) {
     CHECK(a == cellular && b == wifi);
 }
 
+static void set(NSInteger cellular) {
+    dispatch_async(SGSpotifyPreferencesQueue(), ^{ sg_preferences.audioPlayBitrate = cellular; });
+}
+
 static void checkNames(void) {
     CHECK([SGRQualityName(@"low") isEqual:@"Low"]);
     CHECK([SGRQualityName(@"normal") isEqual:@"Normal"]);
@@ -160,9 +167,9 @@ static void checkMenu(void) {
     sg_account = @"1";
     CHECK([titles(offered()[0]) isEqual:@"Automatic,Low,Normal,High,Very High"]);
     sg_account = @"0";
-    sg_preferences.audioPlayBitrate = 5;
+    set(5);
     CHECK([titles(offered()[0]) isEqual:@"Automatic,Low,Normal,High,Lossless"] && [ticked(offered()[0]) isEqual:@"Lossless"]);
-    sg_preferences.audioPlayBitrate = 9;
+    set(9);
     CHECK([titles(offered()[0]) isEqual:@"Automatic,Low,Normal,High"] && !ticked(offered()[0]).length);
     // Data Saver holds the cellular level, and only that.
     static SPTDataSaverController *saver;

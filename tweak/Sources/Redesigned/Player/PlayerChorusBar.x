@@ -44,7 +44,9 @@ void SGRChipTakesTouches(UIView *unit, UIControl *chip) {
     SGRFilterHitTest(stack, ^UIView *(UIView *hit, CGPoint point) {
         UIView *over = weakStack, *under = weakUnit;
         if (!under || !hit || (hit != over && hit.superview != over)) return hit;
-        return SGRChipAt(under, [over convertPoint:point toView:under]) ?: hit;
+        UIControl *chip = SGRChipAt(under, [over convertPoint:point toView:under]);
+        // The chip's own answer: below iOS 26 a view over it opens its menu (SGRDropdownButtons.x).
+        return [chip hitTest:[over convertPoint:point toView:chip] withEvent:nil] ?: hit;
     });
 }
 

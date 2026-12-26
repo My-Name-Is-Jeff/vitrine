@@ -12,7 +12,7 @@
 - (BOOL)dataSaverIsActive;
 @end
 
-// Data Saver keeps the cellular quality at low and puts back what it found, so the page offers none meanwhile.
+// Data Saver lowers the cellular quality and puts back what it found, so the page offers none meanwhile.
 static __weak SPTDataSaverController *sg_dataSaver;
 
 // Answers on SGSpotifyPreferencesQueue. The first path a monitor reports is the one there is.
