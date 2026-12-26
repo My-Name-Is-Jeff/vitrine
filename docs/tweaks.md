@@ -1282,6 +1282,10 @@ Redesigned:
                   anchored transition with Legacy Glass enabled. Both read Spotify's hidden sheet for row titles,
                   glyphs, enabled states and actions. The player's menu opens immediately and fills More from
                   cached rows until the sheet has loaded. Entity menus open after Spotify supplies their sheet.
+                  Share, Add to Playlist and Add to Queue stand at its top, and Go to Album and Go to Artist under them, not
+                  a second time under More (SGRMenuGoGroup). The last two are told by the item numbers of Spotify's rows
+                  alone, 36 and 38 on 9.1.90 and 9.2.10, and are left out for a track whose sheet lacks them (a local
+                  file). With several artists Spotify's row opens a page of them, which comes up as a menu.
                   From iOS 26 the ⋯ of a song or an episode in a list (albums, playlists, artists, shows, Search) opens the same
                   menu, and its row is lit while it is up, or its whole card where the row sits in one. The songs of a page have
                   the same rows, so the menu opens at the touch on those of the song before and takes its own 0.25 s later (9.2.10
@@ -1405,7 +1409,8 @@ Redesigned:
                   on its side; not under a sheet, nor over Spotify's music video unless the lyrics are open, and on an
                   iPad, where Spotify turns by itself, only for the lyrics. Whether the lyrics are open is the
                   portrait player's state, and add, shuffle, repeat, Connect, the queue and the ⋯ fire Spotify's
-                  buttons there. A sheet of Spotify's turns the screen back, and so does its music video while the
+                  buttons there. So does a tap on the title or the artist: it fires the tap Spotify has on the upright one. A
+                  swipe across the two skips; the upright title takes no swipe. A sheet of Spotify's turns the screen back, and so does its music video while the
                   lyrics are closed; the screen returns once that has gone if the phone is still on its side. For
                   Sleep timer the ⋯ menu opens Spotify's sheet out of sight to read its rows, and that one turns
                   nothing (SGRSystemMenuHolds). A sheet the menu shows in its own window (Show Spotify Code) comes up
@@ -2573,6 +2578,12 @@ or an `error`. A command needs an `X-Phone-Driver` header, which a web page on t
 loopback without a CORS preflight the server never grants (`curl -H 'X-Phone-Driver: 1'`). It is compiled only with `SG_DRIVER=1`, which `scripts/pipeline.sh` sets for the builds that
 carry FLEX; `make release` and the release workflow's build leave it out, and it starts only when FLEX is
 there.
+
+Such a build also logs, each time the app leaves the front and comes back, the gesture recognizers that are not at
+rest (`gestures as the app leaves: ...`): class, state, the phase of UIKit's node under it and what it waits for, and
+whether a system menu is open. For a screen that takes no taps: iOS 27's own report of a recognizer that holds the
+others back names it only as `<private>`. A menu that is open when the phone locks is still open afterwards, in any
+app, and `_UIHomeAffordanceGateGestureRecognizer` at phase 1 on the way back is iOS's and does no harm by itself.
 
 `scripts/phone.py` is the client. For the phone it uses the iproxy that is running on 127.0.0.1:8085, or starts one and
 leaves it running. A simulator is driven by its own port, `PHONE_PORT=8086` (`scripts/sim-build.sh`): for any port but 8085
