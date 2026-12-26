@@ -7,7 +7,8 @@
 // left, the row is left as it is, and so is the row of a page whose header has no Sort.
 //
 // Where the row is closed up (SGRPlaylistClosesCuration), nobody can scroll it, and it builds only the chips in its
-// width: it is as wide as all of them, so the ⋯ sheet finds Mix and Select in any language.
+// width: it is as wide as all of them, so the ⋯ sheet finds Mix and Select in any language. The tiles of Select mode are
+// a row of the same class, which does scroll: it keeps the page's width.
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Playlist.h"
@@ -33,7 +34,7 @@ static void widen(UICollectionView *row, CGFloat width) {
 static void leaveOutSort(UICollectionView *row) {
     UIView *page = row.window && row.superview ? SGRPlaylistPageOf(row) : nil;
     if (!page) return;
-    if (SGRPlaylistClosesCuration()) {
+    if (SGRPlaylistClosesCuration() && !SGRPlaylistSelectHost(row)) {
         widen(row, MAX(row.superview.bounds.size.width, row.contentSize.width));
         return;
     }

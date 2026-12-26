@@ -33,6 +33,7 @@ void SGRLayoutSearchPullHint(UIView *hint, UIImageView *glyph, UILabel *label, C
                              const void *paneKey, const void *dimKey) {}
 void SGRNotePlaylistSortSource(UIView *button) {}
 BOOL SGRPlaylistSelecting(UIView *chip) { return ((UIControl *)chip).selected; }
+UIView *SGRPlaylistSelectHost(UIView *tile) { return nil; }
 BOOL SGROpenLegacyPlaylistSort(UIView *anchor, UIView *nativeSource) { return NO; }
 void SGRSetSheetPaintRoot(UIView *root) {}
 NSString *SGRPlaylistFormatListType(UIViewController *headerVC) { return nil; }
