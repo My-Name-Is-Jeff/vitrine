@@ -36,6 +36,7 @@
 #import "AudioEffectsApply.h"
 #import "AudioEffectsPresets.h"
 #import "SGDSPEngine.h"
+#import "SGDSPEffects.h"
 
 // A burst of changes to a setting is gathered this long before it applies.
 static const double kApplyAfter = 0.03;
@@ -49,6 +50,7 @@ enum { kScratchFrames = 4096 };
 typedef enum { SGOutputUnseen, SGOutputPCM, SGOutputUnsupported } SGOutputState;
 
 static _Atomic(SGDSPEngine *) sg_engine;       // made once on the queue, never freed
+static double sg_reverbTailSeconds;            // config queue only
 static atomic_bool sg_running;                 // the switch on and the engine set up for the output
 static atomic_int sg_outputState;
 static BOOL sg_reachable;                      // Shared/Player reaches Spotify's output
@@ -284,6 +286,7 @@ static BOOL readFormat(AudioUnit unit) {
     if (!takes) {
         atomic_store(&sg_layout, 0);
         atomic_store(&sg_outputState, SGOutputUnsupported);
+        SGPlayerSetOutputTailDuration(0);
         return NO;
     }
     storeDouble(&sg_rateBits, format.mSampleRate);
@@ -460,8 +463,11 @@ static void applyEffect(SGDSPEngine *engine, NSString *effect) {
         what = [NSString stringWithFormat:@"Liveprog %@%@%@", onOff(on), on ? @", " : @"", on ? [NSString stringWithFormat:@"compiled in %.0f ms",
                 (CFAbsoluteTimeGetCurrent() - start) * 1000] : @""];
     } else if ([effect isEqualToString:SGKeyDSPReverb]) {
+        int preset = (int)SGDSPNumber(SGKeyDSPReverbPreset);
         float amount = (float)SGDSPNumber(SGKeyDSPReverbAmount);
-        SGDSPEngineSetReverb(engine, on && amount > 0, (int)SGDSPNumber(SGKeyDSPReverbPreset), amount);
+        BOOL ready = SGDSPEngineSetReverb(engine, on && amount > 0, preset, amount);
+        sg_reverbTailSeconds = ready ? SGDSPReverbTailSeconds(preset) : 0;
+        SGPlayerSetOutputTailDuration(SGDSPSwitch(SGKeyDSP) ? sg_reverbTailSeconds : 0);
         what = [NSString stringWithFormat:@"reverb %@, %@", onOff(on), choice(SGDSPReverbPresetNames(), SGKeyDSPReverbPreset)];
     } else if ([effect isEqualToString:SGKeyDSPStereoWide]) {
         double level = SGDSPNumber(SGKeyDSPStereoWideLevel);
@@ -575,6 +581,7 @@ static void setTending(BOOL on) {
 // it was, and the notify let in or kept out. Answers whether every effect was set.
 static BOOL applyMaster(void) {
     if (!SGDSPSwitch(SGKeyDSP)) {
+        SGPlayerSetOutputTailDuration(0);
         setTending(NO);
         if (atomic_exchange(&sg_running, false)) {
             // What the effects hold goes with them: a long impulse response is megabytes.
@@ -622,6 +629,7 @@ static BOOL applyMaster(void) {
         atomic_store_explicit(&sg_running, true, memory_order_release);
         SGLog(@"dsp: on");
     }
+    SGPlayerSetOutputTailDuration(sg_reverbTailSeconds);
     setTending(YES);
     return everything;
 }
@@ -701,7 +709,12 @@ static void followRoute(void) {
     // Posted on the audio session's thread: handed to main without waiting, so it cannot deadlock against main.
     [NSNotificationCenter.defaultCenter addObserverForName:AVAudioSessionRouteChangeNotification object:nil queue:nil
                                                 usingBlock:^(NSNotification *note) {
+        SGPlayerCancelOutputTail([note.userInfo[AVAudioSessionRouteChangeReasonKey] unsignedIntegerValue] == AVAudioSessionRouteChangeReasonOldDeviceUnavailable);
         dispatch_async(dispatch_get_main_queue(), ^{ followRoute(); });
+    }];
+    [NSNotificationCenter.defaultCenter addObserverForName:AVAudioSessionInterruptionNotification object:nil queue:nil
+                                                usingBlock:^(NSNotification *note) {
+        SGPlayerCancelOutputTail([note.userInfo[AVAudioSessionInterruptionTypeKey] unsignedIntegerValue] == AVAudioSessionInterruptionTypeBegan);
     }];
     dispatch_async(dispatch_get_main_queue(), ^{
         followRoute();
