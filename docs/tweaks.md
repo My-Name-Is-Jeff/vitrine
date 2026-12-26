@@ -980,8 +980,8 @@ Shared:
                   model as both copies with `ane`, as the CPU's alone with `cpu`), the download against its download/
                   (`update` for the old model kept until it, `dev` for the dev folder), the pages in the simulator against harness/stage-page/
     Haptics/      Vibrations (Haptics.h lists its files): a tap of UIKit's feedback generators for the player's and the now
-                  playing bar's controls, the scrubber's tenths, chorus starts and ends, the ends of the redesigned player's volume slider
-                  (Redesigned/Player/PlayerVolume.m), the redesign's landscape player's play, previous, next and progress bar,
+                  playing bar's controls, the scrubber's tenths, chorus starts and ends, the same grab, tenths, ends and release on the
+                  redesigned player's volume slider under a finger, with one heavy tap of its own at full volume (Redesigned/Player/PlayerVolume.m), the redesign's landscape player's play, previous, next and progress bar,
                   which carry no identifier of Spotify's and play their own (PlayerLandscape.x, PlayerScrubber.m), cover swipes, gestures and the lyrics page's tap to
                   seek, at the strength set for them (ControlHaptics.x, SGFeedback.m), with a light one as a
                   finger opens another tab or taps the open one to go to the top of its list (TabHaptics.m); and Music Haptics, Core Haptics
@@ -1407,7 +1407,8 @@ Redesigned:
                   upright (unless Landscape app is on; see Kit/ above). The cover or its clip is on the leading side from edge to edge and fades into the field
                   toward the controls (PlayerLandscapeCover.m, one gradient mask, no blur). In a right to
                   left language ⋯ and + are on the left of the title, as upright. Beside it are
-                  the title, the progress bar (PlayerScrubber.m), the controls and the volume, or the lyrics in their
+                  the title, the progress bar (PlayerScrubber.m), the controls and the volume (PlayerVolume.m, whose hidden
+                  MPVolumeView keeps iOS's volume indicator away only while a row is in sight), or the lyrics in their
                   place. It opens as the phone turns with the player open, or as the player opens on a phone already
                   on its side; not under a sheet, nor over Spotify's music video unless the lyrics are open, and on an
                   iPad, where Spotify turns by itself, only for the lyrics. Whether the lyrics are open is the
