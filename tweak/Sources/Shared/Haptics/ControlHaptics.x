@@ -159,7 +159,7 @@ void SGScrubMoved(SGScrub *scrub, float position) {
     BOOL passes = scrub->song && SGScrubPassedMark(&scrub->at, position);
     // Left again only a little further in, so a finger resting where the end begins plays it once.
     if (within(scrub->atEdge ? kScrubEdge + kScrubHysteresis : kScrubEdge, position)) {
-        if (!scrub->atEdge) SGPlayFeedback(SGFeedbackEdge);
+        if (!scrub->atEdge) SGPlayFeedback(!scrub->song && position > 0.5f ? SGFeedbackFull : SGFeedbackEdge);
         scrub->atEdge = YES;
         scrub->tenth = (int)floor(MIN(position, 0.9999f) * 10);
         return;

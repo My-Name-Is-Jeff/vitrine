@@ -1736,7 +1736,7 @@ static UIView *withIdentifier(UIView *root, NSString *identifier) {
     CGFloat span = [[row valueForKey:@"_trackMax"] doubleValue] - [[row valueForKey:@"_trackMin"] doubleValue];
     SGRHarnessTouch *touch = [SGRHarnessTouch new];
     sg_harnessTaps = [NSMutableArray array];
-    NSDictionary *names = @{@(SGFeedbackGrab): @"grab", @(SGFeedbackDetent): @"tick", @(SGFeedbackEdge): @"edge", @(SGFeedbackRelease): @"release", @(SGFeedbackMark): @"mark"};
+    NSDictionary *names = @{@(SGFeedbackGrab): @"grab", @(SGFeedbackDetent): @"tick", @(SGFeedbackEdge): @"edge", @(SGFeedbackRelease): @"release", @(SGFeedbackMark): @"mark", @(SGFeedbackFull): @"full"};
     NSString *(^taps)(void) = ^NSString *{
         NSMutableArray *said = [NSMutableArray array];
         for (NSNumber *tap in sg_harnessTaps) [said addObject:names[tap] ?: tap.description];
@@ -1766,10 +1766,11 @@ static UIView *withIdentifier(UIView *root, NSString *identifier) {
     };
     SGScrubSetMarks(@[@0.47f, @0.655f]);
     expect(@"a tick at each tenth, none at the song's chorus", drag(@[@0.45, @0.75]), @"grab tick tick tick release");
-    expect(@"the end, once for a finger resting on it", drag(@[@0.95, @1.2, @0.999, @1.2]), @"grab edge release");
+    expect(@"full, once for a finger resting on it", drag(@[@0.95, @1.2, @0.999, @1.2]), @"grab full release");
+    expect(@"empty, another tap", drag(@[@0.05, @(-0.1)]), @"grab edge release");
     expect(@"again after it has left the end", drag(@[@0.05, @(-0.1), @0.05, @(-0.1)]), @"grab edge edge release");
     expect(@"held at the end and let go", drag(@[@1, @1.1]), @"grab release");
-    expect(@"resting where the end begins", drag(@[@0.95, @0.996, @0.994, @0.996, @0.994]), @"grab edge release");
+    expect(@"resting where the end begins", drag(@[@0.95, @0.996, @0.994, @0.996, @0.994]), @"grab full release");
     expect(@"resting on a tenth", drag(@[@0.49, @0.51, @0.499, @0.501, @0.499]), @"grab tick release");
     // The hardware buttons, another device and VoiceOver move the row with no finger on it.
     for (NSNumber *volume in @[@0.2, @0.65, @1, @0]) {
@@ -1786,6 +1787,8 @@ static UIView *withIdentifier(UIView *root, NSString *identifier) {
         SGScrubMoved(&volume, (i - 14) / 100.0f);
     }
     expect(@"two bars held at once, the song's with its marks", taps(), @"grab grab mark tick");
+    SGScrubMoved(&song, 1);
+    expect(@"the song's end is as it was", taps(), @"edge");
     [row setValue:@0.5 forKey:@"_value"];
     [row beginTrackingWithTouch:touch withEvent:nil];
     [row cancelTrackingWithEvent:nil];

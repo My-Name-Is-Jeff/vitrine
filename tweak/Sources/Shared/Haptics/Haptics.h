@@ -68,6 +68,7 @@ typedef NS_ENUM(NSInteger, SGFeedback) {
     SGFeedbackRelease,   // the scrubber let go
     SGFeedbackTab,       // another tab opened
     SGFeedbackMark,      // the scrubber passing a mark on its bar (a chorus)
+    SGFeedbackFull,      // the volume reaching its most
 };
 
 // Plays `feedback` while Controls is on.
@@ -109,7 +110,7 @@ BOOL SGMusicHapticsSystemCovers(void);
 void SGMusicHapticsSettingsChanged(void);
 // The taps of a bar under the finger, at its place from 0 to 1: the grab, then one at each tenth and at either end
 // (ControlHaptics.x). Each bar keeps its own SGScrub, as two can be held at once. `song`: the bar is the song's, which the
-// marks below are on; the volume's is not. Main thread.
+// marks below are on; the volume's is not, and its full end has a tap of its own. Main thread.
 typedef struct {
     int tenth;
     float at;
