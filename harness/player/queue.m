@@ -178,8 +178,10 @@ void SGSpotifyMetadata(NSData *body, void (^done)(NSData *, NSInteger, NSError *
     NSMutableDictionary<NSString *, NSString *> *_values;
     NSHashTable *_observers;
     NSMutableArray<NSString *> *_written;
+    NSUInteger _left;      // observers that said goodbye
     BOOL _deaf;            // a write changes nothing
-    NSInteger _answer;     // what the account says to a write
+    BOOL _slow;            // the account has not answered yet: _said is to be called
+    void (^_said)(NSInteger error);
 }
 - (instancetype)init {
     if (!(self = [super init])) return nil;
@@ -190,7 +192,7 @@ void SGSpotifyMetadata(NSData *body, void (^done)(NSData *, NSInteger, NSError *
 }
 - (NSString *)stringForKey:(NSString *)key { return _values[key]; }
 - (void)addObserver:(id)observer on:(dispatch_queue_t)queue { [_observers addObject:observer]; }
-- (void)removeObserver:(id)observer { [_observers removeObject:observer]; }
+- (void)removeObserver:(id)observer { _left++; [_observers removeObject:observer]; }
 - (void)set:(NSString *)value for:(NSString *)key {
     _values[key] = value;
     for (id observer in _observers.allObjects)
@@ -200,8 +202,8 @@ void SGSpotifyMetadata(NSData *body, void (^done)(NSData *, NSInteger, NSError *
 - (void)writeStringToBackend:(NSString *)value forKey:(NSString *)key completion:(void (^)(NSInteger))completion on:(dispatch_queue_t)queue {
     [_written addObject:[NSString stringWithFormat:@"%@=%@", key, value]];
     if (!_deaf) [self set:value for:key];
-    NSInteger answer = _answer;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC / 5), queue, ^{ completion(answer); });
+    if (_slow) _said = [completion copy];
+    else dispatch_async(queue, ^{ completion(0); });
 }
 @end
 static SPTCoreProductState *sg_account;
@@ -697,6 +699,7 @@ void SGRHarnessRunAutoplay(UIWindow *window) {
     });
     then(1, ^{
         check([sg_account->_written.lastObject isEqualToString:@"autoplay=1"] && autoplaySwitch(window).on && autoplayHeading(window), @"and turns it on again, with the heading still there");
+        [sg_player report];   // the list is made with the new value before the word of it comes
         [sg_account set:@"0" for:@"autoplay"];
     });
     then(1, ^{
@@ -707,14 +710,25 @@ void SGRHarnessRunAutoplay(UIWindow *window) {
     then(1, ^{
         check(!autoplaySwitch(window).on && [sg_notice isEqualToString:@"Could not change Autoplay"], @"a write that changes nothing puts it back and says so");
         sg_account->_deaf = NO;
-        sg_account->_answer = 8;
+        sg_account->_slow = YES;
         sg_notice = nil;
         flip();
     });
     then(1, ^{
-        check(autoplaySwitch(window).on && [sg_notice isEqualToString:@"Autoplay was not saved"], @"one the account did not take shows what holds here, and says so");
-        sg_account->_answer = 0;
+        check(autoplaySwitch(window).on && !sg_notice, @"one the account has not answered holds here already");
+        sg_account->_said(8);
+        check(autoplaySwitch(window).on && [sg_notice isEqualToString:@"Autoplay was not saved"], @"one it did not take shows what holds here, and says so");
         sg_notice = nil;
+        flip();
+    });
+    then(1, ^{
+        void (^first)(NSInteger) = sg_account->_said;
+        sg_account->_slow = NO;
+        flip();
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC / 2), dispatch_get_main_queue(), ^{ first(8); });
+    });
+    then(1.5, ^{
+        check(sg_account->_written.count == 6 && autoplaySwitch(window).on && !sg_notice, @"a second tap before the first is refused: no word, since the last one was taken");
         [sg_account set:@"0" for:@"autoplay"];
         [sg_account set:@"0" for:@"user_access_personalized_recs"];
     });
@@ -740,7 +754,7 @@ void SGRHarnessRunAutoplay(UIWindow *window) {
         opened();
     });
     then(1.5, ^{
-        check(!find(window, SGRQueueView.class) && !sg_account->_observers.allObjects.count, @"closed, it listens no longer");
+        check(!find(window, SGRQueueView.class) && sg_account->_left == 1, @"closed, it listens no longer");
         [sg_account set:@"1" for:@"autoplay"];
         opened();
     });

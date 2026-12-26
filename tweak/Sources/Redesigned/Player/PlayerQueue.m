@@ -461,7 +461,7 @@ static const NSInteger kPlayed = -1;
 
 // Spotify's own page, another device or the switch changed it, or the account's other values did.
 - (void)productState:(id)state stateDidChange:(id)change {
-    if (self.window) [self followAutoplay];
+    [self followAutoplay];
 }
 
 // It is a setting for music.
@@ -470,13 +470,16 @@ static const NSInteger kPlayed = -1;
 }
 
 - (void)followAutoplay {
-    SGAutoplay now = [self autoplayHere], shown = _autoplay;
-    if (now == shown) return;
-    SGLog(@"redesign queue: autoplay is %@", now == SGAutoplayOn ? @"on" : now == SGAutoplayOff ? @"off" : @"not the listener's to change here");
-    [self show];
+    // Before Spotify's queue has been read there is nothing to show.
+    if (self.window && _tracks && [self autoplayHere] != _autoplay) [self show];
+}
+
+- (void)showAutoplayAfter:(SGAutoplay)shown {
+    if (_autoplay == shown) return;
+    SGLog(@"redesign queue: autoplay is %@", _autoplay == SGAutoplayOn ? @"on" : _autoplay == SGAutoplayOff ? @"off" : @"not the listener's to change here");
     // The one switch moves; a header made anew would cut that short, and lose VoiceOver's place.
-    if (now == SGAutoplayUnavailable || shown == SGAutoplayUnavailable) [self fillHeaderOf:SGQueuePartAutoplay];
-    else [_switch setOn:now == SGAutoplayOn animated:YES];
+    if (_autoplay == SGAutoplayUnavailable || shown == SGAutoplayUnavailable) [self fillHeaderOf:SGQueuePartAutoplay];
+    else [_switch setOn:_autoplay == SGAutoplayOn animated:YES];
 }
 
 - (void)setAutoplay:(BOOL)on {
@@ -513,6 +516,7 @@ static const NSInteger kPlayed = -1;
         [snapshot appendSectionsWithIdentifiers:@[@(kPlayed)]];
         [snapshot appendItemsWithIdentifiers:played];
     }
+    SGAutoplay shown = _autoplay;
     _autoplay = [self autoplayHere];
     if (_autoplay == SGAutoplayOff) _autoplayWasOff = YES;
     BOOL comes = NO;
@@ -536,7 +540,11 @@ static const NSInteger kPlayed = -1;
     BOOL same = [before.sectionIdentifiers isEqualToArray:snapshot.sectionIdentifiers];
     for (NSNumber *section in same ? snapshot.sectionIdentifiers : @[])
         same = same && [[before itemIdentifiersInSectionWithIdentifier:section] isEqualToArray:[snapshot itemIdentifiersInSectionWithIdentifier:section]];
-    if (same) { [self nameContext]; return; }
+    if (same) {
+        [self nameContext];
+        [self showAutoplayAfter:shown];
+        return;
+    }
     _placing = YES;
     // A row under the finger would be dropped into a list that is no longer there.
     [_list cancelInteractiveMovement];
@@ -552,6 +560,7 @@ static const NSInteger kPlayed = -1;
     else if (_scrolled && !edit && before.numberOfItems) _list.contentOffset = CGPointMake(0, MAX(0, _list.contentOffset.y + _next - from));
     _placing = NO;
     [self nameContext];
+    [self showAutoplayAfter:shown];
 }
 
 // The first row on screen that `snapshot` has too, and how far under the list's top it is. A played song is known by its UID:

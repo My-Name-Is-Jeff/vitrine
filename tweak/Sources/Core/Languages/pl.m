@@ -16,7 +16,7 @@ const char *const SGLanguage_pl[] = {
     "Could not add to the queue", "Nie udało się dodać do kolejki",
     "Could not change Autoplay", "Nie udało się zmienić autoodtwarzania",
     "Autoplay was not saved", "Autoodtwarzanie nie zostało zapisane",
-    "It can change back later.", "Ustawienie może później wrócić.",
+    "It can change back later.", "Ustawienie może później wrócić do poprzedniego stanu.",
     "Clear queue", "Wyczyść kolejkę",
     "Clear queue?", "Wyczyścić kolejkę?",
     "The songs you queued are removed. The album or playlist plays on.", "Utwory dodane przez Ciebie do kolejki zostaną usunięte. Album lub playlista gra dalej.",

@@ -20,10 +20,13 @@ void SGSetAutoplay(BOOL on, void (^done)(SGAutoplayChange change)) {
     SGAutoplay wanted = on ? SGAutoplayOn : SGAutoplayOff;
     SGLog(@"autoplay: the listener turns it %@, Spotify's setting was %@", on ? @"on" : @"off", isOn(kAutoplay) ? @"on" : @"off");
     // Spotify's own value changes inside the call, before the request goes out.
+    static NSUInteger asked;
+    NSUInteger mine = ++asked;
     __block BOOL refused = NO;
     [SGProductState() writeStringToBackend:on ? @"1" : @"0" forKey:kAutoplay completion:^(NSInteger error) {
         SGLog(@"autoplay: the account %@ the change, code %ld", error ? @"did not take" : @"took", (long)error);
-        if (!refused) done(error ? SGAutoplayNotSaved : SGAutoplaySaved);
+        // Of two quick taps only the last one's answer says what the account holds.
+        if (!refused && mine == asked) done(error ? SGAutoplayNotSaved : SGAutoplaySaved);
     } on:dispatch_get_main_queue()];
     SGLog(@"autoplay: Spotify's setting is now %@", isOn(kAutoplay) ? @"on" : @"off");
     refused = SGAutoplayNow() != wanted;

@@ -16,7 +16,7 @@ const char *const SGLanguage_es[] = {
     "Could not add to the queue", "No se pudo añadir a la cola",
     "Could not change Autoplay", "No se pudo cambiar la reproducción automática",
     "Autoplay was not saved", "La reproducción automática no se ha guardado",
-    "It can change back later.", "Puede volver a cambiar más tarde.",
+    "It can change back later.", "El ajuste puede volver a como estaba más tarde.",
     "Clear queue", "Vaciar cola",
     "Clear queue?", "¿Vaciar la cola?",
     "The songs you queued are removed. The album or playlist plays on.", "Se quitan las canciones que añadiste a la cola. El álbum o la playlist sigue sonando.",
