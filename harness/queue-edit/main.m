@@ -236,12 +236,32 @@ int main(void) {
         p->manner = Answers;
         [p run];
         check(@"one after a song Spotify refused is written all the same", names(p->list), @"q r b z | c d");
+        e = over(&p, whole);
+        p->list = queue(@"a: b");
+        [e reload];
+        [p run];
+        [e add:track(@"+a:") done:tell];
+        [e remove:[NSSet setWithObject:@"spotify:track:a"]];
+        [p run];
+        check(@"an edit behind the same song added again, neither with a uid, takes neither out", names(p->list), @"a a b");
+        e = over(&p, whole);
+        p->manner = Silent;
+        [e add:track(@"+n") done:tell];
+        [e remove:[NSSet setWithObject:@"ua"]];
+        [p run];
+        p->manner = Answers;
+        [p patienceEnds];
+        check(@"one behind an add without an answer is dropped: the song may still come", names(p->list), @"q r a b z | c d");
+        told = @"";
+        e = over(&p, whole);
+        [e add:track(@"+n") done:tell];
+        [p patienceEnds];
+        check(@"not asked for in time: told so", [told stringByAppendingString:names(p->list)], @"no q r a b z | c d");
         told = @"";
         e = over(&p, whole);
         [e add:track(@"+n") done:tell];
         [p step];
-        NSArray<dispatch_block_t> *late = [p->timers copy];
-        for (dispatch_block_t block in late) block();
+        for (dispatch_block_t block in [p->timers copy]) block();
         [p run];
         check(@"an answer that comes late is told, once", told, @"yes ");
         // A song of a list that repeats has the same uid each round, and "#2" goes to the next one as the first plays.
@@ -254,6 +274,9 @@ int main(void) {
         check(@"the next round's song stays itself", now(@"x y z w x y", @"ux#2", @"y z w x y z"), @"ux");
         check(@"one without a uid too", now(@"+x: a +x: b", @"spotify:track:x#2", @"a +x: b"), @"spotify:track:x");
         check(@"three songs later", now(@"x y z w", @"uw", @"w x y"), @"uw");
+        check(@"the last copy of one without a uid is not the one that played", now(@"x: x:", @"spotify:track:x", @"x:"), @"gone");
+        check(@"a song added meanwhile is stepped over", now(@"+q a b", @"ub", @"+q +n a b"), @"ub");
+        check(@"also as the first one plays", now(@"+q a b", @"ub", @"+n a b c"), @"ub");
         check(@"another queue has none of it", now(@"x y z", @"uy", @"y x z"), @"gone");
         check(@"nor an empty one", now(@"x y z", @"uy", @""), @"gone");
 

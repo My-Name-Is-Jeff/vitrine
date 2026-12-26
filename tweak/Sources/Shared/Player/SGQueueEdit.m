@@ -44,6 +44,12 @@ NSArray<SGQueueEntry *> *SGQueueEntries(NSArray<SPTPlayerTrack *> *next) {
     return entries;
 }
 
+static NSArray<NSString *> *namesOf(NSArray<SGQueueEntry *> *entries) {
+    NSMutableArray<NSString *> *names = [NSMutableArray arrayWithCapacity:entries.count];
+    for (SGQueueEntry *entry in entries) [names addObject:nameOf(entry.track)];
+    return names;
+}
+
 static NSArray<NSString *> *keysOf(NSArray<SGQueueEntry *> *entries) { return [entries valueForKey:@"key"]; }
 
 static NSUInteger placeOf(NSArray<SGQueueEntry *> *entries, NSString *key) {
@@ -53,7 +59,15 @@ static NSUInteger placeOf(NSArray<SGQueueEntry *> *entries, NSString *key) {
 NSString *SGQueueKeyNow(NSArray<SGQueueEntry *> *then, NSString *key, NSArray<SGQueueEntry *> *now) {
     NSUInteger place = placeOf(then, key);
     if (place == NSNotFound) return nil;
-    for (NSUInteger played = place < now.count ? 0 : place - now.count + 1; played <= place && now.count; played++) {
+    // Songs that are new were added, by the listener in front or by Spotify at the end.
+    NSSet<NSString *> *known = [NSSet setWithArray:namesOf(then)];
+    now = [now filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(SGQueueEntry *entry, NSDictionary *bindings) {
+        return [known containsObject:nameOf(entry.track)];
+    }]];
+    if (!now.count) return nil;
+    // As many as are missing have played.
+    for (NSUInteger played = then.count > now.count ? then.count - now.count : 0; played <= place; played++) {
+        if (place - played >= now.count) continue;
         NSUInteger both = MIN(then.count - played, now.count), same = 0;
         while (same < both && [nameOf(then[played + same].track) isEqualToString:nameOf(now[same].track)]) same++;
         if (same == both) return now[place - played].key;
@@ -191,12 +205,15 @@ static NSArray<SGQueueEntry *> *moved(NSArray<SGQueueEntry *> *entries, NSString
     }];
     [_player readQueue:^(id queue, NSArray<SPTPlayerTrack *> *next) {
         SGQueueEditor *editor = weakSelf;
-        if (!editor || editor->_turn != turn) return;
+        if (!editor || editor->_turn != turn) {
+            if (change.done) change.done(NO);
+            return;
+        }
         NSArray<SGQueueEntry *> *entries = SGQueueEntries(next);
         if (!queue || (!change.added && ![editor holds:change.shown in:entries])) {
             [editor dropEdits];
             editor->_turn++;
-            if (!change.added || !editor->_changes.count) [editor show:entries];
+            [editor show:entries];
             if (change.done) change.done(NO);
             if (editor->_changes.count) [editor begin];
             return;
@@ -206,6 +223,7 @@ static NSArray<SGQueueEntry *> *moved(NSArray<SGQueueEntry *> *entries, NSString
             if (change.done) change.done(taken);
             SGQueueEditor *writer = weakSelf;
             if (!writer || writer->_turn != turn) return;
+            if (!taken && change.added) { [writer next]; return; }
             if (!taken) { [writer giveUp]; return; }
             writer->_taken = YES;
             if (writer->_reported) [writer settle];
@@ -224,8 +242,9 @@ static NSArray<SGQueueEntry *> *moved(NSArray<SGQueueEntry *> *entries, NSString
 - (void)settle {
     NSArray<SPTPlayerTrack *> *next = _reported;
     if (_changes.firstObject.added) {
-        [_added addObjectsFromArray:keysOf(SGQueueEntries(next))];
-        [_added minusSet:[NSSet setWithArray:_written]];
+        // Not the "#2" of a song that was there already: which of the two it is by now, the key does not tell.
+        for (SGQueueEntry *entry in SGQueueEntries(next))
+            if (![_written containsObject:entry.key] && [entry.key isEqualToString:nameOf(entry.track)]) [_added addObject:entry.key];
     }
     [_changes removeObjectAtIndex:0];
     if (_changes.count) { [self begin]; return; }
@@ -233,13 +252,19 @@ static NSArray<SGQueueEntry *> *moved(NSArray<SGQueueEntry *> *entries, NSString
     [self show:SGQueueEntries(next)];
 }
 
-// The change under way, and the edits after it, which were made on what it was to leave. A song to add is not, and no edit
-// is made on one.
+// The change under way, and the edits after it, which were made on what it was to leave. A song to add is not.
+// Behind an add without an answer they go too: the song can still come, and an edit written from a queue without it would take
+// it out.
 - (void)dropEdits {
-    BOOL added = _changes.firstObject.added != nil;
     [_changes removeObjectAtIndex:0];
-    if (added) return;
     [_changes filterUsingPredicate:[NSPredicate predicateWithFormat:@"added != nil"]];
+}
+
+// A refused add changed nothing the edits behind it were made on.
+- (void)next {
+    [_changes removeObjectAtIndex:0];
+    if (_changes.count) [self begin];
+    else [self reload];
 }
 
 // What Spotify has is shown, whatever became of the edits.

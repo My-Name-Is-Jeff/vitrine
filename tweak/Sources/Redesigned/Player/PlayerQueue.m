@@ -9,12 +9,14 @@
 #import "Shared/Player/PlayerVoice.h"
 #import "Shared/Player/SGLastTrack.h"
 #import "Shared/Player/SGQueueEdit.h"
+#import "Shared/SpotifyMetadata/SGShowCover.h"
+#import "Shared/SpotifyMetadata/SGSongCovers.h"
 #import "Shared/SpotifyMetadata/SpotifyMetadata.h"
 #import "Shared/VitrineDJ/SGDJMessages.h"
 #import "Player.h"
 #import "PlayerQueue.h"
 
-static const CGFloat kCover = 48, kRowPadding = 4, kFade = 16;
+static const CGFloat kCover = SGSongCoverSide, kRowPadding = 4, kFade = 16;
 static const NSUInteger kAskedAtOnce = 50;
 
 @interface SPTPlayerQueueImplementation : NSObject <NSCopying>
@@ -62,50 +64,6 @@ BOOL SGRPlayerQueueFits(void) {
     return has;
 }
 
-#pragma mark - covers
-
-// A cover the size of a row, from the one kept for the launch or fetched. `done` runs on the main queue, at once for a kept one.
-static void loadCover(NSURL *url, void (^done)(UIImage *cover)) {
-    static NSCache<NSURL *, UIImage *> *kept;
-    static NSMutableDictionary<NSURL *, NSMutableArray *> *waiting;
-    if (!kept) {
-        kept = [NSCache new];
-        kept.countLimit = 200;
-        waiting = [NSMutableDictionary dictionary];
-    }
-    UIImage *known = [kept objectForKey:url];
-    if (known) { done(known); return; }
-    if (waiting[url]) { [waiting[url] addObject:done]; return; }
-    waiting[url] = [NSMutableArray arrayWithObject:done];
-    CGFloat side = kCover * UITraitCollection.currentTraitCollection.displayScale;
-    // A file too: a local song's cover is one.
-    [[NSURLSession.sharedSession dataTaskWithURL:url completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
-        UIImage *cover = [[UIImage imageWithData:data ?: NSData.data] imageByPreparingThumbnailOfSize:CGSizeMake(side, side)];
-        dispatch_async(dispatch_get_main_queue(), ^{
-            NSArray<void (^)(UIImage *)> *all = waiting[url];
-            [waiting removeObjectForKey:url];
-            if (!cover) return;
-            [kept setObject:cover forKey:url];
-            for (void (^each)(UIImage *) in all) each(cover);
-        });
-    }] resume];
-}
-
-// Light on the player's field, where SGPlaceholderArtwork's near black looks like a hole.
-static UIImage *noCover(void) {
-    static UIImage *image;
-    if (image) return image;
-    image = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(kCover, kCover)] imageWithActions:^(UIGraphicsImageRendererContext *context) {
-        [[UIColor colorWithWhite:1 alpha:0.1] setFill];
-        [context fillRect:CGRectMake(0, 0, kCover, kCover)];
-        UIImageSymbolConfiguration *size = [UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIImageSymbolWeightMedium];
-        UIImage *note = [[UIImage systemImageNamed:@"music.note" withConfiguration:size] imageWithTintColor:[UIColor colorWithWhite:1 alpha:0.45]
-                                                                                             renderingMode:UIImageRenderingModeAlwaysOriginal];
-        [note drawAtPoint:CGPointMake((kCover - note.size.width) / 2, (kCover - note.size.height) / 2)];
-    }];
-    return image;
-}
-
 #pragma mark - what Spotify's queue leaves out
 
 // Songs far down the queue come as an address alone.
@@ -117,8 +75,8 @@ static UIImage *noCover(void) {
 @implementation SGRQueueSong
 @end
 
-// spotify.metadata.Track, .Artist, .Album, .ImageGroup and .Image.
-enum { kTrackName = 2, kTrackAlbum = 3, kTrackArtist = 4, kArtistName = 2, kID = 1, kAlbumCovers = 17, kGroupImage = 1, kImageFile = 1 };
+// spotify.metadata.Track, .Artist and .Album.
+enum { kTrackName = 2, kTrackAlbum = 3, kTrackArtist = 4, kID = 1, kArtistName = 2 };
 
 static SGRQueueSong *songIn(NSArray<SGPBField *> *track) {
     SGRQueueSong *song = [SGRQueueSong new];
@@ -130,15 +88,9 @@ static SGRQueueSong *songIn(NSArray<SGPBField *> *track) {
     }
     song.artist = [artists componentsJoinedByString:@", "];
     song.artistURI = SGMetadataURI(@"artist", SGPBFirst(SGPBParse(SGPBFirst(track, kTrackArtist).payload), kID).payload);
-    NSArray<SGPBField *> *album = SGPBParse(SGPBFirst(track, kTrackAlbum).payload);
-    song.albumURI = SGMetadataURI(@"album", SGPBFirst(album, kID).payload);
-    NSArray<SGPBField *> *covers = SGPBParse(SGPBFirst(album, kAlbumCovers).payload);
-    NSData *file = SGPBFirst(SGPBParse(SGPBFirst(covers, kGroupImage).payload), kImageFile).payload;
-    if (file.length) {
-        NSMutableString *address = [@"https://i.scdn.co/image/" mutableCopy];
-        for (NSUInteger i = 0; i < file.length; i++) [address appendFormat:@"%02x", ((const uint8_t *)file.bytes)[i]];
-        song.cover = [NSURL URLWithString:address];
-    }
+    song.albumURI = SGMetadataURI(@"album", SGPBFirst(SGPBParse(SGPBFirst(track, kTrackAlbum).payload), kID).payload);
+    NSString *cover = SGTrackCoverIn(track);
+    if (cover) song.cover = SGSongCoverURL(cover);
     return song;
 }
 
@@ -329,11 +281,11 @@ static const NSInteger kPlayed = -1;
     content.imageProperties.cornerRadius = SGRRadiusThumb;
     content.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(kRowPadding, _margin, kRowPadding, 8);
     // Text that large has the row to itself.
-    content.image = large ? nil : noCover();
+    content.image = large ? nil : SGNoSongCover();
     NSURL *address = large ? nil : [self coverOf:track];
     __block BOOL now = YES;
     __weak SGRQueueView *weakSelf = self;
-    if (address) loadCover(address, ^(UIImage *cover) {
+    if (address) SGSongCover(address, ^(UIImage *cover) {
         if (now) content.image = cover;
         else [weakSelf again:address];
     });
@@ -361,9 +313,10 @@ static const NSInteger kPlayed = -1;
 - (NSArray<UIAccessibilityCustomAction *> *)spokenFor:(NSString *)identifier {
     __weak SGRQueueView *weakSelf = self;
     NSMutableArray<UIAccessibilityCustomAction *> *spoken = [NSMutableArray array];
+    NSString *(^now)(void) = [self keyLater:identifier];
     if (![identifier hasPrefix:@"<"]) [spoken addObjectsFromArray:@[
-        [[UIAccessibilityCustomAction alloc] initWithName:SGL(@"Move up") actionHandler:^BOOL(UIAccessibilityCustomAction *action) { return [weakSelf step:identifier by:-1]; }],
-        [[UIAccessibilityCustomAction alloc] initWithName:SGL(@"Move down") actionHandler:^BOOL(UIAccessibilityCustomAction *action) { return [weakSelf step:identifier by:1]; }],
+        [[UIAccessibilityCustomAction alloc] initWithName:SGL(@"Move up") actionHandler:^BOOL(UIAccessibilityCustomAction *action) { return [weakSelf step:now() by:-1]; }],
+        [[UIAccessibilityCustomAction alloc] initWithName:SGL(@"Move down") actionHandler:^BOOL(UIAccessibilityCustomAction *action) { return [weakSelf step:now() by:1]; }],
     ]];
     for (NSArray<UIAction *> *group in [self menuFor:identifier]) for (UIAction *item in group)
         [spoken addObject:[[UIAccessibilityCustomAction alloc] initWithName:item.title image:item.image actionHandler:^BOOL(UIAccessibilityCustomAction *action) {
@@ -714,6 +667,7 @@ static const NSInteger kPlayed = -1;
 
 // The rows of the part `key` is in, nil once it is gone.
 - (NSArray<NSString *> *)partOf:(NSString *)key {
+    if (!key) return nil;
     NSDiffableDataSourceSnapshot<NSNumber *, NSString *> *now = _source.snapshot;
     if ([now indexOfItemIdentifier:key] == NSNotFound) return nil;
     return [now itemIdentifiersInSectionWithIdentifier:[now sectionIdentifierForSectionContainingItemIdentifier:key]];
@@ -746,6 +700,16 @@ static UIAction *item(NSString *title, NSString *symbol, dispatch_block_t then) 
     return [UIAction actionWithTitle:title image:[UIImage systemImageNamed:symbol] identifier:nil handler:^(UIAction *action) { then(); }];
 }
 
+// The key by the time a choice is made of the song that has `key` now.
+- (NSString *(^)(void))keyLater:(NSString *)key {
+    NSArray<SGQueueEntry *> *then = _editor.entries;
+    __weak SGRQueueView *weakSelf = self;
+    return ^NSString *{
+        SGRQueueView *view = weakSelf;
+        return view ? SGQueueKeyNow(then, key, view->_editor.entries) : nil;
+    };
+}
+
 // What a row offers, in the menu's groups. Each acts on the song itself, wherever it is by then: the queue can change while the
 // menu is up.
 // A file on the phone has no page and no link.
@@ -756,11 +720,7 @@ static UIAction *item(NSString *title, NSString *symbol, dispatch_block_t then) 
     SGRQueueSong *found = _songs[address ?: @""];
     BOOL played = [identifier hasPrefix:@"<"], song = [address hasPrefix:@"spotify:track:"];
     __weak SGRQueueView *weakSelf = self;
-    NSArray<SGQueueEntry *> *then = _editor.entries;
-    NSString *(^now)(void) = ^NSString *{
-        SGRQueueView *view = weakSelf;
-        return view ? SGQueueKeyNow(then, identifier, view->_editor.entries) : nil;
-    };
+    NSString *(^now)(void) = [self keyLater:identifier];
     NSMutableArray<UIAction *> *order = [NSMutableArray array], *places = [NSMutableArray array];
     if (played && song) [order addObject:item(SGL(@"Add to Queue"), @"text.line.last.and.arrowtriangle.forward", ^{ [weakSelf add:address]; })];
     if (!played && ![[self partOf:identifier].firstObject isEqualToString:identifier])

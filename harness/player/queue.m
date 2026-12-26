@@ -312,22 +312,21 @@ static void checkMenu(UIWindow *window, void (^then)(double, dispatch_block_t)) 
         NSArray *items = [top isKindOfClass:UIActivityViewController.class] ? [top valueForKey:@"activityItems"] : nil;
         check([items isEqual:@[[NSURL URLWithString:@"https://open.spotify.com/track/queue3"]]], @"with the song's link");
         [top.presentingViewController dismissViewControllerAnimated:NO completion:nil];
+    });
+    then(1, ^{
         // By the handle, held as long as a menu takes.
         UICollectionView *list = listIn(window);
         list.contentOffset = CGPointMake(0, list.contentSize.height - list.bounds.size.height);
         [list layoutIfNeeded];
         UICollectionViewCell *row = rowNamed(window, @"Night Ferry");
         sg_player.skipped = nil;
-        SGHarnessHold(window, [row convertPoint:CGPointMake(CGRectGetMaxX(row.bounds) - 24, CGRectGetMidY(row.bounds)) toView:nil], 1);
+        CGPoint handle = [row convertPoint:CGPointMake(CGRectGetMaxX(row.bounds) - 24, CGRectGetMidY(row.bounds)) toView:nil];
+        SGHarnessDrag(window, handle, CGPointMake(handle.x, handle.y + row.bounds.size.height), 3);   // a quicker one is over before UIKit lifts the row
     });
-    then(0.8, ^{
-        check(rowNamed(window, @"Night Ferry").configurationState.cellDragState != UICellConfigurationDragStateNone, @"the handle held lifts the row");
-        check(!label(@"Go to Artist") && !label(@"Remove"), @"and opens no menu");
-    });
-    then(1.5, ^{
-        UICollectionViewCell *row = rowNamed(window, @"Night Ferry");
-        NSLog(@"[harness] TMP hl %d drag %ld swiped %d ground %@ presented %@", row.highlighted, (long)row.configurationState.cellDragState, row.configurationState.swiped, row.backgroundConfiguration.backgroundColor, SGTopController().class);
-        check(row && !row.backgroundConfiguration.backgroundColor && !label(@"Go to Artist") && !sg_player.skipped, @"let go it lies flat again, and nothing plays");
+    then(2, ^{ check(!label(@"Go to Artist") && !label(@"Remove"), @"the handle opens no menu"); });
+    then(3, ^{
+        check([names() containsString:@"Kitchen Tape, Night Ferry"], @"and still moves the row");
+        check(CGColorGetAlpha(rowNamed(window, @"Night Ferry").backgroundConfiguration.backgroundColor.CGColor) == 0 && !sg_player.skipped, @"which lies flat again, and nothing plays");
     });
 }
 
