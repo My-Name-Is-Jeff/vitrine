@@ -75,7 +75,7 @@ static NSString *const kConnectSymbol = @"airplayaudio", *const kQueueSymbol = @
 static NSString *const kSharedAudioSymbol = @"person.2.fill";
 
 static char kEncoreKey, kEncoreNameKey;
-static char kConnectKey, kShareKey, kTrimmerKey, kSharedByKey, kQueueKey, kLyricsGlyphKey, kQueueGlyphKey, kReachKey, kRowKey;
+static char kConnectKey, kShareKey, kTrimmerKey, kSharedByKey, kQueueKey, kQueueIconKey, kLyricsGlyphKey, kQueueGlyphKey, kReachKey, kRowKey;
 static __weak SGRGlyphButton *sg_lyricsGlyph;
 static __weak SGRGlyphButton *sg_queueGlyph;
 static __weak UIView *sg_footerRow;
@@ -307,7 +307,7 @@ SGRGlyphButton *SGRPlayerQueueGlyphIn(UIView *host) {
 
 #pragma mark - the Music app's glyphs
 
-static char kStandInKey, kClearKey, kConnectLitKey, kConnectShownLitKey, kConnectInkKey, kConnectNameKey;
+static char kStandInKey, kClearKey, kQueueActiveColorKey, kConnectLitKey, kConnectShownLitKey, kConnectInkKey, kConnectNameKey;
 
 // The Kit's glyph centered inside `drawn`: it takes `drawn`'s hidden, alpha and animations with it.
 static SGRGlyphView *standIn(UIView *drawn, NSString *symbol) {
@@ -634,6 +634,47 @@ static void standInForConnect(UIImageView *drawn, NSString *connectName) {
         applyConnectSymbol(drawn, glyph, lit, ink, made && nameChanged, nameChanged && lit && SGEnabled(SGRKeyPlayerLitDevice));
     }
 }
+
+// The queue's state as Spotify sets it, for the stand-in; Spotify's own glyph is drawn in clear.
+static void tintQueueStandIn(SPTEncoreIconView *icon) {
+    SGRGlyphView *glyph = objc_getAssociatedObject(icon, &kStandInKey);
+    // Lit by Spotify's own state, not by a color a cover could make look gray. Lit, it is drawn in the color, as Connect
+    // is, so Follow the cover finds it by its pixels and repaints it.
+    UIColor *active = objc_getAssociatedObject(icon, &kQueueActiveColorKey);
+    UIImage *symbol = [UIImage systemImageNamed:glyph.symbol withConfiguration:glyph.preferredSymbolConfiguration];
+    BOOL lit = icon.isActive && active;
+    glyph.image = lit ? litImage(glyph, symbol, active) : symbol;
+    if (lit) SGRPlayerPaintCover(glyph);
+}
+
+static void standInForQueue(SPTEncoreIconView *icon) {
+    if (SGRPlayerSpotifyIcons()) return;
+    if (![icon isKindOfClass:%c(SPTEncoreIconView)]) return;
+    BOOL made = objc_getAssociatedObject(icon, &kStandInKey) != nil;
+    if (!standIn(icon, kQueueSymbol) || made) return;
+    UIColor *color = icon.foregroundColor, *active = icon.activeForegroundColor;
+    // Through the setters below, which now keep each color and hand Spotify's drawing clear.
+    if (color) icon.foregroundColor = color;
+    if (active) icon.activeForegroundColor = active;
+    tintQueueStandIn(icon);
+}
+
+%hook SPTEncoreIconView
+// The stand-in does not take the color at rest, only the active one.
+- (void)setForegroundColor:(UIColor *)color {
+    %orig(objc_getAssociatedObject(self, &kStandInKey) ? UIColor.clearColor : color);
+}
+- (void)setActiveForegroundColor:(UIColor *)color {
+    BOOL ours = objc_getAssociatedObject(self, &kStandInKey) != nil;
+    if (ours) objc_setAssociatedObject(self, &kQueueActiveColorKey, color, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    %orig(ours ? UIColor.clearColor : color);
+    if (ours) tintQueueStandIn(self);
+}
+- (void)setIsActive:(BOOL)active {
+    %orig;
+    if (objc_getAssociatedObject(self, &kStandInKey)) tintQueueStandIn(self);
+}
+%end
 
 #pragma mark - the row
 
@@ -973,12 +1014,13 @@ static SGRQueueBadgeWatcher *sg_badgeWatcher;
     CGFloat connectFrom = glyph ? SGRPlayerTranslateArranged(arrangedAround(connect, host), glyph, CGPointMake(CGRectGetMidX(glyph.bounds), CGRectGetMidY(glyph.bounds)), host, round(width * kMiddle)) : -1;
 
     UIView *queue = SGRFindByIdentifier(host, @"QueueButtonNowPlaying", &kQueueKey);
-    UIView *queueIcon = SGRFindByIdentifier(queue, @"Encore.IconView", &kQueueIconKey);
-    standInForQueue((SPTEncoreIconView *)queueIcon);
+    UIView *queueIcon = nil;
     UIView *queueArranged = arrangedAround(queue, host);
     CGFloat queueX = round(width * (rtl ? kLeading : kTrailing));
     SGRGlyphButton *queueButton = nil;
     if (!SGRPlayerQueueInlineEnabled()) {
+        queueIcon = SGRFindByIdentifier(queue, @"Encore.IconView", &kQueueIconKey);
+        standInForQueue((SPTEncoreIconView *)queueIcon);
         for (UIView *v in (queue && queueArranged) ? @[queue, queueArranged] : (queue ? @[queue] : (queueArranged ? @[queueArranged] : @[]))) {
             if (v.alpha < 1.0) v.alpha = 1.0;
             if (!v.userInteractionEnabled) v.userInteractionEnabled = YES;
@@ -1013,7 +1055,7 @@ static SGRQueueBadgeWatcher *sg_badgeWatcher;
     SGRPlayerPlaceDeviceName(host, glyph, width * (kMiddle - kLeading));
     SGRPlayerLowerRow(host);
     SGRPlayerCoverConnect(arrangedAround(connect, host), glyph);
-    coverQueue(queue, CGRectIsEmpty(queueIcon.bounds) ? queue : queueIcon, arrangedAround(queue, host));
+    if (!SGRPlayerQueueInlineEnabled()) coverQueue(queue, CGRectIsEmpty(queueIcon.bounds) ? queue : queueIcon, queueArranged);
 
     static dispatch_once_t once;
     dispatch_once(&once, ^{

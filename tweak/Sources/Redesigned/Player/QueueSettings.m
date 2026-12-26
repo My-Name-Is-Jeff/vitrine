@@ -264,7 +264,7 @@ static UIImage *buttonGlyph(NSString *ident, SGRQueueDomain domain) {
     UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIImageSymbolWeightRegular];
     UIImage *sym = name.length ? [UIImage systemImageNamed:name withConfiguration:cfg] : nil;
     if (!sym && [ident isEqualToString:SGRQueueButtonSpeedPitch]) {
-        sym = [UIImage systemImageNamed:@"gauge.with.dots.needle.bottom.50percent" withConfiguration:cfg]
+        sym = [UIImage systemImageNamed:@"speedometer" withConfiguration:cfg]
            ?: [UIImage systemImageNamed:@"slider.horizontal.3" withConfiguration:cfg];
     } else if (!sym && [ident isEqualToString:SGRQueueButtonSongDNA]) {
         sym = [UIImage systemImageNamed:@"waveform.path.ecg" withConfiguration:cfg];
