@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0-beta.30](https://github.com/My-Name-Is-Jeff/vitrine/compare/v1.0.0-beta.29...v1.0.0-beta.30) (2026-12-26)
+
+
+### Fixes
+
+* **player:** the Water style opens with a font of your own ([#720](https://github.com/My-Name-Is-Jeff/vitrine/issues/720)) ([bd05437](https://github.com/My-Name-Is-Jeff/vitrine/commit/bd054370b03ac9251ae5331b6c3576a5e127ebdc))
+
 ## [1.0.0-beta.29](https://github.com/My-Name-Is-Jeff/vitrine/compare/v1.0.0-beta.28...v1.0.0-beta.29) (2026-12-26)
 
 
