@@ -326,6 +326,15 @@ static void colorPlatters(UITabBarController *container) {
         SGRTintTabBarPlatter(platter);
         glass = ((id (*)(id, SEL))objc_msgSend)(platter, get);
     }
+    // The minimized bar's circles stand on glass of their own, with buttons that are no tab's.
+    if (SGRUIKitTabBarMinimized()) for (UIView *view in container.tabBar.subviews) {
+        // The split tab's circle is inside a view of its own.
+        for (UIView *platter in [@[view] arrayByAddingObjectsFromArray:view.subviews]) {
+            if (platter.hidden || !SGClassNamed(platter.class, @"PlatterView")) continue;
+            setStyle(platter, SGRTabBarStyle());
+            SGRTintTabBarPlatter(platter);
+        }
+    }
     if (!SGRTabBarColor() && !SGRBarTint()) glass = nil;
     UIColor *tint = [glass respondsToSelector:@selector(tintColor)] ? ((UIColor *(*)(id, SEL))objc_msgSend)(glass, @selector(tintColor)) : nil;
     __weak UITabBarController *weakContainer = container;
