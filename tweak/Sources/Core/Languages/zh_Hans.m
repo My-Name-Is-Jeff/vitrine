@@ -2192,6 +2192,8 @@ const char *const SGLanguage_zh_Hans[] = {
     "End of Track", "本曲结束",
     "End of Show or Playlist", "本节目或歌单结束",
     "End of Album or Playlist", "本专辑或歌单结束",
+    "Playlist or Album", "歌单或专辑",
+    "This Song", "这首歌",
     "The diagnostics file could not be written.", "无法写入诊断文件。",
     "Karaoke's instruments model", "Karaoke 的乐器模型",
     "SCNet · MIT License", "SCNet · MIT 许可证",
@@ -2727,5 +2729,8 @@ const char *const SGLanguage_zh_Hans[] = {
     "When this is off, the ring turns once when you open Spotify, and again after half an hour away.", "关闭时，光环会在打开 Spotify 时转一圈，离开半小时后再转一圈。",
     "Smoother color motion", "更流畅的色彩动态",
     "The background's colors drift more smoothly. Uses more battery", "背景色彩的移动更流畅。更耗电",
+    "Recording is off. To add new plays, turn on Record plays in Listening stats.", "记录已关闭。如需添加新的播放，请在“收听统计”中打开“记录播放”。",
+    "Songs you play appear here after 30 seconds, or after half of a shorter track. Everything stays on this phone.", "你播放的歌曲会在播放满 30 秒（较短的曲目为一半）后显示在这里。所有数据都只保存在这部手机上。",
+    "Spotify's data export has no link for this song, so it cannot play from here. Search for it in Spotify.", "Spotify 的数据导出没有说明这首歌的位置，因此无法从这里播放。请在 Spotify 中搜索。",
     0,
 };
