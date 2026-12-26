@@ -54,6 +54,11 @@ come late, out of order, or not at all.
 - `podcast` is that queue over an episode whose transcript is in the cover's place, with episodes in the list. It must open,
   with the thumbnail and the title where a song's stand, and give the transcript back. An episode has its show under its name
   and Go to Show in its menu, also one that Spotify gives as an address alone. The log ends as that of `queue` does.
+- `autoplay` is the switch at the end of that queue's Autoplay heading, over a made-up product state: a tap writes Spotify's
+  setting once, songs Spotify still has stay in the list, the heading stays without songs while the setting is off, a change
+  from elsewhere is followed, a write that changes nothing or that the account does not take says so, and there is no switch
+  without personalized recommendations, for an episode or before the account is known. The log ends as that of `queue` does.
+  `HARNESS_AUTOPLAY=on`, `off`, `empty` or `full` leaves the list open for a picture instead.
 - `scroll` moves the list up and down in code and logs whether it stayed at its top, then scrubs a mock of
   the progress bar's slider in code (issue #172): the list's pan off while it tracks, back at its end, at a
   cancel and when the slider leaves the window, and a pan that was off already left off. The log ends
@@ -132,6 +137,13 @@ come late, out of order, or not at all.
   it without asking the server again. Fluid and then Animated again bring it back at once. The clip's address is
   the run's own, so the store never has it from a run before. The log ends with
   `preview checks: n of 7 right -- PASS` or `FAIL`; on the sources before the fix it read 5 of 7.
+- `indicator` counts the volume rows' own volume views that are shown, which keep iOS's volume indicator away: one while a row
+  can be seen, none with the lyrics alone, in the landscape player's lyrics or under a style without the row. For an iPhone: the
+  wide landscape player keeps its controls beside the lines. The log ends with `indicator checks: n of 10 right -- PASS` or `FAIL`.
+||||||| 8941535e0
+- `volume` drags the volume row in code and reads the taps it asks for: the progress bar's grab, tick at each tenth, end, the
+  volume's own tap at full, and release, none at the song's chorus, and none when the volume moves without a finger. It never moves the simulator's
+  volume. The log ends with `volume checks: n of 11 right -- PASS` or `FAIL`.
 - `turnedtitle` touches the landscape player's title and artist: a tap fires the upright one's own, a swipe skips, and a drag
   down, on the progress bar or on the volume does neither. The player is a mock. The log ends with
   `turnedtitle checks: n of 20 right -- PASS` or `FAIL`. Not checked: Reduce Motion and right to left.

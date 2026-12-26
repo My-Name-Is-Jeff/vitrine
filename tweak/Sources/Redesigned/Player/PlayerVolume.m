@@ -20,6 +20,8 @@
 #import <stdlib.h>
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Redesigned/Kit/SGROrientation.h"
+#import "Redesigned/Theme/PlayerSkin.h"
 #import "Shared/Haptics/Haptics.h"
 #import "Player.h"
 
@@ -478,9 +480,6 @@ static UIImageView *glyph(NSString *symbol) {
 
 @end
 
-// How far a drag goes back from an end before reaching it again plays the edge feedback again.
-static const CGFloat kEdgeClear = 0.004;
-
 @implementation SGRVolumeRow {
     MPVolumeView *_system;
     UISlider *_systemSlider;
@@ -491,7 +490,7 @@ static const CGFloat kEdgeClear = 0.004;
     UIColor *_ink;   // a player style's (Theme/), with the knob; nil in the Standard player
     CGFloat _barHeight;   // a style's picture bar (setBar:full:empty:); 0 for the pill
     UIView *_knob;
-    BOOL _atEdge;   // the drag is at 0 or 1 and has played its feedback there
+    SGScrub _scrub;
     CFTimeInterval _lastPush;
     NSUInteger _refreshGeneration;
     NSHashTable<UIGestureRecognizer *> *_suspended;
@@ -534,6 +533,8 @@ static const CGFloat kEdgeClear = 0.004;
 
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(willResignActive)
                                                name:UIApplicationWillResignActiveNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(syncIndicator)
+                                               name:SGRCoveringWindowDidChangeNotification object:nil];
 
     self.isAccessibilityElement = YES;
     self.accessibilityLabel = SGL(@"Volume");
@@ -727,8 +728,33 @@ static const CGFloat kEdgeClear = 0.004;
         else [self setHeld:NO];
         return;
     }
+    [self syncIndicator];
     [self systemSlider];
     [self refreshFromSystem];
+}
+
+// iOS shows no volume indicator of its own while a volume view is in sight, and asks again only as one is hidden, shown or
+// moved to a window (MPVolumeHUDController, iOS 27.1). So the hidden one goes with the row: faded with the controls, under the
+// landscape player, or under a player style, which has a row of its own or none.
+- (void)syncIndicator {
+    UIWindow *window = self.window;
+    BOOL landscape = SGRIsLandscapePlayer(window), styled = SGRPlayerSkinShowing() && !landscape;
+    // The landscape player's window comes up clear, and this is asked again once it is not (coverWith).
+    BOOL clear = landscape && (window.alpha < 0.01 || window.rootViewController.viewIfLoaded.alpha < 0.01);
+    BOOL seen = window && !clear && !self.hidden && self.alpha > 0.01 && !SGRCoveredByWindow(self) && styled == (_ink != nil);
+    if (_system.hidden != seen) return;
+    _system.hidden = !seen;
+    if (seen) [self refreshFromSystem];
+}
+
+- (void)setAlpha:(CGFloat)alpha {
+    [super setAlpha:alpha];
+    [self syncIndicator];
+}
+
+- (void)setHidden:(BOOL)hidden {
+    [super setHidden:hidden];
+    [self syncIndicator];
 }
 
 // Prevent the player from stealing volume swipe gesture.
@@ -797,8 +823,8 @@ static const CGFloat kEdgeClear = 0.004;
 - (BOOL)beginTrackingWithTouch:(UITouch *)touch withEvent:(UIEvent *)event {
     _startX = [touch locationInView:self].x;
     _startValue = _value;
-    // As the scrubber's grab (ControlHaptics.x): a drag that starts at an end plays nothing there until it has left it.
-    _atEdge = _value <= 0 || _value >= 1;
+    // The progress bar's taps, from a finger's moves alone: the hardware buttons and another device play none.
+    SGScrubBegan(&_scrub, _value, NO);
     [self setHeld:YES];
     return YES;
 }
@@ -808,18 +834,14 @@ static const CGFloat kEdgeClear = 0.004;
     CGFloat span = MAX(1, _trackMax - _trackMin);
     CGFloat moved = [touch locationInView:self].x - _startX;
     [self setValue:_startValue + ([self mirrored] ? -moved : moved) / span fromUser:YES];
-    // The scrubber's feedback at either end, once, and again only after the finger has moved clear of it, so a
-    // finger resting on the end does not buzz with every tremor.
-    if (_value <= 0 || _value >= 1) {
-        if (!_atEdge) SGPlayFeedback(SGFeedbackEdge);
-        _atEdge = YES;
-    } else if (_value > kEdgeClear && _value < 1 - kEdgeClear) {
-        _atEdge = NO;
-    }
+    SGScrubMoved(&_scrub, _value);
     return YES;
 }
 
-- (void)endTrackingWithTouch:(UITouch *)touch withEvent:(UIEvent *)event { [self setHeld:NO]; }
+- (void)endTrackingWithTouch:(UITouch *)touch withEvent:(UIEvent *)event {
+    if (_held) SGPlayFeedback(SGFeedbackRelease);
+    [self setHeld:NO];
+}
 - (void)cancelTrackingWithEvent:(UIEvent *)event { [self setHeld:NO]; }
 
 - (NSString *)accessibilityValue { return [NSString stringWithFormat:@"%d%%", (int)round(_value * 100)]; }

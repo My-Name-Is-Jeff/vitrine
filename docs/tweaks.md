@@ -980,8 +980,8 @@ Shared:
                   model as both copies with `ane`, as the CPU's alone with `cpu`), the download against its download/
                   (`update` for the old model kept until it, `dev` for the dev folder), the pages in the simulator against harness/stage-page/
     Haptics/      Vibrations (Haptics.h lists its files): a tap of UIKit's feedback generators for the player's and the now
-                  playing bar's controls, the scrubber's tenths, chorus starts and ends, the ends of the redesigned player's volume slider
-                  (Redesigned/Player/PlayerVolume.m), the redesign's landscape player's play, previous, next and progress bar,
+                  playing bar's controls, the scrubber's tenths, chorus starts and ends, the same grab, tenths, ends and release on the
+                  redesigned player's volume slider under a finger, with one heavy tap of its own at full volume (Redesigned/Player/PlayerVolume.m), the redesign's landscape player's play, previous, next and progress bar,
                   which carry no identifier of Spotify's and play their own (PlayerLandscape.x, PlayerScrubber.m), cover swipes, gestures and the lyrics page's tap to
                   seek, at the strength set for them (ControlHaptics.x, SGFeedback.m), with a light one as a
                   finger opens another tab or taps the open one to go to the top of its list (TabHaptics.m); and Music Haptics, Core Haptics
@@ -1335,7 +1335,11 @@ Redesigned:
                   for the album and the artist. A file on the phone has no page and no link. VoiceOver has the
                   menu's actions, and Move up and Move down. Every edit goes through Shared/Player/SGQueueEdit.h, which fetches Spotify's queue again right before it writes
                   and writes nothing when that no longer begins with the songs shown (harness/queue-edit). The view is made as it opens and
-                  let go as it closes. An episode's transcript (Transcript_ReadAlongImpl.ReadAlongContentLayerCell, recorded on 9.1.90) is in the
+                  let go as it closes. The switch at the end of the Autoplay heading (Shared/Player/Autoplay.h) is Spotify's own setting, the product
+                  state's `autoplay`, which belongs to the account: only a tap writes it, Spotify's method sends it, and the view hears of a change
+                  from Spotify's observer. While it is off, and until the list closes after it was, the heading stays without songs, and songs Spotify still has in its queue stay shown. It is
+                  gone while personalized recommendations are off (`user_access_personalized_recs`), as Spotify disables its own, and for an episode.
+                  An episode's transcript (Transcript_ReadAlongImpl.ReadAlongContentLayerCell, recorded on 9.1.90) is in the
                   cover's place with no cover anywhere, so the thumbnail fades in where it stands. With Spotify's DJ or Vitrine DJ, in a Jam and in landscape the button opens Spotify's page.
                   A Free account gets it too: Spotify's Reinvented Free player mode, whose units none of
                   the hooks reach, declines while the redesign runs, so the track falls to Spotify's other Free mode,
@@ -1403,7 +1407,8 @@ Redesigned:
                   upright (unless Landscape app is on; see Kit/ above). The cover or its clip is on the leading side from edge to edge and fades into the field
                   toward the controls (PlayerLandscapeCover.m, one gradient mask, no blur). In a right to
                   left language ⋯ and + are on the left of the title, as upright. Beside it are
-                  the title, the progress bar (PlayerScrubber.m), the controls and the volume, or the lyrics in their
+                  the title, the progress bar (PlayerScrubber.m), the controls and the volume (PlayerVolume.m, whose hidden
+                  MPVolumeView keeps iOS's volume indicator away only while a row is in sight), or the lyrics in their
                   place. It opens as the phone turns with the player open, or as the player opens on a phone already
                   on its side; not under a sheet, nor over Spotify's music video unless the lyrics are open, and on an
                   iPad, where Spotify turns by itself, only for the lyrics. Whether the lyrics are open is the
@@ -2589,6 +2594,12 @@ rest (`gestures as the app leaves: ...`): class, state, the phase of UIKit's nod
 whether a system menu is open. For a screen that takes no taps: iOS 27's own report of a recognizer that holds the
 others back names it only as `<private>`. A menu that is open when the phone locks is still open afterwards, in any
 app, and `_UIHomeAffordanceGateGestureRecognizer` at phase 1 on the way back is iOS's and does no harm by itself.
+
+It logs what iOS says of the first 40 changes of the volume in a launch (`volume: change ...`), to learn whether a press of
+a hardware button can be told from a change of the route. Each line has iOS's reason (iOS 27 knows `ExplicitVolumeChange`,
+`RouteChange`, `CategoryChange` and `VolumeLimitChange`), the category, the volume, the type of the port that plays, never a
+device's name, and the reason and age of the last route change. iOS sends this only to an app that asks for it, and never in
+the simulator, where the log says `observer_unavailable`.
 
 `scripts/phone.py` is the client. For the phone it uses the iproxy that is running on 127.0.0.1:8085, or starts one and
 leaves it running. A simulator is driven by its own port, `PHONE_PORT=8086` (`scripts/sim-build.sh`): for any port but 8085

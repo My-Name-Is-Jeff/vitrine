@@ -10,6 +10,7 @@
 //     scroll   the list moved up and down in code; the log says whether it stayed at its top, then a scrub of
 //              the progress bar begun and ended in code; the log says whether it held the list's pan
 //     podcast  the queue over an episode's transcript, with episodes in it (queue.m); the log says PASS or FAIL
+//     autoplay the switch on that queue's Autoplay heading, over a made-up account (queue.m); the log says PASS or FAIL
 //     cover    the lyric preview given room under a smaller cover, as Spotify lays a track with lyrics out;
 //              the log says whether the cover took that room back, PASS or FAIL
 //     immersive the lyrics left alone: what fades, where the lines go, the tap that brings the controls
@@ -64,6 +65,7 @@
 #import "Redesigned/Player/SGRLyricLine.h"
 #import "Core/SGLanguage.h"
 #import "Redesigned/Kit/SGRGlyph.h"
+#import "Shared/Haptics/Haptics.h"
 
 void SGRHarnessPlayFrom(NSInteger ms);
 extern BOOL sgr_harnessStyled;   // stubs.m
@@ -82,7 +84,9 @@ NSUInteger SGRHarnessDJRefused(void);
 void SGRHarnessDJAsked(BOOL asked);
 
 void SGRHarnessRunQueue(UIWindow *window);   // queue.m
+extern NSMutableArray<NSNumber *> *sg_harnessTaps;   // stubs.m
 void SGRHarnessRunPodcast(UIWindow *window, UIView *list, UIView *title);
+void SGRHarnessRunAutoplay(UIWindow *window);
 
 static NSString *scenario(void) {
     const char *value = getenv("HARNESS_SCENARIO");
@@ -902,6 +906,7 @@ static UIViewController *playerPage(void) {
     else if ([scenario() isEqualToString:@"rows"]) [self runRowsChecks];
     else if ([scenario() isEqualToString:@"scroll"]) [self runScrollChecks];
     else if ([scenario() isEqualToString:@"landscape"]) [self runLandscape];
+    else if ([scenario() isEqualToString:@"indicator"]) [self runIndicatorChecks];
     else if ([scenario() isEqualToString:@"turnedtitle"]) [self runTurnedTitleChecks];
     else if ([scenario() isEqualToString:@"motion"]) [self runMotionChecks];
     else if ([scenario() isEqualToString:@"catalog"]) [self runCatalogChecks];
@@ -917,6 +922,7 @@ static UIViewController *playerPage(void) {
     else if ([scenario() isEqualToString:@"seek"]) [self runSeekChecks];
     else if ([scenario() isEqualToString:@"styled"]) [self runStyledChecks];
     else if ([scenario() isEqualToString:@"next"]) [self runNextChecks];
+    else if ([scenario() isEqualToString:@"volume"]) [self runVolumeChecks];
     else if ([scenario() isEqualToString:@"retro"]) [self runRetroChecks];
     else if ([scenario() isEqualToString:@"late"]) [self runLateChecks];
     else if ([scenario() isEqualToString:@"switch"]) [self runSwitchChecks:(UIStackView *)bottom chips:floatingView progress:track];
@@ -929,6 +935,7 @@ static UIViewController *playerPage(void) {
     else if ([scenario() isEqualToString:@"video"]) [self runVideoChecksWithCover:miniCover title:titleElement];
     else if ([scenario() isEqualToString:@"height"]) [self runHeightChecks];
     else if ([scenario() isEqualToString:@"queue"]) SGRHarnessRunQueue(self.window);
+    else if ([scenario() isEqualToString:@"autoplay"]) SGRHarnessRunAutoplay(self.window);
     else if ([scenario() isEqualToString:@"podcast"]) SGRHarnessRunPodcast(self.window, covers, titleElement);
     else if ([scenario() isEqualToString:@"still"]) { chip.hidden = YES; }   // for a picture of the player as it is
     // Opened, closed and opened again, so a screenshot can be taken of each state and of the move itself.
@@ -1094,6 +1101,46 @@ static void logLandscape(NSString *step, BOOL wantAlone) {
 
 // The landscape player's title and artist under a finger: a tap fires the upright one's, a swipe skips, and neither takes a
 // touch meant for something else.
+// iOS shows its volume indicator unless a volume view is in sight, and looks again only as one is hidden, shown or moved to a
+// window: the row's own is shown while the row can be seen, and hidden while it cannot.
+- (void)runIndicatorChecks {
+    __weak typeof(self) weakSelf = self;
+    void (^expect)(NSString *, NSInteger, NSInteger) = ^(NSString *step, NSInteger upright, NSInteger turned) {
+        NSInteger (^views)(UIWindow *) = ^NSInteger(UIWindow *window) {
+            __block NSInteger shown = 0;
+            if (window) SGForEachView(window, ^(UIView *view) {
+                if ([view isKindOfClass:NSClassFromString(@"SGRVolumeView")] && !view.hidden) shown++;
+            });
+            return shown;
+        };
+        NSInteger up = views(weakSelf.window), side = views(landscapeScreen().viewIfLoaded.window);
+        [weakSelf expect:up == upright && side == turned step:step detail:[NSString stringWithFormat:@"upright %ld, landscape %ld (wanted %ld, %ld)", (long)up, (long)side, (long)upright, (long)turned]];
+    };
+    [NSUserDefaults.standardUserDefaults setInteger:SGRLyricsHideAll forKey:SGRKeyLyricsAutoHide];
+    // The mock's volume is Spotify's: the mod's row stands in the same stack, as the footer puts it on the phone.
+    UIView *stack = SGFirstView(_host, ^BOOL(UIView *view) { return [view.accessibilityIdentifier isEqualToString:@"npv.bottomStackView"]; });
+    UIControl *row = SGRPlayerMakeVolumeRow();
+    row.frame = CGRectMake(24, 100, 340, 32);
+    [stack addSubview:row];
+    after(2, ^{ expect(@"the player", 1, 0); SGRPlayerToggleLyrics(); });
+    after(3.5, ^{ expect(@"the lyrics with the controls", 1, 0); });
+    after(10, ^{ expect(@"the lyrics alone", 0, 0); SGRPlayerToggleLyrics(); });
+    after(12, ^{ expect(@"the lyrics closed", 1, 0); SGRPlayerShowLandscape(YES); });
+    after(14, ^{ expect(@"the landscape player", 0, 1); SGRPlayerToggleLyrics(); });
+    after(16, ^{ expect(@"its lyrics", 0, 0); SGRPlayerToggleLyrics(); });
+    after(18, ^{ expect(@"its lyrics closed", 0, 1); SGRPlayerShowLandscape(NO); });
+    after(20, ^{
+        expect(@"upright again", 1, 0);
+        sgr_harnessStyled = YES;
+        [NSNotificationCenter.defaultCenter postNotificationName:SGRCoveringWindowDidChangeNotification object:nil];
+        expect(@"under a style without the row", 0, 0);
+        sgr_harnessStyled = NO;
+        [NSNotificationCenter.defaultCenter postNotificationName:SGRCoveringWindowDidChangeNotification object:nil];
+        expect(@"the style gone", 1, 0);
+        NSLog(@"[harness] indicator checks: %lu of %lu right -- %@", (unsigned long)(self->_checks - self->_failures), (unsigned long)self->_checks, self->_failures ? @"FAIL" : @"PASS");
+    });
+}
+
 - (void)runTurnedTitleChecks {
     SGRHarnessAsked *asked = [SGRHarnessAsked new];
     sg_harnessPlayer = asked;
@@ -1828,6 +1875,75 @@ static UIView *withIdentifier(UIView *root, NSString *identifier) {
 
 // A song begins whose lines are kept already, so no notification of them follows, while the player itself still names the
 // song before and stands at its end: a player style and the lyrics button go by the song reported.
+// The volume row's taps under a finger: the progress bar's (Shared/Haptics/ControlHaptics.x), without the song's marks.
+- (void)runVolumeChecks {
+    UIControl *row = SGRPlayerMakeVolumeRow();
+    row.frame = CGRectMake(24, 500, 340, 32);
+    [row layoutIfNeeded];
+    [row setValue:nil forKey:@"_system"];   // nothing here may move the simulator's volume
+    CGFloat span = [[row valueForKey:@"_trackMax"] doubleValue] - [[row valueForKey:@"_trackMin"] doubleValue];
+    SGRHarnessTouch *touch = [SGRHarnessTouch new];
+    sg_harnessTaps = [NSMutableArray array];
+    NSDictionary *names = @{@(SGFeedbackGrab): @"grab", @(SGFeedbackDetent): @"tick", @(SGFeedbackEdge): @"edge", @(SGFeedbackRelease): @"release", @(SGFeedbackMark): @"mark", @(SGFeedbackFull): @"full"};
+    NSString *(^taps)(void) = ^NSString *{
+        NSMutableArray *said = [NSMutableArray array];
+        for (NSNumber *tap in sg_harnessTaps) [said addObject:names[tap] ?: tap.description];
+        [sg_harnessTaps removeAllObjects];
+        return [said componentsJoinedByString:@" "];
+    };
+    // A finger through these volumes, a move for each hundredth between them.
+    NSString *(^drag)(NSArray<NSNumber *> *) = ^NSString *(NSArray<NSNumber *> *places) {
+        double at = places[0].doubleValue;
+        [row setValue:@(at) forKey:@"_value"];
+        touch.at = CGPointMake(100, 10);
+        [row beginTrackingWithTouch:touch withEvent:nil];
+        for (NSNumber *place in places) {
+            double from = at, to = place.doubleValue;
+            NSInteger steps = MAX(1, lround(fabs(to - from) * 100));
+            for (NSInteger i = 1; i <= steps; i++) {
+                at = from + (to - from) * i / steps;
+                touch.at = CGPointMake(100 + (at - places[0].doubleValue) * span, 10);
+                [row continueTrackingWithTouch:touch withEvent:nil];
+            }
+        }
+        [row endTrackingWithTouch:touch withEvent:nil];
+        return taps();
+    };
+    void (^expect)(NSString *, NSString *, NSString *) = ^(NSString *step, NSString *said, NSString *wanted) {
+        [self expect:[said isEqualToString:wanted] step:step detail:[NSString stringWithFormat:@"%@ (wanted %@)", said, wanted]];
+    };
+    SGScrubSetMarks(@[@0.47f, @0.655f]);
+    expect(@"a tick at each tenth, none at the song's chorus", drag(@[@0.45, @0.75]), @"grab tick tick tick release");
+    expect(@"full, once for a finger resting on it", drag(@[@0.95, @1.2, @0.999, @1.2]), @"grab full release");
+    expect(@"empty, another tap", drag(@[@0.05, @(-0.1)]), @"grab edge release");
+    expect(@"again after it has left the end", drag(@[@0.05, @(-0.1), @0.05, @(-0.1)]), @"grab edge edge release");
+    expect(@"held at the end and let go", drag(@[@1, @1.1]), @"grab release");
+    expect(@"resting where the end begins", drag(@[@0.95, @0.996, @0.994, @0.996, @0.994]), @"grab full release");
+    expect(@"resting on a tenth", drag(@[@0.49, @0.51, @0.499, @0.501, @0.499]), @"grab tick release");
+    // The hardware buttons, another device and VoiceOver move the row with no finger on it.
+    for (NSNumber *volume in @[@0.2, @0.65, @1, @0]) {
+        ((void (*)(id, SEL, CGFloat, BOOL))objc_msgSend)(row, NSSelectorFromString(@"setValue:fromUser:"), volume.doubleValue, NO);
+    }
+    [row accessibilityIncrement];
+    expect(@"moved without a finger", taps(), @"");
+    // A finger on the volume and another on the song: each bar's taps are its own.
+    SGScrub volume = {}, song = {};
+    SGScrubBegan(&volume, 0.31f, NO);
+    SGScrubBegan(&song, 0.45f, YES);
+    for (int i = 46; i <= 52; i++) {
+        SGScrubMoved(&song, i / 100.0f);
+        SGScrubMoved(&volume, (i - 14) / 100.0f);
+    }
+    expect(@"two bars held at once, the song's with its marks", taps(), @"grab grab mark tick");
+    SGScrubMoved(&song, 1);
+    expect(@"the song's end is as it was", taps(), @"edge");
+    [row setValue:@0.5 forKey:@"_value"];
+    [row beginTrackingWithTouch:touch withEvent:nil];
+    [row cancelTrackingWithEvent:nil];
+    expect(@"cancelled", taps(), @"grab");
+    NSLog(@"[harness] volume checks: %lu of %lu right -- %@", (unsigned long)(_checks - _failures), (unsigned long)_checks, _failures ? @"FAIL" : @"PASS");
+}
+
 - (void)runNextChecks {
     SGKaraokeLine *(^line)(NSString *, NSInteger) = ^(NSString *text, NSInteger start) {
         SGKaraokeWord *word = [SGKaraokeWord new];
