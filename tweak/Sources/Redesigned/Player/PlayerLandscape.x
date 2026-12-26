@@ -62,6 +62,7 @@ static const CGFloat kPlaySize = 38, kSkipSize = 28, kJumpSize = 26, kModeSize =
 static const NSTimeInterval kLandscapeRest = 4, kProgressTick = 0.5;
 static const double kJump = 15;   // seconds, an episode's two buttons
 static const CGFloat kSkipDrag = 56, kSkipSpeed = 500, kSkipSlide = 40;   // the title's swipe: what skips, and how far the text slides
+static const CGFloat kHeadOver = 16, kHeadUnder = 6;   // what the title and the artist take of a touch above and below them
 static const NSTimeInterval kSkipWait = 0.5;   // for the new song, before the text goes back
 static char kAddKey, kMoreKey, kShuffleKey, kRepeatKey, kCloseKey, kQueueKey, kTitleKey, kArtistKey;
 
@@ -423,9 +424,9 @@ static id<SPTPlayer> player(void) {
     CGRect beside = (_refuse.hidden ? last : _refuse).frame;
     CGFloat textLeft = rtl ? CGRectGetMaxX(beside) : left, textWidth = (rtl ? right : CGRectGetMinX(beside)) - textLeft;
     CGFloat textTop = round(middle - (titleHeight + artistHeight) / 2);
-    // 44pt to touch, upward: the progress bar is under it.
-    CGFloat over = MAX(0, kButton - titleHeight - artistHeight);
-    _head.frame = CGRectMake(textLeft, textTop - over, textWidth, over + titleHeight + artistHeight);
+    // The two open different pages, so each gets more to touch than its line; less below, where the progress bar's touches begin.
+    CGFloat over = kHeadOver;
+    _head.frame = CGRectMake(textLeft, textTop - over, textWidth, over + titleHeight + artistHeight + kHeadUnder);
     // Not its frame: a swipe may have it slid.
     _text.bounds = _head.bounds;
     _text.center = CGPointMake(CGRectGetMidX(_head.bounds), CGRectGetMidY(_head.bounds));
@@ -437,7 +438,7 @@ static id<SPTPlayer> player(void) {
     _scrubber.frame = CGRectMake(left, y - kBarTouch / 4, right - left, kBarTouch);
     // In the middle between the artist and the bar.
     CGFloat sung = [SGRLyricLineView rowHeight];
-    _line.frame = CGRectMake(left, round((CGRectGetMaxY(_head.frame) + y - sung) / 2), right - left, sung);
+    _line.frame = CGRectMake(left, round((CGRectGetMaxY(_head.frame) - kHeadUnder + y - sung) / 2), right - left, sung);
     [_scrubber layoutIfNeeded];
     CGRect played = [_scrubber convertRect:_scrubber.played.frame toView:_controls];
     [_chorus placeAt:CGPointMake(CGRectGetMidX(_scrubber.frame), CGRectGetMidY(played)) like:_scrubber.played];
@@ -721,7 +722,7 @@ static id<SPTPlayer> player(void) {
 - (void)headTapped:(UITapGestureRecognizer *)tap {
     UIView *title = SGRFindByIdentifier(SGRPlayerSpotifyView(), @"now-playing-title-label", &kTitleKey);
     UIView *artist = SGRFindByIdentifier(SGRPlayerSpotifyView(), @"now-playing-subtitle-label", &kArtistKey);
-    BOOL onArtist = CGRectContainsPoint(_artist.frame, [tap locationInView:_text]);
+    BOOL onArtist = [tap locationInView:_text].y >= CGRectGetMinY(_artist.frame);
     BOOL opened = (onArtist && fireTapRecognizers(artist)) || fireTapRecognizers(title);
     if (!opened) SGLog(@"redesign player: landscape, the upright title takes no tap");
 }

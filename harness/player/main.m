@@ -1093,7 +1093,12 @@ static void logLandscape(NSString *step, BOOL wantAlone) {
         return [view convertRect:view.bounds toView:nil];
     };
     CGPoint (^at)(NSString *) = ^CGPoint(NSString *key) { return CGPointMake(CGRectGetMinX(place(key)) + 60, CGRectGetMidY(place(key))); };
-    void (^tap)(NSString *) = ^(NSString *key) { SGHarnessTap(landscapeScreen().view.window, at(key)); };
+    // Just past the line itself: above the title and under the artist.
+    void (^tap)(NSString *) = ^(NSString *key) {
+        CGPoint point = at(key);
+        point.y = [key isEqualToString:@"_title"] ? CGRectGetMinY(place(key)) - 10 : CGRectGetMaxY(place(key)) + 3;
+        SGHarnessTap(landscapeScreen().view.window, point);
+    };
     void (^drag)(NSString *, CGFloat, CGFloat) = ^(NSString *key, CGFloat dx, CGFloat dy) {
         CGPoint from = at(key);
         if (dx < 0) from.x += 100;
