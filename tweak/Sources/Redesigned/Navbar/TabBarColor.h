@@ -29,8 +29,12 @@ void SGRInkTabBar(UITabBar *bar);
 // carry. System glass over a white cover is a light gray, on which a white name does not read. Nil below iOS 26, where
 // SGRDarkenGlass does it, and under an app look's own plate.
 UIColor *SGRBarTint(void);
+// Whether the panes with white text take that dark at all: not with SGRBarColor in them, nor with SGRKeyBarDim off. What is
+// behind them is then not measured.
+BOOL SGRBarDims(void);
 // Puts SGRBarColor in a pane of SGGlassFor's, whatever is behind it. Without one, puts that dark in or takes it out, by
-// what is behind the pane (Core/SGBackdropLuma.h), or leaves it clear (SGRKeyBarDim). Cheap when nothing changed: it runs on layout passes.
+// what is behind the pane (Core/SGBackdropLuma.h), or leaves it clear (SGRKeyBarDim). Cheap when nothing changed: it runs on
+// layout passes.
 void SGRTintBarGlass(UIView *pane);
 // What the tab bar's glass on `platter` is tinted with: the color picked for it, else the same dark while bright behind,
 // else nil. Tint glass leaves it alone.
