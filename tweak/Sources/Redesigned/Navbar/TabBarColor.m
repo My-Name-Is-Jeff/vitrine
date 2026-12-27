@@ -59,12 +59,16 @@ UIColor *SGRBarTint(void) {
     return tint;
 }
 
+static BOOL dims(void) {
+    return SGRBarTint() && SGEnabled(SGRKeyBarDim);
+}
+
 void SGRTintBarGlass(UIView *pane) {
     static char kTintedKey;
     // A pane switched off (SGRShowGlass) has no effect to change, and is looked at again once it shows.
     if (!SGRBarTint() || ![pane isKindOfClass:UIVisualEffectView.class]) return;
     UIColor *tint = SGRBarColor();
-    if (tint) SGStopBehind(pane);
+    if (tint || !dims()) SGStopBehind(pane);
     else if (SGBrightBehind(pane, ^(UIView *view) { SGRTintBarGlass(view); })) tint = SGRBarTint();
     UIVisualEffectView *glass = (UIVisualEffectView *)pane;
     UIColor *was = objc_getAssociatedObject(pane, &kTintedKey);
@@ -79,8 +83,9 @@ void (^SGRPlatterTinted)(void);
 
 UIColor *SGRTabBarGlassTint(UIView *platter) {
     UIColor *picked = SGRTabBarColor();
-    if (picked && platter) SGStopBehind(platter);
-    if (picked || !SGRBarTint()) return picked;
+    BOOL follows = !picked && dims();
+    if (!follows && platter) SGStopBehind(platter);
+    if (!follows) return picked;
     static UIColor *dark;
     static dispatch_once_t once;
     dispatch_once(&once, ^{ dark = [UIColor colorWithWhite:0 alpha:SGRBarDim]; });

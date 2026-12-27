@@ -1268,7 +1268,7 @@ Redesigned:
                   glass stays on the track and Spotify's Jam strip gets a pane of the same glass above it, and the fade under
                   the bars reaches above the strip while the card is above the bar; in the minimized row the card docks as it does outside a Jam and the strip
                   rides above it at its width (harness/tabbar/, jam). Another hat on the bar keeps the card above the tab bar.
-                  With a Glass color picked that white reads on, each pane has that color. Without one, while something bright is behind a pane, its glass is darkened by SGRBarDim, 45%, so that the artists' line
+                  With a Glass color picked that white reads on, each pane has that color. Without one, and with Darken over bright pages on (`spotifyglass.redesign.tabbar.dim`, the default; off, every pane keeps the clear glass), while something bright is behind a pane, its glass is darkened by SGRBarDim, 45%, so that the artists' line
                   reads over a white cover (UIKit's luminance trackers under the pane, for the card a row of them close around its
                   two lines, so one cover there is enough, Core/SGBackdropLuma.m; always darkened where UIKit has none): at 82% white
                   it has 5:1 there, against 1.8:1 at 65% on the system's own glass (9.2.10, iOS 27); with Clear glass or Increase
@@ -2898,6 +2898,7 @@ and Mini player: Minimize on scroll (the tab bar's), Device button when minimize
 Spotify's device button in that minimized row, off by default), Compact mini player, Next button and Artwork shape, and
 Device button and Like button for the full bar (the Like button is hidden by BarConnect.x; Spotify's own flag
 ios-feature-nowplayingbar.add_button, which the native look's row forces off, takes it away in both looks until the redesign's own row turns the button on),
+and Darken over bright pages, from iOS 26 and without an app look (TabBarColor.m),
 checked in the simulator against harness/player/ (`settings`). Vibrations, a page of its own under either
 look opened from the main page (the row reads out which of the two are on), leads with a preview (Shared/Haptics/SGVibrationsPreview.m): rings of dots that a tap sends a crest across, out
 from the middle in the accent color, higher and further the stronger the Strength, while the first of Controls and

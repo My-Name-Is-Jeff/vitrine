@@ -7,6 +7,10 @@
 #define SGRKeyTabBarColor @"spotifyglass.redesign.tabbar.color"   // as SGRGlassColorRow stores it, none until picked
 #define SGRKeyTabBarColorCustom @"spotifyglass.redesign.tabbar.color.custom"
 
+// Darken over bright pages: the dark of SGRBarTint, on until switched off. Off, the bars without a color keep the clear
+// glass of the system whatever is behind them, so they look alike.
+#define SGRKeyBarDim @"spotifyglass.redesign.tabbar.dim"
+
 // The color, nil for none picked. An app look draws a plate of its own over the bar, so with one there is none.
 UIColor *SGRTabBarColor(void);
 // Black or white on that color, nil without one.
@@ -26,7 +30,7 @@ void SGRInkTabBar(UITabBar *bar);
 // SGRDarkenGlass does it, and under an app look's own plate.
 UIColor *SGRBarTint(void);
 // Puts SGRBarColor in a pane of SGGlassFor's, whatever is behind it. Without one, puts that dark in or takes it out, by
-// what is behind the pane (Core/SGBackdropLuma.h). Cheap when nothing changed: it runs on layout passes.
+// what is behind the pane (Core/SGBackdropLuma.h), or leaves it clear (SGRKeyBarDim). Cheap when nothing changed: it runs on layout passes.
 void SGRTintBarGlass(UIView *pane);
 // What the tab bar's glass on `platter` is tinted with: the color picked for it, else the same dark while bright behind,
 // else nil. Tint glass leaves it alone.
