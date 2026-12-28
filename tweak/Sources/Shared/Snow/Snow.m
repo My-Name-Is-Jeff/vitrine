@@ -113,12 +113,12 @@ void SGSnowUpdate(UIView *plane) {
 }
 
 NSArray<SGModRow *> *SGSnowSettingsRows(void) {
-    SGModRow *enabled = SGOptionRow(@"Snowfall on player", @"Subtle animated snow over the full-screen music player", SGKeySnow);
+    SGModRow *enabled = SGOptionRow(SGL(@"Snowfall on player"), SGL(@"Subtle animated snow over the full-screen music player"), SGKeySnow);
     enabled.searchTerms = @[@"Snow", @"Winter", @"Player animation"];
-    SGModRow *intensity = SGMenuRow(@"Snowfall intensity", @[@"Off", @"Gentle", @"Rich"],
+    SGModRow *intensity = SGMenuRow(SGL(@"Snowfall intensity"), @[SGL(@"Off"), SGL(@"Gentle"), SGL(@"Rich")],
         ^NSString *{
             NSInteger value = SGInt(SGKeySnowIntensity, 1);
-            NSArray *names = @[@"Off", @"Gentle", @"Rich"];
+            NSArray *names = @[SGL(@"Off"), SGL(@"Gentle"), SGL(@"Rich")];
             return names[(NSUInteger)MAX(0, MIN(2, value))];
         }, ^(NSInteger index) {
             SGSetInt(SGKeySnowIntensity, MAX(0, MIN(2, index)));
