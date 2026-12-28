@@ -1,5 +1,6 @@
 #import "DeviceProfile.h"
 #import <sys/sysctl.h>
+#import <stdlib.h>
 
 static NSString *hardwareIdentifier(void) {
     size_t size = 0;
