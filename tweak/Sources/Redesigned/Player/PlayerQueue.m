@@ -178,6 +178,8 @@ static UIImage *swipeQueueImage(void) {
 @property (nonatomic, copy) NSString *identifier;
 @property (nonatomic) BOOL played;
 @property (nonatomic) BOOL canQueue;
+@property (nonatomic) BOOL customSwipeRow;
+@property (nonatomic) BOOL largeText;
 @property (nonatomic) CGFloat swipeMargin;
 @property (nonatomic, readonly) BOOL swipeParked;
 // Made when VoiceOver asks: what a row offers changes with its place, and a move fills no row anew.
@@ -185,12 +187,18 @@ static UIImage *swipeQueueImage(void) {
 @property (nonatomic, copy) void (^willBeginSwipe)(SGRQueueCell *cell);
 @property (nonatomic, copy) void (^onQueue)(SGRQueueCell *cell);
 @property (nonatomic, copy) void (^onDelete)(SGRQueueCell *cell);
+- (void)configureRowTitle:(NSString *)title subtitle:(NSString *)subtitle image:(UIImage *)image played:(BOOL)played large:(BOOL)large margin:(CGFloat)margin;
+- (void)setRowImage:(UIImage *)image;
 - (void)closeSwipeAnimated:(BOOL)animated;
 @end
 @implementation SGRQueueCell {
     UIPanGestureRecognizer *_swipePan;
     UIView *_deleteCapsule, *_queueCapsule;
     UIImageView *_deleteIcon, *_queueIcon;
+    // Explicit foreground row container so cover, title, and subtitle always slide rigidly together during swipes.
+    UIView *_rowContent;
+    UIImageView *_rowCover;
+    UILabel *_rowTitle, *_rowSubtitle;
     UIImpactFeedbackGenerator *_impact;
     CGFloat _swipeOffset, _panStartOffset;
     BOOL _queueArmed, _fullDelete, _deleting, _committingQueue, _shifted;
@@ -201,6 +209,61 @@ static UIImage *swipeQueueImage(void) {
     _swipePan.delegate = self;
     [self addGestureRecognizer:_swipePan];
     return self;
+}
+- (void)ensureRowContent {
+    if (_rowContent) return;
+    _rowContent = [UIView new];
+    _rowContent.backgroundColor = UIColor.clearColor;
+    _rowContent.userInteractionEnabled = NO;
+    _rowContent.accessibilityElementsHidden = YES;
+
+    _rowCover = [UIImageView new];
+    _rowCover.contentMode = UIViewContentModeScaleAspectFill;
+    _rowCover.clipsToBounds = YES;
+    _rowCover.layer.cornerRadius = SGRRadiusThumb;
+    _rowCover.layer.cornerCurve = kCACornerCurveContinuous;
+    [_rowContent addSubview:_rowCover];
+
+    _rowTitle = [UILabel new];
+    _rowTitle.lineBreakMode = NSLineBreakByTruncatingTail;
+    [_rowContent addSubview:_rowTitle];
+
+    _rowSubtitle = [UILabel new];
+    _rowSubtitle.lineBreakMode = NSLineBreakByTruncatingTail;
+    [_rowContent addSubview:_rowSubtitle];
+
+    [self addSubview:_rowContent];
+}
+- (void)configureRowTitle:(NSString *)title subtitle:(NSString *)subtitle image:(UIImage *)image played:(BOOL)played large:(BOOL)large margin:(CGFloat)margin {
+    _customSwipeRow = YES;
+    _played = played;
+    _largeText = large;
+    _swipeMargin = margin;
+    [self ensureRowContent];
+    self.contentView.alpha = 0;
+    _rowContent.hidden = NO;
+    _rowCover.hidden = large;
+    _rowCover.image = large ? nil : image;
+    _rowTitle.text = title;
+    _rowTitle.font = SGRFont(UIFontTextStyleBody, UIFontWeightRegular, UIContentSizeCategoryAccessibilityExtraLarge);
+    _rowTitle.textColor = played ? SGRSecondary() : SGRPrimary();
+    _rowTitle.numberOfLines = large ? 3 : 1;
+    _rowSubtitle.text = subtitle;
+    _rowSubtitle.font = SGRFont(UIFontTextStyleSubheadline, UIFontWeightRegular, UIContentSizeCategoryAccessibilityExtraLarge);
+    _rowSubtitle.textColor = SGRSecondary();
+    _rowSubtitle.numberOfLines = large ? 2 : 1;
+    [self bringSubviewToFront:_rowContent];
+    [self setNeedsLayout];
+}
+- (void)setCustomSwipeRow:(BOOL)customSwipeRow {
+    _customSwipeRow = customSwipeRow;
+    if (!customSwipeRow) {
+        self.contentView.alpha = 1;
+        _rowContent.hidden = YES;
+    }
+}
+- (void)setRowImage:(UIImage *)image {
+    if (_customSwipeRow && !_largeText) _rowCover.image = image;
 }
 - (void)ensureCapsules {
     if (_deleteCapsule) return;
@@ -235,12 +298,40 @@ static UIImage *swipeQueueImage(void) {
     [self insertSubview:_queueCapsule atIndex:0];
 }
 - (BOOL)isRTL { return self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft; }
+- (void)layoutRowContentAtOffset:(CGFloat)logicalX {
+    if (!_rowContent || !_customSwipeRow) return;
+    CGFloat w = self.bounds.size.width, h = self.bounds.size.height;
+    BOOL rtl = [self isRTL];
+    CGFloat dx = rtl ? -logicalX : logicalX;
+    _rowContent.frame = CGRectMake(dx, 0, w, h);
+
+    CGFloat margin = _swipeMargin > 1 ? _swipeMargin : 16;
+    CGFloat trailPad = _played ? margin : 52.0; // leave space for the trailing reorder handle
+    CGFloat textX = margin;
+    if (!_largeText) {
+        CGFloat coverY = round((h - kCover) * 0.5);
+        CGRect coverRect = CGRectMake(margin, coverY, kCover, kCover);
+        _rowCover.frame = rtl ? CGRectMake(w - CGRectGetMaxX(coverRect), coverRect.origin.y, coverRect.size.width, coverRect.size.height) : coverRect;
+        textX = margin + kCover + 12.0;
+    }
+    CGFloat textW = MAX(40.0, w - trailPad - textX);
+    CGFloat titleH = ceil([_rowTitle sizeThatFits:CGSizeMake(textW, CGFLOAT_MAX)].height);
+    CGFloat subH = ceil([_rowSubtitle sizeThatFits:CGSizeMake(textW, CGFLOAT_MAX)].height);
+    CGFloat totalH = titleH + 1.0 + subH;
+    CGFloat y = round((h - totalH) * 0.5);
+    CGRect tRect = CGRectMake(textX, y, textW, titleH);
+    CGRect sRect = CGRectMake(textX, y + titleH + 1.0, textW, subH);
+    _rowTitle.frame = rtl ? CGRectMake(w - CGRectGetMaxX(tRect), tRect.origin.y, tRect.size.width, tRect.size.height) : tRect;
+    _rowSubtitle.frame = rtl ? CGRectMake(w - CGRectGetMaxX(sRect), sRect.origin.y, sRect.size.width, sRect.size.height) : sRect;
+}
 - (void)applyRowOffset:(CGFloat)logicalX {
     BOOL rtl = [self isRTL];
     CGFloat dx = rtl ? -logicalX : logicalX;
+    [self layoutRowContentAtOffset:logicalX];
+    // Move the sibling reorder handle in lockstep with _rowContent.
     CGAffineTransform shift = fabs(dx) < 0.01 ? CGAffineTransformIdentity : CGAffineTransformMakeTranslation(dx, 0);
     for (UIView *sub in self.subviews) {
-        if (sub == _deleteCapsule || sub == _queueCapsule || sub == self.backgroundView || sub == self.selectedBackgroundView) continue;
+        if (sub == _rowContent || sub == self.contentView || sub == _deleteCapsule || sub == _queueCapsule || sub == self.backgroundView || sub == self.selectedBackgroundView) continue;
         sub.transform = shift;
     }
     _shifted = fabs(dx) >= 0.01;
@@ -305,10 +396,10 @@ static UIImage *swipeQueueImage(void) {
 }
 - (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)gesture {
     if (gesture != _swipePan) return YES;
-    if (!SGEnabled(SGRKeyPlayerQueueSwipeActions) || _deleting || _committingQueue) return NO;
+    if (!SGEnabled(SGRKeyPlayerQueueSwipeActions) || !_customSwipeRow || _deleting || _committingQueue) return NO;
     CGPoint vel = [_swipePan velocityInView:self];
     if (fabs(vel.x) <= fabs(vel.y) * 1.15) return NO;
-    // Leave the reorder handle zone to UIKit's drag handle.
+    // Leave the reorder handle zone to the drag handle.
     if (!_played && !_swipeParked) {
         CGFloat locX = [_swipePan locationInView:self].x;
         CGFloat w = self.bounds.size.width;
@@ -548,10 +639,13 @@ static UIImage *swipeQueueImage(void) {
 }
 - (void)layoutSubviews {
     [super layoutSubviews];
+    if (_customSwipeRow && _rowContent) [self layoutRowContentAtOffset:_fullDelete ? (-self.bounds.size.width - 20.0) : _swipeOffset];
     if (_deleteCapsule && (_shifted || _swipeParked || fabs(_swipeOffset) >= 6.0)) [self layoutCapsules];
 }
 - (void)prepareForReuse {
     [super prepareForReuse];
+    self.alpha = 1.0;
+    self.transform = CGAffineTransformIdentity;
     _swipeParked = NO;
     _fullDelete = NO;
     _queueArmed = NO;
@@ -778,12 +872,22 @@ static UIImage *swipeQueueImage(void) {
     NSURL *address = large ? nil : [self coverOf:track];
     __block BOOL now = YES;
     __weak SGRQueueView *weakSelf = self;
+    __block UIImage *readyCover = content.image;
     if (address) SGSongCover(address, ^(UIImage *cover) {
-        if (now) content.image = cover;
-        else [weakSelf again:address];
+        if (now) {
+            content.image = cover;
+            readyCover = cover;
+        } else {
+            [weakSelf again:address];
+        }
     });
     now = NO;
     cell.contentConfiguration = content;
+    if (SGEnabled(SGRKeyPlayerQueueSwipeActions)) {
+        [cell configureRowTitle:content.text subtitle:content.secondaryText image:readyCover played:played large:large margin:_margin];
+    } else {
+        cell.customSwipeRow = NO;
+    }
     cell.configurationUpdateHandler = ^(UICollectionViewCell *shown, UICellConfigurationState *state) {
         UIBackgroundConfiguration *ground = UIBackgroundConfiguration.clearConfiguration;
         if (state.isHighlighted || state.cellDragState != UICellConfigurationDragStateNone || state.isSwiped) ground.backgroundColor = [UIColor colorWithWhite:1 alpha:0.1];
