@@ -2926,5 +2926,10 @@ const char *const SGLanguage_ja[] = {
     "Could not save the translations", "翻訳を保存できませんでした",
     "Could not translate songs", "曲を翻訳できませんでした",
     "Could not read reply", "応答を読み取れませんでした",
+    "Snowfall on player", "プレーヤーに雪を表示",
+    "Subtle animated snow over the full-screen music player", "全画面の音楽プレーヤーに控えめな雪のアニメーションを表示",
+    "Snowfall intensity", "雪の強さ",
+    "Gentle", "弱",
+    "Rich", "強",
     0,
 };
