@@ -3,6 +3,7 @@
 #import "Appearance.h"
 #import "SGAccentSwatches.h"
 #import "Shared/Snow/Snow.h"
+#import "Shared/DeviceProfile/DeviceProfile.h"
 
 // The native look's rows of the Appearance page (App/Pages.m).
 NSArray<SGModRow *> *SGNativeAppearanceRows(void) {
@@ -11,5 +12,6 @@ NSArray<SGModRow *> *SGNativeAppearanceRows(void) {
         SGAccentRow(),
         SGSnowSettingsRows()[0],
         SGSnowSettingsRows()[1],
+        SGWithSymbol(SGStatActionRow(SGL(@"Detected device"), nil, ^NSString *{ return SGDeviceModelName(); }, nil), @"smartphone"),
     ];
 }
