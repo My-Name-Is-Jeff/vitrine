@@ -8,6 +8,7 @@
 #import "SGRMiniatures.h"
 #import "SGRSideways.h"
 #import "Redesigned/Theme/AppLook.h"
+#import "Shared/Snow/Snow.h"
 
 // A switch where the device has the private APIs legacy glass leans on (SGLegacyGlassAvailable()); where
 // it has not, a row that says so, and panes stay a plain blur.
@@ -78,6 +79,7 @@ NSArray<SGModRow *> *SGRAppearanceRows(void) {
         coverRow(),
         SGRLookRow(),
     ] mutableCopy];
+    [rows addObjectsFromArray:SGSnowSettingsRows()];
     // An iPad's Spotify turns by itself.
     if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone) {
         [rows addObject:SGWithSymbol(SGNeedsRestart(SGOptionRow(@"Landscape app", @"Every page turns with the phone, not only the player", SGRKeyAppLandscape)), @"rotate.right")];
