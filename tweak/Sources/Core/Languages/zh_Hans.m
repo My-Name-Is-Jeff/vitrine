@@ -2926,5 +2926,10 @@ const char *const SGLanguage_zh_Hans[] = {
     "Could not save the translations", "无法保存翻译",
     "Could not translate songs", "无法翻译歌曲",
     "Could not read reply", "无法读取回复",
+    "Snowfall on player", "播放器飘雪",
+    "Subtle animated snow over the full-screen music player", "在全屏音乐播放器上显示细腻的动态雪花",
+    "Snowfall intensity", "飘雪强度",
+    "Gentle", "轻柔",
+    "Rich", "浓密",
     0,
 };
