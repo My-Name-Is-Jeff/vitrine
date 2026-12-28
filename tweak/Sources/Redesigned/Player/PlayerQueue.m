@@ -188,7 +188,6 @@ static UIImage *swipeQueueImage(void) {
 @property (nonatomic, copy) void (^onQueue)(SGRQueueCell *cell);
 @property (nonatomic, copy) void (^onDelete)(SGRQueueCell *cell);
 - (void)configureRowTitle:(NSString *)title subtitle:(NSString *)subtitle image:(UIImage *)image played:(BOOL)played large:(BOOL)large margin:(CGFloat)margin;
-- (void)setRowImage:(UIImage *)image;
 - (void)closeSwipeAnimated:(BOOL)animated;
 @end
 @implementation SGRQueueCell {
@@ -252,6 +251,8 @@ static UIImage *swipeQueueImage(void) {
     _rowSubtitle.font = SGRFont(UIFontTextStyleSubheadline, UIFontWeightRegular, UIContentSizeCategoryAccessibilityExtraLarge);
     _rowSubtitle.textColor = SGRSecondary();
     _rowSubtitle.numberOfLines = large ? 2 : 1;
+    self.isAccessibilityElement = YES;
+    self.accessibilityLabel = subtitle.length ? [NSString stringWithFormat:@"%@, %@", title, subtitle] : title;
     [self bringSubviewToFront:_rowContent];
     [self setNeedsLayout];
 }
@@ -259,11 +260,9 @@ static UIImage *swipeQueueImage(void) {
     _customSwipeRow = customSwipeRow;
     if (!customSwipeRow) {
         self.contentView.alpha = 1;
+        self.isAccessibilityElement = NO;
         _rowContent.hidden = YES;
     }
-}
-- (void)setRowImage:(UIImage *)image {
-    if (_customSwipeRow && !_largeText) _rowCover.image = image;
 }
 - (void)ensureCapsules {
     if (_deleteCapsule) return;
