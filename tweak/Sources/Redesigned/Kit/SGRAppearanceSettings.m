@@ -81,7 +81,7 @@ NSArray<SGModRow *> *SGRAppearanceRows(void) {
         SGRLookRow(),
     ] mutableCopy];
     [rows addObjectsFromArray:SGSnowSettingsRows()];
-    [rows addObject:SGWithSymbol(SGStatActionRow(SGL(@"Detected device"), nil, ^NSString *{ return SGDeviceModelName(); }, nil), @"smartphone")];
+    [rows addObject:SGWithSymbol(SGStatActionRow(SGL(@"Detected device"), nil, ^NSString *{ return SGDeviceSummary(); }, nil), @"smartphone")];
     // An iPad's Spotify turns by itself.
     if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone) {
         [rows addObject:SGWithSymbol(SGNeedsRestart(SGOptionRow(@"Landscape app", @"Every page turns with the phone, not only the player", SGRKeyAppLandscape)), @"rotate.right")];
