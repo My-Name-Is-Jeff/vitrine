@@ -21,6 +21,7 @@
 #import "Player.h"
 #import "Redesigned/Theme/PlayerSkin.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
+#import "Shared/Snow/Snow.h"
 
 // Past the plane's edges: above for the pull that dismisses the player, below for the bounce at the end
 // of the cards.
@@ -140,6 +141,7 @@ static SGRArtworkField *fieldIn(UIView *plane) {
     if (field.superview != plane) [plane addSubview:field];
     else if (plane.subviews.lastObject != field) [plane bringSubviewToFront:field];
     if (!CGRectEqualToRect(field.frame, plane.bounds)) field.frame = plane.bounds;
+    SGSnowUpdate(plane);
     SGRPlayerMotionFieldLaidOut();
     SGRPlayerVisualiserUpdate();
 }
