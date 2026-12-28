@@ -2926,5 +2926,10 @@ const char *const SGLanguage_zh_Hant[] = {
     "Could not save the translations", "無法儲存翻譯",
     "Could not translate songs", "無法翻譯歌曲",
     "Could not read reply", "無法讀取回覆",
+    "Snowfall on player", "播放器飄雪",
+    "Subtle animated snow over the full-screen music player", "在全螢幕音樂播放器上顯示細緻的動態雪花",
+    "Snowfall intensity", "飄雪強度",
+    "Gentle", "輕柔",
+    "Rich", "濃密",
     0,
 };
