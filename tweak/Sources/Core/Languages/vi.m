@@ -2926,5 +2926,10 @@ const char *const SGLanguage_vi[] = {
     "Could not save the translations", "Không lưu được bản dịch",
     "Could not translate songs", "Không dịch được bài hát",
     "Could not read reply", "Không đọc được phản hồi",
+    "Snowfall on player", "Tuyết trên trình phát",
+    "Subtle animated snow over the full-screen music player", "Hiệu ứng tuyết động nhẹ phủ lên màn hình nghe nhạc toàn màn hình",
+    "Snowfall intensity", "Cường độ tuyết",
+    "Gentle", "Nhẹ",
+    "Rich", "Dày",
     0,
 };
