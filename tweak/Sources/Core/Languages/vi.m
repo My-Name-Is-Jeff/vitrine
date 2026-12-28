@@ -2931,5 +2931,6 @@ const char *const SGLanguage_vi[] = {
     "Snowfall intensity", "Cường độ tuyết",
     "Gentle", "Nhẹ",
     "Rich", "Dày",
+    "Detected device", "Thiết bị được nhận diện",
     0,
 };
