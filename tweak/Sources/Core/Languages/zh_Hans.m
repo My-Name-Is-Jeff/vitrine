@@ -2931,5 +2931,6 @@ const char *const SGLanguage_zh_Hans[] = {
     "Snowfall intensity", "飘雪强度",
     "Gentle", "轻柔",
     "Rich", "浓密",
+    "Detected device", "检测到的设备",
     0,
 };
