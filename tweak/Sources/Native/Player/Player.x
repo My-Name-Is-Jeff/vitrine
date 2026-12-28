@@ -123,12 +123,12 @@ static UIView *backdropIn(UIView *plane) {
 %hook _TtC21NowPlaying_ScrollImpl27NPVBackgroundViewController
 - (void)viewDidLayoutSubviews {
     %orig;
-    if (!backdropOn()) return;
     UIView *plane = ((UIViewController *)self).viewIfLoaded;
     if (!plane || plane.bounds.size.height < 200) return;
+    SGSnowUpdate(plane);
+    if (!backdropOn()) return;
     sg_npvBackdropRoot = plane;
     UIView *backdrop = backdropIn(plane);
-    SGSnowUpdate(plane);
     for (UIView *sub in plane.subviews) {
         if (sub != backdrop) SGStripBackgrounds(sub);
     }
