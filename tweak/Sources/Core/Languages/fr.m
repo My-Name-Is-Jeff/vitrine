@@ -2926,5 +2926,10 @@ const char *const SGLanguage_fr[] = {
     "Could not save the translations", "Impossible d'enregistrer les traductions",
     "Could not translate songs", "Impossible de traduire les titres",
     "Could not read reply", "Réponse illisible",
+    "Snowfall on player", "Neige sur le lecteur",
+    "Subtle animated snow over the full-screen music player", "Neige animée discrète sur le lecteur de musique en plein écran",
+    "Snowfall intensity", "Intensité de la neige",
+    "Gentle", "Légère",
+    "Rich", "Forte",
     0,
 };
