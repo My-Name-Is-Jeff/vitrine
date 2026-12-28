@@ -24,6 +24,7 @@
 #import "Native/Appearance/Repaint.h"
 #import "NowPlaying.h"
 #import "Native/Appearance/Appearance.h"
+#import "Shared/Snow/Snow.h"
 
 static const CGFloat kButtonMin = 36, kButtonMax = 48;
 static const CGFloat kArtRadius = 12;
@@ -127,6 +128,7 @@ static UIView *backdropIn(UIView *plane) {
     if (!plane || plane.bounds.size.height < 200) return;
     sg_npvBackdropRoot = plane;
     UIView *backdrop = backdropIn(plane);
+    SGSnowUpdate(plane);
     for (UIView *sub in plane.subviews) {
         if (sub != backdrop) SGStripBackgrounds(sub);
     }
