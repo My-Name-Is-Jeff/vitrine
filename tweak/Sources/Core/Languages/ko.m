@@ -2931,5 +2931,6 @@ const char *const SGLanguage_ko[] = {
     "Snowfall intensity", "눈 내림 강도",
     "Gentle", "약하게",
     "Rich", "풍성하게",
+    "Detected device", "감지된 기기",
     0,
 };
