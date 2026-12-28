@@ -261,6 +261,7 @@ static UIImage *swipeQueueImage(void) {
     if (!customSwipeRow) {
         self.contentView.alpha = 1;
         self.isAccessibilityElement = NO;
+        self.accessibilityLabel = nil;
         _rowContent.hidden = YES;
     }
 }
