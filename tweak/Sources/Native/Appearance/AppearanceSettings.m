@@ -12,6 +12,6 @@ NSArray<SGModRow *> *SGNativeAppearanceRows(void) {
         SGAccentRow(),
         SGSnowSettingsRows()[0],
         SGSnowSettingsRows()[1],
-        SGWithSymbol(SGStatActionRow(SGL(@"Detected device"), nil, ^NSString *{ return SGDeviceModelName(); }, nil), @"smartphone"),
+        SGWithSymbol(SGStatActionRow(SGL(@"Detected device"), nil, ^NSString *{ return SGDeviceSummary(); }, nil), @"smartphone"),
     ];
 }
