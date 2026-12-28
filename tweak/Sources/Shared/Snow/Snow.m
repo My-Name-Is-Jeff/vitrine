@@ -1,4 +1,5 @@
 #import "Snow.h"
+#import "Shared/DeviceProfile/DeviceProfile.h"
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
 #import <QuartzCore/QuartzCore.h>
@@ -55,7 +56,7 @@ static CAEmitterCell *snowCell(CGFloat scale, CGFloat speed, CGFloat birthRate, 
     cell.xAcceleration = 2.0;
     cell.emissionLongitude = (CGFloat)M_PI_2;
     cell.emissionRange = 0.22;
-    cell.scale = (float)(scale * MIN(1.25, MAX(0.82, UIScreen.mainScreen.scale / 3.0)));
+    cell.scale = (float)(scale * SGDeviceLayoutScale() * MIN(1.12, MAX(0.9, UIScreen.mainScreen.scale / 3.0)));
     cell.scaleRange = (float)(scale * 0.35);
     cell.alphaSpeed = -0.012;
     cell.spin = 0.22;
