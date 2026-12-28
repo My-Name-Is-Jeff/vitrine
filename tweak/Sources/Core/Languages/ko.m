@@ -2926,5 +2926,10 @@ const char *const SGLanguage_ko[] = {
     "Could not save the translations", "번역을 저장할 수 없음",
     "Could not translate songs", "곡을 번역할 수 없음",
     "Could not read reply", "응답을 읽을 수 없음",
+    "Snowfall on player", "플레이어에 눈 내리기",
+    "Subtle animated snow over the full-screen music player", "전체 화면 음악 플레이어에 은은한 눈 애니메이션 표시",
+    "Snowfall intensity", "눈 내림 강도",
+    "Gentle", "약하게",
+    "Rich", "풍성하게",
     0,
 };
