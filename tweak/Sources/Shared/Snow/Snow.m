@@ -4,6 +4,8 @@
 #import <QuartzCore/QuartzCore.h>
 
 static char kSnowOverlayKey, kSnowIntensityKey;
+static __weak UIView *sg_snowPlane;
+static void refreshSnow(void) { dispatch_async(dispatch_get_main_queue(), ^{ if (sg_snowPlane) SGSnowUpdate(sg_snowPlane); }); }
 
 @interface SGSnowView : UIView
 @end
@@ -53,7 +55,7 @@ static CAEmitterCell *snowCell(CGFloat scale, CGFloat speed, CGFloat birthRate, 
     cell.xAcceleration = 2.0;
     cell.emissionLongitude = (CGFloat)M_PI_2;
     cell.emissionRange = 0.22;
-    cell.scale = (float)scale;
+    cell.scale = (float)(scale * MIN(1.25, MAX(0.82, UIScreen.mainScreen.scale / 3.0)));
     cell.scaleRange = (float)(scale * 0.35);
     cell.alphaSpeed = -0.012;
     cell.spin = 0.22;
@@ -63,6 +65,13 @@ static CAEmitterCell *snowCell(CGFloat scale, CGFloat speed, CGFloat birthRate, 
 
 void SGSnowUpdate(UIView *plane) {
     if (!plane || !NSThread.isMainThread) return;
+    static dispatch_once_t observers;
+    dispatch_once(&observers, ^{
+        SGObservePrefs(^{ refreshSnow(); });
+        [NSNotificationCenter.defaultCenter addObserverForName:UIAccessibilityReduceMotionStatusDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(__unused NSNotification *note) { refreshSnow(); }];
+        [NSNotificationCenter.defaultCenter addObserverForName:NSProcessInfoPowerStateDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(__unused NSNotification *note) { refreshSnow(); }];
+    });
+    sg_snowPlane = plane;
     UIView *overlay = objc_getAssociatedObject(plane, &kSnowOverlayKey);
     if (!SGFlag(SGKeySnow, NO) || UIAccessibilityIsReduceMotionEnabled()
         || NSProcessInfo.processInfo.isLowPowerModeEnabled) {
