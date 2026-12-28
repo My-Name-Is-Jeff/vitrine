@@ -2928,5 +2928,7 @@ const char *const SGLanguage_ja[] = {
     "Could not save the translations", "翻訳を保存できませんでした",
     "Could not translate songs", "曲を翻訳できませんでした",
     "Could not read reply", "応答を読み取れませんでした",
+    "Apple Music swipe actions", "Apple Music風スワイプ操作",
+    "Swipe right to queue, left to delete", "右スワイプでキューに追加、左スワイプで削除",
     0,
 };

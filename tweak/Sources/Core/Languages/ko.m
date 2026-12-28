@@ -2928,5 +2928,7 @@ const char *const SGLanguage_ko[] = {
     "Could not save the translations", "번역을 저장할 수 없음",
     "Could not translate songs", "곡을 번역할 수 없음",
     "Could not read reply", "응답을 읽을 수 없음",
+    "Apple Music swipe actions", "Apple Music 스타일 스와이프",
+    "Swipe right to queue, left to delete", "오른쪽으로 밀어 대기열 추가, 왼쪽으로 밀어 삭제",
     0,
 };

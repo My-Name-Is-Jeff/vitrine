@@ -127,12 +127,448 @@ static NSString *showOf(SPTPlayerTrack *episode) {
 // What played has no part of its own: it is not in Spotify's list of what comes.
 static const NSInteger kPlayed = -1;
 
-@interface SGRQueueCell : UICollectionViewListCell
+static const CGFloat kSwipeParkOffset = -86.0;
+static const CGFloat kSwipeCommitRatio = 0.48;
+static const CGFloat kSwipeDeleteFlickOffset = -140.0;
+static const CGFloat kSwipeDeleteFlickVelocity = -550.0;
+static const CGFloat kQueueTriggerOffset = 68.0;
+static const CGFloat kQueueFlickOffset = 26.0;
+static const CGFloat kQueueFlickVelocity = 240.0;
+
+static UIColor *swipeDeleteRed(void) { return UIColor.systemRedColor; }
+static UIColor *swipeQueueGreen(void) { return [UIColor colorWithRed:29.0 / 255.0 green:185.0 / 255.0 blue:84.0 / 255.0 alpha:1.0]; }
+
+static CGFloat swipeRubberBand(CGFloat raw, CGFloat limit) {
+    if (raw <= limit) return raw;
+    CGFloat over = raw - limit;
+    return limit + (over * 390.0 * 0.55) / (390.0 + 0.55 * over);
+}
+
+static UIImage *swipeMinusImage(void) {
+    static UIImage *image;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        // Solid white circle with opaque red minus bar, avoiding SF Symbol cutout artifacts on iOS 26.
+        UIGraphicsImageRendererFormat *fmt = UIGraphicsImageRendererFormat.defaultFormat;
+        fmt.opaque = NO;
+        fmt.scale = 0.0;
+        UIImage *drawn = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(22, 22) format:fmt] imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
+            [UIColor.whiteColor setFill];
+            [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(2, 2, 18, 18)] fill];
+            [swipeDeleteRed() setFill];
+            [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(6.5, 10.1, 9.0, 1.8) cornerRadius:0.9] fill];
+        }];
+        image = [drawn imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
+    });
+    return image;
+}
+
+static UIImage *swipeQueueImage(void) {
+    static UIImage *image;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:16.5 weight:UIImageSymbolWeightSemibold];
+        image = [[UIImage systemImageNamed:@"text.line.last.and.arrowtriangle.forward" withConfiguration:cfg]
+                 imageWithTintColor:UIColor.whiteColor renderingMode:UIImageRenderingModeAlwaysOriginal];
+    });
+    return image;
+}
+
+@interface SGRQueueCell : UICollectionViewListCell <UIGestureRecognizerDelegate>
 @property (nonatomic, copy) NSString *identifier;
+@property (nonatomic) BOOL played;
+@property (nonatomic) BOOL canQueue;
+@property (nonatomic) CGFloat swipeMargin;
+@property (nonatomic, readonly) BOOL swipeParked;
 // Made when VoiceOver asks: what a row offers changes with its place, and a move fills no row anew.
 @property (nonatomic, copy) NSArray<UIAccessibilityCustomAction *> *(^actions)(void);
+@property (nonatomic, copy) void (^willBeginSwipe)(SGRQueueCell *cell);
+@property (nonatomic, copy) void (^onQueue)(SGRQueueCell *cell);
+@property (nonatomic, copy) void (^onDelete)(SGRQueueCell *cell);
+- (void)closeSwipeAnimated:(BOOL)animated;
 @end
-@implementation SGRQueueCell
+@implementation SGRQueueCell {
+    UIPanGestureRecognizer *_swipePan;
+    UIView *_deleteCapsule, *_queueCapsule;
+    UIImageView *_deleteIcon, *_queueIcon;
+    UIImpactFeedbackGenerator *_impact;
+    CGFloat _swipeOffset, _panStartOffset;
+    BOOL _queueArmed, _fullDelete, _deleting, _committingQueue, _shifted;
+}
+- (instancetype)initWithFrame:(CGRect)frame {
+    if (!(self = [super initWithFrame:frame])) return nil;
+    _swipePan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(handleSwipe:)];
+    _swipePan.delegate = self;
+    [self addGestureRecognizer:_swipePan];
+    return self;
+}
+- (void)ensureCapsules {
+    if (_deleteCapsule) return;
+    _deleteCapsule = [UIView new];
+    _deleteCapsule.backgroundColor = swipeDeleteRed();
+    _deleteCapsule.layer.cornerCurve = kCACornerCurveCircular;
+    _deleteCapsule.clipsToBounds = YES;
+    _deleteCapsule.alpha = 0;
+    _deleteCapsule.hidden = YES;
+    [_deleteCapsule addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(tapDeleteCapsule)]];
+    _deleteIcon = [[UIImageView alloc] initWithImage:swipeMinusImage()];
+    _deleteIcon.contentMode = UIViewContentModeCenter;
+    _deleteIcon.frame = CGRectMake(0, 0, 22, 22);
+    _deleteIcon.userInteractionEnabled = NO;
+    _deleteIcon.accessibilityElementsHidden = YES;
+    [_deleteCapsule addSubview:_deleteIcon];
+    [self insertSubview:_deleteCapsule atIndex:0];
+
+    _queueCapsule = [UIView new];
+    _queueCapsule.backgroundColor = swipeQueueGreen();
+    _queueCapsule.layer.cornerCurve = kCACornerCurveCircular;
+    _queueCapsule.clipsToBounds = YES;
+    _queueCapsule.alpha = 0;
+    _queueCapsule.hidden = YES;
+    [_queueCapsule addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(tapQueueCapsule)]];
+    _queueIcon = [[UIImageView alloc] initWithImage:swipeQueueImage()];
+    _queueIcon.contentMode = UIViewContentModeScaleAspectFit;
+    _queueIcon.frame = CGRectMake(0, 0, 22, 22);
+    _queueIcon.userInteractionEnabled = NO;
+    _queueIcon.accessibilityElementsHidden = YES;
+    [_queueCapsule addSubview:_queueIcon];
+    [self insertSubview:_queueCapsule atIndex:0];
+}
+- (BOOL)isRTL { return self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft; }
+- (void)applyRowOffset:(CGFloat)logicalX {
+    BOOL rtl = [self isRTL];
+    CGFloat dx = rtl ? -logicalX : logicalX;
+    CGAffineTransform shift = fabs(dx) < 0.01 ? CGAffineTransformIdentity : CGAffineTransformMakeTranslation(dx, 0);
+    for (UIView *sub in self.subviews) {
+        if (sub == _deleteCapsule || sub == _queueCapsule || sub == self.backgroundView || sub == self.selectedBackgroundView) continue;
+        sub.transform = shift;
+    }
+    _shifted = fabs(dx) >= 0.01;
+}
+- (void)layoutCapsules {
+    if (!_deleteCapsule) return;
+    CGFloat w = self.bounds.size.width, h = self.bounds.size.height, midY = h * 0.5;
+    BOOL rtl = [self isRTL];
+    CGFloat margin = _swipeMargin > 1 ? _swipeMargin : 16;
+
+    // Leading queue capsule (positive swipeOffset).
+    CGFloat qOff = _swipeOffset;
+    if (qOff < 6.0) {
+        _queueCapsule.alpha = 0;
+        if (UIView.inheritedAnimationDuration <= 0) _queueCapsule.hidden = YES;
+    } else {
+        _queueCapsule.hidden = NO;
+        CGFloat capLeft = 9.0, capRight = MIN(w - 9.0, margin + qOff - 8.0);
+        CGFloat capW = MAX(18.0, capRight - capLeft);
+        CGFloat t = MIN(1.0, MAX(0.0, (qOff - 6.0) / (kQueueTriggerOffset - 6.0)));
+        CGFloat eased = 1.0 - (1.0 - t) * (1.0 - t);
+        CGFloat capH = MIN(capW, MIN(MAX(28.0, h - 10.0), 18.0 + 28.0 * eased));
+        CGFloat x = rtl ? (w - capLeft - capW) : capLeft;
+        _queueCapsule.frame = CGRectMake(x, midY - capH * 0.5, capW, capH);
+        _queueCapsule.layer.cornerRadius = capH * 0.5;
+        _queueCapsule.alpha = MIN(1.0, t * 1.45);
+        _queueCapsule.backgroundColor = _queueArmed ? swipeQueueGreen()
+            : [UIColor colorWithRed:(18.0 + 11.0 * eased) / 255.0 green:(96.0 + 89.0 * eased) / 255.0 blue:(48.0 + 36.0 * eased) / 255.0 alpha:1.0];
+        _queueIcon.center = CGPointMake(capW * 0.5, capH * 0.5);
+        if (!_queueArmed) {
+            CGFloat s = 0.55 + 0.45 * eased;
+            _queueIcon.transform = CGAffineTransformMakeScale(s, s);
+        }
+    }
+
+    // Trailing delete capsule (negative swipeOffset).
+    CGFloat dOff = -_swipeOffset;
+    if (dOff < 6.0) {
+        _deleteCapsule.alpha = 0;
+        if (UIView.inheritedAnimationDuration <= 0) _deleteCapsule.hidden = YES;
+    } else {
+        _deleteCapsule.hidden = NO;
+        CGFloat capRight = w - 9.0, parkAbs = fabs(kSwipeParkOffset);
+        CGFloat maxH = MIN(46.0, MAX(28.0, h - 10.0));
+        CGFloat t = MIN(1.0, MAX(0.0, (dOff - 6.0) / (parkAbs - 6.0)));
+        CGFloat eased = 1.0 - (1.0 - t) * (1.0 - t);
+        CGFloat capH = _fullDelete ? maxH : (10.0 + (maxH - 10.0) * eased);
+        CGFloat maxW = MAX(capH, capRight - 9.0);
+        CGFloat capW = _fullDelete ? maxW : MIN(maxW, MAX(capH, dOff));
+        CGFloat logicalX = _fullDelete ? 9.0 : (dOff <= parkAbs ? (capRight - parkAbs * 0.5 - capW * 0.5) : (capRight - capW));
+        logicalX = MIN(capRight - capW, MAX(9.0, logicalX));
+        CGFloat x = rtl ? (w - logicalX - capW) : logicalX;
+        _deleteCapsule.frame = CGRectMake(x, midY - capH * 0.5, capW, capH);
+        _deleteCapsule.layer.cornerRadius = capH * 0.5;
+        _deleteCapsule.alpha = _fullDelete ? 1.0 : MIN(1.0, t * 1.35);
+        _deleteCapsule.backgroundColor = swipeDeleteRed();
+        CGFloat iconX = _fullDelete ? (rtl ? MAX(capW * 0.5, capW - 45.0) : MIN(capW * 0.5, 45.0)) : capW * 0.5;
+        _deleteIcon.center = CGPointMake(iconX, capH * 0.5);
+        CGFloat s = _fullDelete ? 1.0 : (0.45 + 0.55 * eased);
+        _deleteIcon.transform = CGAffineTransformMakeScale(s, s);
+    }
+}
+- (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)gesture {
+    if (gesture != _swipePan) return YES;
+    if (!SGEnabled(SGRKeyPlayerQueueSwipeActions) || _deleting || _committingQueue) return NO;
+    CGPoint vel = [_swipePan velocityInView:self];
+    if (fabs(vel.x) <= fabs(vel.y) * 1.15) return NO;
+    // Leave the reorder handle zone to UIKit's drag handle.
+    if (!_played && !_swipeParked) {
+        CGFloat locX = [_swipePan locationInView:self].x;
+        CGFloat w = self.bounds.size.width;
+        if ([self isRTL] ? locX <= 52.0 : locX >= w - 52.0) return NO;
+    }
+    CGFloat logicalVel = [self isRTL] ? -vel.x : vel.x;
+    if (_played && !_swipeParked && logicalVel < 0) return NO;
+    if (!_canQueue && !_swipeParked && logicalVel > 0) return NO;
+    return YES;
+}
+- (void)handleSwipe:(UIPanGestureRecognizer *)pan {
+    if (_deleting || _committingQueue) return;
+    CGFloat w = MAX(320.0, self.bounds.size.width);
+    CGFloat deleteThreshold = -(w * kSwipeCommitRatio);
+    BOOL rtl = [self isRTL];
+    __weak SGRQueueCell *weakSelf = self;
+    switch (pan.state) {
+        case UIGestureRecognizerStateBegan:
+            [self ensureCapsules];
+            if (_willBeginSwipe) _willBeginSwipe(self);
+            _panStartOffset = _swipeOffset;
+            _fullDelete = NO;
+            _queueArmed = NO;
+            _impact = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium];
+            [_impact prepare];
+            _deleteCapsule.transform = CGAffineTransformIdentity;
+            _deleteIcon.transform = CGAffineTransformIdentity;
+            _queueCapsule.transform = CGAffineTransformIdentity;
+            break;
+        case UIGestureRecognizerStateChanged: {
+            CGFloat dx = [pan translationInView:self].x;
+            CGFloat raw = _panStartOffset + (rtl ? -dx : dx);
+            if (_played) raw = MAX(0, raw);
+            if (!_canQueue) raw = MIN(0, raw);
+            CGFloat prev = _swipeOffset;
+            if ((prev < 0 && raw >= 0) || (prev > 0 && raw <= 0)) {
+                _fullDelete = NO;
+                _queueArmed = NO;
+                _deleteIcon.transform = CGAffineTransformIdentity;
+                _queueIcon.transform = CGAffineTransformIdentity;
+            }
+            if (raw >= 0) {
+                _fullDelete = NO;
+                _swipeOffset = swipeRubberBand(raw, kQueueTriggerOffset);
+                BOOL armed = raw >= kQueueTriggerOffset;
+                if (armed != _queueArmed) {
+                    _queueArmed = armed;
+                    if (armed) {
+                        [_impact impactOccurredWithIntensity:1.0];
+                        [_impact prepare];
+                        _queueIcon.transform = CGAffineTransformMakeScale(1.22, 1.22);
+                        void (^settleIcon)(void) = ^{
+                            SGRQueueCell *cell = weakSelf;
+                            if (cell && cell->_queueArmed) cell->_queueIcon.transform = CGAffineTransformIdentity;
+                        };
+                        if (SGRReduceMotion()) settleIcon();
+                        else [UIView animateWithDuration:0.24 delay:0 usingSpringWithDamping:0.62 initialSpringVelocity:0.6
+                                                 options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction animations:settleIcon completion:nil];
+                    }
+                }
+                [self applyRowOffset:_swipeOffset];
+                [self layoutCapsules];
+            } else {
+                _queueArmed = NO;
+                BOOL committed = raw <= deleteThreshold;
+                _swipeOffset = MAX(-w, raw);
+                if (committed != _fullDelete) {
+                    _fullDelete = committed;
+                    [_impact impactOccurredWithIntensity:committed ? 1.0 : 0.45];
+                    [_impact prepare];
+                    if (committed) _deleteIcon.transform = CGAffineTransformMakeScale(1.24, 1.24);
+                    void (^snap)(void) = ^{
+                        SGRQueueCell *cell = weakSelf;
+                        if (!cell) return;
+                        [cell applyRowOffset:cell->_fullDelete ? (-w - 20.0) : cell->_swipeOffset];
+                        [cell layoutCapsules];
+                        if (cell->_fullDelete) cell->_deleteIcon.transform = CGAffineTransformIdentity;
+                    };
+                    if (SGRReduceMotion()) snap();
+                    else [UIView animateWithDuration:0.26 delay:0 usingSpringWithDamping:0.80 initialSpringVelocity:0.4
+                                             options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction animations:snap completion:nil];
+                } else {
+                    if (!_fullDelete) [self applyRowOffset:_swipeOffset];
+                    [self layoutCapsules];
+                }
+            }
+            break;
+        }
+        case UIGestureRecognizerStateEnded:
+        case UIGestureRecognizerStateCancelled:
+        case UIGestureRecognizerStateFailed: {
+            CGFloat vx = [pan velocityInView:self].x;
+            CGFloat logicalVel = rtl ? -vx : vx;
+            BOOL ended = pan.state == UIGestureRecognizerStateEnded;
+            _impact = nil;
+            if (_swipeOffset >= 0) {
+                BOOL flick = ended && _swipeOffset >= kQueueFlickOffset && logicalVel >= kQueueFlickVelocity;
+                if (ended && (_queueArmed || flick)) [self commitQueueWithHaptic:!_queueArmed];
+                else [self closeSwipeAnimated:YES];
+            } else {
+                if (ended && (_fullDelete || (_swipeOffset < kSwipeDeleteFlickOffset && logicalVel < kSwipeDeleteFlickVelocity))) {
+                    [self commitDeleteWithStretch:!_fullDelete];
+                } else if (ended && (_swipeOffset < -34.0 || logicalVel < -220.0)) {
+                    [self parkAt:kSwipeParkOffset];
+                } else {
+                    [self closeSwipeAnimated:YES];
+                }
+            }
+            break;
+        }
+        default: break;
+    }
+}
+- (void)parkAt:(CGFloat)parkX {
+    _swipeParked = YES;
+    _fullDelete = NO;
+    _swipeOffset = parkX;
+    __weak SGRQueueCell *weakSelf = self;
+    void (^apply)(void) = ^{
+        SGRQueueCell *cell = weakSelf;
+        if (!cell) return;
+        [cell applyRowOffset:parkX];
+        [cell layoutCapsules];
+    };
+    if (SGRReduceMotion()) apply();
+    else [UIView animateWithDuration:0.34 delay:0 usingSpringWithDamping:0.78 initialSpringVelocity:0.4
+                             options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction animations:apply completion:nil];
+}
+- (void)closeSwipeAnimated:(BOOL)animated {
+    if (_deleting || _committingQueue || (!_shifted && !_swipeParked && fabs(_swipeOffset) < 0.5)) return;
+    BOOL wasRight = _swipeOffset > 0;
+    _swipeParked = NO;
+    _fullDelete = NO;
+    _queueArmed = NO;
+    _swipeOffset = 0;
+    __weak SGRQueueCell *weakSelf = self;
+    void (^apply)(void) = ^{
+        SGRQueueCell *cell = weakSelf;
+        if (!cell) return;
+        [cell applyRowOffset:0];
+        if (wasRight && cell->_queueCapsule) {
+            CGRect pf = cell->_queueCapsule.frame;
+            BOOL rtl = [cell isRTL];
+            cell->_queueCapsule.frame = CGRectMake(rtl ? cell.bounds.size.width - 9.0 : 9.0, pf.origin.y, 0, pf.size.height);
+            cell->_queueCapsule.alpha = 0;
+        }
+        [cell layoutCapsules];
+    };
+    void (^finish)(BOOL) = ^(BOOL finished) {
+        SGRQueueCell *cell = weakSelf;
+        if (!cell || cell->_swipeParked || cell->_deleting || cell->_committingQueue) return;
+        if (fabs(cell->_swipeOffset) < 6.0) {
+            cell->_deleteCapsule.hidden = YES;
+            cell->_queueCapsule.hidden = YES;
+            cell->_queueCapsule.alpha = 0;
+            cell->_queueCapsule.transform = CGAffineTransformIdentity;
+            cell->_queueIcon.transform = CGAffineTransformIdentity;
+            cell->_deleteIcon.transform = CGAffineTransformIdentity;
+        }
+    };
+    if (animated && !SGRReduceMotion()) {
+        [UIView animateWithDuration:0.34 delay:0 usingSpringWithDamping:0.78 initialSpringVelocity:0.4
+                            options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction animations:apply completion:finish];
+    } else {
+        apply();
+        finish(YES);
+    }
+}
+- (void)tapQueueCapsule {
+    if (!_deleting && !_committingQueue) [self commitQueueWithHaptic:YES];
+}
+- (void)tapDeleteCapsule {
+    if (!_deleting && !_committingQueue) [self commitDeleteWithStretch:YES];
+}
+- (void)commitQueueWithHaptic:(BOOL)needsHaptic {
+    if (_deleting || _committingQueue) return;
+    if (needsHaptic) [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium] impactOccurred];
+    _committingQueue = YES;
+    _swipeParked = NO;
+    _fullDelete = NO;
+    _queueArmed = NO;
+    _impact = nil;
+    _swipeOffset = 0;
+    if (_onQueue) _onQueue(self);
+    __weak SGRQueueCell *weakSelf = self;
+    void (^apply)(void) = ^{
+        SGRQueueCell *cell = weakSelf;
+        if (!cell) return;
+        [cell applyRowOffset:0];
+        if (cell->_queueCapsule) {
+            CGRect pf = cell->_queueCapsule.frame;
+            BOOL rtl = [cell isRTL];
+            cell->_queueCapsule.frame = CGRectMake(rtl ? cell.bounds.size.width - 9.0 : 9.0, pf.origin.y, 0, pf.size.height);
+            cell->_queueCapsule.alpha = 0;
+        }
+        [cell layoutCapsules];
+    };
+    void (^finish)(BOOL) = ^(BOOL finished) {
+        SGRQueueCell *cell = weakSelf;
+        if (!cell) return;
+        cell->_queueCapsule.hidden = YES;
+        cell->_queueCapsule.alpha = 0;
+        cell->_queueIcon.transform = CGAffineTransformIdentity;
+        cell->_deleteCapsule.hidden = YES;
+        cell->_committingQueue = NO;
+    };
+    if (SGRReduceMotion()) { apply(); finish(YES); }
+    else [UIView animateWithDuration:0.34 delay:0 usingSpringWithDamping:0.78 initialSpringVelocity:0.4
+                             options:UIViewAnimationOptionCurveEaseOut | UIViewAnimationOptionAllowUserInteraction animations:apply completion:finish];
+}
+- (void)commitDeleteWithStretch:(BOOL)needsStretch {
+    if (_deleting) return;
+    _deleting = YES;
+    _swipeParked = NO;
+    _impact = nil;
+    CGFloat w = self.bounds.size.width, h = self.bounds.size.height;
+    BOOL rtl = [self isRTL];
+    __weak SGRQueueCell *weakSelf = self;
+    if (needsStretch && !SGRReduceMotion()) {
+        _fullDelete = YES;
+        _swipeOffset = -w;
+        [UIView animateWithDuration:0.18 delay:0 options:UIViewAnimationOptionCurveEaseOut animations:^{
+            SGRQueueCell *cell = weakSelf;
+            if (!cell) return;
+            [cell applyRowOffset:-w - 20.0];
+            CGFloat capH = MIN(46.0, MAX(28.0, h - 10.0)), capW = w - 18.0;
+            cell->_deleteCapsule.frame = CGRectMake(9.0, h * 0.5 - capH * 0.5, capW, capH);
+            cell->_deleteCapsule.layer.cornerRadius = capH * 0.5;
+            cell->_deleteIcon.center = CGPointMake(rtl ? MAX(capW * 0.5, capW - 45.0) : MIN(capW * 0.5, 45.0), capH * 0.5);
+        } completion:^(BOOL finished) {
+            SGRQueueCell *cell = weakSelf;
+            if (cell && cell->_onDelete) cell->_onDelete(cell);
+        }];
+    } else if (_onDelete) {
+        _onDelete(self);
+    }
+}
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    if (_deleteCapsule && (_shifted || _swipeParked || fabs(_swipeOffset) >= 6.0)) [self layoutCapsules];
+}
+- (void)prepareForReuse {
+    [super prepareForReuse];
+    _swipeParked = NO;
+    _fullDelete = NO;
+    _queueArmed = NO;
+    _deleting = NO;
+    _committingQueue = NO;
+    _swipeOffset = 0;
+    _impact = nil;
+    if (_shifted) [self applyRowOffset:0];
+    if (_deleteCapsule) {
+        _deleteCapsule.hidden = YES;
+        _deleteCapsule.alpha = 0;
+        _deleteIcon.transform = CGAffineTransformIdentity;
+        _queueCapsule.hidden = YES;
+        _queueCapsule.alpha = 0;
+        _queueIcon.transform = CGAffineTransformIdentity;
+    }
+}
 - (NSArray<UIAccessibilityCustomAction *> *)accessibilityCustomActions { return self.actions(); }
 @end
 
@@ -353,6 +789,21 @@ static const NSInteger kPlayed = -1;
         if (state.isHighlighted || state.cellDragState != UICellConfigurationDragStateNone || state.isSwiped) ground.backgroundColor = [UIColor colorWithWhite:1 alpha:0.1];
         shown.backgroundConfiguration = ground;
     };
+    NSString *trackAddress = SGURIString(track.URI);
+    cell.played = played;
+    cell.canQueue = [trackAddress hasPrefix:@"spotify:track:"] || isEpisode(trackAddress);
+    cell.swipeMargin = _margin;
+    cell.willBeginSwipe = ^(SGRQueueCell *active) { [weakSelf closeSwipesExcept:active]; };
+    cell.onQueue = ^(SGRQueueCell *active) {
+        SGRQueueView *view = weakSelf;
+        if (!view || !active.identifier) return;
+        NSString *addr = SGURIString(view->_tracks[active.identifier].URI);
+        if (addr.length) [view add:addr];
+    };
+    cell.onDelete = ^(SGRQueueCell *active) {
+        SGRQueueView *view = weakSelf;
+        if (view && active.identifier) [view remove:active.identifier];
+    };
     cell.accessibilityTraits |= UIAccessibilityTraitButton;
     cell.actions = ^{ return [weakSelf spokenFor:identifier] ?: @[]; };
     if (played) {
@@ -371,6 +822,16 @@ static const NSInteger kPlayed = -1;
     __weak SGRQueueView *weakSelf = self;
     NSMutableArray<UIAccessibilityCustomAction *> *spoken = [NSMutableArray array];
     NSString *(^now)(void) = [self keyLater:identifier];
+    NSString *address = SGURIString(_tracks[identifier ?: @""].URI);
+    BOOL upcomingQueueable = ![identifier hasPrefix:@"<"] && SGEnabled(SGRKeyPlayerQueueSwipeActions)
+                          && ([address hasPrefix:@"spotify:track:"] || isEpisode(address));
+    if (upcomingQueueable) {
+        [spoken addObject:[[UIAccessibilityCustomAction alloc] initWithName:SGL(@"Add to Queue") image:[UIImage systemImageNamed:@"text.line.last.and.arrowtriangle.forward"]
+                                                             actionHandler:^BOOL(UIAccessibilityCustomAction *action) {
+            [weakSelf add:address];
+            return YES;
+        }]];
+    }
     if (![identifier hasPrefix:@"<"]) [spoken addObjectsFromArray:@[
         [[UIAccessibilityCustomAction alloc] initWithName:SGL(@"Move up") actionHandler:^BOOL(UIAccessibilityCustomAction *action) { return [weakSelf step:now() by:-1]; }],
         [[UIAccessibilityCustomAction alloc] initWithName:SGL(@"Move down") actionHandler:^BOOL(UIAccessibilityCustomAction *action) { return [weakSelf step:now() by:1]; }],
@@ -768,6 +1229,12 @@ static BOOL lacks(SPTPlayerTrack *track) {
 
 - (void)collectionView:(UICollectionView *)list didSelectItemAtIndexPath:(NSIndexPath *)path {
     [list deselectItemAtIndexPath:path animated:YES];
+    UICollectionViewCell *cell = [list cellForItemAtIndexPath:path];
+    if ([cell isKindOfClass:SGRQueueCell.class] && ((SGRQueueCell *)cell).swipeParked) {
+        [(SGRQueueCell *)cell closeSwipeAnimated:YES];
+        return;
+    }
+    [self closeSwipesExcept:nil];
     NSString *identifier = [_source itemIdentifierForIndexPath:path];
     SPTPlayerTrack *track = _tracks[identifier ?: @""];
     if (!track) return;
@@ -817,7 +1284,18 @@ static BOOL lacks(SPTPlayerTrack *track) {
     return [_editor move:key after:before < 0 ? nil : part[before]];
 }
 
+- (void)closeSwipesExcept:(SGRQueueCell *)keep {
+    for (UICollectionViewCell *cell in _list.visibleCells) {
+        if (cell != keep && [cell isKindOfClass:SGRQueueCell.class]) [(SGRQueueCell *)cell closeSwipeAnimated:YES];
+    }
+}
+
+- (void)scrollViewWillBeginDragging:(UIScrollView *)scroll {
+    [self closeSwipesExcept:nil];
+}
+
 - (UISwipeActionsConfiguration *)swipeAt:(NSIndexPath *)path {
+    if (SGEnabled(SGRKeyPlayerQueueSwipeActions)) return nil;
     NSString *key = [_source itemIdentifierForIndexPath:path];
     if (!key) return nil;
     __weak SGRQueueView *weakSelf = self;
