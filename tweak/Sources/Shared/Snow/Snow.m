@@ -68,6 +68,7 @@ void SGSnowUpdate(UIView *plane) {
         || NSProcessInfo.processInfo.isLowPowerModeEnabled) {
         [overlay removeFromSuperview];
         objc_setAssociatedObject(plane, &kSnowOverlayKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(plane, &kSnowIntensityKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         return;
     }
 
@@ -76,6 +77,7 @@ void SGSnowUpdate(UIView *plane) {
     if (intensity == 0) {
         [overlay removeFromSuperview];
         objc_setAssociatedObject(plane, &kSnowOverlayKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(plane, &kSnowIntensityKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         return;
     }
 
