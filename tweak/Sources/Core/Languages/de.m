@@ -2931,5 +2931,6 @@ const char *const SGLanguage_de[] = {
     "Snowfall intensity", "Schneefallstärke",
     "Gentle", "Sanft",
     "Rich", "Stark",
+    "Detected device", "Erkanntes Gerät",
     0,
 };
