@@ -3,7 +3,13 @@
 #import "Settings/SGModPage.h"
 #import <QuartzCore/QuartzCore.h>
 
-static char kSnowOverlayKey;
+static char kSnowOverlayKey, kSnowIntensityKey;
+
+@interface SGSnowView : UIView
+@end
+@implementation SGSnowView
++ (Class)layerClass { return CAEmitterLayer.class; }
+@end
 
 static UIImage *flakeImage(void) {
     static UIImage *image;
@@ -75,7 +81,7 @@ void SGSnowUpdate(UIView *plane) {
 
     CAEmitterLayer *emitter = (CAEmitterLayer *)overlay.layer;
     if (!overlay) {
-        overlay = [[UIView alloc] initWithFrame:plane.bounds];
+        overlay = [[SGSnowView alloc] initWithFrame:plane.bounds];
         overlay.userInteractionEnabled = NO;
         overlay.accessibilityElementsHidden = YES;
         overlay.backgroundColor = UIColor.clearColor;
@@ -84,11 +90,6 @@ void SGSnowUpdate(UIView *plane) {
         emitter.emitterShape = kCAEmitterLayerLine;
         emitter.emitterMode = kCAEmitterLayerSurface;
         emitter.renderMode = kCAEmitterLayerUnordered;
-        emitter.emitterCells = @[
-            snowCell(0.55, 30, 0.75, 15),
-            snowCell(0.78, 43, 0.48, 12),
-            snowCell(0.95, 54, 0.22, 10)
-        ];
         objc_setAssociatedObject(plane, &kSnowOverlayKey, overlay, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         [plane addSubview:overlay];
     }
@@ -96,8 +97,14 @@ void SGSnowUpdate(UIView *plane) {
     emitter.frame = plane.bounds;
     emitter.emitterPosition = CGPointMake(CGRectGetMidX(plane.bounds), -2);
     emitter.emitterSize = CGSizeMake(MAX(1, plane.bounds.size.width), 1);
-    for (CAEmitterCell *cell in emitter.emitterCells) {
-        cell.birthRate = (float)(cell.birthRate * multiplier);
+    NSNumber *previousIntensity = objc_getAssociatedObject(plane, &kSnowIntensityKey);
+    if (!previousIntensity || previousIntensity.integerValue != intensity) {
+        emitter.emitterCells = @[
+            snowCell(0.55, 30, 0.75 * multiplier, 15),
+            snowCell(0.78, 43, 0.48 * multiplier, 12),
+            snowCell(0.95, 54, 0.22 * multiplier, 10)
+        ];
+        objc_setAssociatedObject(plane, &kSnowIntensityKey, @(intensity), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if (overlay.superview != plane) [plane addSubview:overlay];
     else if (plane.subviews.lastObject != overlay) [plane bringSubviewToFront:overlay];
