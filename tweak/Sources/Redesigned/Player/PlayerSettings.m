@@ -399,8 +399,6 @@ UIViewController *SGRPlayerSettingsPage(NSArray *beforeControls, id onPlayer, NS
     [sections addObjectsFromArray:beforeControls];
     [sections addObjectsFromArray:@[
         SGNotedSection(@"Controls", @[choruses,
-                                      SGSwitchRow(@"Queue in the player", @"The queue button shows it in place of the cover", SGRKeyPlayerQueue),
-                                      queueSwipe,
                                       SGOptionRow(@"Streaming quality under the progress bar", nil, SGRKeyPlayerQuality),
                                       SGNeedsRestart(SGSwitchRow(@"Lyrics line", @"The words as they are sung, over the progress bar", SGRKeyPlayerLyricLine)),
                                       SGNeedsRestart(SGFormerly(SGSwitchRow(@"Volume slider", @"Under the controls, for the device that is playing", SGRKeyPlayerVolume), @"Volume")),
@@ -408,6 +406,8 @@ UIViewController *SGRPlayerSettingsPage(NSArray *beforeControls, id onPlayer, NS
                                       litDevice, deviceName,
                                       SGNeedsRestart(SGOptionRow(@"Spotify's icons", @"Lyrics, device, queue and the AI DJ's button", SGRKeyPlayerSpotifyIcons))],
                        @"Streaming quality shows nothing while Lossless files is on."),
+        SGSection(@"Queue", @[SGSwitchRow(@"Queue in the player", @"The queue button shows it in place of the cover", SGRKeyPlayerQueue),
+                              queueSwipe]),
         onPlayer,
     ]];
     [sections addObjectsFromArray:more];
