@@ -631,7 +631,7 @@ static UIImage *swipeQueueImage(void) {
             cell->_deleteIcon.center = CGPointMake(rtl ? MAX(capW * 0.5, capW - 45.0) : MIN(capW * 0.5, 45.0), capH * 0.5);
         } completion:^(BOOL finished) {
             SGRQueueCell *cell = weakSelf;
-            if (cell && cell->_onDelete) cell->_onDelete(cell);
+            if (cell && cell->_deleting && cell->_onDelete) cell->_onDelete(cell);
         }];
     } else if (_onDelete) {
         _onDelete(self);
