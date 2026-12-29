@@ -95,6 +95,10 @@ void SGHarnessSetPaused(BOOL paused) {
     sgHarnessState.track.URI = sgHarnessSong;
     for (id<SGPlayerStateObserver> observer in sgHarnessObservers.allObjects) [observer playerStateDidChange:(id)sgHarnessState];
 }
+void SGHarnessNoSong(void) {
+    sgHarnessState = [SGHarnessState new];
+    for (id<SGPlayerStateObserver> observer in sgHarnessObservers.allObjects) [observer playerStateDidChange:(id)sgHarnessState];
+}
 void SGHarnessSetSong(NSString *uri) {
     sgHarnessSong = uri;
     SGHarnessSetPaused(sgHarnessState.isPaused);

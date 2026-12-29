@@ -22,6 +22,7 @@
 #import "Navbar.h"
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
 #import "Redesigned/Theme/AppLook.h"
+#import "Shared/Player/PlayerState.h"
 
 #define kIsNativeDuo "$s16MusicApp_InfoKit22CurrentDeviceProvidingPAAE11isNativeDuoSbvg"
 
@@ -128,9 +129,21 @@ CGRect SGRUIKitMinimizedRow(UIView *host) {
     return CGRectMake(CGRectGetMinX(window) + sg_placeEdge, CGRectGetMinY(place), CGRectGetWidth(window) - 2 * sg_placeEdge, CGRectGetHeight(place));
 }
 
+// As TabBarMinimize.x has it for the mod's own bar: with no song the bar stays as it is.
 void SGRUIKitTabBarMinimizeChanged(void) {
-    if (@available(iOS 26.0, *)) sg_uikitContainer.tabBarMinimizeBehavior = SGEnabled(SGRKeyNavbarMinimize) ? UITabBarMinimizeBehaviorOnScrollDown : UITabBarMinimizeBehaviorNever;
+    if (@available(iOS 26.0, *)) {
+        BOOL minimizes = SGEnabled(SGRKeyNavbarMinimize) && SGPlayerState().track;
+        UITabBarMinimizeBehavior behavior = minimizes ? UITabBarMinimizeBehaviorOnScrollDown : UITabBarMinimizeBehaviorNever;
+        if (sg_uikitContainer.tabBarMinimizeBehavior != behavior) sg_uikitContainer.tabBarMinimizeBehavior = behavior;
+    }
 }
+
+@interface SGRUIKitSongWatcher : NSObject <SGPlayerStateObserver>
+@end
+
+@implementation SGRUIKitSongWatcher
+- (void)playerStateDidChange:(SPTPlayerState *)state { SGRUIKitTabBarMinimizeChanged(); }
+@end
 
 void SGRUIKitTabBarLoaded(UITabBarController *container) {
     if (@available(iOS 26.0, *)) {
@@ -141,6 +154,8 @@ void SGRUIKitTabBarLoaded(UITabBarController *container) {
             follow();
         }];
         sg_uikitContainer = container;
+        static SGRUIKitSongWatcher *watcher;   // the observers are held weakly
+        if (!watcher) SGAddPlayerStateObserver(watcher = [SGRUIKitSongWatcher new]);
         SGRUIKitTabBarMinimizeChanged();
         container.bottomAccessory = [[UITabAccessory alloc] initWithContentView:place];
     }
