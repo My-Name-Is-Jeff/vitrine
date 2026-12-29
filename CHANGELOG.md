@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.0.0-beta.31](https://github.com/My-Name-Is-Jeff/vitrine/compare/v1.0.0-beta.30...v1.0.0-beta.31) (2026-12-29)
+
+
+### Features
+
+* **dj:** the DJ follows the mood of the session ([#738](https://github.com/My-Name-Is-Jeff/vitrine/issues/738)) ([452cc1d](https://github.com/My-Name-Is-Jeff/vitrine/commit/452cc1dd22cd0ab14b075972200a27786c7ab206))
+* **dj:** the DJ learns from songs you let play, and keeps a fuller history ([#736](https://github.com/My-Name-Is-Jeff/vitrine/issues/736)) ([4deff51](https://github.com/My-Name-Is-Jeff/vitrine/commit/4deff51455cae8c0276cdcea4e1b789dbf8567ef))
+* **dj:** the DJ picks by tempo, years, language and the artists you finish and like ([#737](https://github.com/My-Name-Is-Jeff/vitrine/issues/737)) ([08584d5](https://github.com/My-Name-Is-Jeff/vitrine/commit/08584d5dd9f2d165b870cca6afe77bc33a30aa49))
+* **i18n:** add Traditional Chinese (zh-Hant) settings translation ([#733](https://github.com/My-Name-Is-Jeff/vitrine/issues/733)) ([b926b67](https://github.com/My-Name-Is-Jeff/vitrine/commit/b926b6765f7530c855b4646aff68d63bddd03a82))
+
+
+### Fixes
+
+* **i18n:** Taiwan terms and conversion errors in Traditional Chinese ([#735](https://github.com/My-Name-Is-Jeff/vitrine/issues/735)) ([aba813f](https://github.com/My-Name-Is-Jeff/vitrine/commit/aba813fd85bcdea8035b7458688e452f1218c6f5))
+* old ads leave Home, and the tab bar waits for a song ([#748](https://github.com/My-Name-Is-Jeff/vitrine/issues/748)) ([334452c](https://github.com/My-Name-Is-Jeff/vitrine/commit/334452c87ea68f141a04e54133c87a3d5978a4a4))
+* **player:** small drifts on Queue and Lyrics, and four faults around the player ([#749](https://github.com/My-Name-Is-Jeff/vitrine/issues/749)) ([d22b9c5](https://github.com/My-Name-Is-Jeff/vitrine/commit/d22b9c5ef28f2dae765e9517b7a280d2d9013d11))
+* **redesign:** small text on a red mini player reads ([#750](https://github.com/My-Name-Is-Jeff/vitrine/issues/750)) ([e420430](https://github.com/My-Name-Is-Jeff/vitrine/commit/e42043019394f83d55cdab5f5483f8f188af7f4b))
+* **redesign:** song titles stay white with a white accent ([#742](https://github.com/My-Name-Is-Jeff/vitrine/issues/742)) ([abf44ac](https://github.com/My-Name-Is-Jeff/vitrine/commit/abf44accd8ac97ee419100ec2562068d4dec527a)), closes [#740](https://github.com/My-Name-Is-Jeff/vitrine/issues/740)
+* **redesign:** the mini player takes the bar's Glass color, and a switch keeps the bars' glass clear ([#743](https://github.com/My-Name-Is-Jeff/vitrine/issues/743)) ([a6fba72](https://github.com/My-Name-Is-Jeff/vitrine/commit/a6fba72671875169b21248d66a781543bd6370fc)), closes [#741](https://github.com/My-Name-Is-Jeff/vitrine/issues/741)
+
 ## [1.0.0-beta.30](https://github.com/My-Name-Is-Jeff/vitrine/compare/v1.0.0-beta.29...v1.0.0-beta.30) (2026-12-26)
 
 
