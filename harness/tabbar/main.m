@@ -922,7 +922,7 @@ static void after(double seconds, dispatch_block_t block) {
         after(9.5, ^{ check(chrome, @"after four quick turns"); });
     }
     // `nosong`: a fling down with no song in the player leaves the bar as it is, one with a song minimizes it, and the
-    // song leaving brings it back.
+    // moment without one between two songs does not move it.
     if ([mode isEqualToString:@"nosong"]) {
         UITableView *list = (UITableView *)chrome.tabs.childViewControllers.firstObject.view;
         void (^expect)(BOOL, NSString *) = ^(BOOL minimized, NSString *moment) {
@@ -935,8 +935,11 @@ static void after(double seconds, dispatch_block_t block) {
         after(2.7, ^{ [list setContentOffset:CGPointMake(0, 300) animated:NO]; SGHarnessSetPaused(YES); });
         after(3.0, ^{ fling(chrome, 250); });
         after(4.4, ^{ expect(YES, @"scrolled with a song"); });
-        after(4.7, ^{ SGHarnessNoSong(); });
-        after(6.0, ^{ expect(NO, @"the song left"); });
+        after(4.7, ^{
+            SGHarnessNoSong();
+            SGHarnessSetSong(@"spotify:track:second");
+        });
+        after(6.0, ^{ expect(YES, @"another song started"); });
     }
     // `motion`: a minimize and an expand, each turned back 0.15 s in, and four turns 0.1 s apart, sampled every
     // frame (SGHarnessSampler). No largest step should be much over a spring's, nothing should be made anew while it

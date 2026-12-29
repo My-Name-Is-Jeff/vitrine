@@ -62,6 +62,7 @@ CGRect SGRUIKitAccessoryFrame(UIView *host) { return CGRectNull; }
 CGRect SGRUIKitMinimizedRow(UIView *host) { return CGRectNull; }
 BOOL SGRUIKitTabBarMinimized(void) { return NO; }
 BOOL SGRUIKitTabBarOn(void) { return NO; }
+void SGRUIKitTabBarMinimizeChanged(void) {}
 UIImage *SGRSystemTabGlyph(NSString *ident, BOOL active) { return nil; }
 BOOL SGRLegacyTabBarMinimized(void) { return NO; }
 void SGRLegacyApplyTabBarMinimized(BOOL minimized, BOOL animated) {}
