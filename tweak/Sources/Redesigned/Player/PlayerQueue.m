@@ -204,6 +204,7 @@ static UIImage *swipeQueueImage(void) {
 }
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
+    self.clipsToBounds = YES;
     _swipePan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(handleSwipe:)];
     _swipePan.delegate = self;
     [self addGestureRecognizer:_swipePan];
@@ -253,7 +254,6 @@ static UIImage *swipeQueueImage(void) {
     _rowSubtitle.numberOfLines = large ? 2 : 1;
     self.isAccessibilityElement = YES;
     self.accessibilityLabel = subtitle.length ? [NSString stringWithFormat:@"%@, %@", title, subtitle] : title;
-    [self bringSubviewToFront:_rowContent];
     [self setNeedsLayout];
 }
 - (void)setCustomSwipeRow:(BOOL)customSwipeRow {
@@ -262,7 +262,20 @@ static UIImage *swipeQueueImage(void) {
         self.contentView.alpha = 1;
         self.isAccessibilityElement = NO;
         self.accessibilityLabel = nil;
+        _swipeParked = NO;
+        _fullDelete = NO;
+        _queueArmed = NO;
+        _swipeOffset = 0;
+        _shifted = NO;
         _rowContent.hidden = YES;
+        _rowContent.transform = CGAffineTransformIdentity;
+        [self setAccessoryTransform:CGAffineTransformIdentity];
+        if (_deleteCapsule) {
+            _deleteCapsule.hidden = YES;
+            _deleteCapsule.alpha = 0;
+            _queueCapsule.hidden = YES;
+            _queueCapsule.alpha = 0;
+        }
     }
 }
 - (void)ensureCapsules {
@@ -298,15 +311,20 @@ static UIImage *swipeQueueImage(void) {
     [self insertSubview:_queueCapsule atIndex:0];
 }
 - (BOOL)isRTL { return self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft; }
-- (void)layoutRowContentAtOffset:(CGFloat)logicalX {
+- (void)setAccessoryTransform:(CGAffineTransform)shift {
+    for (UIView *sub in self.subviews) {
+        if (sub == _rowContent || sub == self.contentView || sub == _deleteCapsule || sub == _queueCapsule ||
+            sub == self.backgroundView || sub == self.selectedBackgroundView || SGClassEndsWith(sub.class, @"BackgroundView")) continue;
+        sub.transform = shift;
+    }
+}
+- (void)layoutRowContentSubviews {
     if (!_rowContent || !_customSwipeRow) return;
-    CGFloat w = self.bounds.size.width, h = self.bounds.size.height;
+    CGFloat w = _rowContent.bounds.size.width, h = _rowContent.bounds.size.height;
     BOOL rtl = [self isRTL];
-    CGFloat dx = rtl ? -logicalX : logicalX;
-    _rowContent.frame = CGRectMake(dx, 0, w, h);
 
     CGFloat margin = _swipeMargin > 1 ? _swipeMargin : 16;
-    CGFloat trailPad = _played ? margin : 52.0; // leave space for the trailing reorder handle
+    CGFloat trailPad = _played ? margin : MAX(52.0, margin + 36.0); // leave space for the trailing reorder handle
     CGFloat textX = margin;
     if (!_largeText) {
         CGFloat coverY = round((h - kCover) * 0.5);
@@ -327,13 +345,10 @@ static UIImage *swipeQueueImage(void) {
 - (void)applyRowOffset:(CGFloat)logicalX {
     BOOL rtl = [self isRTL];
     CGFloat dx = rtl ? -logicalX : logicalX;
-    [self layoutRowContentAtOffset:logicalX];
-    // Move the sibling reorder handle in lockstep with _rowContent.
+    // Translate _rowContent and sibling reorder handle strictly by transform so swipes never invalidate cell layout.
     CGAffineTransform shift = fabs(dx) < 0.01 ? CGAffineTransformIdentity : CGAffineTransformMakeTranslation(dx, 0);
-    for (UIView *sub in self.subviews) {
-        if (sub == _rowContent || sub == self.contentView || sub == _deleteCapsule || sub == _queueCapsule || sub == self.backgroundView || sub == self.selectedBackgroundView) continue;
-        sub.transform = shift;
-    }
+    _rowContent.transform = shift;
+    [self setAccessoryTransform:shift];
     _shifted = fabs(dx) >= 0.01;
 }
 - (void)layoutCapsules {
@@ -403,7 +418,8 @@ static UIImage *swipeQueueImage(void) {
     if (!_played && !_swipeParked) {
         CGFloat locX = [_swipePan locationInView:self].x;
         CGFloat w = self.bounds.size.width;
-        if ([self isRTL] ? locX <= 52.0 : locX >= w - 52.0) return NO;
+        CGFloat handleZone = MAX(52.0, (_swipeMargin > 1 ? _swipeMargin : 16) + 36.0);
+        if ([self isRTL] ? locX <= handleZone : locX >= w - handleZone) return NO;
     }
     CGFloat logicalVel = [self isRTL] ? -vel.x : vel.x;
     if (_played && !_swipeParked && logicalVel < 0) return NO;
@@ -638,8 +654,21 @@ static UIImage *swipeQueueImage(void) {
     }
 }
 - (void)layoutSubviews {
+    CGFloat offset = _fullDelete ? (-self.bounds.size.width - 20.0) : _swipeOffset;
+    CGFloat dx = (_customSwipeRow && _rowContent) ? ([self isRTL] ? -offset : offset) : 0.0;
+    CGAffineTransform shift = (_customSwipeRow && fabs(dx) >= 0.01) ? CGAffineTransformMakeTranslation(dx, 0) : CGAffineTransformIdentity;
+    // Reset transforms around super layoutSubviews so UIKit never computes accessory frames under a non-identity transform.
+    if (_rowContent) _rowContent.transform = CGAffineTransformIdentity;
+    [self setAccessoryTransform:CGAffineTransformIdentity];
     [super layoutSubviews];
-    if (_customSwipeRow && _rowContent) [self layoutRowContentAtOffset:_fullDelete ? (-self.bounds.size.width - 20.0) : _swipeOffset];
+    if (_customSwipeRow && _rowContent) {
+        _rowContent.bounds = self.bounds;
+        _rowContent.center = CGPointMake(CGRectGetMidX(self.bounds), CGRectGetMidY(self.bounds));
+        [self layoutRowContentSubviews];
+        _rowContent.transform = shift;
+        [self setAccessoryTransform:shift];
+        _shifted = !CGAffineTransformIsIdentity(shift);
+    }
     if (_deleteCapsule && (_shifted || _swipeParked || fabs(_swipeOffset) >= 6.0)) [self layoutCapsules];
 }
 - (void)prepareForReuse {
@@ -1467,6 +1496,10 @@ static UIAction *item(NSString *title, NSString *symbol, dispatch_block_t then) 
 }
 
 - (UIContextMenuConfiguration *)collectionView:(UICollectionView *)list contextMenuConfigurationForItemsAtIndexPaths:(NSArray<NSIndexPath *> *)paths point:(CGPoint)point {
+    if (paths.count == 1) {
+        UICollectionViewCell *cell = [list cellForItemAtIndexPath:paths[0]];
+        if ([cell isKindOfClass:SGRQueueCell.class] && ((SGRQueueCell *)cell).swipeParked) return nil;
+    }
     NSString *identifier = paths.count == 1 ? [_source itemIdentifierForIndexPath:paths[0]] : nil;
     NSMutableArray<UIMenu *> *groups = [NSMutableArray array];
     for (NSArray<UIAction *> *group in identifier ? [self menuFor:identifier] : @[])
