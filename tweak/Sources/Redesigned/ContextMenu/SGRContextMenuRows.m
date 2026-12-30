@@ -1,5 +1,6 @@
 #import <objc/runtime.h>
 #import "SGRContextMenuRows.h"
+#import "ContextMenu.h"
 #import "Core/SGCore.h"
 #import "Settings/SGPageStyle.h"
 #import "Redesigned/Kit/SGRTokens.h"
@@ -327,21 +328,20 @@ NSArray<SGRSheetRow *> *SGRReadLibraryCreateRows(UIView *root) {
 
 #pragma mark - the song's album and artist
 
-static NSString *const kAlbumNumber = @"36", *const kArtistNumber = @"38";
-
-BOOL SGRMenuIsGoRow(NSString *identifier) {
-    return [identifier isEqualToString:kAlbumNumber] || [identifier isEqualToString:kArtistNumber];
+BOOL SGRMenuGoPinned(NSString *identifier) {
+    NSString *title = SGRGoTitle(identifier);
+    return title && SGRShortcutOn(SGRPinKey(title));
 }
 
 UIMenu *SGRMenuGoGroup(BOOL (^has)(NSString *number), void (^picked)(NSString *number)) {
     NSMutableArray<UIMenuElement *> *actions = [NSMutableArray array];
     void (^add)(NSString *, NSString *, NSString *) = ^(NSString *number, NSString *title, NSString *symbol) {
-        if (!has(number)) return;
+        if (!SGRMenuGoPinned(number) || !has(number)) return;
         [actions addObject:[UIAction actionWithTitle:title image:[UIImage systemImageNamed:symbol] identifier:nil
                                              handler:^(__unused UIAction *action) { picked(number); }]];
     };
-    add(kAlbumNumber, SGL(@"Go to Album"), @"square.stack");
-    add(kArtistNumber, SGL(@"Go to Artist"), @"music.mic");
+    add(@"36", SGL(SGRGoTitle(@"36")), @"square.stack");
+    add(@"38", SGL(SGRGoTitle(@"38")), @"music.mic");
     if (!actions.count) return nil;
     return [UIMenu menuWithTitle:@"" image:nil identifier:SGRMenuGoIdentifier options:UIMenuOptionsDisplayInline children:actions];
 }

@@ -83,18 +83,14 @@ static __weak SGR26MenuSession *sg_hosted;
 static BOOL sg_redirecting;
 // A page a row presented as a sheet of its own (Sleep timer's), kept hidden while the menu shows its rows.
 static __weak UIViewController *sg_pageSheet;
-// The player's quick items: what the item says, its symbol, the title of Spotify's row it fires (compared
-// without case) and that row's item number, the accessibility identifier of its Encore ListRow on 9.1.78. The
-// number is matched first, so a sheet in another language still finds them; the title is the fallback.
-static NSArray<NSArray<NSString *> *> *quickItems(void) {
-    return @[@[SGL(@"Share"), @"square.and.arrow.up", @"share", @"9"],
-             @[SGL(@"Add to Playlist"), @"text.badge.plus", @"add to playlist", @"19"],
-             @[SGL(@"Add to Queue"), @"text.line.last.and.arrowtriangle.forward", @"add to queue", @"11"]];
-}
-
 // Spotify's switch for lyrics in the player, kept with the quick items: its row's name here, and its item numbers, one for
 // each state. Its title says the state too and is translated ("Lyrics • On"), so only the numbers are matched.
 static NSString *const kLyricsRow = @"lyrics", *const kLyricsOffNumber = @"28", *const kLyricsOnNumber = @"29";
+
+static BOOL showsLyricsSwitch(NSString *number) {
+    return ([number isEqualToString:kLyricsOffNumber] || [number isEqualToString:kLyricsOnNumber]) &&
+           !SGHidden(SGRKeyHidePlayerMenuLyricsLine) && SGRPlayerLyricLineOn();
+}
 
 // Which quick items (their rows' titles) the last sheet of each kind had.
 static NSMutableDictionary<NSString *, NSArray<NSString *> *> *sg_quickSeen;
@@ -799,11 +795,13 @@ static void openAnchorMenu(SGR26MenuAnchor *anchor, BOOL (^up)(void)) {
     if (quick) [children addObject:quick];
     UIMenu *go = [self goGroup];
     if (go) [children addObject:go];
+    NSArray *rows = _groups ? [self rowElements] : [self storedElements];
+    NSArray *pins = SGRPlayerShortcuts(rows);
+    if (pins.count) [children addObject:inlineGroup(pins)];
     NSArray<UIMenuElement *> *ours = [self ownItems];
     if (ours.count) [children addObject:[UIMenu menuWithTitle:@"" image:nil identifier:kOwnMenu options:UIMenuOptionsDisplayInline children:ours]];
-    // More opens Spotify's rows as a submenu over the menu: as a section of the menu itself they made a long menu that
-    // scrolled badly.
-    UIMenu *more = [UIMenu menuWithTitle:SGL(@"More") image:[UIImage systemImageNamed:@"ellipsis.circle"] identifier:kMoreMenu options:0 children:@[[self deferredRows]]];
+    UIMenu *more = [UIMenu menuWithTitle:SGL(@"More") image:[UIImage systemImageNamed:@"ellipsis.circle"]
+                              identifier:kMoreMenu options:0 children:_groups ? rows : @[[self deferredRows]]];
     [children addObject:inlineGroup(@[more])];
     return [UIMenu menuWithTitle:@"" image:nil identifier:kTopMenu options:0 children:children];
 }
@@ -1431,8 +1429,14 @@ static void rememberPage(NSString *kind) {
             NSString *title = [row isKindOfClass:NSDictionary.class] ? row[@"title"] : nil;
             if (![title isKindOfClass:NSString.class] || [self hidesPinnedSortRow:title identifier:row[@"identifier"]]) continue;
             NSString *identifier = [row[@"identifier"] isKindOfClass:NSString.class] ? row[@"identifier"] : nil;
-            // Rows stored before the menu itself had them.
-            if (self.items && SGRMenuIsGoRow(identifier) && ![row[@"enabled"] isEqual:@NO]) continue;
+            // A shortcut restored since this cache was written belongs on the first screen only.
+            if (self.items) {
+                NSString *number = identifier;
+                NSString *quick = SGRQuickName(number);
+                if (quick && SGRShortcutOn(SGRPinKey(quick))) continue;
+                if (SGRMenuGoPinned(number) && ![row[@"enabled"] isEqual:@NO]) continue;
+                if (showsLyricsSwitch(number)) continue;
+            }
             UIImage *image = SGRContextMenuStoredGlyph(title, row);
             UIAction *action = [UIAction actionWithTitle:title image:image identifier:nil handler:^(UIAction *picked) {
                 weakSelf.pick = ^{ [weakSelf fireTitle:title identifier:identifier]; };
@@ -1500,14 +1504,9 @@ static void rememberPage(NSString *kind) {
     [self.anchor.contextMenuInteraction updateVisibleMenuWithBlock:^UIMenu *(UIMenu *visible) {
         if ([visible.identifier isEqualToString:kMoreMenu]) return [visible menuByReplacingChildren:live];
         if (![visible.identifier isEqualToString:kTopMenu]) return visible;
-        NSMutableArray<UIMenuElement *> *children = [visible.children mutableCopy];
-        NSUInteger at = [children indexOfObjectPassingTest:^BOOL(UIMenuElement *child, NSUInteger index, BOOL *stop) {
-            return [child isKindOfClass:UIMenu.class] && [((UIMenu *)child).identifier isEqualToString:kMoreMenu];
-        }];
-        if (at == NSNotFound) return visible;
-        children[at] = [(UIMenu *)children[at] menuByReplacingChildren:live];
-        return [visible menuByReplacingChildren:children];
+        return [self menu];
     }];
+
 }
 
 - (UIAction *)actionFor:(SGRSheetRow *)row {
@@ -1536,8 +1535,9 @@ static void rememberPage(NSString *kind) {
     NSMutableArray<UIMenuElement *> *actions = [NSMutableArray array];
     NSMutableString *shown = [NSMutableString string];
     __weak SGR26MenuSession *weakSelf = self;
-    for (NSArray<NSString *> *item in quickItems()) {
+    for (NSArray<NSString *> *item in SGRMenuQuickItems()) {
         NSString *quick = item[2];
+        if (self.items && !SGRShortcutOn(SGRPinKey(quick))) continue;
         SGRSheetRow *row = [self rowForQuick:quick];
         if (_groups ? !row : (seen && ![seen containsObject:quick])) continue;
         UIAction *action = [UIAction actionWithTitle:item[0] image:[UIImage systemImageNamed:item[1]] identifier:nil handler:^(UIAction *picked) {
@@ -1781,7 +1781,7 @@ static void putGroup(NSMutableArray<UIMenuElement *> *children, NSString *identi
     [self matchQuick];
     NSUInteger found = 0;
     for (NSArray<SGRSheetRow *> *group in _groups) for (SGRSheetRow *row in group) if (row.quick) found++;
-    if (found == quickItems().count) return;
+    if (found == SGRMenuQuickItems().count) return;
     for (NSArray<SGRSheetRow *> *group in _groups) for (SGRSheetRow *row in group) row.quick = nil;
     if (!sg_quickSeen) sg_quickSeen = [NSMutableDictionary dictionary];
     sg_quickSeen[self.kind ?: @""] = @[];
@@ -1791,7 +1791,7 @@ static void putGroup(NSMutableArray<UIMenuElement *> *children, NSString *identi
 - (NSArray<UIMenuElement *> *)pageElements:(NSArray<UIMenuElement *> *)rows {
     NSArray<NSString *> *seen = sg_quickSeen[self.kind ?: @""];
     BOOL all = _groups ? [self rowForQuick:@"share"] && [self rowForQuick:@"add to playlist"] && [self rowForQuick:@"add to queue"]
-                       : seen.count == quickItems().count;
+                       : seen.count == SGRMenuQuickItems().count;
     UIMenu *quick = all ? [self quickRow] : nil;
     return quick ? [@[quick] arrayByAddingObjectsFromArray:rows] : rows;
 }
@@ -1805,18 +1805,19 @@ static void putGroup(NSMutableArray<UIMenuElement *> *children, NSString *identi
             if (!row.path) continue;
             [every addObject:[NSString stringWithFormat:@"%@ (%@)", row.title, row.identifier ?: @"no id"]];
             NSString *title = [row.title.lowercaseString stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-            for (NSArray<NSString *> *item in quickItems()) {
+            for (NSArray<NSString *> *item in SGRMenuQuickItems()) {
                 if (!([row.identifier isEqualToString:item[3]] || [title isEqualToString:item[2]]) || [found containsObject:item[2]]) continue;
+                if (self.items && !SGRShortcutOn(SGRPinKey(item[2]))) continue;
                 row.quick = item[2];
                 [found addObject:item[2]];
             }
             // One that Spotify grays out leads nowhere, and stays under More as Spotify has it.
-            if (self.items && row.enabled && SGRMenuIsGoRow(row.identifier) && ![found containsObject:row.identifier]) {
+            if (self.items && row.enabled && SGRMenuGoPinned(row.identifier) && ![found containsObject:row.identifier]) {
                 row.quick = row.identifier;
                 [found addObject:row.identifier];
             }
             // Out of More only where the mod's item stands for it.
-            if (self.items && SGRPlayerLyricLineOn() && ([row.identifier isEqualToString:kLyricsOffNumber] || [row.identifier isEqualToString:kLyricsOnNumber])) {
+            if (self.items && showsLyricsSwitch(row.identifier)) {
                 row.quick = kLyricsRow;
                 [found addObject:kLyricsRow];
             }

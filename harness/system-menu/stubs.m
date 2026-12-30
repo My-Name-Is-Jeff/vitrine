@@ -26,7 +26,8 @@ void SGLyricsFetchAgain(NSString *trackID) {}
 BOOL SGPixieCanDownloadTrack(NSString *uri) { return NO; }
 void SGPixieDownloadTrack(NSString *uri, NSString *title) {}
 void SGPixieReadTrackState(NSString *uri, NSTimeInterval timeout, void (^done)(SGPixieTrackState state)) {}
-UIViewController *SGPlayerSpeedPitchPanelController(void) { return nil; }
+UIViewController *SGPlayerSpeedPitchPanelWithControls(BOOL speed, BOOL pitch) { return nil; }
+BOOL SGOpenSpotifyURI(NSURL *uri) { return YES; }
 UIViewController *SGKaraokePanelController(void) { UIViewController *panel = [UIViewController new]; panel.title = @"Karaoke"; return panel; }
 // Shared/LyricsPiP: the lyrics offer no Picture in Picture here.
 UIAction *SGLyricsPiPAction(void) { return nil; }

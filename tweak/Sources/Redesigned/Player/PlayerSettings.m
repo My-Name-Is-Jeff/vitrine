@@ -25,6 +25,7 @@
 //
 // Threading: main thread only.
 #import "Core/SGCore.h"
+#import "PlayerMenuEditor.h"
 #import "Settings/SGModPage.h"
 #import "Settings/SGMotion.h"
 #import "Settings/SGPageStyle.h"
@@ -393,7 +394,11 @@ UIViewController *SGRPlayerSettingsPage(NSArray *beforeControls, id onPlayer, NS
         SGNotedSection(@"Adjust background", fluid, @"Brightness above 100% can make white text harder to read. A paused song holds the "
                                    @"background still. Animated and Visualizer use these where they show Fluid."),
         SGSection(nil, @[SGRPlayerStyleRow(), SGSwitchRow(@"Landscape player", @"Turn the phone with the player open", SGRKeyLyricsLandscape)]),
-        SGSection(nil, cover), nil];
+        SGSection(nil, cover),
+        SGSection(@"Player menu", @[
+            SGPageRow(@"Controls", ^{ return SGRPlayerMenuEditor(NO); }),
+            SGPageRow(@"Shortcuts", ^{ return SGRPlayerMenuEditor(YES); }),
+        ]), nil];
     [sections addObjectsFromArray:beforeControls];
     [sections addObjectsFromArray:@[
         SGNotedSection(@"Controls", @[choruses,

@@ -427,6 +427,22 @@ CGFloat SGRSeekShareAt(UISlider *slider, CGPoint point);
 // Another seek has the say from here: a tap on the bar just before it does not check, and repeat, its own.
 void SGRSeekTapForget(void);
 
+#define SGRKeyHidePlayerMenuSpeed @"spotifyglass.redesign.player.menu.hideSpeed"
+#define SGRKeyHidePlayerMenuPitch @"spotifyglass.redesign.player.menu.hidePitch"
+#define SGRKeyHidePlayerMenuBackground @"spotifyglass.redesign.player.menu.hideBackground"
+#define SGRKeyHidePlayerMenuLyricsOffset @"spotifyglass.redesign.player.menu.hideLyricsOffset"
+#define SGRKeyHidePlayerMenuLyricsSource @"spotifyglass.redesign.player.menu.hideLyricsSource"
+#define SGRKeyHidePlayerMenuSleepTimer @"spotifyglass.redesign.player.menu.hideSleepTimer"
+#define SGRKeyHidePlayerMenuLyricsLine @"spotifyglass.redesign.player.menu.hideLyricsLine"
+#define SGRKeyHidePlayerMenuKaraoke @"spotifyglass.redesign.player.menu.hideKaraoke"
+#define SGRKeyHidePlayerMenuShuffle @"spotifyglass.redesign.player.menu.hideShuffle"
+#define SGRKeyHidePlayerMenuRepeat @"spotifyglass.redesign.player.menu.hideRepeat"
+#define SGRKeyHidePlayerMenuLyricsPiP @"spotifyglass.redesign.player.menu.hideLyricsPiP"
+#define SGRKeyHidePlayerMenuDownload @"spotifyglass.redesign.player.menu.hideDownload"
+#define SGRKeyHidePlayerMenuDevices @"spotifyglass.redesign.player.menu.hideDevices"
+#define SGRKeyHidePlayerMenuSponsorBlock @"spotifyglass.redesign.player.menu.hideSponsorBlock"
+#define SGRKeyHidePlayerMenuExitFullScreen @"spotifyglass.redesign.player.menu.hideExitFullScreen"
+
 // The more button's menu opens as the system menu with the player's own items (PlayerMenu.m). Called from
 // PlayerHeader.x with Spotify's more button and the title row's on every pass; watching one again changes nothing.
 void SGRPlayerMenuWatch(UIView *button);

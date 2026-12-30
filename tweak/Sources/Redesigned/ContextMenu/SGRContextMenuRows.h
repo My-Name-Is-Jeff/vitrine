@@ -14,14 +14,14 @@
 @property (nonatomic) NSInteger nativePlaySlot;
 @property (nonatomic, weak) UIView *nativePlayRoot;
 @property (nonatomic, copy) NSString *nativePlayOwner;
-// The quick item this row is, by its row title in quickItems(), or the number of a row that opens the song's album or artist (SGRMenuGoGroup); nil for none.
+// The quick item this row is, by its row title in SGRMenuQuickItems(), or the number of a row that opens the song's album or artist (SGRMenuGoGroup); nil for none.
 @property (nonatomic, copy) NSString *quick;
 @end
 
-// Spotify's rows that open the playing song's album and artist, which the player's menu has in itself rather than under
+// Spotify's rows that open the playing song's album and artist, pinned by default. When removed they return to
 // More. Matched by the row's item number alone, in any language: 36 and 38 on 9.1.90 and 9.2.10 (the log has the numbers,
 // "the rows of a … sheet"). With several artists Spotify's row, of the same number, opens a page of them.
-BOOL SGRMenuIsGoRow(NSString *identifier);
+BOOL SGRMenuGoPinned(NSString *identifier);
 #define SGRMenuGoIdentifier @"com.vitrine.systemmenu.go"
 // The two as a group of the menu, those `has` says yes to; nil for none. `picked` gets the number of the one picked.
 UIMenu *SGRMenuGoGroup(BOOL (^has)(NSString *number), void (^picked)(NSString *number));

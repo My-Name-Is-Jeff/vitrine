@@ -109,8 +109,15 @@ static char kBlockKey, kDecidedKey, kWatchedKey, kShownAtKey, kRowsInKey;
 }
 
 // The three sliders, Pitch follows speed and Keep speed & pitch for song.
+- (void)showSpeed:(BOOL)speed pitch:(BOOL)pitch {
+    _speedLine.hidden = !speed;
+    _pitchLine.hidden = _follows.hidden = _followsName.hidden = !pitch;
+    _keeps.hidden = _keepsName.hidden = !speed && !pitch;
+}
+
 - (CGFloat)panelHeight {
-    return _speedLine.height + _pitchLine.height + _reverbLine.height + 2 * kSwitchRowHeight + SGPanelBottom;
+    return (_speedLine.hidden ? 0 : _speedLine.height) + (_pitchLine.hidden ? 0 : _pitchLine.height)
+         + _reverbLine.height + (!_follows.hidden + !_keeps.hidden) * kSwitchRowHeight + SGPanelBottom;
 }
 
 // A row under the block: its glyph, its name and its switch, in that order (placeSwitchRow).
@@ -281,11 +288,13 @@ static void placeSwitchRow(UIView *row, CGFloat y, CGFloat width) {
     _panel.frame = CGRectMake(0, self.panelOnly ? SGPanelTop() : kRowHeight, width, [self panelHeight]);
     CGFloat y = 0;
     for (SGPanelSlider *line in @[_speedLine, _pitchLine, _reverbLine]) {
+        if (line.hidden) continue;
         line.frame = CGRectMake(0, y, width, line.height);
         y += line.height;
     }
     CGSize toggle = [_follows sizeThatFits:CGSizeZero];
     for (NSArray<UIView *> *line in @[@[_followsName, _follows], @[_keepsName, _keeps]]) {
+        if (line[1].hidden) continue;
         line[1].frame = CGRectMake(width - side - toggle.width, y + (kSwitchRowHeight - toggle.height) / 2, toggle.width, toggle.height);
         line[0].frame = CGRectMake(side, y, CGRectGetMinX(line[1].frame) - side - SGPanelGrid, kSwitchRowHeight);
         y += kSwitchRowHeight;
@@ -587,7 +596,12 @@ static NSString *pitchText(float pitch) {
 @end
 
 UIViewController *SGPlayerSpeedPitchPanelController(void) {
+    return SGPlayerSpeedPitchPanelWithControls(YES, YES);
+}
+
+UIViewController *SGPlayerSpeedPitchPanelWithControls(BOOL speed, BOOL pitch) {
     SGSpeedPitchPanel *panel = [SGSpeedPitchPanel new];
+    [(SGSpeedPitchView *)panel.view showSpeed:speed pitch:pitch];
     panel.preferredContentSize = CGSizeMake(SGPanelWidth, SGPanelTop() + [(SGSpeedPitchView *)panel.view panelHeight]);
     return panel;
 }

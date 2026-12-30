@@ -1288,10 +1288,15 @@ Redesigned:
                   anchored transition with Legacy Glass enabled. Both read Spotify's hidden sheet for row titles,
                   glyphs, enabled states and actions. The player's menu opens immediately and fills More from
                   cached rows until the sheet has loaded. Entity menus open after Spotify supplies their sheet.
-                  Share, Add to Playlist and Add to Queue stand at its top, and Go to Album and Go to Artist under them, not
-                  a second time under More (SGRMenuGoGroup). The last two are told by the item numbers of Spotify's rows
-                  alone, 36 and 38 on 9.1.90 and 9.2.10, and are left out for a track whose sheet lacks them (a local
-                  file). With several artists Spotify's row opens a page of them, which comes up as a menu.
+                  Shortcuts starts with Share, Add to Playlist and Add to Queue above Go to Album and Go to Artist
+                  (SGRMenuGoGroup). Removing any of these five returns it to More on the player alone.
+                  Spotify identifies these rows by item numbers 36 and 38 on 9.1.90 and 9.2.10. A local file may
+                  lack them. With several artists Spotify's row opens a page of them, which comes up as a menu.
+                  In Player → Player menu, Controls and Shortcuts each preview the edited group above the selected
+                  and available rows (PlayerMenuEditor.m). Other Spotify shortcuts reuse actions from More. Go to
+                  playlist uses the current playlist context. Removing both Speed and Pitch hides the sound panel.
+                  Controls includes Sleep Timer and the three lyrics entries. When available groups the controls
+                  offered for specific playback modes, tracks or player styles. Hiding an entry affects only the ⋯ menu.
                   From iOS 26 the ⋯ of a song or an episode in a list (albums, playlists, artists, shows, Search) opens the same
                   menu, and its row is lit while it is up, or its whole card where the row sits in one. The songs of a page have
                   the same rows, so the menu opens at the touch on those of the song before and takes its own 0.25 s later (9.2.10
@@ -2879,7 +2884,7 @@ the next fades in. The line obeys Spotify's own switch for lyrics in the player,
 `lyricsButtonNPVEnabled` and followed there by KVO: off, a song is as one without lyrics, and the lyrics button still opens the page.
 Spotify draws the switch as a chip over the title ("Hide lyrics") and as a row of the ⋯ sheet ("Lyrics • On", item 29, or 28 while off). The
 redesign forces the chip's flag off and the row's and the stored state's on, and the ⋯ menu has the row as Lyrics Line, over Lyrics Source, a
-pick passed on to Spotify's row; with the Lyrics line setting off the row stays under More; harness/player's `switch`, harness/system-menu's `lyrics`),
+pick passed on to Spotify's row; with Lyrics line off or its menu entry hidden the row stays under More; harness/player's `switch`, harness/system-menu's `lyrics`),
 Streaming quality (off by default, PlayerQuality.x: Low, Normal, High, Very High or Lossless between the two times, from `-[SPTPlaybackQuality bitrateLevelToString:]` of the player state; nothing for other values, on the AI DJ's player, or while Lossless files is on. A tap opens a menu, PlayerQualityMenu.x: Spotify's levels for the connection in use, Wi-Fi or cellular, the stored one
 ticked, and Quality Settings, which opens Spotify's page (`spotify:settings:quality`). A pick is stored as that page stores it, through SGSpotifyPreferences on its queue
 (`audioPlayBitrateNonMetered` on Wi-Fi, `audioPlayBitrate` on cellular: 0 automatic, 1 low, 2 normal, 3 high, 4 very high; 5 is taken for lossless), and counts for each song loaded from then on. From the pick until one is, the chip
