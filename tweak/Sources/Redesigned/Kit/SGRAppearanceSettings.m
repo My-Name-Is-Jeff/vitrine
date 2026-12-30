@@ -8,6 +8,7 @@
 #import "SGRMiniatures.h"
 #import "SGRSideways.h"
 #import "Redesigned/Theme/AppLook.h"
+#import "Redesigned/Player/Player.h"
 
 // A switch where the device has the private APIs legacy glass leans on (SGLegacyGlassAvailable()); where
 // it has not, a row that says so, and panes stay a plain blur.
@@ -77,6 +78,7 @@ NSArray<SGModRow *> *SGRAppearanceRows(void) {
         saveRow(),
         coverRow(),
         SGRLookRow(),
+        SGNeedsRestart(SGOptionRow(@"Spotify's icons", @"Lyrics, device, queue, AI DJ and menu shortcuts", SGRKeyPlayerSpotifyIcons)),
     ] mutableCopy];
     // An iPad's Spotify turns by itself.
     if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone) {

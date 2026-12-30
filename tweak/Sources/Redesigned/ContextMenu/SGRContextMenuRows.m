@@ -3,6 +3,8 @@
 #import "Core/SGCore.h"
 #import "Settings/SGPageStyle.h"
 #import "Redesigned/Kit/SGRTokens.h"
+#import "Redesigned/Player/Player.h"
+#import "Shared/Navigation/TabIcons.h"
 
 @implementation SGRSheetRow
 @end
@@ -333,15 +335,56 @@ BOOL SGRMenuIsGoRow(NSString *identifier) {
     return [identifier isEqualToString:kAlbumNumber] || [identifier isEqualToString:kArtistNumber];
 }
 
+// Some versions may supply the view but no drawable image offscreen.
+static BOOL hasGoGlyphPixels(UIImage *image) {
+    if (!image.CGImage) return NO;
+    uint8_t alpha[24 * 24] = {0};
+    CGContextRef context = CGBitmapContextCreate(alpha, 24, 24, 8, 24, NULL, (CGBitmapInfo)kCGImageAlphaOnly);
+    if (!context) return NO;
+    CGContextDrawImage(context, CGRectMake(0, 0, 24, 24), image.CGImage);
+    CGContextRelease(context);
+    for (NSUInteger i = 0; i < sizeof(alpha); i++) if (alpha[i]) return YES;
+    return NO;
+}
+
+// Use the same Encore glyph factory as the other icon choices. A menu takes an image,
+// not a view, so render the native glyph once as a template, retaining the menu's tint.
+static UIImage *goGlyph(NSString *encore, NSString *symbol) {
+    if (SGRPlayerSpotifyIcons()) {
+        static NSMutableDictionary<NSString *, UIImage *> *images;
+        UIImage *cached = images[encore];
+        if (cached) return cached;
+        UIView *view = SGTabIconView(encore, NO, UIColor.whiteColor);
+        // SGTabIconView supplies a star when the glyph is missing; a menu instead
+        // keeps its previous Apple icon. Never show the unrelated star.
+        if (view && !SGTabIconSymbolName(view)) {
+            view.frame = CGRectMake(0, 0, 24, 24);
+            [view setNeedsLayout];
+            [view layoutIfNeeded];
+            [view.layer displayIfNeeded];
+            UIImage *image = [[[UIGraphicsImageRenderer alloc] initWithSize:view.bounds.size]
+                              imageWithActions:^(UIGraphicsImageRendererContext *context) {
+                [view.layer renderInContext:context.CGContext];
+            }];
+            if (hasGoGlyphPixels(image)) {
+                if (!images) images = [NSMutableDictionary dictionary];
+                images[encore] = [image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+                return images[encore];
+            }
+        }
+    }
+    return [UIImage systemImageNamed:symbol];
+}
+
 UIMenu *SGRMenuGoGroup(BOOL (^has)(NSString *number), void (^picked)(NSString *number)) {
     NSMutableArray<UIMenuElement *> *actions = [NSMutableArray array];
-    void (^add)(NSString *, NSString *, NSString *) = ^(NSString *number, NSString *title, NSString *symbol) {
+    void (^add)(NSString *, NSString *, NSString *, NSString *) = ^(NSString *number, NSString *title, NSString *encore, NSString *symbol) {
         if (!has(number)) return;
-        [actions addObject:[UIAction actionWithTitle:title image:[UIImage systemImageNamed:symbol] identifier:nil
+        [actions addObject:[UIAction actionWithTitle:title image:goGlyph(encore, symbol) identifier:nil
                                              handler:^(__unused UIAction *action) { picked(number); }]];
     };
-    add(kAlbumNumber, SGL(@"Go to Album"), @"square.stack");
-    add(kArtistNumber, SGL(@"Go to Artist"), @"music.mic");
+    add(kAlbumNumber, SGL(@"Go to Album"), @"album", @"square.stack");
+    add(kArtistNumber, SGL(@"Go to Artist"), @"artist", @"music.mic");
     if (!actions.count) return nil;
     return [UIMenu menuWithTitle:@"" image:nil identifier:SGRMenuGoIdentifier options:UIMenuOptionsDisplayInline children:actions];
 }

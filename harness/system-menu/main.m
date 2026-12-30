@@ -16,11 +16,40 @@
 #import <objc/runtime.h>
 #import "Headers/SPTPlayer.h"
 #import "Redesigned/ContextMenu/ContextMenu.h"
+#import "Redesigned/ContextMenu/SGRContextMenuRows.h"
+#import "Redesigned/ContextMenu/SGRDropdownController.h"
 #import "Redesigned/Player/Player.h"
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "Shared/Player/PodcastChapters.h"
 #import "Shared/Player/SleepTimer.h"
 #import "Shared/Sing/Sing.h"
+
+// Drive the real Encore factory with small, distinct shapes instead of Spotify's renderer.
+extern BOOL sg_harnessSpotifyIcons;
+static BOOL sg_missingArtist = YES;
+static NSUInteger sg_glyphRequests;
+@interface SPTEncoreIcon : NSObject
+@end
+@implementation SPTEncoreIcon
++ (id)album { sg_glyphRequests++; return @"album"; }
++ (id)artist { sg_glyphRequests++; return sg_missingArtist ? nil : @"artist"; }
+@end
+@interface SPTEncoreIconView : UIView
+- (instancetype)initWithIcon:(id)icon;
+- (void)setForegroundColor:(UIColor *)color;
+@end
+@implementation SPTEncoreIconView {
+    CALayer *_shape;
+}
+- (instancetype)initWithIcon:(id)icon {
+    if (!(self = [super initWithFrame:CGRectZero])) return nil;
+    _shape = [CALayer layer];
+    _shape.frame = [icon isEqual:@"album"] ? CGRectMake(4, 4, 16, 16) : CGRectMake(9, 3, 6, 18);
+    [self.layer addSublayer:_shape];
+    return self;
+}
+- (void)setForegroundColor:(UIColor *)color { _shape.backgroundColor = color.CGColor; }
+@end
 
 // The album footer is exercised by harness/album-queue and the Spotify simulator test. These
 // player-menu fixtures do not provide an album page or the shared album footer.
@@ -1002,6 +1031,35 @@ static NSArray<NSString *> *quickTitles(void) {
         NSLog(@"[harness] done");
         exit(0);
     };
+    if ([run isEqualToString:@"goicons"]) {
+        __block NSString *picked = nil;
+        UIMenu *(^group)(void) = ^UIMenu *{ return SGRMenuGoGroup(^BOOL(__unused NSString *number) { return YES; }, ^(NSString *number) { picked = number; }); };
+        sg_harnessSpotifyIcons = NO;
+        NSArray<UIAction *> *apple = (id)group().children;
+        check(apple.count == 2 && apple[0].image.isSymbolImage && apple[1].image.isSymbolImage && sg_glyphRequests == 0,
+              @"Apple style keeps both old symbols and never requests Encore");
+        sg_harnessSpotifyIcons = YES;
+        NSArray<UIAction *> *missing = (id)group().children;
+        check(!missing[0].image.isSymbolImage && missing[0].image.renderingMode == UIImageRenderingModeAlwaysTemplate,
+              @"available native album is a tinted template");
+        check(missing[1].image.isSymbolImage, @"missing artist falls back to its Apple symbol");
+        sg_missingArtist = NO;
+        NSArray<UIAction *> *native = (id)group().children;
+        check(!native[1].image.isSymbolImage && native[1].image.renderingMode == UIImageRenderingModeAlwaysTemplate,
+              @"available native artist is a tinted template");
+        check(![UIImagePNGRepresentation(native[0].image) isEqual:UIImagePNGRepresentation(native[1].image)],
+              @"artist and album render their distinct native glyphs");
+        NSUInteger requested = sg_glyphRequests;
+        group();
+        check(sg_glyphRequests == requested, @"the two rendered glyphs are reused");
+        check(SGRDropdownPerformAction(native[0]) && [picked isEqual:@"36"], @"the album action still picks Spotify's album row");
+        check(SGRDropdownPerformAction(native[1]) && [picked isEqual:@"38"], @"the artist action still picks Spotify's artist row");
+        sg_harnessSpotifyIcons = NO;
+        NSArray<UIAction *> *off = (id)group().children;
+        check(off[0].image.isSymbolImage && off[1].image.isSymbolImage, @"turning off Spotify icons ignores the native cache");
+        finish();
+        return;
+    }
     sg_rowsHeld = is(@"loading") || is(@"quick") || is(@"quicklate") || is(@"podcast") || is(@"stored") || is(@"songnever") || is(@"gotoold") || is(@"goto") || is(@"gotoartist") || is(@"gotonone");
     sg_rowsNever = is(@"quicklate") || is(@"songnever");
     sg_rowsAfter = is(@"quick") ? 1.2 : is(@"gotoold") ? 2.5 : is(@"loading") || is(@"podcast") || is(@"goto") || is(@"gotoartist") || is(@"gotonone") ? 1.5 : 0;

@@ -739,7 +739,7 @@ const char *const SGLanguage_ru[] = {
     "Lyrics style", "Стиль текста песни",
     "Lyrics Style", "Стиль текста песни",
     "Lyrics, a track with no synced lyrics", "Текст песни: трек без синхронизированного текста",
-    "Lyrics, device, queue and the AI DJ's button", "Текст, устройства, очередь и кнопка ИИ-DJ",
+    "Lyrics, device, queue, AI DJ and menu shortcuts", "Текст, устройства, очередь, ИИ-DJ и быстрые действия меню",
     "Lyrics, line %ld of %ld", "Текст песни, строка %ld из %ld",
     "Machine translated", "Машинный перевод",
     "Made for Spotify %@", "Создано для Spotify %@",

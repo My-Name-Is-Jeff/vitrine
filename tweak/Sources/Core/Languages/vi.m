@@ -738,7 +738,7 @@ const char *const SGLanguage_vi[] = {
     "Lyrics style", "Kiểu lời bài hát",
     "Lyrics Style", "Kiểu lời bài hát",
     "Lyrics, a track with no synced lyrics", "Lời bài hát, bài không có lời đồng bộ",
-    "Lyrics, device, queue and the AI DJ's button", "Nút lời bài hát, thiết bị, danh sách chờ và DJ AI",
+    "Lyrics, device, queue, AI DJ and menu shortcuts", "Lời bài hát, thiết bị, danh sách chờ, AI DJ và lối tắt menu",
     "Lyrics, line %ld of %ld", "Lời bài hát, dòng %ld/%ld",
     "Machine translated", "Dịch máy",
     "Made for Spotify %@", "Dành cho Spotify %@",

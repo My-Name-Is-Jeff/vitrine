@@ -738,7 +738,7 @@ const char *const SGLanguage_pl[] = {
     "Lyrics style", "Styl tekstu",
     "Lyrics Style", "Styl tekstu",
     "Lyrics, a track with no synced lyrics", "Tekst utworu; utwór bez zsynchronizowanego tekstu",
-    "Lyrics, device, queue and the AI DJ's button", "Tekst, urządzenie, kolejka i przycisk DJ-a AI",
+    "Lyrics, device, queue, AI DJ and menu shortcuts", "Tekst, urządzenie, kolejka, DJ AI i skróty menu",
     "Lyrics, line %ld of %ld", "Tekst, wers %ld z %ld",
     "Machine translated", "Przetłumaczone maszynowo",
     "Made for Spotify %@", "Stworzono dla Spotify %@",

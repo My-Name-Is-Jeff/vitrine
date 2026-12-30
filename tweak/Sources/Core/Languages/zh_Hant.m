@@ -738,7 +738,7 @@ const char *const SGLanguage_zh_Hant[] = {
     "Lyrics style", "歌詞樣式",
     "Lyrics Style", "歌詞樣式",
     "Lyrics, a track with no synced lyrics", "歌詞，此曲目沒有同步歌詞",
-    "Lyrics, device, queue and the AI DJ's button", "歌詞、裝置、播放佇列和 AI DJ 的按鈕",
+    "Lyrics, device, queue, AI DJ and menu shortcuts", "歌詞、裝置、播放佇列、AI DJ 和選單捷徑",
     "Lyrics, line %ld of %ld", "歌詞，第 %ld 行，共 %ld 行",
     "Machine translated", "機器翻譯",
     "Made for Spotify %@", "針對 Spotify %@ 製作",

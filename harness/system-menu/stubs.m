@@ -52,3 +52,7 @@ UIAction *SGRPlayerCustomizeItem(UIView *more) {
     return [UIAction actionWithTitle:@"Customize Player" image:nil identifier:nil handler:^(__unused UIAction *action) { sg_customized++; }];
 }
 NSString *SGKaraokeTrackIn(SPTPlayerState *state) { return SGKaraokePlayingTrack(); }   // main.m's
+
+// The player footer is not linked in this harness. Feed its preference to the menu.
+BOOL sg_harnessSpotifyIcons = NO;
+BOOL SGRPlayerSpotifyIcons(void) { return sg_harnessSpotifyIcons; }

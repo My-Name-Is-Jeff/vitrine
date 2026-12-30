@@ -738,7 +738,7 @@ const char *const SGLanguage_ko[] = {
     "Lyrics style", "가사 스타일",
     "Lyrics Style", "가사 스타일",
     "Lyrics, a track with no synced lyrics", "가사, 싱크 가사가 없는 트랙",
-    "Lyrics, device, queue and the AI DJ's button", "가사, 기기, 대기열, AI DJ 버튼",
+    "Lyrics, device, queue, AI DJ and menu shortcuts", "가사, 기기, 대기열, AI DJ 및 메뉴 바로가기",
     "Lyrics, line %ld of %ld", "가사, %ld번째 줄 / 전체 %ld줄",
     "Machine translated", "기계 번역",
     "Made for Spotify %@", "Spotify %@용으로 제작",

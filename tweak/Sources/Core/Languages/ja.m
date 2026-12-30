@@ -738,7 +738,7 @@ const char *const SGLanguage_ja[] = {
     "Lyrics style", "歌詞のスタイル",
     "Lyrics Style", "歌詞のスタイル",
     "Lyrics, a track with no synced lyrics", "歌詞、同期歌詞のない曲",
-    "Lyrics, device, queue and the AI DJ's button", "歌詞・デバイス・キュー・AI DJのボタン",
+    "Lyrics, device, queue, AI DJ and menu shortcuts", "歌詞・デバイス・キュー・AI DJ・メニューのショートカット",
     "Lyrics, line %ld of %ld", "歌詞、%ld / %ld行目",
     "Machine translated", "機械翻訳",
     "Made for Spotify %@", "Spotify %@向け",
