@@ -1,4 +1,5 @@
 #import "SGDSPEffects.h"
+#import "SGReverbTail.h"
 #import <AudioToolbox/AudioToolbox.h>
 #import <math.h>
 #import <stdlib.h>
@@ -20,6 +21,11 @@ static const Preset kPresets[SGDSPReverbPresetCount] = {
     {28, 0.020f, 0.095f, 3.00f, 1.60f, 400},
     {30, 0.030f, 0.150f, 6.50f, 3.00f, 400},
 };
+
+double SGDSPReverbTailSeconds(int preset) {
+    const Preset *p = &kPresets[preset < 0 ? 0 : preset >= SGDSPReverbPresetCount ? SGDSPReverbPresetCount - 1 : preset];
+    return SGReverbTailBudget(fmax(p->decay, p->decayHigh), p->maxDelay);
+}
 
 struct SGDSPReverb {
     AudioUnit unit;

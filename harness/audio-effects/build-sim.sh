@@ -11,7 +11,7 @@ SRC=../../tweak/Sources
 FX=$SRC/Shared/AudioEffects
 VENDOR=../../vendor/audio
 OUT=build/sim
-make -s -C "$VENDOR" PLATFORM=sim -j8
+make -s -C "$VENDOR" PLATFORM=sim -j"${JOBS:-8}"
 rm -rf "$OUT"
 mkdir -p "$OUT/gen" "$OUT/AudioEffectsHarness.app"
 "$THEOS/bin/logos.pl" -c generator=internal "$FX/AudioEffects.x" > "$OUT/gen/AudioEffects.m"

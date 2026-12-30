@@ -16,6 +16,8 @@
 #import <AVFoundation/AVFoundation.h>
 #import <stdatomic.h>
 #import "Shared/AudioEffects/AudioEffects.h"
+#import "Shared/AudioEffects/SGReverbTail.h"
+#import "Shared/AudioEffects/SGDSPEffects.h"
 #import "Shared/Player/SpeedPitch.h"
 
 static const float kAmplitude = 0.25f;
@@ -37,6 +39,7 @@ void SGAddPlayerStateObserver(id observer) { (void)observer; }
 NSString *SGL(NSString *english) { return english; }
 
 static atomic_bool sg_mute;
+static BOOL sg_tailTest;
 static atomic_uint_fast64_t sg_phase;
 static double sg_generatorRate;
 
@@ -46,8 +49,8 @@ static OSStatus generate(void *refCon, AudioUnitRenderActionFlags *flags, const 
     BOOL mute = atomic_load(&sg_mute);
     float *left = data->mBuffers[0].mData, *right = data->mNumberBuffers > 1 ? data->mBuffers[1].mData : NULL;
     for (UInt32 i = 0; i < frames; i++) {
-        left[i] = mute ? 0 : kAmplitude * sinf(2 * M_PI * 440 * (start + i) / sg_generatorRate);
-        if (right) right[i] = 0;
+        left[i] = mute ? 0 : (sg_tailTest ? .6f : kAmplitude) * sinf(2 * M_PI * (sg_tailTest ? 73 : 440) * (start + i) / sg_generatorRate);
+        if (right) right[i] = sg_tailTest ? left[i] : 0;
     }
     if (mute) *flags |= kAudioUnitRenderAction_OutputIsSilence;
     return noErr;
@@ -56,7 +59,7 @@ static OSStatus generate(void *refCon, AudioUnitRenderActionFlags *flags, const 
 #pragma mark - the probe, after the effects' notify
 
 enum { kProbeCalls = 64 };
-typedef struct { float left, right; UInt32 frames; bool silent; } ProbeCall;
+typedef struct { float left, right, peak; UInt32 frames; bool silent; } ProbeCall;
 // One ring per output: [0] the chain the script starts with, [1] the second chain run beside it.
 static ProbeCall sg_calls[2][kProbeCalls];
 static atomic_uint sg_callCount[2];
@@ -71,13 +74,15 @@ static OSStatus probe(void *refCon, AudioUnitRenderActionFlags *flags, const Aud
     if (data->mNumberBuffers < 2 || data->mBuffers[0].mDataByteSize != frames * sizeof(float)) return noErr;
     const float *l = data->mBuffers[0].mData, *r = data->mBuffers[1].mData;
     double left = 0, right = 0;
+    float peak = 0;
     for (UInt32 i = 0; i < frames; i++) {
         left += l[i] * l[i];
         right += r[i] * r[i];
+        peak = fmaxf(peak,fmaxf(fabsf(l[i]),fabsf(r[i])));
     }
     int which = (int)(intptr_t)refCon;
     unsigned n = atomic_load(&sg_callCount[which]);
-    sg_calls[which][n % kProbeCalls] = (ProbeCall){(float)(left / frames), (float)(right / frames), frames, (*flags & kAudioUnitRenderAction_OutputIsSilence) != 0};
+    sg_calls[which][n % kProbeCalls] = (ProbeCall){(float)(left / frames), (float)(right / frames), peak, frames, (*flags & kAudioUnitRenderAction_OutputIsSilence) != 0};
     atomic_store(&sg_callCount[which], n + 1);
     if (which == 0) {
         static float alone[4096];
@@ -115,6 +120,10 @@ static void level(unsigned calls, double *left, double *right, unsigned *frames,
 }
 
 static int sg_failures;
+static void tailCheck(BOOL ok, NSString *what) {
+    if (!ok) sg_failures++;
+    NSLog(@"[tail-harness] %@ %@", ok ? @"PASS" : @"FAIL", what);
+}
 static void reportReader(double wantLeft, double wantRight);
 
 static void reportOutput(int which, NSString *what, double wantLeft, double wantRight) {
@@ -281,12 +290,118 @@ static void check(OSStatus status, const char *what) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)), dispatch_get_main_queue(), block);
 }
 
+// Independent lifecycle scenario through the real RemoteIO hooks. The
+// generator and probe are synthetic; the latter clears every output buffer.
+- (void)waitForQuietTail:(CFAbsoluteTime)began limit:(double)limit {
+    double elapsed=CFAbsoluteTimeGetCurrent()-began;
+    if (SGPlayerOutputTailGeneration(_output,NULL,NULL) && elapsed < limit+1) {
+        [self after:.1 do:^{ [self waitForQuietTail:began limit:limit]; }];
+        return;
+    }
+    unsigned n=atomic_load(&sg_callCount[0]);
+    float peak=n ? sg_calls[0][(n-1)%kProbeCalls].peak : INFINITY;
+    tailCheck(elapsed<=limit+1 && peak==0,
+        [NSString stringWithFormat:@"tail ends at %.2fs with %.1f dBFS peak, cap %.2fs",elapsed,20*log10(fmax(1e-12,peak)),limit]);
+    [self after:.25 do:^{
+        tailCheck(atomic_load(&sg_callCount[0])<=n+2,@"hardware stopped after the tail");
+        [self testTailDeadline];
+    }];
+}
+
+- (void)testTailDeadline {
+    check(AudioOutputUnitStart(_output),"resume before deadline test");
+    [self after:.8 do:^{
+        // Force a short budget while the long room is still sounding.
+        SGPlayerSetOutputTailDuration(1.2);
+        check(AudioOutputUnitStop(self->_output),"pause for forced deadline");
+        tailCheck(SGPlayerOutputTailGeneration(self->_output,NULL,NULL)!=0,@"forced deadline tail armed");
+        [self after:1.65 do:^{
+            unsigned n=atomic_load(&sg_callCount[0]);
+            float peak=n ? sg_calls[0][(n-1)%kProbeCalls].peak : INFINITY;
+            tailCheck(SGPlayerOutputTailGeneration(self->_output,NULL,NULL)==0 && peak==0,
+                      @"deadline actually fades the final hardware slice to silence");
+            [self testTailResume];
+        }];
+    }];
+}
+
+- (void)testTailResume {
+    check(AudioOutputUnitStart(self->_output),"resume");
+    // A short override is used solely to test the stale deadline.
+    [self after:.45 do:^{
+        unsigned before=atomic_load(&sg_callCount[0]);
+        SGPlayerSetOutputTailDuration(1.2);
+        check(AudioOutputUnitStop(self->_output),"pause for resume test");
+        tailCheck(SGPlayerOutputTailGeneration(self->_output,NULL,NULL)!=0,@"second tail armed");
+        [self after:.2 do:^{
+            check(AudioOutputUnitStart(self->_output),"resume inside tail");
+            tailCheck(SGPlayerOutputTailGeneration(self->_output,NULL,NULL)==0,@"resume invalidates the pending tail");
+            [self after:1.35 do:^{
+                tailCheck(atomic_load(&sg_callCount[0])>before+10,@"old deadline does not stop resumed playback");
+                SGPlayerSetOutputTailDuration(SGDSPReverbTailSeconds(8));
+                check(AudioOutputUnitStop(self->_output),"pause before route loss");
+                tailCheck(SGPlayerOutputTailGeneration(self->_output,NULL,NULL)!=0,@"route-loss tail armed");
+                [NSNotificationCenter.defaultCenter postNotificationName:AVAudioSessionRouteChangeNotification object:nil
+                    userInfo:@{AVAudioSessionRouteChangeReasonKey:@(AVAudioSessionRouteChangeReasonOldDeviceUnavailable)}];
+                [self after:.25 do:^{
+                    tailCheck(SGPlayerOutputTailGeneration(self->_output,NULL,NULL)==0,@"simulated wired-unplug notification cancels tail");
+                    check(AudioOutputUnitStart(self->_output),"resume after route loss");
+                    [self after:.15 do:^{
+                        check(AudioOutputUnitStop(self->_output),"route-induced pause");
+                        tailCheck(SGPlayerOutputTailGeneration(self->_output,NULL,NULL)==0,@"route-induced pause cannot arm another tail");
+                        [self after:1.1 do:^{
+                            SGDSPSetSwitch(SGKeyDSPReverb,NO);
+                            check(AudioOutputUnitStart(self->_output),"resume dry");
+                            [self after:.25 do:^{
+                                check(AudioOutputUnitStop(self->_output),"pause dry");
+                                tailCheck(SGPlayerOutputTailGeneration(self->_output,NULL,NULL)==0,@"reverb off: ordinary immediate stop");
+                                NSLog(@"[tail-harness] %@: %d failed",sg_failures?@"FAILED":@"all passed",sg_failures);
+                                exit(sg_failures?1:0);
+                            }];
+                        }];
+                    }];
+                }];
+            }];
+        }];
+    }];
+}
+
+- (void)runTailTest {
+    SGDSPSetNumber(SGKeyDSPReverbPreset,8);
+    SGDSPSetNumber(SGKeyDSPReverbAmount,100);
+    SGDSPSetSwitch(SGKeyDSPReverb,YES);
+    SGDSPSetSwitch(SGKeyDSP,YES);
+    [self startSpotifyChainAt:44100];
+    [self after:5.2 do:^{
+        check(AudioOutputUnitStop(self->_output),"pause Cathedral");
+        double limit=0;
+        uint64_t generation=SGPlayerOutputTailGeneration(self->_output,NULL,&limit);
+        tailCheck(generation!=0 && limit>11 && limit<=SGReverbTailMaximumSeconds,@"Cathedral bounded adaptive tail armed");
+        if (!generation) { NSLog(@"[tail-harness] cannot exercise tail lifecycle"); exit(2); }
+        CFAbsoluteTime began=CFAbsoluteTimeGetCurrent();
+        [self after:.15 do:^{
+            uint64_t phase=atomic_load(&sg_phase);
+            unsigned renders=atomic_load(&sg_callCount[0]);
+            [self after:.35 do:^{
+                tailCheck(phase==atomic_load(&sg_phase),@"pause freezes the native source cursor");
+                tailCheck(atomic_load(&sg_callCount[0])>renders,@"hardware renders reverb during logical pause");
+                [self waitForQuietTail:began limit:limit];
+            }];
+        }];
+    }];
+}
+
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)options {
     self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
     self.window.rootViewController = [UIViewController new];
     [self.window makeKeyAndVisible];
     [AVAudioSession.sharedInstance setCategory:AVAudioSessionCategoryPlayback error:nil];
     [AVAudioSession.sharedInstance setActive:YES error:nil];
+    if ([NSProcessInfo.processInfo.arguments containsObject:@"tail"]) {
+        sg_tailTest=YES;
+        [self runTailTest];
+        return YES;
+    }
     double sine = 20 * log10(kAmplitude / M_SQRT2), nothing = -200, any = NAN;
     // SGDSPAmbient.m: a uniform noise scaled by 0.107.
     double noise = 20 * log10(0.107 / sqrt(3));

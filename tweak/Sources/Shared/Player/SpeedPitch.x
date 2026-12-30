@@ -75,6 +75,7 @@
 #import "PlayerState.h"
 #import "PlayerVoice.h"
 #import "SpeedPitch.h"
+#import "Shared/AudioEffects/SGReverbTail.h"
 #import "SGMixerLimit.h"
 #import "SGTimePitch.h"
 #import "SGTrimSilence.h"
@@ -87,6 +88,9 @@ static const double kOffAfter = 1.5;
 static const double kSilentFor = 1;
 // How often the outputs are checked for that while two or more run.
 static const double kCheckEvery = 0.5;
+// After headphones go or an interruption begins Spotify pauses on its own; a pause this soon after gets no tail,
+// which would play on the speaker.
+static const double kNoTailFor = 1;
 
 enum { kMaxOutputs = 8, kMaxWatchers = 4 };
 
@@ -144,6 +148,13 @@ typedef struct {
     // which render notifies get.
     Format client, hardware;
     atomic_bool running, busy;
+    atomic_bool tailSilence;                // logical stop: never pull the native mixer while this is set
+    atomic_uint_fast64_t tailGeneration;   // advanced under outputs lock; render observes it, never reset
+    atomic_uint_fast64_t tailStartedAt;    // host time, zero when there is no measurable tail
+    atomic_uint_fast64_t tailReadyGeneration;
+    atomic_uint_fast64_t tailRenderedAt;
+    atomic_uint tailPeakBits, tailGainBits;
+    atomic_uint tailLimitMillis;
     atomic_uint_fast64_t loudAt;             // host time of its last rendered buffer with sound
     // Under sg_outputsLock: when Spotify last started or connected it, as an order and as a host time,
     // and whether its notify and listener are on.
@@ -156,6 +167,11 @@ static _Atomic(Output *) sg_music;           // the output carrying the processo
 static pthread_mutex_t sg_outputsLock = PTHREAD_RECURSIVE_MUTEX_INITIALIZER;
 static dispatch_queue_t sg_outputsQueue;
 static SGPlayerOutputWatcher sg_watchers[kMaxWatchers];
+static atomic_uint sg_tailMillis;
+static atomic_uint_fast64_t sg_noTailFrom;   // host time, 0 for never
+static BOOL sg_tailLifecycleTracked;
+static OSStatus (*sg_stopOutput)(AudioUnit unit);
+static OSStatus (*sg_uninitialize)(AudioUnit unit);
 static BOOL sg_reachable;                    // Spotify's AudioOutputUnitStart could be rebound or hooked
 
 // The unit in use and whether the render thread runs it: in the music's chain (pull), else in place (pitch only).
@@ -440,7 +456,12 @@ static OSStatus feed(void *refCon, AudioUnitRenderActionFlags *flags, const Audi
     atomic_store(&output->busy, true);
     AudioUnit source = atomic_load(&output->source);
     OSStatus status = noErr;
-    if (!source) {
+    if (atomic_load_explicit(&output->tailSilence, memory_order_acquire)) {
+        // Do not advance Spotify, lossless/Sing source cursors or TimePitch during pause. Keep the
+        // hardware render active even for zeros, so the existing DSP notify can replace them with its tail.
+        silence(data);
+        *flags &= ~kAudioUnitRenderAction_OutputIsSilence;
+    } else if (!source) {
         silence(data);
         *flags |= kAudioUnitRenderAction_OutputIsSilence;
     } else if (output != music()) {
@@ -812,6 +833,8 @@ static Output *outputFor(AudioUnit unit) {
         atomic_store(&output->source, NULL);
         atomic_store(&output->taken, false);
         atomic_store(&output->running, false);
+        atomic_store(&output->tailSilence, false);
+        ++output->tailGeneration;
         atomic_store(&output->chunk, 1024);
         atomic_store(&output->loudAt, 0);
         output->sourceTime = 0;
@@ -948,6 +971,7 @@ static Output *choose(void) {
         if (!running && !connected) continue;
         BOOL sounds = isRecent(MAX(atomic_load(&output->loudAt), output->eventAt), now);
         int rank = running * 4 + connected * 2 + (running && connected && sounds);
+        if (connected && atomic_load(&output->tailSilence) && !running) rank = 3;
         if (rank > bestRank || (rank == bestRank && output->order > best->order)) {
             best = output;
             bestRank = rank;
@@ -956,11 +980,110 @@ static Output *choose(void) {
     return best;
 }
 
+// The actual RemoteIO stop runs while the slot is protected against reuse/start/dispose. Keep the zero
+// input gate closed during the stop. On failure, leave the next stop to Spotify.
+static OSStatus stopTailLocked(Output *output) {
+    if (!output || !atomic_load(&output->tailSilence)) return noErr;
+    AudioUnit unit = atomic_load(&output->unit);
+    uint64_t start=atomic_load(&output->tailStartedAt);
+    double elapsed=start ? seconds(mach_absolute_time()-start) : 0;
+    float gain=loadFloat(&output->tailGainBits);
+    ++output->tailGeneration;
+    atomic_store(&output->tailStartedAt, 0);
+    OSStatus status = unit ? sg_stopOutput(unit) : noErr;
+    atomic_store(&output->tailSilence, false);
+    SGLog(@"audio: reverb tail ended for output %p (stop status %d, %.2f s, gain %.5f)",
+          unit, (int)status, elapsed, gain);
+    return status;
+}
+
+static void cancelTailsForUnitLocked(AudioUnit unit) {
+    for (int i = 0; i < kMaxOutputs; i++) {
+        Output *output = &sg_outputs[i];
+        if (!unit || atomic_load(&output->unit) == unit || atomic_load(&output->source) == unit)
+            stopTailLocked(output);
+    }
+}
+
+void SGPlayerCancelOutputTail(BOOL pauseFollows) {
+    if (pauseFollows) atomic_store(&sg_noTailFrom, mach_absolute_time());
+    if (!sg_outputsQueue) return;
+    dispatch_async(sg_outputsQueue, ^{
+        pthread_mutex_lock(&sg_outputsLock);
+        cancelTailsForUnitLocked(NULL);
+        pthread_mutex_unlock(&sg_outputsLock);
+    });
+}
+
+void SGPlayerSetOutputTailDuration(double duration) {
+    unsigned millis = isfinite(duration) ? (unsigned)lround(fmax(0, fmin(SGReverbTailMaximumSeconds, duration)) * 1000) : 0;
+    unsigned previous = atomic_exchange(&sg_tailMillis, millis);
+    if (!millis && previous) SGPlayerCancelOutputTail(NO);
+}
+
+// These two calls run in the post-DSP render notify. No queue dispatch,
+// locking or Objective-C work here. A cancelled/restarted/reused output
+// invalidates the generation before the physical stop or the next start.
+uint64_t SGPlayerOutputTailGeneration(AudioUnit unit, double *elapsed, double *limit) {
+    Output *output = music();
+    if (!output || unit != atomic_load(&output->unit) ||
+        !atomic_load_explicit(&output->tailSilence, memory_order_acquire)) return 0;
+    uint64_t generation = atomic_load(&output->tailGeneration);
+    uint64_t start = atomic_load(&output->tailStartedAt);
+    unsigned millis = atomic_load(&output->tailLimitMillis);
+    if (!start || !millis || generation != atomic_load(&output->tailGeneration) ||
+        !atomic_load(&output->tailSilence) || unit != atomic_load(&output->unit)) return 0;
+    if (elapsed) *elapsed = seconds(mach_absolute_time() - start);
+    if (limit) *limit = millis / 1000.0;
+    return generation;
+}
+
+void SGPlayerReportOutputTail(AudioUnit unit, uint64_t generation, BOOL ready, float peak, float gain) {
+    Output *output = music();
+    if (generation && output && generation == SGPlayerOutputTailGeneration(unit, NULL, NULL)) {
+        storeFloat(&output->tailPeakBits, peak);
+        storeFloat(&output->tailGainBits, gain);
+        atomic_store(&output->tailRenderedAt, mach_absolute_time());
+        atomic_store(&output->tailReadyGeneration, ready ? generation : 0);
+    }
+}
+
+// Poll the render's real zero-output drain observation off-thread. The
+// deadline drives the final fade; a recent late callback can finish its
+// drain during a small bounded grace window. If no render arrives, give
+// the hardware back regardless. Stale callbacks do nothing.
+static void scheduleTailCheck(Output *output, AudioUnit unit, uint64_t generation, unsigned delay) {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)delay * NSEC_PER_MSEC), sg_outputsQueue, ^{
+        pthread_mutex_lock(&sg_outputsLock);
+        if (atomic_load(&output->unit) == unit && atomic_load(&output->tailSilence) &&
+            atomic_load(&output->tailGeneration) == generation) {
+            double elapsed = seconds(mach_absolute_time() - atomic_load(&output->tailStartedAt));
+            double limit = atomic_load(&output->tailLimitMillis) / 1000.0;
+            BOOL ready = atomic_load(&output->tailReadyGeneration) == generation;
+            uint64_t rendered = atomic_load(&output->tailRenderedAt);
+            BOOL recent = rendered && seconds(mach_absolute_time()-rendered) < SGReverbTailDeadlineGraceSeconds;
+            double hard = limit + (recent ? SGReverbTailDeadlineGraceSeconds : 0);
+            if (ready || elapsed >= hard) {
+                float peak=loadFloat(&output->tailPeakBits), gain=loadFloat(&output->tailGainBits);
+                SGLog(@"audio: reverb tail %@ at %.2f s (pre-fade peak %.1f dBFS, gain %.5f, render %@)",
+                      ready ? @"drained" : @"deadline fallback", elapsed,
+                      20*log10(fmax(1e-12,peak)), gain, recent ? @"recent" : @"absent");
+                stopTailLocked(output);
+            } else {
+                scheduleTailCheck(output, unit, generation,
+                    (unsigned)fmax(1, fmin(100, ceil((hard-elapsed)*1000))));
+            }
+        }
+        pthread_mutex_unlock(&sg_outputsLock);
+    });
+}
+
 // Hands the processors to the output that should have them; the watchers are told when they moved, or when
 // `always` (a start of the music's output, a format change on it).
 static void reselect(BOOL always, NSString *why) {
     Output *previous = music(), *next = choose();
     if (next != previous) {
+        stopTailLocked(previous);
         disengage();
         // The newest now, so it keeps the processors through a tie with the one it took them from.
         if (next) markEvent(next);
@@ -991,6 +1114,7 @@ static void formatChanged(void *refCon, AudioUnit unit, AudioUnitPropertyID prop
     dispatch_async(sg_outputsQueue, ^{
         pthread_mutex_lock(&sg_outputsLock);
         if (atomic_load(&output->unit) == unit) {
+            stopTailLocked(output);
             AudioStreamBasicDescription client, hardware;
             settle(output, &client, &hardware);
             SGLog(@"audio: output %p's format changed: Spotify's side %@, the hardware's %@", unit, formatText(&client), formatText(&hardware));
@@ -1015,6 +1139,7 @@ static void sourceChanged(AudioUnit unit) {
             pthread_mutex_lock(&sg_outputsLock);
             AudioStreamBasicDescription client, hardware;
             if (atomic_load(&output->unit) == outputUnit && atomic_load(&output->source) == unit) {
+                stopTailLocked(output);
                 settle(output, &client, &hardware);
                 if (output == music()) applyToFormat();
             }
@@ -1030,6 +1155,12 @@ static OSStatus setProperty(AudioUnit unit, AudioUnitPropertyID property, AudioU
         || size < sizeof(AudioUnitConnection) || !isRemoteIO(unit)) {
         // Invalidate before applying a format change: Core Audio's listener may arrive later. Even
         // setting the same format conservatively invalidates a prepared source's negotiated contract.
+        if (property == kAudioUnitProperty_StreamFormat || property == kAudioUnitProperty_MaximumFramesPerSlice ||
+            property == kAudioUnitProperty_SetRenderCallback) {
+            pthread_mutex_lock(&sg_outputsLock);
+            cancelTailsForUnitLocked(unit);
+            pthread_mutex_unlock(&sg_outputsLock);
+        }
         Output *current = music();
         if (property == kAudioUnitProperty_StreamFormat && current
             && (unit == atomic_load(&current->unit) || unit == atomic_load(&current->source))) SGPlayerInvalidateSource();
@@ -1045,6 +1176,7 @@ static OSStatus setProperty(AudioUnit unit, AudioUnitPropertyID property, AudioU
         pthread_mutex_unlock(&sg_outputsLock);
         return sg_setProperty(unit, property, scope, element, data, size);
     }
+    stopTailLocked(output);
     if (!connection->sourceAudioUnit) {
         BOOL wasTaken = atomic_exchange(&output->taken, false);
         atomic_store(&output->source, NULL);
@@ -1107,8 +1239,11 @@ static void updateChecking(void) {
 static OSStatus startOutput(AudioUnit unit) {
     if (!isRemoteIO(unit)) return sg_startOutput(unit);
     pthread_mutex_lock(&sg_outputsLock);
+    // A real start always wins over a delayed stop, including a different chain after a track change.
+    cancelTailsForUnitLocked(NULL);
     Output *output = outputFor(unit);
     if (output) {
+        atomic_store(&output->tailSilence, false);
         AudioStreamBasicDescription client, hardware;
         NSString *why = settle(output, &client, &hardware);
         markEvent(output);
@@ -1133,18 +1268,58 @@ static OSStatus startOutput(AudioUnit unit) {
     return sg_startOutput(unit);
 }
 
-static OSStatus (*sg_stopOutput)(AudioUnit unit);
-
 static OSStatus stopOutput(AudioUnit unit) {
     if (unit == SGPlayerMusicOutput()) SGPlayerInvalidateSource();
-    OSStatus status = sg_stopOutput(unit);
     pthread_mutex_lock(&sg_outputsLock);
     Output *output = outputOf(unit);
+    uint64_t noTailFrom = atomic_load(&sg_noTailFrom);
+    BOOL noTail = noTailFrom && seconds(mach_absolute_time() - noTailFrom) < kNoTailFor;
+    unsigned millis = noTail ? 0 : atomic_load(&sg_tailMillis);
+    if (output && atomic_load(&output->tailSilence)) {
+        OSStatus status = millis ? noErr : stopTailLocked(output);
+        pthread_mutex_unlock(&sg_outputsLock);
+        return status;
+    }
+    BOOL anotherRunning = NO;
+    for (int i = 0; i < kMaxOutputs; i++) {
+        if (&sg_outputs[i] != output && atomic_load(&sg_outputs[i].unit) && atomic_load(&sg_outputs[i].running))
+            anotherRunning = YES;
+    }
+    if (sg_tailLifecycleTracked && millis && output && output == music() && !anotherRunning &&
+        atomic_load(&output->running) && atomic_load(&output->taken) && atomic_load(&output->source)) {
+        uint64_t generation = ++output->tailGeneration;
+        atomic_store(&output->tailReadyGeneration, 0);
+        atomic_store(&output->tailRenderedAt, 0);
+        storeFloat(&output->tailPeakBits, 0);
+        storeFloat(&output->tailGainBits, 1);
+        atomic_store(&output->tailLimitMillis, millis);
+        atomic_store(&output->tailStartedAt, mach_absolute_time());
+        atomic_store_explicit(&output->tailSilence, true, memory_order_release);
+        atomic_store(&output->running, false);
+        SGLog(@"audio: reverb tail started for output %p (%u ms)", unit, millis);
+        updateChecking();
+        reselect(NO, @"its output logically stopped");
+        scheduleTailCheck(output, unit, generation, MIN(100, millis));
+        pthread_mutex_unlock(&sg_outputsLock);
+        return noErr;
+    }
+    pthread_mutex_unlock(&sg_outputsLock);
+    OSStatus status = sg_stopOutput(unit);
+    pthread_mutex_lock(&sg_outputsLock);
+    output = outputOf(unit);
     if (output && atomic_exchange(&output->running, false)) {
         updateChecking();
         reselect(NO, @"its output stopped");
         SGLog(@"audio: output %p stopped (Spotify's side %.0f Hz); the processors are on %@", unit, rateOf(&output->client), describe(music()));
     }
+    pthread_mutex_unlock(&sg_outputsLock);
+    return status;
+}
+
+static OSStatus uninitializeUnit(AudioUnit unit) {
+    pthread_mutex_lock(&sg_outputsLock);
+    cancelTailsForUnitLocked(unit);
+    OSStatus status = sg_uninitialize(unit);
     pthread_mutex_unlock(&sg_outputsLock);
     return status;
 }
@@ -1156,6 +1331,7 @@ static OSStatus (*sg_dispose)(AudioComponentInstance unit);
 static OSStatus disposeUnit(AudioComponentInstance unit) {
     SGPlayerInvalidateSource();
     pthread_mutex_lock(&sg_outputsLock);
+    cancelTailsForUnitLocked(unit);
     BOOL changed = NO;
     for (int i = 0; i < kMaxOutputs; i++) {
         Output *output = &sg_outputs[i];
@@ -1164,6 +1340,8 @@ static OSStatus disposeUnit(AudioComponentInstance unit) {
         if (outputUnit == unit) {
             if (output == music()) disengage();
             atomic_store(&output->running, false);
+            atomic_store(&output->tailSilence, false);
+            ++output->tailGeneration;
             atomic_store(&output->source, NULL);
             waitFor(output);
             atomic_store(&output->unit, NULL);
@@ -1702,6 +1880,10 @@ static OSStatus inlineStopOutput(AudioUnit unit) {
     return SG_FROM_SPOTIFY ? stopOutput(unit) : sg_stopOutput(unit);
 }
 
+static OSStatus inlineUninitializeUnit(AudioUnit unit) {
+    return SG_FROM_SPOTIFY ? uninitializeUnit(unit) : sg_uninitialize(unit);
+}
+
 static OSStatus inlineDisposeUnit(AudioComponentInstance unit) {
     return SG_FROM_SPOTIFY ? disposeUnit(unit) : sg_dispose(unit);
 }
@@ -1713,6 +1895,9 @@ static BOOL hookInline(void) {
     if (!SGHookFunctionInline((void *)AudioOutputUnitStop, (void *)inlineStopOutput, (void **)&sg_stopOutput)) return NO;
     if (!SGHookFunctionInline((void *)AudioComponentInstanceDispose, (void *)inlineDisposeUnit, (void **)&sg_dispose)) return NO;
     if (!SGHookFunctionInline((void *)AudioOutputUnitStart, (void *)inlineStartOutput, (void **)&sg_startOutput)) return NO;
+    // A delayed stop is only enabled when start/stop/disposal are all observed. Uninitialization, where
+    // available, is also serialized with the tail; the inline path can always try it.
+    sg_tailLifecycleTracked = SGHookFunctionInline((void *)AudioUnitUninitialize, (void *)inlineUninitializeUnit, (void **)&sg_uninitialize);
     if (!sg_setProperty) SGHookFunctionInline((void *)AudioUnitSetProperty, (void *)inlineSetProperty, (void **)&sg_setProperty);
     SGLog(@"audio: Spotify's output reached through the jailbreak's hooks (speed %@)", sg_setProperty ? @"too" : @"not");
     return YES;
@@ -1732,12 +1917,20 @@ static void rebind(void) {
             sg_reachable = hookInline();
             if (!sg_reachable) SGLog(@"audio: Spotify's AudioOutputUnitStart could be neither rebound nor hooked, its output cannot be reached");
         } else {
-            if (!SGRebindImport("AudioOutputUnitStop", stopOutput, (void **)&sg_stopOutput) || !sg_stopOutput) sg_stopOutput = AudioOutputUnitStop;
-            if (!SGRebindImport("AudioComponentInstanceDispose", disposeUnit, (void **)&sg_dispose) || !sg_dispose) {
+            BOOL stopTracked = SGRebindImport("AudioOutputUnitStop", stopOutput, (void **)&sg_stopOutput) && sg_stopOutput;
+            if (!stopTracked) sg_stopOutput = AudioOutputUnitStop;
+            BOOL disposeTracked = SGRebindImport("AudioComponentInstanceDispose", disposeUnit, (void **)&sg_dispose) && sg_dispose;
+            if (!disposeTracked) {
                 sg_dispose = AudioComponentInstanceDispose;
                 SGLog(@"audio: Spotify does not import AudioComponentInstanceDispose, a disposed output is not seen");
             }
+            // Fail closed on a build that cannot observe the RemoteIO lifecycle: no delayed
+            // call on a potentially reused unit if one of these imports is unavailable.
+            BOOL uninitializeTracked = SGRebindImport("AudioUnitUninitialize", uninitializeUnit, (void **)&sg_uninitialize) && sg_uninitialize;
+            sg_tailLifecycleTracked = stopTracked && disposeTracked && uninitializeTracked;
         }
+        if (sg_reachable && !sg_tailLifecycleTracked)
+            SGLog(@"audio: reverb tail disabled because the output stop, dispose, or AudioUnitUninitialize could not be tracked");
         if (!sg_setProperty) SGLog(@"redesign speed: Spotify's AudioUnitSetProperty could be neither rebound nor hooked, the menu offers pitch only");
         else SGMixerLimitInstall();
     });

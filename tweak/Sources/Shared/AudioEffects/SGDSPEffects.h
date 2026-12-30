@@ -61,6 +61,8 @@ void SGDSPCrossfeedRun(void *crossfeed, float *left, float *right, uint32_t fram
 // preset: an index of SGDSPReverbPresetCount. NULL when the unit could not be made.
 enum { SGDSPReverbPresetCount = 9 };
 typedef struct SGDSPReverb SGDSPReverb;
+// Safety deadline for the paused output; the render meter can end it earlier.
+double SGDSPReverbTailSeconds(int preset);
 // `amount` scales the room's wet mix: 50 is the room's own, 100 twice it.
 SGDSPReverb *SGDSPReverbCreate(double rate, int preset, float amount);
 void SGDSPReverbSet(SGDSPReverb *reverb, int preset, float amount);

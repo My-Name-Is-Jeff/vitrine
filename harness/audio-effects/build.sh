@@ -7,6 +7,14 @@
 #   ./build.sh route      build/route-check, the corrections remembered per output (route.m)
 set -e
 cd "$(dirname "$0")"
+if [ "$1" = tail ]; then
+    FX=../../tweak/Sources/Shared/AudioEffects
+    mkdir -p build
+    xcrun clang -O2 -Wall -Werror -fobjc-arc -target arm64-apple-macos13.0 -I "$FX" \
+        reverb-tail.m "$FX/SGDSPReverb.m" -framework Foundation -framework AudioToolbox -o build/reverb-tail
+    echo "built build/reverb-tail"
+    exit
+fi
 if [ -z "$1" ] || [ "$1" = route ]; then
     SRC=../../tweak/Sources
     FX=$SRC/Shared/AudioEffects

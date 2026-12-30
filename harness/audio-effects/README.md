@@ -39,6 +39,15 @@ and 471 in turn, 512, and a mix down to single frames), and each check prints a 
 settings, a route change being a direct call: the speaker, a pair remembered with a pick, another with None, a pick
 made with nothing remembered, a hand-made curve, the effects left off, forgetting and renaming.
 
+The focused tail regression uses the real Reverb2 unit and synthetic tones at 44.1/48 kHz,
+all nine presets and 50/100% amount; no song is required. Additional Cathedral
+fixtures use impulse, broadband synthetic noise, quiet excitation, 44.1/48/96 kHz,
+and 1×/8× post gain. It checks the old fixed and quiet-gate cutoffs against the
+actual decay, sustained stereo quiet, a later reflection during release, and the
+bounded fade to exact digital silence even when a signal never becomes quiet.
+
+    ./build.sh tail && build/reverb-tail
+
 A last word `stress` runs the convolver, the threaded checks, rate changes and Liveprog only.
 
 ## The hook in the simulator (`sim/main.m`)
@@ -59,6 +68,15 @@ the mono mix it gets is the measured level 6 dB down, the sine being in one chan
     THEOS=$HOME/theos ./build-sim.sh
     xcrun simctl install <udid> build/sim/AudioEffectsHarness.app
     xcrun simctl launch --console-pty <udid> com.vojta.audioeffectsharness
+
+To exercise a real logical pause (rather than merely muting the synthetic source),
+launch the same harness with the `tail` argument. It measures the final output peak,
+checks that the upstream generator stops advancing, and verifies Resume, stale timer
+cancellation, a simulated route-loss notification and reverb-off pause:
+
+    xcrun simctl launch --console-pty <udid> com.vojta.audioeffectsharness tail
+
+This is a simulated route notification, not a physical headphone unplug.
 
 Use a device of your own (`xcrun simctl create`), by UDID. The app has the shared scene delegate (`../scene.m`),
 without which iOS 27 kills it at launch; 2026-10-06 all passed on the iOS 27.0 simulator. The tweak's own lines
