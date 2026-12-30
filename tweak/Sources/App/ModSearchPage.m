@@ -404,11 +404,23 @@ static SGModSearchEntry *renamedEntry(NSArray<SGModSearchEntry *> *catalog, NSAr
     [self placeSearch];
 }
 
-// From the foot of the page to the bottom of the field: the tab bar, the player bar and the restart bar, or the keyboard.
-- (CGFloat)liftOver:(CGFloat)room {
+// The bar measurement is from the window's foot; the settings navigation view need not extend
+// there (the offline and Data Saver indicator bar can sit beneath it). Convert the boundary,
+// rather than subtracting a window-relative distance again from the shorter page.
+- (CGFloat)searchBottomIn:(UIView *)view over:(CGFloat)room {
     UITableView *table = self.tableView;
-    CGFloat bars = room + table.safeAreaInsets.bottom + MAX(kBarGap, SGRestartBarRoom(table));
-    return MAX(bars, _keyboardTop > 0 ? _keyboardTop + kBarGap : 0);
+    UIWindow *window = table.window;
+    CGFloat bottom = CGRectGetMaxY(view.bounds);
+    CGFloat bars = room + table.safeAreaInsets.bottom;
+    CGFloat top = window ? CGRectGetMaxY(window.bounds) - bars : bottom - bars;
+    if (window) top = [view convertPoint:CGPointMake(0, top) fromView:window].y;
+    CGFloat field = MIN(top, bottom - view.safeAreaInsets.bottom) - MAX(kBarGap, SGRestartBarRoom(table));
+    if (_keyboardTop > 0) {
+        CGFloat keyboard = CGRectGetMaxY(table.bounds) - _keyboardTop;
+        keyboard = [view convertPoint:CGPointMake(0, keyboard) fromView:table].y;
+        field = MIN(field, keyboard - kBarGap);
+    }
+    return field;
 }
 
 // Inside the player's animation, on its way into the minimized tab bar's row or back.
@@ -449,10 +461,9 @@ static SGModSearchEntry *renamedEntry(NSArray<SGModSearchEntry *> *catalog, NSAr
 - (void)placeSearch {
     UIView *host = _bar.superview;
     if (!host) return;
-    CGSize room = host.bounds.size;
     CGFloat x, width = [self searchWidthIn:host left:&x];
     if (width <= 0) return;
-    CGRect frame = CGRectMake(x, room.height - [self liftOver:_floatingRoom] - kBarHeight, width, kBarHeight);
+    CGRect frame = CGRectMake(x, [self searchBottomIn:host over:_floatingRoom] - kBarHeight, width, kBarHeight);
     if (!CGRectEqualToRect(_bar.frame, frame)) _bar.frame = frame;
 }
 
@@ -572,7 +583,8 @@ static SGModSearchEntry *renamedEntry(NSArray<SGModSearchEntry *> *catalog, NSAr
     SGPlaceRestartBar(table, _floatingRoom);
     UIEdgeInsets inset = table.contentInset;
     // Less what the system adds: the safe area, and the keyboard while it is up.
-    CGFloat bottom = MAX(0, [self liftOver:_barsRoom] + kBarHeight + kBarGap - (table.adjustedContentInset.bottom - inset.bottom));
+    CGFloat covered = CGRectGetMaxY(table.bounds) - [self searchBottomIn:table over:_barsRoom];
+    CGFloat bottom = MAX(0, covered + kBarHeight + kBarGap - (table.adjustedContentInset.bottom - inset.bottom));
     if (inset.bottom == bottom) return;
     inset.bottom = bottom;
     table.contentInset = inset;

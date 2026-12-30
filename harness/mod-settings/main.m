@@ -171,7 +171,8 @@ static UIViewController *samplerPage(void) {
 }
 
 // Stand-ins for Spotify's tab bar and now playing bar, under the names the pages look for.
-static UIView *sg_card;
+static UIView *sg_card, *sg_tabBar, *sg_playerBar;
+static CGRect sg_keyboardFrame;
 
 // The player into the minimized tab bar's row or back, as the redesign's Apple Music style takes it.
 static void movePlayer(BOOL minimized) {
@@ -193,7 +194,10 @@ static void addBars(UIWindow *window) {
         UIView *shown = i ? [[UIView alloc] initWithFrame:CGRectMake(21, 0, width - 42, 56)] : bar;
         shown.backgroundColor = [UIColor colorWithWhite:0.16 alpha:0.96];
         shown.layer.cornerRadius = i ? 24 : 0;
-        if (i) [bar addSubview:sg_card = shown];
+        if (i) {
+            sg_playerBar = bar;
+            [bar addSubview:sg_card = shown];
+        } else sg_tabBar = bar;
         [window addSubview:bar];
     }
 }
@@ -201,6 +205,7 @@ static void addBars(UIWindow *window) {
 @interface AppDelegate : UIResponder <UIApplicationDelegate>
 @property (nonatomic, strong) UIWindow *window;
 @property (nonatomic, strong) UINavigationController *nav;
+@property (nonatomic, strong) UILabel *banner;
 @end
 
 @implementation AppDelegate
@@ -216,11 +221,12 @@ static void addBars(UIWindow *window) {
         if ([key hasPrefix:kSample]) [NSUserDefaults.standardUserDefaults removeObjectForKey:key];
     }
     NSMutableArray<NSString *> *actions = [NSMutableArray array];
-    BOOL bars = NO, rtl = NO;
+    BOOL bars = NO, rtl = NO, bannerFixture = NO;
     for (NSString *arg in [args subarrayWithRange:NSMakeRange(1, args.count - 1)]) {
         if ([arg isEqualToString:@"redesign"]) SGSetEnabled(SGKeyRedesign, YES);
         else if ([arg isEqualToString:@"warning"]) SGHarnessWarning = YES;
         else if ([arg isEqualToString:@"bars"]) bars = YES;
+        else if ([arg isEqualToString:@"bannerfixture"]) { bars = YES; bannerFixture = YES; }
         else if ([arg isEqualToString:@"pixie"] || [arg isEqualToString:@"clover"]) loadExtra(arg);
         else if ([arg isEqualToString:@"rtl"]) rtl = YES;
         else if ([arg isEqualToString:@"legacy"]) SGSetEnabled(SGKeyLegacyGlass, YES);
@@ -232,10 +238,34 @@ static void addBars(UIWindow *window) {
     UIViewController *home = [UIViewController new];
     home.view.backgroundColor = UIColor.blackColor;
     self.nav = [[UINavigationController alloc] initWithRootViewController:home];
-    self.window.rootViewController = self.nav;
+    if (bannerFixture) {
+        // Like Spotify's App-Main-Content-View, the navigation host ends at the indicator bar
+        // rather than the window's foot. The stock tab and player bars sit above it.
+        UIViewController *container = [UIViewController new];
+        self.window.rootViewController = container;
+        [container addChildViewController:self.nav];
+        self.nav.view.frame = container.view.bounds;
+        self.nav.view.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+        [container.view addSubview:self.nav.view];
+        [self.nav didMoveToParentViewController:container];
+        self.banner = [UILabel new];
+        self.banner.accessibilityIdentifier = @"LimitedExperienceIndicatorBar";
+        self.banner.textAlignment = NSTextAlignmentCenter;
+        self.banner.backgroundColor = UIColor.darkGrayColor;
+        self.banner.hidden = YES;
+        [container.view addSubview:self.banner];
+    } else self.window.rootViewController = self.nav;
     [self.window makeKeyAndVisible];
     if (bars) addBars(self.window);
-    if (SGRedesignedUI()) SGPlayerBarDrop = ^CGFloat { return sg_card.transform.ty; };
+    if (bannerFixture) {
+        [NSNotificationCenter.defaultCenter addObserverForName:UIKeyboardWillChangeFrameNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+            sg_keyboardFrame = [note.userInfo[UIKeyboardFrameEndUserInfoKey] CGRectValue];
+        }];
+        [NSNotificationCenter.defaultCenter addObserverForName:UIKeyboardWillHideNotification object:nil queue:nil usingBlock:^(__unused NSNotification *note) {
+            sg_keyboardFrame = CGRectZero;
+        }];
+    }
+    if (SGRedesignedUI() || bannerFixture) SGPlayerBarDrop = ^CGFloat { return sg_card.transform.ty; };
     if (rtl) self.window.traitOverrides.layoutDirection = UITraitEnvironmentLayoutDirectionRightToLeft;
     dispatch_async(dispatch_get_main_queue(), ^{ SGOpenModSettings(home.view); });
 
@@ -349,7 +379,48 @@ static void addBars(UIWindow *window) {
     NSArray<NSString *> *parts = [action componentsSeparatedByString:@"="];
     NSString *verb = parts.firstObject, *value = parts.count > 1 ? parts[1] : @"";
     UITableView *table = self.table;
-    if ([verb isEqualToString:@"toggle"]) {
+    if ([verb isEqualToString:@"banner"]) {
+        CGFloat height = value.doubleValue;
+        CGRect frame = self.window.bounds;
+        self.banner.hidden = height == 0;
+        self.banner.text = height > 45 ? @"Offline" : @"Data Saver Mode";
+        self.banner.frame = CGRectMake(0, frame.size.height - height, frame.size.width, height);
+        self.nav.view.frame = CGRectMake(0, 0, frame.size.width, frame.size.height - height);
+        sg_tabBar.frame = CGRectMake(0, frame.size.height - height - 83, frame.size.width, 83);
+        sg_playerBar.frame = CGRectMake(0, frame.size.height - height - 147, frame.size.width, 64);
+        [self.nav.view setNeedsLayout];
+        [self.nav.view layoutIfNeeded];
+        [table setNeedsLayout];
+        [table layoutIfNeeded];
+    } else if ([verb isEqualToString:@"keyboardfixture"]) {
+        // Simulators with a hardware keyboard may not display the software one. Deliver a
+        // normal keyboard frame notification to the active field with a deterministic height.
+        CGFloat height = value.doubleValue;
+        CGRect frame = CGRectMake(0, self.window.bounds.size.height-height, self.window.bounds.size.width, height);
+        frame = [self.window convertRect:frame toWindow:nil];
+        [NSNotificationCenter.defaultCenter postNotificationName:height ? UIKeyboardWillChangeFrameNotification : UIKeyboardWillHideNotification object:nil
+            userInfo:@{UIKeyboardFrameEndUserInfoKey:[NSValue valueWithCGRect:frame], UIKeyboardAnimationDurationUserInfoKey:@0,
+                       UIKeyboardAnimationCurveUserInfoKey:@0}];
+    } else if ([verb isEqualToString:@"fieldcheck"]) {
+        NSMutableArray<UITextField *> *fields = [NSMutableArray array];
+        findViews(self.window, UITextField.class, fields);
+        UIView *field = fields.firstObject;
+        while (field && ![NSStringFromClass(field.class) isEqualToString:@"SGModSearchBar"]) field = field.superview;
+        CGRect visible = [field convertRect:field.bounds toView:self.window];
+        CGRect player = [sg_playerBar convertRect:sg_playerBar.bounds toView:self.window];
+        CGFloat expected = MIN(CGRectGetMinY(player) + sg_card.transform.ty,
+                               CGRectGetMinY([sg_tabBar convertRect:sg_tabBar.bounds toView:self.window])) - 8;
+        CGRect keyboard = [self.window convertRect:sg_keyboardFrame fromWindow:nil];
+        CGRect viewport = [table convertRect:table.bounds toView:self.window];
+        if (!CGRectIsEmpty(keyboard) && CGRectGetMaxY(keyboard) >= CGRectGetMaxY(viewport) - 1)
+            expected = MIN(expected, CGRectGetMinY(keyboard) - 8);
+        CGFloat actual = CGRectGetMaxY(visible);
+        CGFloat contentFoot = CGRectGetMaxY(viewport) - table.adjustedContentInset.bottom;
+        BOOL right = field && fabs(expected - actual) < 1;
+        BOOL scroll = field && contentFoot <= CGRectGetMinY(visible) - 7;
+        NSLog(@"[harness] %@ search adjacent to bar or keyboard boundary (%.1f vs %.1f), %@ content inset above search (%.1f vs %.1f)",
+              right ? @"PASS" : @"FAIL", actual, expected, scroll ? @"PASS" : @"FAIL", contentFoot, CGRectGetMinY(visible));
+    } else if ([verb isEqualToString:@"toggle"]) {
         NSMutableArray<UIControl *> *controls = [NSMutableArray array];
         findViews([table cellForRowAtIndexPath:[self pathFrom:value]].accessoryView, UIControl.class, controls);
         UIControl *toggle = nil;

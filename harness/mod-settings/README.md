@@ -78,3 +78,17 @@ parser takes a plain XML plist as well as a signed one, so one written by hand w
 
 What it does not cover: the pages the rows open, the row the mod adds to Spotify's settings list and side drawer
 in Spotify's real lists (`rows` uses stand-ins of the same names), and iOS below 26, where the switch warns first.
+
+### Bottom indicator banner
+
+The `bannerfixture` launch option puts Mod Settings' navigation view in a shorter container
+when `banner=<height>` is applied, like Spotify's limited-experience indicator below the app.
+The tab and player bars move with the edge of that container. `fieldcheck` compares the actual
+search field and table inset in window coordinates against the visible bar or keyboard.
+
+```sh
+xcrun simctl launch <udid> com.vitrine.modsettingsharness redesign bannerfixture banner=0 fieldcheck banner=40 fieldcheck minimize fieldcheck expand fieldcheck banner=58 fieldcheck search type=Appearance keyboardfixture=300 fieldcheck keyboardfixture=0 close fieldcheck banner=0 fieldcheck
+```
+
+The two nonzero heights represent Data Saver and Offline indicator fixtures; no connection
+or account setting is changed. Each check must print two PASS lines (field and list inset).
