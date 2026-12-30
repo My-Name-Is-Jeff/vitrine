@@ -8,6 +8,7 @@
 #import "Core/SGViewTree.h"
 #import "Redesigned/Navbar/Navbar.h"
 #import "Redesigned/Navbar/TabBarColor.h"
+#import "Redesigned/NowPlayingBar/NowPlayingBar.h"
 #import "Shared/Haptics/Haptics.h"
 #import "Shared/Navigation/TabItems.h"
 #import "Settings/SGMotion.h"
@@ -78,6 +79,8 @@ static UIView *longPage(CGRect frame) {
 }
 
 static BOOL sgJam;
+static __weak UIView *sgProgressDrawing;
+static __weak UIView *sgProgressSlot;
 static __weak UIView *sgJamStrip;
 
 @interface _TtC18NowPlaying_BarImpl27NowPlayingBarViewController : UIViewController
@@ -156,9 +159,55 @@ static __weak UIView *sgJamStrip;
     play.frame = CGRectMake(330, 12, 32, 32);
     play.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
     [card addSubview:play];
-    UIView *progress = [[UIView alloc] initWithFrame:CGRectMake(8, 54, 370, 2)];
-    progress.backgroundColor = UIColor.whiteColor;
-    [card addSubview:progress];
+    NSArray<NSString *> *args = NSProcessInfo.processInfo.arguments;
+    BOOL progressTest = args.count > 1 && [args[1] hasPrefix:@"progress"];
+    if (progressTest) {
+        // Original synthetic two-tone track; no media is played. Named fixture has its own deliberately
+        // clipping native duration slot (the known wrapper layout), not a 2pt direct child.
+        UIView *slot = [UIView new];
+        slot.accessibilityIdentifier = @"now-playing-bar-duration";
+        slot.clipsToBounds = YES;
+        UIView *track = [UIView new];
+        track.translatesAutoresizingMaskIntoConstraints = NO;
+        UIImage *drawing = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(150,2)] imageWithActions:^(UIGraphicsImageRendererContext *context) {
+            [[UIColor colorWithWhite:1 alpha:0.25] setFill]; UIRectFill(CGRectMake(0,0,150,2));
+            [UIColor.whiteColor setFill]; UIRectFill(CGRectMake(0,0,60,2));
+        }];
+        UIImageView *line = [[UIImageView alloc] initWithImage:drawing];
+        line.translatesAutoresizingMaskIntoConstraints = NO;
+        [track addSubview:line];
+        [NSLayoutConstraint activateConstraints:@[
+            [line.leadingAnchor constraintEqualToAnchor:track.leadingAnchor],
+            [line.trailingAnchor constraintEqualToAnchor:track.trailingAnchor],
+            [line.topAnchor constraintEqualToAnchor:track.topAnchor],
+            [line.bottomAnchor constraintEqualToAnchor:track.bottomAnchor],
+        ]];
+        BOOL named = [args containsObject:@"named"];
+        if (named) {
+            slot.translatesAutoresizingMaskIntoConstraints = NO;
+            [card addSubview:slot];
+            [NSLayoutConstraint activateConstraints:@[
+                [slot.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:8],
+                [slot.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-8],
+                [slot.bottomAnchor constraintEqualToAnchor:card.bottomAnchor],
+                [slot.heightAnchor constraintEqualToConstant:[args containsObject:@"shortslot"] ? 4 : 8],
+            ]];
+        }
+        UIView *holder = named ? slot : card;
+        [holder addSubview:track];
+        [NSLayoutConstraint activateConstraints:@[
+            [track.leadingAnchor constraintEqualToAnchor:holder.leadingAnchor constant:named ? 0 : 8],
+            [track.trailingAnchor constraintEqualToAnchor:holder.trailingAnchor constant:named ? 0 : -8],
+            [track.bottomAnchor constraintEqualToAnchor:holder.bottomAnchor],
+            [track.heightAnchor constraintEqualToConstant:2],
+        ]];
+        sgProgressDrawing = track;
+        sgProgressSlot = [args containsObject:@"named"] ? slot : track;
+    } else {
+        UIView *progress = [[UIView alloc] initWithFrame:CGRectMake(8, 54, 370, 2)];
+        progress.backgroundColor = UIColor.whiteColor;
+        [card addSubview:progress];
+    }
 }
 @end
 
@@ -834,9 +883,37 @@ static void after(double seconds, dispatch_block_t block) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)), dispatch_get_main_queue(), block);
 }
 
+static NSMutableArray<NSString *> *sgProgressReports;
+static void progressReport(SGHarnessChrome *chrome, NSString *moment) {
+    UIView *drawing = sgProgressDrawing;
+    UIWindow *window = chrome.view.window;
+    CGFloat radius = 0;
+    CGRect pane = SGRNowPlayingCardFrameIn(window, &radius);
+    CGRect line = [drawing convertRect:drawing.bounds toView:window];
+    BOOL clipped = NO;
+    for (UIView *parent = drawing.superview; parent && parent != window; parent = parent.superview) {
+        if (parent.clipsToBounds && !CGRectContainsRect(CGRectInset([parent convertRect:parent.bounds toView:window], -0.5,-0.5), line)) clipped = YES;
+    }
+    NSString *report = [NSString stringWithFormat:@"%@ pane %@ line %@ bottom=%.2f center delta=%.2f width=%.2f clipped=%d minimized=%d",
+        moment, NSStringFromCGRect(pane), NSStringFromCGRect(line), CGRectGetMaxY(pane)-CGRectGetMaxY(line),
+        CGRectGetMidX(pane)-CGRectGetMidX(line), line.size.width, clipped, SGRTabBarMinimized()];
+    NSLog(@"[harness] %@",report);
+    if (!sgProgressReports) sgProgressReports = [NSMutableArray array];
+    [sgProgressReports addObject:report];
+    [[sgProgressReports componentsJoinedByString:@"\n"] writeToFile:[NSTemporaryDirectory() stringByAppendingPathComponent:@"progress-geometry.txt"]
+             atomically:YES encoding:NSUTF8StringEncoding error:NULL];
+}
+
 - (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)options {
     self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
     self.window.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    NSArray<NSString *> *launchArgs = NSProcessInfo.processInfo.arguments;
+    BOOL progressTest = launchArgs.count > 1 && [launchArgs[1] hasPrefix:@"progress"];
+    if (progressTest) {
+        SGSetEnabled(SGRKeyBarCompact, ![launchArgs containsObject:@"full"]);
+        SGSetEnabled(SGRKeyBarProgress, YES);
+        SGSetEnabled(SGRKeyNavbarMinimize, YES);
+    }
     watchPasses();
     SGHarnessChrome *chrome = [SGHarnessChrome new];
     self.window.rootViewController = chrome;
@@ -847,6 +924,29 @@ static void after(double seconds, dispatch_block_t block) {
     NSArray<NSString *> *args = NSProcessInfo.processInfo.arguments;
     NSString *mode = args.count > 1 ? args[1] : @"none";
     // `jam`: in a Jam from the start, and out of it at 3.5 s.
+    if (progressTest) {
+        if ([args containsObject:@"rtl"]) self.window.semanticContentAttribute=UISemanticContentAttributeForceRightToLeft;
+        SGHarnessSetPaused(YES);
+        if ([mode isEqualToString:@"progress-cycle"]) {
+            after(0.7, ^{ SGRRefreshNowPlayingBar(); progressReport(chrome, @"before minimize"); });
+            after(1.0, ^{ SGRSetTabBarMinimized(YES, YES); });
+            after(2.4, ^{ SGRRefreshNowPlayingBar(); progressReport(chrome, @"after minimize"); });
+            after(2.9, ^{ SGRSetTabBarMinimized(NO, YES); });
+            after(4.3, ^{ SGRRefreshNowPlayingBar(); progressReport(chrome, @"after expand"); });
+            after(4.7, ^{
+                SGSetEnabled(SGRKeyBarProgress, NO); SGRRefreshNowPlayingBar();
+                NSString *result=[NSString stringWithFormat:@"hidden=%d native transform restored=%d slot clipping restored=%d",
+                    sgProgressSlot.alpha<0.01,CGAffineTransformIsIdentity(sgProgressDrawing.transform),sgProgressSlot.clipsToBounds];
+                [sgProgressReports addObject:result];
+            });
+            after(5.1, ^{ SGSetEnabled(SGRKeyBarProgress, YES); SGRRefreshNowPlayingBar(); });
+            after(6.5, ^{ SGRRefreshNowPlayingBar(); progressReport(chrome, @"shown again"); });
+        } else {
+            if ([mode isEqualToString:@"progress-minimized"]) after(1.0, ^{ SGRSetTabBarMinimized(YES, NO); });
+            after(3.5, ^{ [chrome.view layoutIfNeeded]; SGRRefreshNowPlayingBar(); progressReport(chrome, mode); });
+        }
+        return;
+    }
     if ([mode isEqualToString:@"jam"]) {
         after(3.5, ^{
             [sgJamStrip removeFromSuperview];

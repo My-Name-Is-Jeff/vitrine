@@ -28,7 +28,6 @@ repeats Redesigned/Navbar/TabBar.x self.link
 repeats Redesigned/Navbar/TabBarLegacy.x _link
 repeats Redesigned/Navbar/TabBarLens.m _link
 repeats Redesigned/NowPlayingBar/BarTransition.x self.link
-repeats Redesigned/NowPlayingBar/NowPlayingBar.x self.link
 repeats Redesigned/Player/PlayerLandscape.x _progress
 repeats Redesigned/Player/PlayerMorph.x follower.link | no name
 repeats Redesigned/Player/PlayerVisualiser.m _link

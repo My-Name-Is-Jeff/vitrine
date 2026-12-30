@@ -150,3 +150,21 @@ coming to the front do. It takes 70 s.
 `feel` counts the light tap of Vibrations > Controls (`Shared/Haptics/TabHaptics.m`, `Redesigned/Navbar/NavbarTap.m`) for each
 thing that can happen on the bar and says ok or FAILED: one as another tab opens, as Home is tapped down its list and for a
 tab of the mod's own, none for the same tab at its top, Create's menu, a tab the app opens or the switch off.
+
+### Mini player progress geometry
+
+The standalone harness has a synthetic two-tone progress drawing (40% filled, no playback). The
+duration or fallback track is drawn in a view with real constraints. Launch with
+`progress-expanded named split` or `progress-minimized named split` to exercise the named
+duration wrapper on the system bar. `full` selects the larger card, `rtl` changes the sample's
+layout direction, and omitting `named` exercises the short-view fallback. `shortslot`
+makes the native duration container four points high and deliberately clips it initially.
+On iOS 18.6, `legacyprogress` selects the Legacy now-playing geometry in the harness, not a
+full implementation of the Legacy tab bar (the latter is stubbed here).
+
+The geometry report in the harness temporary directory gives the glass pane, drawing frame,
+bottom clearance, center offset, width, clipping and minimize state. The line must sit flush with the lower edge of the pane, centered and within its curved rim,
+without clipping. Both ends are inset past the rounded-corner tangent by one physical pixel. In `progress-cycle named shortslot split` the real source also minimizes and expands,
+hides the line (both original transform and clip state must be restored), and shows it again.
+This tests the source's layout over a synthetic native view hierarchy, not a commercial host
+application or actual media playback.
