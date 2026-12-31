@@ -1,6 +1,8 @@
 // Polish: the English text of a settings page and its translation, one pair to a line (Core/SGLanguage.h).
 // Machine translated and not yet checked by a speaker. scripts/check-languages.py reads this file.
 const char *const SGLanguage_pl[] = {
+    "Appearance preview", "Podgląd wyglądu",
+    "Reduce Motion", "Redukuj ruch",
     "Queue in the player", "Kolejka w odtwarzaczu",
     "The queue button shows it in place of the cover", "Przycisk kolejki pokazuje ją zamiast okładki",
     "Nothing plays after this", "Potem nic już nie zagra",

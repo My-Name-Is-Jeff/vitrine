@@ -1,6 +1,8 @@
 // Korean: the English text of a settings page and its translation, one pair to a line (Core/SGLanguage.h).
 // Machine translated and not yet checked by a speaker. scripts/check-languages.py reads this file.
 const char *const SGLanguage_ko[] = {
+    "Appearance preview", "모양 미리보기",
+    "Reduce Motion", "동작 줄이기",
     "Queue in the player", "플레이어에 재생 대기열 표시",
     "The queue button shows it in place of the cover", "대기열 버튼을 누르면 커버 대신 표시됩니다",
     "Nothing plays after this", "다음에 재생할 곡이 없습니다",

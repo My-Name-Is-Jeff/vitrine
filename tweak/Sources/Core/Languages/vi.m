@@ -1,6 +1,8 @@
 // Vietnamese: the English text of a settings page and its translation, one pair to a line (Core/SGLanguage.h).
 // Machine translated and not yet checked by a speaker. scripts/check-languages.py reads this file.
 const char *const SGLanguage_vi[] = {
+    "Appearance preview", "Xem trước giao diện",
+    "Reduce Motion", "Giảm chuyển động",
     "Queue in the player", "Hàng đợi trong trình phát",
     "The queue button shows it in place of the cover", "Nút hàng đợi hiện hàng đợi thay cho ảnh bìa",
     "Nothing plays after this", "Không còn bài nào phát tiếp theo",

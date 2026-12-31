@@ -2,6 +2,8 @@
 // Russian: the English text of a settings page and its translation, one pair to a line (Core/SGLanguage.h).
 // scripts/check-languages.py reads this file.
 const char *const SGLanguage_ru[] = {
+    "Appearance preview", "Предпросмотр оформления",
+    "Reduce Motion", "Уменьшение движения",
     "Queue in the player", "Очередь в плеере",
     "The queue button shows it in place of the cover", "Кнопка очереди показывает её вместо обложки",
     "Nothing plays after this", "Дальше ничего нет",

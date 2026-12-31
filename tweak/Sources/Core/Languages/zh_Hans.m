@@ -1,6 +1,8 @@
 // Simplified Chinese: the English text of a settings page and its translation, one pair to a line (Core/SGLanguage.h).
 // Machine translated and not yet checked by a speaker. scripts/check-languages.py reads this file.
 const char *const SGLanguage_zh_Hans[] = {
+    "Appearance preview", "外观预览",
+    "Reduce Motion", "减弱动态效果",
     "Queue in the player", "播放器中的队列",
     "The queue button shows it in place of the cover", "队列按钮会在封面的位置显示队列",
     "Nothing plays after this", "之后没有要播放的内容",

@@ -1,6 +1,8 @@
 // Traditional Chinese (Taiwan): the English text of a settings page and its translation, one pair to a line (Core/SGLanguage.h).
 // Adapted from Simplified Chinese with OpenCC; needs native-speaker review. scripts/check-languages.py reads this file.
 const char *const SGLanguage_zh_Hant[] = {
+    "Appearance preview", "外觀預覽",
+    "Reduce Motion", "減少動態效果",
     "Queue in the player", "播放器中的播放佇列",
     "The queue button shows it in place of the cover", "點一下播放佇列按鈕，即可顯示播放佇列來取代封面",
     "Nothing plays after this", "之後沒有要播放的內容",

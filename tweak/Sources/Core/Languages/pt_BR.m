@@ -1,6 +1,8 @@
 // Brazilian Portuguese: the English text of a settings page and its translation, one pair to a line (Core/SGLanguage.h).
 // Machine translated and not yet checked by a speaker. scripts/check-languages.py reads this file.
 const char *const SGLanguage_pt_BR[] = {
+    "Appearance preview", "Prévia da aparência",
+    "Reduce Motion", "Reduzir Movimento",
     "Queue in the player", "Fila no player",
     "The queue button shows it in place of the cover", "O botão da fila mostra a fila no lugar da capa",
     "Nothing plays after this", "Nada toca depois desta",

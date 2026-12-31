@@ -1,6 +1,8 @@
 // Dutch: the English text of a settings page and its translation, one pair to a line (Core/SGLanguage.h).
 // Machine translated and not yet checked by a speaker. scripts/check-languages.py reads this file.
 const char *const SGLanguage_nl[] = {
+    "Appearance preview", "Voorvertoning van weergave",
+    "Reduce Motion", "Verminder beweging",
     "Queue in the player", "Wachtrij in de speler",
     "The queue button shows it in place of the cover", "De wachtrijknop toont de wachtrij in plaats van de hoes",
     "Nothing plays after this", "Hierna komt niets meer",

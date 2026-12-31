@@ -52,6 +52,8 @@ SGModSection *SGAppFontSection(UIView<SGFontPreview> *preview) { return SGSectio
 NSArray<SGModRow *> *SGNativeAppearanceRows(void) { return @[]; }
 NSArray<SGModRow *> *SGRAppearanceRows(void) { return @[]; }
 NSInteger SGRAccentRGB(void) { return 0x37F200; }
+NSInteger SGAccentRGB(void) { return 0x1DB954; }
+NSInteger SGRGlassStyle(void) { return SGInt(@"spotifyglass.redesign.glassStyle", 0) == 1 ? 1 : 0; }
 SGModSection *SGRGlassSection(void) { return nil; }
 SGModSection *SGLyricsSourcesSection(BOOL namingSource) { return SGSection(nil, @[]); }
 NSArray<SGModSection *> *SGNativePlayerScreenSections(NSArray<SGModRow *> *shared) { return @[]; }

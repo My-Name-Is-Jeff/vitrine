@@ -42,3 +42,18 @@ file leaves no face.
 
 What it does not cover: a finger on the pull-down (UIKit opens it only from a touch), the document picker itself,
 and Fonts.x's hooks, which `harness/fonts/check.sh` runs.
+
+## Appearance preview
+
+The same `SGAppearancePageWithPreview` used by Mod Settings renders an original live demonstration of the stored accent,
+native background, and public UIKit glass. The Regular and Clear choices draw only illustrative thumbnails; the larger
+sample uses the actual system material on iOS 26. Its button is a demonstration with no playback action.
+
+On a simulator running iOS 26, this exercises the actual settings cells and their preference writes:
+
+    xcrun simctl launch <udid> com.vojta.appearancepageharness redesign verify-preview
+
+For the native page, omit `redesign`. The app writes `Documents/appearance-verification.txt` in its own sandbox. The
+checks cover accent selection, visual glass choices, the live material's tint/interactivity, unchanged preview height,
+and restart bookkeeping; the native run checks the background switch and absence of modern glass controls. Each verify
+launch resets only the relevant harness-local test keys. No Spotify installation or protected media is needed.

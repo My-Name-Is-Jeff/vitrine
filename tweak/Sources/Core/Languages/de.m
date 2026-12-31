@@ -1,6 +1,8 @@
 // German: the English text of a settings page and its translation, one pair to a line (Core/SGLanguage.h).
 // Machine translated and not yet checked by a speaker. scripts/check-languages.py reads this file.
 const char *const SGLanguage_de[] = {
+    "Appearance preview", "Darstellungsvorschau",
+    "Reduce Motion", "Bewegung reduzieren",
     "Queue in the player", "Warteschlange im Player",
     "The queue button shows it in place of the cover", "Die Warteschlangen-Taste zeigt sie anstelle des Covers",
     "Nothing plays after this", "Danach kommt nichts mehr",

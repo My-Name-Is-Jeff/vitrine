@@ -1,3 +1,5 @@
+#import "App/SGAppearancePreview.h"
+#import "Redesigned/Kit/SGRGlassLook.h"
 // Mod Settings > Appearance as App/Pages.m builds it, with the real rows of either look's accent
 // (Native/Appearance/AppearanceSettings.m, Redesigned/Kit/SGRAppearanceSettings.m), the font rows and their import
 // (Shared/Fonts/FontImport.m) and the Settings/ framework, stubs.m for the hooks. The launch line sets the keys up
@@ -52,11 +54,15 @@ static NSInteger hex(NSString *text) {
 - (UIViewController *)appearancePage {
     SGModRow *look = SGOptionRow(@"Redesigned UI", nil, SGKeyRedesign);
     look.glows = YES;
-    return [[SGModPage alloc] initWithTitle:@"Appearance" intro:SGRestartNote sections:@[
+    BOOL redesigned = SGFlag(SGKeyRedesign, NO);
+    NSMutableArray<SGModSection *> *sections = [@[
         SGSection(nil, @[SGWithSymbol(look, @"sparkles")]),
-        SGSection(nil, SGFlag(SGKeyRedesign, NO) ? SGRAppearanceRows() : SGNativeAppearanceRows()),
-        SGAppFontSection([SGFontPreview new]),
-    ] footer:nil];
+        SGSection(nil, redesigned ? SGRAppearanceRows() : SGNativeAppearanceRows()),
+    ] mutableCopy];
+    SGModSection *glass = redesigned ? SGRGlassSection() : nil;
+    if (glass) [sections addObject:glass];
+    [sections addObject:SGAppFontSection([SGFontPreview new])];
+    return SGAppearancePageWithPreview(redesigned, sections);
 }
 
 - (UIViewController *)picturePage {
@@ -124,6 +130,10 @@ static NSInteger hex(NSString *text) {
                 [key isEqualToString:SGKeyRedesign] || [key isEqualToString:SGRKeyFullBleedCovers] || [key hasPrefix:@"spotifyglass.harness"]) [store removeObjectForKey:key];
         }
     }
+    if ([args containsObject:@"verify-preview"]) {
+        for (NSString *key in @[SGRKeyGlassStyle, SGRKeyGlassTint, SGRKeyGlassTouch, SGKeyAmoled]) [store removeObjectForKey:key];
+        SGPrefsChanged();
+    }
     NSMutableArray<NSString *> *actions = [NSMutableArray array];
     for (NSString *arg in [args subarrayWithRange:NSMakeRange(1, args.count - 1)]) {
         if ([arg isEqualToString:@"redesign"]) SGSetEnabled(SGKeyRedesign, YES);
@@ -174,11 +184,132 @@ static NSInteger hex(NSString *text) {
     return [sheet isKindOfClass:UINavigationController.class] ? (UIColorPickerViewController *)sheet.viewControllers.firstObject : nil;
 }
 
+static UIView *appearancePart(UIView *view, NSString *identifier) {
+    if ([view.accessibilityIdentifier isEqualToString:identifier]) return view;
+    for (UIView *child in view.subviews) {
+        UIView *found = appearancePart(child, identifier);
+        if (found) return found;
+    }
+    return nil;
+}
+
+- (UITableViewCell *)visibleAppearanceCell:(NSIndexPath *)path {
+    UITableView *table = self.table;
+    [table scrollToRowAtIndexPath:path atScrollPosition:UITableViewScrollPositionMiddle animated:NO];
+    [table layoutIfNeeded];
+    return [table cellForRowAtIndexPath:path];
+}
+
+- (void)verifyPreview {
+    SGModPage *page = (SGModPage *)self.nav.topViewController;
+    UIView *preview = appearancePart(page.view, @"appearance-preview");
+    UILabel *detail = (UILabel *)appearancePart(preview, @"appearance-preview-detail");
+    UIVisualEffectView *material = (UIVisualEffectView *)appearancePart(preview, @"appearance-preview-material");
+    UIView *accent = appearancePart(preview, @"appearance-preview-accent");
+    UIButton *sample = (UIButton *)appearancePart(preview, @"appearance-preview-touch");
+    NSMutableArray<NSString *> *results = [NSMutableArray array];
+    __block NSUInteger failures = 0;
+    void (^check)(BOOL, NSString *) = ^(BOOL ok, NSString *message) {
+        if (!ok) failures++;
+        NSString *line = [NSString stringWithFormat:@"%@ %@", ok ? @"PASS" : @"FAIL", message];
+        [results addObject:line]; NSLog(@"[harness] %@", line);
+    };
+    void (^finish)(void) = ^{
+        NSString *report = [NSString stringWithFormat:@"%lu checks, %lu failures\n%@\n", (unsigned long)results.count,
+                            (unsigned long)failures, [results componentsJoinedByString:@"\n"]];
+        NSString *documents = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
+        [report writeToFile:[documents stringByAppendingPathComponent:@"appearance-verification.txt"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        NSLog(@"[harness] %@", report);
+    };
+    check(preview.window != nil && CGRectGetHeight(preview.bounds) > 0 && detail.text.length > 0, @"real Appearance page has its preview");
+    check(accent.accessibilityValue.length == 7 && [accent.accessibilityValue hasPrefix:@"#"], @"preview shows an accessible stored accent");
+    check(sample.window != nil && sample.allTargets.count == 0, @"sample control cannot enqueue or change playback");
+    BOOL redesigned = SGFlag(SGKeyRedesign, NO);
+    NSIndexPath *glassPath = nil;
+    for (NSUInteger i = 0; i < page.settingsSections.count; i++) {
+        NSArray<SGModRow *> *rows = page.settingsSections[i].rows;
+        for (NSUInteger j = 0; j < rows.count; j++) if ([rows[j].title isEqualToString:@"Glass"]) {
+            glassPath = [NSIndexPath indexPathForRow:(NSInteger)j inSection:(NSInteger)i];
+        }
+    }
+    if (!redesigned || SGBelowiOS26()) {
+        check(glassPath == nil, @"native or pre-iOS26 mode does not offer modern glass settings");
+        check(material.hidden || [material.effect isKindOfClass:UIBlurEffect.class], @"compatible non-glass or blur fallback");
+        if (!redesigned) {
+            UITableViewCell *cell = [self visibleAppearanceCell:[NSIndexPath indexPathForRow:0 inSection:1]];
+            NSMutableArray<UISwitch *> *switches = [NSMutableArray array]; findViews(cell, UISwitch.class, switches);
+            UISwitch *toggle = switches.firstObject;
+            [toggle setOn:YES animated:NO]; [toggle sendActionsForControlEvents:UIControlEventValueChanged];
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 500 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+                check(SGFlag(SGKeyAmoled, NO) && [detail.text containsString:@"Black background"], @"native background switch updates the real preview");
+                finish();
+            });
+        } else finish();
+        return;
+    }
+#if __IPHONE_OS_VERSION_MAX_ALLOWED >= 260000
+    if (@available(iOS 26.0, *)) {
+        UIGlassEffect *regular = (UIGlassEffect *)material.effect;
+        check(glassPath != nil && [regular isKindOfClass:UIGlassEffect.class] && !regular.interactive && !regular.tintColor &&
+              [detail.text containsString:@"Regular"], @"actual system glass starts regular and untinted");
+        CGFloat height = CGRectGetHeight(preview.bounds);
+        NSUInteger baselineRestart = SGRestartCount();
+        // Change the real accent option from the existing settings row.
+        UITableViewCell *accentRow = [self visibleAppearanceCell:[NSIndexPath indexPathForRow:0 inSection:1]];
+        NSMutableArray<UIButton *> *colors = [NSMutableArray array]; findViews(accentRow.contentView, UIButton.class, colors);
+        NSString *oldAccent = accent.accessibilityValue;
+        if (colors.count > 1) [colors[1] sendActionsForControlEvents:UIControlEventTouchUpInside];
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 500 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+            check(![accent.accessibilityValue isEqualToString:oldAccent], @"existing accent selection refreshes preview automatically");
+            UITableViewCell *cell = [self visibleAppearanceCell:glassPath];
+            NSMutableArray<UIControl *> *cards = [NSMutableArray array]; findViews(cell.contentView, NSClassFromString(@"SGPictureCard"), cards);
+            check(cards.count == 2, @"regular and clear are visual choice cards");
+            UIControl *clear = cards.count > 1 ? cards[1] : nil;
+            NSUInteger beforeStyle = SGRestartCount();
+            [clear sendActionsForControlEvents:UIControlEventTouchUpInside];
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 500 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+                check(SGRGlassStyle() == 1 && [detail.text containsString:@"Clear"] && (clear.accessibilityTraits & UIAccessibilityTraitSelected),
+                      @"tapping clear updates stored style, selection and live sample");
+                check(SGRestartCount() == beforeStyle + 1 && beforeStyle >= baselineRestart, @"changing glass style is still tracked for restart");
+                NSIndexPath *tintPath = [NSIndexPath indexPathForRow:glassPath.row + 1 inSection:glassPath.section];
+                UITableViewCell *tintCell = [self visibleAppearanceCell:tintPath];
+                NSMutableArray<UISwitch *> *toggles = [NSMutableArray array]; findViews(tintCell, UISwitch.class, toggles);
+                UISwitch *tint = toggles.firstObject; [tint setOn:YES animated:NO]; [tint sendActionsForControlEvents:UIControlEventValueChanged];
+                NSIndexPath *touchPath = [NSIndexPath indexPathForRow:glassPath.row + 2 inSection:glassPath.section];
+                UITableViewCell *touchCell = [self visibleAppearanceCell:touchPath];
+                [toggles removeAllObjects]; findViews(touchCell, UISwitch.class, toggles);
+                UISwitch *touch = toggles.firstObject; [touch setOn:YES animated:NO]; [touch sendActionsForControlEvents:UIControlEventValueChanged];
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 700 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+                    UIGlassEffect *effect = (UIGlassEffect *)material.effect;
+                    check([effect isKindOfClass:UIGlassEffect.class] && effect.tintColor != nil && [detail.text containsString:@"Tint glass"],
+                          @"tint switch updates actual glass tint");
+                    check(effect.interactive && [detail.text containsString:@"Glass reacts to touch"], @"touch switch updates actual glass interaction");
+                    check(fabs(preview.bounds.size.height - height) < 1, @"preview keeps its height across material choices");
+                    UITableViewCell *current = [self visibleAppearanceCell:glassPath];
+                    NSMutableArray<UIControl *> *back = [NSMutableArray array]; findViews(current.contentView, NSClassFromString(@"SGPictureCard"), back);
+                    NSUInteger beforeRevert = SGRestartCount();
+                    [back.firstObject sendActionsForControlEvents:UIControlEventTouchUpInside];
+                    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 500 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+                        check(SGRGlassStyle() == 0 && [detail.text containsString:@"Regular"], @"reselecting regular restores style and sample");
+                        check(beforeRevert > 0 && SGRestartCount() == beforeRevert - 1, @"reselecting original style removes its restart entry");
+                        finish();
+                    });
+                });
+            });
+        });
+        return;
+    }
+#endif
+    finish();
+}
+
 - (void)run:(NSString *)action {
     NSArray<NSString *> *parts = [action componentsSeparatedByString:@"="];
     NSString *verb = parts.firstObject, *value = parts.count > 1 ? parts[1] : @"";
     UITableView *table = self.table;
-    if ([verb isEqualToString:@"open"]) {
+    if ([verb isEqualToString:@"verify-preview"]) {
+        [self verifyPreview];
+    } else if ([verb isEqualToString:@"open"]) {
         UIButton *button = [self buttonAt:value];
         if (@available(iOS 17.4, *)) [button performPrimaryAction];
     } else if ([verb isEqualToString:@"menu"]) {

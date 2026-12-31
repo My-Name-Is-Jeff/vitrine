@@ -1,3 +1,4 @@
+#import "SGAppearancePreview.h"
 #import "Core/SGCore.h"
 #import "Shared/AppIcon/AppIcon.h"
 #import "SGFontPreview.h"
@@ -140,17 +141,18 @@ static SGModSection *motionSection(void) {
 // The stored look's own rows, then the Font card, the app icon, the AI badges and Motion, which work under either look on any iOS.
 // Redesigned UI itself leads Mod Settings' main page.
 UIViewController *SGAppearancePage(void) {
+    BOOL redesigned = SGRedesignedUIStored();
     NSMutableArray<SGModSection *> *sections = [@[
-        SGSection(nil, SGRedesignedUIStored() ? SGRAppearanceRows() : SGNativeAppearanceRows()),
+        SGSection(nil, redesigned ? SGRAppearanceRows() : SGNativeAppearanceRows()),
     ] mutableCopy];
-    SGModSection *glass = SGRedesignedUIStored() ? SGRGlassSection() : nil;
+    SGModSection *glass = redesigned ? SGRGlassSection() : nil;
     if (glass) [sections addObject:glass];
     [sections addObject:SGAppFontSection([SGFontPreview new])];
     SGModRow *icon = SGAppIconRow();
     if (icon) [sections addObject:SGSection(nil, @[icon])];
     [sections addObject:SGSection(nil, @[SGRWithLooks(SGAIBadgesRow(), SGRMiniatureArtists, SGRMiniatureAIBadge)])];
     [sections addObject:motionSection()];
-    return [[SGModPage alloc] initWithTitle:@"Appearance" intro:SGRestartNote sections:sections footer:nil];
+    return SGAppearancePageWithPreview(redesigned, sections);
 }
 
 UIViewController *SGNavbarPage(void) {
