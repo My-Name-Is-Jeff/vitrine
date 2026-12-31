@@ -82,7 +82,7 @@ static UIViewController *aiListeningPage(void) {
     SGModRow *lyrics = pageRow(@"Lyrics & translation", @"quote.bubble.fill", SGColorRGB(kScreensTile),
                                ^UIViewController *{ return SGLyricsSettingsPage(); });
     // Keep the existing look summary visible without changing the lyrics settings implementation.
-    lyrics.value = ^NSString *{ return redesigned() ? SGRLyricsLookSummary() : @""; };
+    lyrics.value = ^NSString *{ return SGRedesignedUIStored() ? SGRLyricsLookSummary() : @""; };
     SGModRow *providers = pageRow(@"AI providers & keys", @"key.fill", SGColorRGB(kGrayTile),
                                   ^UIViewController *{ return SGAPIKeysPage(); });
     SGModRow *stats = pageRow(@"Listening statistics", @"chart.bar.fill", SGColorRGB(kGrayTile),
