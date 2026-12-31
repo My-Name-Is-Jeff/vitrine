@@ -81,6 +81,8 @@ static UIViewController *aiListeningPage(void) {
     dj.value = ^NSString *{ return onOrOff(SGFlag(SGKeyVitrineDJ, NO)); };
     SGModRow *lyrics = pageRow(@"Lyrics & translation", @"quote.bubble.fill", SGColorRGB(kScreensTile),
                                ^UIViewController *{ return SGLyricsSettingsPage(); });
+    // Keep the existing look summary visible without changing the lyrics settings implementation.
+    lyrics.value = ^NSString *{ return redesigned() ? SGRLyricsLookSummary() : @""; };
     SGModRow *providers = pageRow(@"AI providers & keys", @"key.fill", SGColorRGB(kGrayTile),
                                   ^UIViewController *{ return SGAPIKeysPage(); });
     SGModRow *stats = pageRow(@"Listening statistics", @"chart.bar.fill", SGColorRGB(kGrayTile),
@@ -212,7 +214,6 @@ static UIViewController *modSettingsPage(void) {
     [sections addObjectsFromArray:@[
         SGSection(nil, @[pageRow(@"Premium, ads & privacy", @"hand.raised.fill", SGColorRGB(kPremiumTile), ^UIViewController *{ return SGAdsSettingsPage(); })]),
         SGSection(@"Advanced", @[
-            pageRow(@"API keys", @"key.fill", SGColorRGB(kGrayTile), ^UIViewController *{ return SGAPIKeysPage(); }),
             pageRow(@"Labs", @"testtube.2", SGColorRGB(kGrayTile), ^UIViewController *{ return SGLabsPage(); }),
             pageRow(@"All flags", @"flag.fill", SGColorRGB(kGrayTile), ^UIViewController *{ return SGAllFlagsPage(); }),
         ]),
