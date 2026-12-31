@@ -1319,6 +1319,7 @@ const char *const SGLanguage_ja[] = {
     "true or false, a number, or a text value", "trueかfalse、数値、またはテキスト値",
     "Try again", "もう一度試す",
     "Try Again", "もう一度試す",
+    "Visual preview, no audio", "プレビューのみ、音声なし",
     "Try it", "試す",
     "Tube amplifier warmth", "真空管アンプの温かみ",
     "Tube warmth, a warm equalizer", "真空管の温かみ、あたたかいイコライザー",

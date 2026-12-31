@@ -181,11 +181,75 @@ static double linear(double c) { return c <= 0.04045 ? c / 12.92 : pow((c + 0.05
     return ((UITableViewController *)self.nav.topViewController).tableView;
 }
 
+// The local visual rehearsals, using actual UIKit controls and the source view's accessible mark movement.
+- (void)checkPreview {
+    extern NSUInteger sg_singReads;
+    NSMutableString *report = [NSMutableString string];
+    __block NSUInteger passed=0, failed=0;
+    void (^check)(BOOL,NSString *)=^(BOOL yes,NSString *name){
+        [report appendFormat:@"%@ %@\n",yes?@"PASS":@"FAIL",name]; if(yes)passed++;else failed++;
+    };
+    UIView *card=SGFirstView(self.window,^BOOL(UIView *v){return [NSStringFromClass(v.class) isEqualToString:@"SGSingCard"];});
+    UISegmentedControl *mode=(id)SGFirstView(card,^BOOL(UIView *v){return [v.accessibilityIdentifier isEqualToString:@"sing-preview-mode"];});
+    UISegmentedControl *stops=[card valueForKey:@"stops"];
+    check(card && mode && stops,@"actual Karaoke controls attached");
+    float liveLevel=SGSingLevel(); NSUInteger reads=sg_singReads;
+    mode.selectedSegmentIndex=1; [mode sendActionsForControlEvents:UIControlEventValueChanged];
+    check(mode.selectedSegmentIndex==1,@"Karaoke local mode");
+    stops.selectedSegmentIndex=0;[stops sendActionsForControlEvents:UIControlEventValueChanged];
+    check(SGSingLevel()==liveLevel,@"Karaoke sample does not change level");
+    check(sg_singReads==reads,@"Karaoke sample does not read engine");
+    check([[[card valueForKey:@"column"] accessibilityValue] isEqualToString:SGL(@"Gone")],@"sample vocals gone");
+    stops.selectedSegmentIndex=2;[stops sendActionsForControlEvents:UIControlEventValueChanged];
+    check([[[card valueForKey:@"column"] accessibilityValue] isEqualToString:SGL(@"Vocals only")],@"sample vocals only");
+    check(SGSingLevel()==liveLevel,@"sample still independent");
+    UIButton *play=[card valueForKey:@"play"];BOOL playing=sg_playing;
+    [play sendActionsForControlEvents:UIControlEventTouchUpInside];check(sg_playing==playing,@"sample play never plays audio");
+    mode.selectedSegmentIndex=0;[mode sendActionsForControlEvents:UIControlEventValueChanged];
+    check(sg_singReads>reads,@"live card retains engine read");
+    stops.selectedSegmentIndex=1;[stops sendActionsForControlEvents:UIControlEventValueChanged];
+    check(SGSingLevel()==1,@"live control still works");
+    mode.selectedSegmentIndex=1;[mode sendActionsForControlEvents:UIControlEventValueChanged];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(2*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+        [self.nav pushViewController:SGStageSettingsPage(YES) animated:NO]; [self.nav.topViewController.view layoutIfNeeded];
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.6*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+        UIView *screen=self.nav.topViewController.view;
+        SGStageView *stage=(id)SGFirstView(screen,^BOOL(UIView *v){return [v isKindOfClass:SGStageView.class];});
+        UISegmentedControl *selector=(id)SGFirstView(screen,^BOOL(UIView*v){return [v.accessibilityIdentifier isEqualToString:@"stage-preview-mode"];});
+        check(stage!=nil && selector!=nil,@"actual Stage and selector attached");
+        check(stage.rehearsal && !SGStageOn(),@"Stage defaults to visual rehearsal when off");
+        SGStageSpot before=SGStageSpotOf(SGStageVoice);
+        UIView *voice=SGFirstView(stage,^BOOL(UIView*v){return [v.accessibilityLabel isEqualToString:SGL(@"Voice")] && v.isAccessibilityElement;});
+        check(voice!=nil,@"actual voice accessibility mark");
+        NSString *old=voice.accessibilityValue;
+        [voice accessibilityIncrement];
+        check(old!=nil && voice.accessibilityValue!=nil && ![old isEqualToString:voice.accessibilityValue],@"accessible rehearsal mark moves");
+        SGStageSpot after=SGStageSpotOf(SGStageVoice);
+        check(before.degrees==after.degrees && before.meters==after.meters,@"rehearsal leaves saved spots alone");
+        check(sg_loudnessReads==0,@"rehearsal never reads live loudness");
+        [stage holdPart:SGStageVoice at:(SGStageSpot){45,2}];
+        after=SGStageSpotOf(SGStageVoice);
+        check(before.degrees==after.degrees && before.meters==after.meters,@"drag path does not write saved spots");
+        selector.selectedSegmentIndex=0;[selector sendActionsForControlEvents:UIControlEventValueChanged];
+        check(!stage.rehearsal && !SGStageOn(),@"switching to live does not enable stage");
+        SGSetStageOn(YES);[stage refresh];[voice accessibilityIncrement];
+        after=SGStageSpotOf(SGStageVoice);check(after.degrees!=before.degrees,@"real accessible mark still writes");
+        selector.selectedSegmentIndex=1;[selector sendActionsForControlEvents:UIControlEventValueChanged];
+        check(stage.rehearsal && SGStageOn(),@"preview does not disable real user setting");
+        [voice accessibilityIncrement];SGStageSpot stored=SGStageSpotOf(SGStageVoice);
+        check(stored.degrees==after.degrees,@"rehearsal with Stage on remains independent");
+        [report appendFormat:@"%lu/%lu passed\n",(unsigned long)passed,(unsigned long)(passed+failed)];
+        [report writeToFile:[NSTemporaryDirectory() stringByAppendingPathComponent:@"verification.txt"] atomically:YES encoding:NSUTF8StringEncoding error:nil];NSLog(@"%@",report);
+        });
+    });
+}
+
 - (void)run:(NSString *)action {
     NSArray<NSString *> *parts = [action componentsSeparatedByString:@"="];
     NSString *verb = parts.firstObject, *value = parts.count > 1 ? parts[1] : @"";
     UITableView *table = self.table;
-    if ([verb isEqualToString:@"stage"]) {
+    if ([verb isEqualToString:@"preview-check"]) { [self checkPreview];
+    } else if ([verb isEqualToString:@"stage"]) {
         [self.nav pushViewController:SGStageSettingsPage(YES) animated:NO];
     } else if ([verb isEqualToString:@"toggle"]) {
         NSArray<NSString *> *at = [value componentsSeparatedByString:@"."];

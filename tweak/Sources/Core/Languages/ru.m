@@ -1320,6 +1320,7 @@ const char *const SGLanguage_ru[] = {
     "true or false, a number, or a text value", "true или false, число либо текстовое значение",
     "Try again", "Повторить",
     "Try Again", "Повторить",
+    "Visual preview, no audio", "Только демонстрация, без звука",
     "Try it", "Проверить",
     "Tube amplifier warmth", "Тёплое звучание лампового усилителя",
     "Tube warmth, a warm equalizer", "Ламповая теплота, мягкий эквалайзер",

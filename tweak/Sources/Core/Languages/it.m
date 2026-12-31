@@ -1319,6 +1319,7 @@ const char *const SGLanguage_it[] = {
     "true or false, a number, or a text value", "vero o falso, un numero o un valore di testo",
     "Try again", "Riprova",
     "Try Again", "Riprova",
+    "Visual preview, no audio", "Solo anteprima, senza audio",
     "Try it", "Prova",
     "Tube amplifier warmth", "Calore da amplificatore a valvole",
     "Tube warmth, a warm equalizer", "Calore a valvole, un equalizzatore caldo",

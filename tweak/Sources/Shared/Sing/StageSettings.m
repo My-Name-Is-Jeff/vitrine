@@ -8,6 +8,38 @@
 #import "SGSingModelPicker.h"
 #import "SGStageArt.h"
 
+// The same stage drawing has an isolated rehearsal mode; switching modes does not enable Stage.
+@interface SGStagePreviewHost : UIView
+@property (nonatomic, strong) SGStageView *stage;
+@end
+@implementation SGStagePreviewHost {
+    UISegmentedControl *_mode;
+}
+- (instancetype)initWithFrame:(CGRect)frame {
+    if (!(self = [super initWithFrame:frame])) return nil;
+    _stage = [[SGStageView alloc] initWithFrame:CGRectZero];
+    _stage.rehearsal = !SGStageOn();
+    _mode = [[UISegmentedControl alloc] initWithItems:@[SGL(@"Stage"), SGL(@"Try it")]];
+    _mode.selectedSegmentIndex = _stage.rehearsal ? 1 : 0;
+    _mode.accessibilityIdentifier = @"stage-preview-mode";
+    [_mode addTarget:self action:@selector(modePicked) forControlEvents:UIControlEventValueChanged];
+    [self addSubview:_mode]; [self addSubview:_stage]; return self;
+}
+- (void)modePicked {
+    self.stage.rehearsal = _mode.selectedSegmentIndex == 1;
+    [self setNeedsLayout];
+}
+- (CGSize)sizeThatFits:(CGSize)size {
+    return CGSizeMake(size.width, 42 + [self.stage sizeThatFits:size].height);
+}
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    UIEdgeInsets m = self.layoutMargins; CGFloat width = MAX(1, self.bounds.size.width - m.left - m.right);
+    _mode.frame = CGRectMake(m.left, 5, width, 32);
+    self.stage.frame = CGRectMake(0,42,self.bounds.size.width,MAX(0,self.bounds.size.height-42));
+}
+@end
+
 @interface SGStagePage : SGModPage
 @property (nonatomic, readonly) SGStageView *stage;
 @end
@@ -16,8 +48,9 @@
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    _stage = [[SGStageView alloc] initWithFrame:CGRectMake(0, 0, self.tableView.bounds.size.width, 0)];
-    [self leadWithPreview:_stage below:nil];
+    SGStagePreviewHost *host = [[SGStagePreviewHost alloc] initWithFrame:CGRectZero];
+    _stage = host.stage;
+    [self leadWithPreview:host below:nil];
 }
 
 @end

@@ -158,7 +158,10 @@ static CGFloat height(float rms) {
     CAShapeLayer *_rest, *_vocals;
     UIButton *_play;
     SGSingLevelColumn *_column;
-    UISegmentedControl *_stops;
+    UISegmentedControl *_stops, *_scene;
+    BOOL _sample, _samplePlaying;
+    float _sampleLevel;
+    int _sampleTenth;
     SGSingSongElement *_song;
     NSTimer *_timer;
     float _drawnVocals[kHistory + 1], _drawnRest[kHistory + 1];   // the levels the lines show now
@@ -170,6 +173,13 @@ static CGFloat height(float rms) {
 
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
+    _sample = SGPlayerState().track == nil;
+    _sampleLevel = 1; _samplePlaying = YES;
+    _scene = [[UISegmentedControl alloc] initWithItems:@[SGL(@"Now Playing"), SGL(@"Try it")]];
+    _scene.selectedSegmentIndex = _sample ? 1 : 0;
+    _scene.accessibilityIdentifier = @"sing-preview-mode";
+    [_scene addTarget:self action:@selector(scenePicked) forControlEvents:UIControlEventValueChanged];
+    [self addSubview:_scene];
     _card = [UIView new];
     _card.backgroundColor = SGCardBackground();
     _card.layer.cornerRadius = SGCardRadius;
@@ -257,7 +267,7 @@ static CGFloat height(float rms) {
     UIEdgeInsets sides = SGPageColumnSides(self);
     CGFloat stops = SGFitSegments(_stops, size.width - sides.left - sides.right - 32);
     CGFloat text = _title.font.lineHeight + _artist.font.lineHeight + _state.font.lineHeight;
-    return CGSizeMake(size.width, 12 + MAX(kCardHeight, text + 168) + 12 + stops + 8);
+    return CGSizeMake(size.width, 52 + MAX(kCardHeight, text + 168) + 12 + stops + 8);
 }
 
 - (void)layoutSubviews {
@@ -265,8 +275,9 @@ static CGFloat height(float rms) {
     UIEdgeInsets sides = SGPageColumnSides(self);
     CGFloat width = self.bounds.size.width - sides.left - sides.right, side = 16;
     CGFloat stopsHeight = SGFitSegments(_stops, width - 2 * side);
-    CGFloat cardHeight = self.bounds.size.height - 12 - 12 - stopsHeight - 8;
-    _card.frame = CGRectMake(sides.left + side, 12, width - 2 * side, cardHeight);
+    CGFloat cardHeight = self.bounds.size.height - 52 - 12 - stopsHeight - 8;
+    _scene.frame = CGRectMake(sides.left + side, 8, width - 2 * side, 32);
+    _card.frame = CGRectMake(sides.left + side, 52, width - 2 * side, cardHeight);
     _stops.frame = CGRectMake(sides.left + side, CGRectGetMaxY(_card.frame) + 12, width - 2 * side, stopsHeight);
     CGFloat inner = _card.bounds.size.width, textWidth = inner - 2 * kInset - kColumn - 12;
     _column.frame = CGRectMake(inner - kInset - kColumn, kInset, kColumn, cardHeight - 2 * kInset);
@@ -309,7 +320,28 @@ static CGFloat height(float rms) {
 
 #pragma mark - what it shows
 
+- (void)scenePicked {
+    _sample = _scene.selectedSegmentIndex == 1;
+    _track = nil; _shown = nil;
+    _flat = YES;
+    [_vocals removeAnimationForKey:@"scroll"]; [_rest removeAnimationForKey:@"scroll"];
+    [self refresh]; [self drawLines:NO];
+}
 - (void)refresh {
+    if (_sample) {
+        _title.text = SGL(@"Karaoke"); _artist.text = SGL(@"Visual preview, no audio");
+        _state.text = SGSingLevelText(_sampleLevel); _state.textColor = SGAccentMark();
+        [_play setImage:[UIImage systemImageNamed:_samplePlaying ? @"pause.fill" : @"play.fill"
+                        withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:19 weight:UIImageSymbolWeightBold]] forState:UIControlStateNormal];
+        _play.enabled = YES; _play.tag = _samplePlaying;
+        _play.accessibilityLabel = SGL(_samplePlaying ? @"Pause" : @"Play");
+        if (!_column.tracking) _column.level = _sampleLevel;
+        _stops.selectedSegmentIndex = _sampleLevel == 0 ? 0 : _sampleLevel == 1 ? 1 : _sampleLevel == 2 ? 2 : UISegmentedControlNoSegment;
+        _song.accessibilityLabel = SGL(@"Visual preview, no audio"); _song.accessibilityValue = SGSingLevelText(_sampleLevel);
+        _song.accessibilityHint = nil; _song.accessibilityTraits = UIAccessibilityTraitStaticText;
+        _song.accessibilityFrameInContainerSpace = CGRectMake(0,0,CGRectGetMinX(_column.frame),CGRectGetMinY(_play.frame));
+        return;
+    }
     SPTPlayerState *player = SGPlayerState();
     if (!_shown || player.track != _track) {
         _track = player.track;
@@ -357,8 +389,8 @@ static CGFloat height(float rms) {
     // then, so Sing rests as with the page gone.
     if (UIApplication.sharedApplication.applicationState == UIApplicationStateBackground) return;
     // The words ten times a second, the lines at every read.
-    if (_ticks++ % 3 == 0) [self refresh];
-    [self drawLines:YES];
+    if (_ticks++ % 3 == 0) { [self refresh]; if (_sample && _samplePlaying && !UIAccessibilityIsReduceMotionEnabled()) _sampleTenth++; }
+    if (!_sample || (_samplePlaying && !UIAccessibilityIsReduceMotionEnabled())) [self drawLines:YES];
 }
 
 - (UIBezierPath *)pathFor:(const float *)levels count:(int)count step:(CGFloat)step {
@@ -394,7 +426,16 @@ static CGFloat height(float rms) {
 - (void)drawLines:(BOOL)live {
     if (CGRectIsEmpty(_graph.bounds)) return;
     float vocals[kHistory + 1] = {0}, rest[kHistory + 1] = {0};
-    BOOL heard = SGSingReadLevels(vocals, rest, kHistory + 1);
+    BOOL heard;
+    if (_sample) {
+        // Original mathematical envelopes; no audio played, no reading or starting the voice model.
+        for (int k = 0; k <= kHistory; k++) {
+            double x = (k + _sampleTenth) * 0.35;
+            vocals[k] = (float)((.05 + .22 * fabs(sin(x) * cos(x * .37))) * fmin(1, _sampleLevel));
+            rest[k] = (float)((.09 + .24 * fabs(cos(x * .83))) * fmin(1, 2 - _sampleLevel));
+        }
+        heard = YES;
+    } else heard = SGSingReadLevels(vocals, rest, kHistory + 1);
     BOOL still = UIAccessibilityIsReduceMotionEnabled();
     // Flat, and still nothing to trace.
     if (live && !heard && _flat) return;
@@ -436,6 +477,7 @@ static CGFloat height(float rms) {
 #pragma mark - what it does
 
 - (void)playTapped {
+    if (_sample) { _samplePlaying = !_samplePlaying; [self refresh]; return; }
     id<SPTPlayer> player = SGPlayer();
     SPTPlayerState *state = SGPlayerState();
     if (!player || !state) return;
@@ -444,13 +486,15 @@ static CGFloat height(float rms) {
 }
 
 - (void)levelMoved {
-    SGSetSingLevel(_column.level);
+    if (_sample) _sampleLevel = _column.level; else SGSetSingLevel(_column.level);
+    if (_sample) [self drawLines:NO];
     [self refresh];
 }
 
 - (void)stopPicked {
     if (_stops.selectedSegmentIndex == UISegmentedControlNoSegment) return;
-    SGSetSingLevel((float)_stops.selectedSegmentIndex);
+    if (_sample) _sampleLevel = (float)_stops.selectedSegmentIndex; else SGSetSingLevel((float)_stops.selectedSegmentIndex);
+    if (_sample) [self drawLines:NO];
     _column.level = (float)_stops.selectedSegmentIndex;
     [self refresh];
 }
@@ -462,6 +506,7 @@ static CGFloat height(float rms) {
 }
 
 - (void)explainState {
+    if (_sample) return;
     NSString *detail = SGSingStatusDetail();
     if (!detail) return;
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Karaoke") message:detail preferredStyle:UIAlertControllerStyleAlert];

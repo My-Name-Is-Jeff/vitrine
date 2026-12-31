@@ -190,6 +190,8 @@ void SGSetStageHead(BOOL on);
 
 // The top of the Stage page: the stage from above, each part dragged to its place.
 @interface SGStageView : UIView <UIGestureRecognizerDelegate>
+// An isolated visual rehearsal. No audio, motion reads or stored spot edits.
+@property (nonatomic) BOOL rehearsal;
 // Reads the switches, the model and the motion's permission again.
 - (void)refresh;
 // The marks to the places stored.

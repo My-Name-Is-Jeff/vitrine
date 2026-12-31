@@ -1319,6 +1319,7 @@ const char *const SGLanguage_ko[] = {
     "true or false, a number, or a text value", "참/거짓, 숫자 또는 텍스트 값",
     "Try again", "다시 시도",
     "Try Again", "다시 시도",
+    "Visual preview, no audio", "미리보기 전용, 소리 없음",
     "Try it", "체험하기",
     "Tube amplifier warmth", "진공관 앰프의 따뜻함",
     "Tube warmth, a warm equalizer", "진공관의 따뜻함, 따뜻한 이퀄라이저",

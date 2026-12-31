@@ -56,6 +56,8 @@ static CGFloat boothSide(CGFloat size) { return size < 1 ? 46 : 62; }
 
 @interface SGStageMark : UIView
 @property (nonatomic) SGStagePlace place;
+@property (nonatomic, copy) BOOL (^canMove)(void);
+@property (nonatomic, copy) SGStageSpot (^currentSpot)(void);
 @property (nonatomic, copy) void (^moved)(SGStageSpot spot);   // from VoiceOver
 @property (nonatomic, readonly) CALayer *light;                // on the floor, under every part
 @property (nonatomic, readonly) UIView *ghost, *booth;         // the part's own drawing at its home; the singer's walls
@@ -101,8 +103,8 @@ static CGFloat boothSide(CGFloat size) { return size < 1 ? 46 : 62; }
     __weak typeof(self) weakSelf = self;
     UIAccessibilityCustomAction *(^action)(NSString *, SGStageSpot (^)(SGStageSpot)) = ^(NSString *name, SGStageSpot (^to)(SGStageSpot)) {
         return [[UIAccessibilityCustomAction alloc] initWithName:SGL(name) actionHandler:^BOOL(UIAccessibilityCustomAction *each) {
-            if (!SGStageOn()) return NO;
-            [weakSelf moveTo:to(SGStageSpotOf(place))];
+            if (!weakSelf.canMove || !weakSelf.canMove()) return NO;
+            [weakSelf moveTo:to(weakSelf.currentSpot())];
             UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification, weakSelf.accessibilityValue);
             return YES;
         }];
@@ -138,22 +140,22 @@ static CGFloat boothSide(CGFloat size) { return size < 1 ? 46 : 62; }
 
 // By VoiceOver, which reaches a part the stage takes no finger for.
 - (void)moveTo:(SGStageSpot)spot {
-    if (!SGStageOn()) return;
+    if (!self.canMove || !self.canMove()) return;
     self.moved((SGStageSpot){fminf(90, fmaxf(-90, spot.degrees)), fminf(SGStageFarthest, fmaxf(SGStageNearest, spot.meters))});
 }
 
 - (void)accessibilityIncrement {
-    SGStageSpot spot = SGStageSpotOf(_place);
+    SGStageSpot spot = self.currentSpot ? self.currentSpot() : SGStageHome(_place);
     [self moveTo:(SGStageSpot){spot.degrees + kDegreeStep, spot.meters}];
 }
 
 - (void)accessibilityDecrement {
-    SGStageSpot spot = SGStageSpotOf(_place);
+    SGStageSpot spot = self.currentSpot ? self.currentSpot() : SGStageHome(_place);
     [self moveTo:(SGStageSpot){spot.degrees - kDegreeStep, spot.meters}];
 }
 
 - (NSString *)accessibilityValue {
-    SGStageSpot spot = SGStageSpotOf(_place);
+    SGStageSpot spot = self.currentSpot ? self.currentSpot() : SGStageHome(_place);
     return sameSpot(spot, SGStageHome(_place)) ? SGL(@"In its own place, as recorded") : whereText(spot);
 }
 
@@ -178,6 +180,8 @@ static CGFloat boothSide(CGFloat size) { return size < 1 ? 46 : 62; }
     CGPoint _grab, _grabbedAt;
     BOOL _dragged;
     BOOL _listening, _shown;
+    BOOL _rehearsal;
+    SGStageSpot _sampleSpots[SGStagePlaces];
     BOOL _moved, _warns;              // a part is off its home; the words say what keeps the stage from following the head
     NSTimer *_readings;
 }
@@ -224,8 +228,10 @@ static CAShapeLayer *shapeIn(CALayer *layer, UIColor *fill, UIColor *stroke, CGF
     __weak typeof(self) weakSelf = self;
     for (int place = 0; place < SGStagePlaces; place++) {
         SGStageMark *mark = [[SGStageMark alloc] initWithPlace:place];
+        mark.canMove = ^BOOL { return [weakSelf stageEnabled]; };
+        mark.currentSpot = ^SGStageSpot { return [weakSelf spotFor:place]; };
         mark.moved = ^(SGStageSpot spot) {
-            SGSetStageSpot(place, spot);
+            [weakSelf setSpot:spot forPlace:place];
             [weakSelf placeMarksAnimated:YES];
         };
         // A press with no wait takes the finger from the table and the page's swipe back, which a pan would share it with.
@@ -291,6 +297,22 @@ static CAShapeLayer *shapeIn(CALayer *layer, UIColor *fill, UIColor *stroke, CGF
     [_readings invalidate];
     if (_listening) SGHeadMotionListen(kListener, nil);
     if (_shown) SGStageShown(NO);
+}
+
+- (BOOL)stageEnabled { return _rehearsal || SGStageOn(); }
+- (SGStageSpot)spotFor:(SGStagePlace)place { return _rehearsal ? _sampleSpots[place] : SGStageSpotOf(place); }
+- (void)setSpot:(SGStageSpot)spot forPlace:(SGStagePlace)place {
+    if (_rehearsal) _sampleSpots[place] = spot;
+    else SGSetStageSpot(place, spot);
+}
+- (BOOL)rehearsal { return _rehearsal; }
+- (void)setRehearsal:(BOOL)rehearsal {
+    if (_rehearsal == rehearsal) return;
+    // End the existing live view's balanced notifications/readers before going local.
+    [self show:NO]; [self listen:NO]; [self read:NO]; [self hold:nil];
+    _rehearsal = rehearsal;
+    if (rehearsal) for (int i=0; i<SGStagePlaces; i++) _sampleSpots[i]=SGStageHome(i);
+    [self refresh];
 }
 
 #pragma mark - where things are
@@ -428,7 +450,7 @@ static void setPath(CAShapeLayer *shape, UIBezierPath *path, CAMediaTimingFuncti
         self->_you.center = CGPointMake(front.x, front.y + 9 + self->_you.bounds.size.height / 2);
         for (SGStageMark *mark in self->_marks) {
             mark.size = self->_size;
-            if (mark != self->_held) mark.center = [self pointOf:SGStageSpotOf(mark.place)];
+            if (mark != self->_held) mark.center = [self pointOf:[self spotFor:mark.place]];
             [self settle:mark];
         }
         [self placeNames];
@@ -447,7 +469,7 @@ static void setPath(CAShapeLayer *shape, UIBezierPath *path, CAMediaTimingFuncti
 
 // What goes with `mark`: its light, itself faintly at its home, and the singer's booth.
 - (void)settle:(SGStageMark *)mark {
-    SGStageSpot spot = SGStageSpotOf(mark.place), home = SGStageHome(mark.place);
+    SGStageSpot spot = [self spotFor:mark.place], home = SGStageHome(mark.place);
     if ([UIView inheritedAnimationDuration] > 0) {
         CABasicAnimation *slide = [CABasicAnimation animationWithKeyPath:@"position"];
         slide.fromValue = [NSValue valueWithCGPoint:(mark.light.presentationLayer ?: mark.light).position];
@@ -521,8 +543,8 @@ static void setPath(CAShapeLayer *shape, UIBezierPath *path, CAMediaTimingFuncti
 
 - (void)showBack {
     BOOL moved = NO, both = self.showsBoth;
-    for (SGStageMark *mark in _marks) moved |= !mark.hidden && !sameSpot(SGStageSpotOf(mark.place), SGStageHome(mark.place));
-    _moved = moved && SGStageOn();
+    for (SGStageMark *mark in _marks) moved |= !mark.hidden && !sameSpot([self spotFor:mark.place], SGStageHome(mark.place));
+    _moved = moved && [self stageEnabled];
     // Whoever has moved a part needs no telling how: the way back takes the hint's place. A warning stays, over it.
     _back.alpha = _moved ? 1 : 0;
     _caption.alpha = _moved && !_warns ? 0 : 1;
@@ -539,7 +561,7 @@ static void setPath(CAShapeLayer *shape, UIBezierPath *path, CAMediaTimingFuncti
 
 - (void)putBack {
     [_snap impactOccurred];
-    SGStageResetSpots();
+    if (_rehearsal) { for (int i=0; i<SGStagePlaces; i++) _sampleSpots[i]=SGStageHome(i); } else SGStageResetSpots();
     [self placeMarksAnimated:YES];
     UIAccessibilityPostNotification(UIAccessibilityLayoutChangedNotification, _marks.firstObject);
 }
@@ -548,8 +570,8 @@ static void setPath(CAShapeLayer *shape, UIBezierPath *path, CAMediaTimingFuncti
 
 // How bright and how wide a part's light is: its loudness, over a glow that is there in silence too, less the farther off.
 - (void)shine:(SGStageMark *)mark {
-    BOOL on = SGStageOn() && !mark.hidden;
-    float far = (SGStageSpotOf(mark.place).meters - SGStageNearest) / (SGStageFarthest - SGStageNearest);
+    BOOL on = [self stageEnabled] && !mark.hidden;
+    float far = ([self spotFor:mark.place].meters - SGStageNearest) / (SGStageFarthest - SGStageNearest);
     float near = 1 - 0.45f * far, loud = mark.loudness;
     CGFloat size = (0.78 + 0.22 * loud) * (1 - 0.34 * far) * (mark == _held ? 1.12 : 1) * fmin(1, _radius / 130);
     mark.light.opacity = on ? near * (0.12f + 0.38f * loud) : 0;
@@ -601,6 +623,7 @@ static void setPath(CAShapeLayer *shape, UIBezierPath *path, CAMediaTimingFuncti
 }
 
 - (void)dragged:(UILongPressGestureRecognizer *)drag {
+    if (![self stageEnabled]) return;
     SGStageMark *mark = (SGStageMark *)drag.view;
     CGPoint finger = [drag locationInView:_stage];
     if (drag.state == UIGestureRecognizerStateBegan) {
@@ -629,7 +652,7 @@ static void setPath(CAShapeLayer *shape, UIBezierPath *path, CAMediaTimingFuncti
 }
 
 - (void)carry:(SGStageMark *)mark to:(CGPoint)to {
-    SGStageSpot was = SGStageSpotOf(mark.place), spot = [self spotOf:to place:mark.place];
+    SGStageSpot was = [self spotFor:mark.place], spot = [self spotOf:to place:mark.place];
     BOOL atHome = sameSpot(spot, SGStageHome(mark.place));
     // Under the finger on the stage, and at its edge past it.
     CGPoint front = [self front], shown = [self pointOf:spot];
@@ -637,7 +660,7 @@ static void setPath(CAShapeLayer *shape, UIBezierPath *path, CAMediaTimingFuncti
     if (!atHome && to.y <= front.y && out >= self.nearest && out <= _radius) shown = to;
     if (!sameSpot(spot, was)) {
         if (atHome) [_snap impactOccurred];
-        SGSetStageSpot(mark.place, spot);
+        [self setSpot:spot forPlace:mark.place];
     }
     mark.center = shown;
     [CATransaction begin];
@@ -694,9 +717,10 @@ static void setPath(CAShapeLayer *shape, UIBezierPath *path, CAMediaTimingFuncti
 }
 
 - (void)tappedTwice:(UITapGestureRecognizer *)tap {
+    if (![self stageEnabled]) return;
     SGStageMark *mark = (SGStageMark *)tap.view;
     [_snap impactOccurred];
-    SGSetStageSpot(mark.place, SGStageHome(mark.place));
+    [self setSpot:SGStageHome(mark.place) forPlace:mark.place];
     [self placeMarksAnimated:YES];
 }
 
@@ -751,15 +775,15 @@ static void setPath(CAShapeLayer *shape, UIBezierPath *path, CAMediaTimingFuncti
 }
 
 - (void)refresh {
-    CMAuthorizationStatus allowed = CMHeadphoneMotionManager.authorizationStatus;
-    BOOL on = SGStageOn(), follows = on && SGStageHead(), apart = SGStagePartsApart(), held = follows && SGStageSystemSpatial();
+    CMAuthorizationStatus allowed = _rehearsal ? CMAuthorizationStatusNotDetermined : CMHeadphoneMotionManager.authorizationStatus;
+    BOOL on = [self stageEnabled], follows = !_rehearsal && on && SGStageHead(), apart = _rehearsal || SGStagePartsApart(), held = follows && SGStageSystemSpatial();
     UIApplicationState state = UIApplication.sharedApplication.applicationState;
     BOOL refused = follows && (allowed == CMAuthorizationStatusDenied || allowed == CMAuthorizationStatusRestricted);
-    BOOL seen = self.window && on && state != UIApplicationStateBackground;
+    BOOL seen = !_rehearsal && self.window && on && state != UIApplicationStateBackground;
     [self show:seen];
     [self listen:seen && follows && !held && allowed == CMAuthorizationStatusAuthorized];
     [self read:seen && SGStageSounds() && !UIAccessibilityIsReduceMotionEnabled() && !NSProcessInfo.processInfo.lowPowerModeEnabled];
-    _warns = refused || held;
+    _warns = _rehearsal || refused || held;
     for (SGStageMark *mark in _marks) {
         mark.hidden = mark.place != SGStageVoice && (mark.place == SGStageBand) == apart;
         mark.accessibilityTraits = UIAccessibilityTraitAdjustable | (on ? 0 : UIAccessibilityTraitNotEnabled);
@@ -772,7 +796,7 @@ static void setPath(CAShapeLayer *shape, UIBezierPath *path, CAMediaTimingFuncti
     } else {
         [self placeMarksAnimated:NO];
     }
-    NSString *text = !on ? @"Turn Stage on to place the parts of the song around you."
+    NSString *text = _rehearsal ? @"Visual preview, no audio" : !on ? @"Turn Stage on to place the parts of the song around you."
         : refused
             ? @"Motion & Fitness is off for Spotify, so the stage does not follow your head. Settings > Privacy & Security > Motion & Fitness turns it on."
         : held ? @"Spatialize Stereo is on, so the stage does not turn with your head."

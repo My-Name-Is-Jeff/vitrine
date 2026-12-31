@@ -1319,6 +1319,7 @@ const char *const SGLanguage_zh_Hant[] = {
     "true or false, a number, or a text value", "true 或 false、數字或文字值",
     "Try again", "重試",
     "Try Again", "重試",
+    "Visual preview, no audio", "僅供預覽，無聲音",
     "Try it", "試一試",
     "Tube amplifier warmth", "真空管放大器的溫暖感",
     "Tube warmth, a warm equalizer", "真空管溫暖感，溫暖的等化器",

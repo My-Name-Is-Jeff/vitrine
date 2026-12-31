@@ -1319,6 +1319,7 @@ const char *const SGLanguage_zh_Hans[] = {
     "true or false, a number, or a text value", "真或假、数字或文本值",
     "Try again", "重试",
     "Try Again", "重试",
+    "Visual preview, no audio", "仅预览，无声音",
     "Try it", "试一试",
     "Tube amplifier warmth", "电子管放大器的温暖感",
     "Tube warmth, a warm equalizer", "电子管温暖感，温暖的均衡器",

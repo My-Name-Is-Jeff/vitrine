@@ -113,7 +113,9 @@ double sg_renderChunk;
 // The newest tenth the last read handed out, for main.m's `lines`.
 long sg_newestTenth;
 // A made-up song: a voice that comes in phrases over a steadier band, a tenth of a second at a time.
+NSUInteger sg_singReads;
 BOOL SGSingReadLevels(float *vocals, float *rest, int count) {
+    sg_singReads++;
     if (SGSingCurrentState() != SGSingStateSinging) return NO;
     double played = CACurrentMediaTime() + (sg_renderChunk > 0 ? 0.037 : 0);
     if (sg_renderChunk > 0) played = floor(played / sg_renderChunk) * sg_renderChunk;
