@@ -203,7 +203,7 @@ static UIImage *swipeQueueImage(void) {
     dispatch_once(&once, ^{
         UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:16.5 weight:UIImageSymbolWeightSemibold];
         image = [[UIImage systemImageNamed:@"text.line.last.and.arrowtriangle.forward" withConfiguration:cfg]
-                 imageWithTintColor:UIColor.whiteColor renderingMode:UIImageRenderingModeAlwaysOriginal];
+                 imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
     });
     return image;
 }
@@ -250,6 +250,7 @@ static UIImage *swipeQueueImage(void) {
     _queueCapsule.alpha = 0;
     _queueCapsule.backgroundColor = swipeQueueHintGray(kSwipeHintGrayAlpha);
     _queueCapsule.transform = CGAffineTransformIdentity;
+    _queueIcon.tintColor = UIColor.whiteColor;
     _queueIcon.transform = CGAffineTransformIdentity;
 }
 - (void)cancelLeadingAnimation {
@@ -283,6 +284,7 @@ static UIImage *swipeQueueImage(void) {
     _queueCapsule.hidden = YES;
     [_queueCapsule addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(tapQueueCapsule)]];
     _queueIcon = [[UIImageView alloc] initWithImage:swipeQueueImage()];
+    _queueIcon.tintColor = UIColor.whiteColor;
     _queueIcon.contentMode = UIViewContentModeScaleAspectFit;
     _queueIcon.frame = CGRectMake(0, 0, 22, 22);
     _queueIcon.userInteractionEnabled = NO;
@@ -360,10 +362,13 @@ static UIImage *swipeQueueImage(void) {
 }
 - (void)setQueueCapsuleArmed:(BOOL)armed animated:(BOOL)animated {
     UIView *capsule = _queueCapsule;
+    UIImageView *icon = _queueIcon;
     if (!capsule) return;
     UIColor *targetColor = armed ? swipeQueueGreen() : swipeQueueHintGray(kSwipeHintGrayAlpha);
+    UIColor *targetIconColor = armed ? UIColor.blackColor : UIColor.whiteColor;
     void (^applyColor)(void) = ^{
         capsule.backgroundColor = targetColor;
+        icon.tintColor = targetIconColor;
         if (armed) capsule.alpha = 1.0;
     };
     if (animated && !SGRReduceMotion()) {
