@@ -1284,6 +1284,8 @@ const char *const SGLanguage_ja[] = {
     "Time saved", "節約した時間",
     "Timeout", "タイムアウト",
     "Timer tab", "タイマータブ",
+    "Word timing", "単語単位",
+    "Line timing", "行単位",
     "Timing", "タイミング",
     "Tint glass", "色付きガラス",
     "Title stays on scroll", "スクロールしてもタイトルを残す",

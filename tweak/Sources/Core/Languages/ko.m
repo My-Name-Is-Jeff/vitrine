@@ -1284,6 +1284,8 @@ const char *const SGLanguage_ko[] = {
     "Time saved", "절약한 시간",
     "Timeout", "시간 초과",
     "Timer tab", "타이머 탭",
+    "Word timing", "단어별",
+    "Line timing", "줄별",
     "Timing", "타이밍",
     "Tint glass", "유리 색조",
     "Title stays on scroll", "스크롤해도 제목 유지",

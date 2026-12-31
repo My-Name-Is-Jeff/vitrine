@@ -1285,6 +1285,8 @@ const char *const SGLanguage_ru[] = {
     "Time saved", "Сэкономлено времени",
     "Timeout", "Тайм-аут",
     "Timer tab", "Вкладка «Таймер»",
+    "Word timing", "По словам",
+    "Line timing", "По строкам",
     "Timing", "Синхронизация",
     "Tint glass", "Тонировать стекло",
     "Title stays on scroll", "Закреплять заголовок при прокрутке",

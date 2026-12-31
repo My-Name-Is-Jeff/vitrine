@@ -1284,6 +1284,8 @@ const char *const SGLanguage_nl[] = {
     "Time saved", "Bespaarde tijd",
     "Timeout", "Time-out",
     "Timer tab", "Tab Timer",
+    "Word timing", "Per woord",
+    "Line timing", "Per regel",
     "Timing", "Timing",
     "Tint glass", "Glas kleuren",
     "Title stays on scroll", "Titel blijft bij scrollen",

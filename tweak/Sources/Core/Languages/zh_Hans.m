@@ -1284,6 +1284,8 @@ const char *const SGLanguage_zh_Hans[] = {
     "Time saved", "节省的时间",
     "Timeout", "超时",
     "Timer tab", "定时器标签页",
+    "Word timing", "逐字",
+    "Line timing", "逐行",
     "Timing", "计时",
     "Tint glass", "玻璃着色",
     "Title stays on scroll", "滚动时保持标题",

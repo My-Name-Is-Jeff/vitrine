@@ -1284,6 +1284,8 @@ const char *const SGLanguage_it[] = {
     "Time saved", "Tempo risparmiato",
     "Timeout", "Timeout",
     "Timer tab", "Scheda Timer",
+    "Word timing", "Per parola",
+    "Line timing", "Per riga",
     "Timing", "Sincronizzazione",
     "Tint glass", "Tingi il vetro",
     "Title stays on scroll", "Il titolo resta durante lo scorrimento",

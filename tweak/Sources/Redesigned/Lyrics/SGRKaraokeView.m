@@ -317,6 +317,8 @@ static void moveLines(NSTimeInterval delay, void (^place)(void), void (^done)(vo
     NSArray<SGKaraokeLine *> *_sample;   // the preview's lines, nil for the player's
     NSInteger _sampleLength;
     CFTimeInterval _sampleEpoch;
+    NSInteger _sampleDelay;
+    BOOL _sampleTranslation, _samplePronunciation;
     NSDictionary<NSNumber *, NSArray<SGLyricsMeaning *> *> *_meanings;   // Genius's, by line
     NSUInteger _meaningsAsked;
     __weak SGKaraokeLineView *_menuLine;   // the line the menu was last asked for
@@ -421,6 +423,15 @@ static void moveLines(NSTimeInterval delay, void (^place)(void), void (^done)(vo
     return self;
 }
 
+- (void)configureSampleDelay:(NSInteger)delay showTranslation:(BOOL)translation showPronunciation:(BOOL)pronunciation {
+    if (!_sample) return;
+    _sampleDelay = MAX(0, MIN(1000, delay));
+    BOOL changed = _sampleTranslation != translation || _samplePronunciation != pronunciation;
+    _sampleTranslation = translation;
+    _samplePronunciation = pronunciation;
+    if (changed) [self restyle];
+}
+
 - (void)dealloc {
     [NSNotificationCenter.defaultCenter removeObserver:self];
     free(_spans);
@@ -457,7 +468,7 @@ static void moveLines(NSTimeInterval delay, void (^place)(void), void (^done)(vo
         NSInteger ms = SGKaraokePositionMs();
         return ms < 0 ? ms : ms - SGKaraokeDelayMs();
     }
-    return (NSInteger)fmod((CACurrentMediaTime() - _sampleEpoch) * 1000, _sampleLength);
+    return MAX(0, (NSInteger)fmod((CACurrentMediaTime() - _sampleEpoch) * 1000, _sampleLength) - _sampleDelay);
 }
 
 - (NSArray<SGKaraokeLine *> *)linesFor:(NSString *)track {
@@ -1145,8 +1156,8 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
     BOOL romanised = SGFlag(SGKeyLyricsRomanised, NO);
     BOOL replace = romanised && SGFlag(SGKeyLyricsRomanisedReplace, NO);
     SGKaraokeStyle *style = [[SGKaraokeStyle alloc] initWithSize:_fontSize order:SGRLyricsTextOrder()
-                                                     pronunciation:!replace && spoken && SGFlag(SGRKeyLyricsPronunciation, NO)
-                                                       translation:translated && SGFlag(SGRKeyLyricsTranslation, NO)
+                                                     pronunciation:!replace && spoken && (SGFlag(SGRKeyLyricsPronunciation, NO) || (_sample && _samplePronunciation))
+                                                       translation:translated && (SGFlag(SGRKeyLyricsTranslation, NO) || (_sample && _sampleTranslation))
                                                          romanised:romanised && !replace];
     style.japanese = romanised && SGLyricsLooksJapanese(lines);
     style.romanisedReplace = replace;

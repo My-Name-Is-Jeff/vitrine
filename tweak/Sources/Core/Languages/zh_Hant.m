@@ -1284,6 +1284,8 @@ const char *const SGLanguage_zh_Hant[] = {
     "Time saved", "節省的時間",
     "Timeout", "逾時",
     "Timer tab", "計時器分頁",
+    "Word timing", "逐字",
+    "Line timing", "逐行",
     "Timing", "計時",
     "Tint glass", "玻璃著色",
     "Title stays on scroll", "捲動時保持標題",

@@ -1284,6 +1284,8 @@ const char *const SGLanguage_vi[] = {
     "Time saved", "Thời gian tiết kiệm",
     "Timeout", "Hết thời gian chờ",
     "Timer tab", "Tab Hẹn giờ",
+    "Word timing", "Theo từ",
+    "Line timing", "Theo dòng",
     "Timing", "Thời gian",
     "Tint glass", "Phủ màu kính",
     "Title stays on scroll", "Tiêu đề ở lại khi cuộn",

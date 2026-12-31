@@ -18,3 +18,8 @@ which plays on undimmed.
 
 What it does not cover: Spotify's navigation stack around the page, the other Lyrics rows, and a finger
 on the sliders (the check sets their value as a drag would).
+
+`-contextCheck YES` verifies the word/line/translation/timing sample variants,
+local word-estimate and delay callbacks, and that preview translation does not
+write the actual lyrics-display preference. `-demo YES` is a short silent
+demonstration. The sample phrases are original and no audio is played.

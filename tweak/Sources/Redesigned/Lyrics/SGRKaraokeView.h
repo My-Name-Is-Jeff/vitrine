@@ -12,6 +12,9 @@
 // The Lyrics page's preview: `lines` played on a clock of its own, round and round every `length` ms, in
 // the look the page sets. It takes no touches and asks nothing of the player, the sources, Genius or Sing.
 - (instancetype)initWithSampleLines:(NSArray<SGKaraokeLine *> *)lines length:(NSInteger)length;
+// Settings preview only; ignored by views playing real tracks. Configure before adding to a window.
+- (void)configureSampleDelay:(NSInteger)delay showTranslation:(BOOL)translation showPronunciation:(BOOL)pronunciation;
+
 // Hides Spotify's own lyrics next to this view while it has lyrics to show, and brings them back when not.
 - (void)syncSiblings;
 // Called as a finger starts to scroll the lines, for a host that hides its controls then. `onward` is a finger
