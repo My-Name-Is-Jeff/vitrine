@@ -221,6 +221,7 @@ const char *const SGLanguage_vi[] = {
     "This Spotify version cannot show saved lyrics offline yet", "Phiên bản Spotify này chưa thể hiện lời bài hát đã lưu khi ngoại tuyến",
     "Translator", "Trình dịch",
     "AirPods gestures", "Cử chỉ AirPods",
+    "Album preview", "Xem trước album",
     "Album", "Album",
     "An animated cover still fills the top", "Ảnh bìa động vẫn lấp đầy phần trên",
     "Albums", "Album",

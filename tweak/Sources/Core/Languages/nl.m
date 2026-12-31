@@ -221,6 +221,7 @@ const char *const SGLanguage_nl[] = {
     "This Spotify version cannot show saved lyrics offline yet", "Deze Spotify-versie kan opgeslagen songteksten nog niet offline tonen",
     "Translator", "Vertaler",
     "AirPods gestures", "AirPods-gebaren",
+    "Album preview", "Albumvoorbeeld",
     "Album", "Album",
     "An animated cover still fills the top", "Een geanimeerde hoes vult nog steeds de bovenkant",
     "Albums", "Albums",

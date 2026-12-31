@@ -221,6 +221,7 @@ const char *const SGLanguage_es[] = {
     "This Spotify version cannot show saved lyrics offline yet", "Esta versión de Spotify aún no puede mostrar letras guardadas sin conexión",
     "Translator", "Traductor",
     "AirPods gestures", "Gestos de los AirPods",
+    "Album preview", "Vista previa del álbum",
     "Album", "Álbum",
     "An animated cover still fills the top", "Una portada animada sigue ocupando la parte superior",
     "Albums", "Álbumes",

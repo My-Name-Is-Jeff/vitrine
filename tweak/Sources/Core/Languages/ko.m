@@ -221,6 +221,7 @@ const char *const SGLanguage_ko[] = {
     "This Spotify version cannot show saved lyrics offline yet", "이 Spotify 버전은 아직 저장된 가사를 오프라인으로 보여 줄 수 없습니다",
     "Translator", "번역기",
     "AirPods gestures", "AirPods 제스처",
+    "Album preview", "앨범 미리보기",
     "Album", "앨범",
     "An animated cover still fills the top", "애니메이션 커버는 그대로 상단을 채워요",
     "Albums", "앨범",

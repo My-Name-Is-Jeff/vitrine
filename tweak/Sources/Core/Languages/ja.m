@@ -221,6 +221,7 @@ const char *const SGLanguage_ja[] = {
     "This Spotify version cannot show saved lyrics offline yet", "このSpotifyバージョンはまだ保存した歌詞をオフラインで表示できません",
     "Translator", "翻訳サービス",
     "AirPods gestures", "AirPodsのジェスチャー",
+    "Album preview", "アルバムのプレビュー",
     "Album", "アルバム",
     "An animated cover still fills the top", "アニメーションジャケットは上部いっぱいに表示されます",
     "Albums", "アルバム",

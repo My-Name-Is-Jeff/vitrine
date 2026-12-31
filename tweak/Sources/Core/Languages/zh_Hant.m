@@ -221,6 +221,7 @@ const char *const SGLanguage_zh_Hant[] = {
     "This Spotify version cannot show saved lyrics offline yet", "此 Spotify 版本暫時無法離線顯示已儲存的歌詞",
     "Translator", "翻譯服務",
     "AirPods gestures", "AirPods 手勢",
+    "Album preview", "專輯預覽",
     "Album", "專輯",
     "An animated cover still fills the top", "動態封面仍會鋪滿頂部",
     "Albums", "專輯",

@@ -4,9 +4,10 @@
 #import "Redesigned/Kit/SGRMiniatures.h"
 #import "Redesigned/Kit/SGRRestingCovers.h"
 #import "Album.h"
+#import "Shared/AlbumPreview/AlbumPreview.h"
 
 UIViewController *SGRAlbumSettingsPage(void) {
-    return [[SGModPage alloc] initWithTitle:@"Albums" intro:SGRestartNote sections:@[
+    NSArray<SGModSection *> *sections = @[
         SGNotedSection(@"Apple Music", @[
             SGSwitchRow(@"Animated covers", @"At the top of an album that has one, about 5 MB each", SGRKeyAlbumMotion),
             SGAppliesAtOnce(SGOptionRow(@"Animated covers on Home and Search", @"One at a time when you stop scrolling or typing, only on Wi-Fi", SGRKeyRestingCovers)),
@@ -27,5 +28,14 @@ UIViewController *SGRAlbumSettingsPage(void) {
             SGHiddenAtFirstRow(@"You might also like", nil, SGRKeyAlbumHideYouMightLike),
             SGHiddenAtFirstRow(@"Everything else", @"Any other section Spotify sends", SGRKeyAlbumHideOther),
         ], @"Vitrine recognizes sections by their English names. With Spotify in another language, Everything else controls them all."),
-    ] footer:nil];
+    ];
+    return SGAlbumPreviewSettings(YES, SGRestartNote, sections, @{
+        SGRKeyAlbumMotion: @(SGAlbumPreviewMotion), SGRKeyRestingCovers: @(SGAlbumPreviewRestingMotion),
+        SGRKeyAlbumNotes: @(SGAlbumPreviewNotes), SGKeyMotionLowData: @(SGAlbumPreviewLowData),
+        SGRKeyAlbumTrackNumbers: @(SGAlbumPreviewNumbers), SGRKeyAlbumPlayCounts: @(SGAlbumPreviewCounts),
+        SGRKeyAlbumHideTrackArtists: @(SGAlbumPreviewArtists), SGRKeyAlbumHideMoreBy: @(SGAlbumPreviewRelated),
+        SGRKeyAlbumHideVideos: @(SGAlbumPreviewRelated), SGRKeyAlbumHideConcerts: @(SGAlbumPreviewRelated),
+        SGRKeyAlbumHideMerch: @(SGAlbumPreviewRelated), SGRKeyAlbumHideYouMightLike: @(SGAlbumPreviewRelated),
+        SGRKeyAlbumHideOther: @(SGAlbumPreviewRelated),
+    });
 }
