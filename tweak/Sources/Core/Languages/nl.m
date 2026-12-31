@@ -151,6 +151,8 @@ const char *const SGLanguage_nl[] = {
     "Ad services", "Advertentiediensten",
     "Add", "Voeg toe",
     "Add a tab", "Tab toevoegen",
+    "Edit", "Bewerken",
+    "Add songs", "Nummers toevoegen",
     "Add to library", "Voeg toe aan bibliotheek",
     "Add to playlist", "Voeg toe aan afspeellijst",
     "Add to Playlist", "Voeg toe aan afspeellijst",

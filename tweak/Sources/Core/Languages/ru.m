@@ -152,6 +152,8 @@ const char *const SGLanguage_ru[] = {
     "Ad services", "Рекламные службы",
     "Add", "Добавить",
     "Add a tab", "Добавить вкладку",
+    "Edit", "Изменить",
+    "Add songs", "Добавить треки",
     "Add to library", "Добавить в медиатеку",
     "Add to playlist", "Добавить в плейлист",
     "Add to Playlist", "Добавить в плейлист",

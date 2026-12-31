@@ -151,6 +151,8 @@ const char *const SGLanguage_ko[] = {
     "Ad services", "광고 서비스",
     "Add", "추가",
     "Add a tab", "탭 추가",
+    "Edit", "편집",
+    "Add songs", "곡 추가",
     "Add to library", "라이브러리에 추가",
     "Add to playlist", "플레이리스트에 추가",
     "Add to Playlist", "플레이리스트에 추가",

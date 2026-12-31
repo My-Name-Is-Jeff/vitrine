@@ -26,6 +26,8 @@ extern const CGFloat SGRHeaderColumn;         // 672, the songs' width in the mi
 // until switched off or the CD cover is picked (Appearance), read once, by the first album or playlist header.
 #define SGRKeyFullBleedCovers @"spotifyglass.redesign.fullBleedCovers"
 BOOL SGRFullBleedCovers(void);
+@class SGModRow;
+SGModRow *SGRCoverAppearanceRow(void);  // shared Album/Playlist appearance choice
 
 // Album/AlbumHeader.x. The square cover with a CD of it slid out from behind; off until switched on (Appearance).
 // While on, Full bleed covers is off.

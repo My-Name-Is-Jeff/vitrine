@@ -44,6 +44,7 @@
 #import "Native/Album/Album.h"
 #import "Native/Artist/Artist.h"
 #import "Native/Playlist/Playlist.h"
+#import "Redesigned/Playlist/Playlist.h"
 #import "Redesigned/Album/Album.h"
 #import "Redesigned/Artist/Artist.h"
 #import "Redesigned/Search/Search.h"
@@ -145,6 +146,7 @@ static UIViewController *modSettingsPage(void) {
         search,
         screen(pageRow(@"Library", @"books.vertical.fill", SGColorRGB(kScreensTile), ^UIViewController *{ return SGRLibrarySettingsPage(); }), redesigned),
         screen(pageRow(@"Library", @"books.vertical.fill", SGColorRGB(kScreensTile), ^UIViewController *{ return SGLibrarySettingsPage(); }), native),
+        screen(pageRow(@"Playlists", @"music.note.list", SGColorRGB(kScreensTile), ^UIViewController *{ return SGRPlaylistSettingsPage(); }), redesigned),
         screen(pageRow(@"Playlists", @"music.note.list", SGColorRGB(kScreensTile), ^UIViewController *{ return SGPlaylistSettingsPage(); }), native),
         screen(pageRow(@"Albums", @"square.stack.fill", SGColorRGB(kScreensTile), ^UIViewController *{ return SGRAlbumSettingsPage(); }), redesigned),
         screen(SGFormerly(pageRow(@"Albums", @"square.stack.fill", SGColorRGB(kScreensTile), ^UIViewController *{ return SGAlbumSettingsPage(); }), @"Album"), native),

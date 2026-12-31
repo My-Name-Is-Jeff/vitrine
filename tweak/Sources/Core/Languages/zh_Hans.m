@@ -151,6 +151,8 @@ const char *const SGLanguage_zh_Hans[] = {
     "Ad services", "广告服务",
     "Add", "添加",
     "Add a tab", "添加标签页",
+    "Edit", "编辑",
+    "Add songs", "添加歌曲",
     "Add to library", "添加到音乐库",
     "Add to playlist", "添加到播放列表",
     "Add to Playlist", "添加到播放列表",

@@ -151,6 +151,8 @@ const char *const SGLanguage_zh_Hant[] = {
     "Ad services", "廣告服務",
     "Add", "新增",
     "Add a tab", "新增分頁",
+    "Edit", "編輯",
+    "Add songs", "新增歌曲",
     "Add to library", "新增到音樂庫",
     "Add to playlist", "新增到播放清單",
     "Add to Playlist", "新增到播放清單",

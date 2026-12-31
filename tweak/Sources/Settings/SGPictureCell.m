@@ -203,7 +203,15 @@ static CGFloat noteRoom(SGModRow *row, CGFloat width) {
     _strip.scrollsToTop = NO;
     _cards = [NSMutableArray array];
     for (UIView *view in @[_title, _value, _subtitle, _strip, _note]) [self.contentView addSubview:view];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(pictureArtworkDidLoad:) name:@"SGPictureRowArtworkDidLoad" object:nil];
     return self;
+}
+
+- (void)dealloc { [NSNotificationCenter.defaultCenter removeObserver:self]; }
+
+// Only the visible cell displaying this exact row redraws after its artwork arrives.
+- (void)pictureArtworkDidLoad:(NSNotification *)note {
+    if (note.object == _row) [self readSegment];
 }
 
 - (void)showRow:(SGModRow *)row waiting:(BOOL)waiting {

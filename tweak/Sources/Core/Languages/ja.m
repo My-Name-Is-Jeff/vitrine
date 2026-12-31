@@ -151,6 +151,8 @@ const char *const SGLanguage_ja[] = {
     "Ad services", "広告サービス",
     "Add", "追加",
     "Add a tab", "タブを追加",
+    "Edit", "編集",
+    "Add songs", "曲を追加",
     "Add to library", "ライブラリに追加",
     "Add to playlist", "プレイリストに追加",
     "Add to Playlist", "プレイリストに追加",

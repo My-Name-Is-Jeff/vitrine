@@ -23,6 +23,8 @@
 // Threading: main thread only.
 #import <UIKit/UIKit.h>
 
+UIViewController *SGRPlaylistSettingsPage(void);
+
 @class SGRSearchDock, SGRArtworkField;
 SGRSearchDock *SGRPlaylistSearchDock(UIViewController *controller);
 

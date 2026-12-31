@@ -47,6 +47,17 @@ static void art(CGRect r, CGFloat corner) {
     CGContextRestoreGState(context);
 }
 
+// Fill the cover's shape without stretching a real album image.
+static void coverArt(CGRect r, CGFloat radius, UIImage *image) {
+    if (!image || image.size.width <= 0 || image.size.height <= 0) { art(r,radius); return; }
+    CGContextRef ctx=UIGraphicsGetCurrentContext(); CGContextSaveGState(ctx);
+    [[UIBezierPath bezierPathWithRoundedRect:r cornerRadius:radius] addClip];
+    CGFloat scale=MAX(r.size.width/image.size.width,r.size.height/image.size.height);
+    CGSize size=CGSizeMake(image.size.width*scale,image.size.height*scale);
+    [image drawInRect:CGRectMake(CGRectGetMidX(r)-size.width/2,CGRectGetMidY(r)-size.height/2,size.width,size.height)];
+    CGContextRestoreGState(ctx);
+}
+
 // The title, the artist and the row of buttons both kinds of page head show in the same place.
 static void head(CGSize page) {
     bar(part(page, 22, 58, 56, 4.5), 0.92);
@@ -168,14 +179,14 @@ static void playerBar(CGSize page, SGRMiniature kind) {
     }
 }
 
-static void draw(SGRMiniature kind, CGSize page) {
+static void draw(SGRMiniature kind, CGSize page, UIImage *artwork) {
     switch (kind) {
         case SGRMiniatureSquareCover:
-            art(part(page, 22, 9, 56, 56 * page.width / page.height), page.width * 0.04);
+            coverArt(part(page, 22, 9, 56, 56 * page.width / page.height), page.width * 0.04, artwork);
             head(page);
             break;
         case SGRMiniatureFullCover:
-            art(part(page, 0, 0, 100, 68), 0);
+            coverArt(part(page, 0, 0, 100, 68), 0, artwork);
             // Into the page's black under the title, as the real header fades.
             gradient([UIColor colorWithWhite:0 alpha:0], UIColor.blackColor, page.height * 0.42, page.height * 0.68);
             head(page);
@@ -227,7 +238,7 @@ static void draw(SGRMiniature kind, CGSize page) {
                 [white(0.3) setStroke];
                 [[UIBezierPath bezierPathWithOvalInRect:CGRectInset(disc, disc.size.width * 0.14, disc.size.width * 0.14)] stroke];
                 CGRect label = CGRectInset(disc, disc.size.width * 0.29, disc.size.width * 0.29);
-                art(label, label.size.width / 2);
+                coverArt(label, label.size.width / 2, artwork);
                 oval(CGRectInset(disc, disc.size.width * 0.47, disc.size.width * 0.47), UIColor.blackColor);
                 [white(0.6) setStroke];
                 [[UIBezierPath bezierPathWithOvalInRect:CGRectInset(disc, 0.5, 0.5)] stroke];
@@ -254,7 +265,7 @@ static void draw(SGRMiniature kind, CGSize page) {
             CGContextSaveGState(context);
             CGContextSetShadowWithColor(context, CGSizeMake(1, 0), page.width * 0.05, UIColor.blackColor.CGColor);
             CGContextBeginTransparencyLayer(context, NULL);
-            art(part(page, 7, 12, 47, side), page.width * 0.04);
+            coverArt(part(page, 7, 12, 47, side), page.width * 0.04, artwork);
             CGContextEndTransparencyLayer(context);
             CGContextRestoreGState(context);
             head(page);
@@ -276,14 +287,14 @@ static void draw(SGRMiniature kind, CGSize page) {
     }
 }
 
-UIImage *SGRMiniatureImage(SGRMiniature kind, CGSize size) {
+UIImage *SGRMiniatureImageWithArtwork(SGRMiniature kind, CGSize size, UIImage *artwork) {
     UIImage *image = [[[UIGraphicsImageRenderer alloc] initWithSize:size] imageWithActions:^(UIGraphicsImageRendererContext *context) {
         CGRect page = {CGPointZero, size};
         UIBezierPath *edge = [UIBezierPath bezierPathWithRoundedRect:page cornerRadius:size.width * 0.12];
         [edge addClip];
         [UIColor.blackColor setFill];
         [edge fill];
-        draw(kind, size);
+        draw(kind, size, artwork);
         // A hairline, so the black page shows its shape on a dark card: half of it falls outside the clip.
         [white(0.3) setStroke];
         edge.lineWidth = 1.5;
@@ -291,6 +302,8 @@ UIImage *SGRMiniatureImage(SGRMiniature kind, CGSize size) {
     }];
     return [image imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
 }
+
+UIImage *SGRMiniatureImage(SGRMiniature kind, CGSize size) { return SGRMiniatureImageWithArtwork(kind,size,nil); }
 
 SGModRow *SGRWithLooks(SGModRow *row, SGRMiniature off, SGRMiniature on) {
     row.looks = ^UIImage *(BOOL isOn, CGSize size) { return SGRMiniatureImage(isOn ? on : off, size); };

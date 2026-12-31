@@ -151,6 +151,8 @@ const char *const SGLanguage_pl[] = {
     "Ad services", "Usługi reklamowe",
     "Add", "Dodaj",
     "Add a tab", "Dodaj kartę",
+    "Edit", "Edytuj",
+    "Add songs", "Dodaj utwory",
     "Add to library", "Dodaj do Biblioteki",
     "Add to playlist", "Dodaj do playlisty",
     "Add to Playlist", "Dodaj do playlisty",

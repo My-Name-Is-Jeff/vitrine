@@ -151,6 +151,8 @@ const char *const SGLanguage_vi[] = {
     "Ad services", "Dịch vụ quảng cáo",
     "Add", "Thêm",
     "Add a tab", "Thêm tab",
+    "Edit", "Chỉnh sửa",
+    "Add songs", "Thêm bài hát",
     "Add to library", "Thêm vào Thư viện",
     "Add to playlist", "Thêm vào playlist",
     "Add to Playlist", "Thêm vào playlist",
