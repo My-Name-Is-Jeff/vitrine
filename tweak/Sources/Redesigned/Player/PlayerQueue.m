@@ -297,7 +297,7 @@ static UIImage *swipeQueueImage(void) {
         if (sub == self.contentView || sub == _queueCapsule ||
             sub == self.backgroundView || sub == self.selectedBackgroundView ||
             SGClassEndsWith(sub.class, @"BackgroundView") ||
-            [NSStringFromClass(sub.class) containsString:@"SwipeAction"]) continue;
+            SGClassNamed(sub.class, @"SwipeAction")) continue;
         if (!found) found = [NSMutableArray arrayWithCapacity:2];
         [found addObject:sub];
     }
@@ -1102,7 +1102,8 @@ static UIImage *swipeQueueImage(void) {
     CGRect listFrame;
     CGFloat leadInset = 0, trailInset = 0;
     [self targetListFrame:&listFrame leadInset:&leadInset trailInset:&trailInset forBounds:bounds];
-    _list.insetsLayoutMarginsFromSafeArea = !SGEnabled(SGRKeyPlayerQueueSwipeActions);
+    BOOL wantsSafeAreaInsets = !SGEnabled(SGRKeyPlayerQueueSwipeActions);
+    if (_list.insetsLayoutMarginsFromSafeArea != wantsSafeAreaInsets) _list.insetsLayoutMarginsFromSafeArea = wantsSafeAreaInsets;
     BOOL insetsChanged = fabs(leadInset - _leadInset) > 0.5 || fabs(trailInset - _trailInset) > 0.5;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
@@ -1114,7 +1115,12 @@ static UIImage *swipeQueueImage(void) {
     if (insetsChanged) {
         _leadInset = leadInset;
         _trailInset = trailInset;
-        [_list reloadData];
+        __weak SGRQueueView *weakSelf = self;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            SGRQueueView *view = weakSelf;
+            if (!view || view->_list.isDragging || view->_list.isDecelerating || view->_list.hasActiveDrag) return;
+            [view->_list reloadData];
+        });
     }
     _empty.font = SGRFont(UIFontTextStyleBody, UIFontWeightRegular, UIContentSizeCategoryAccessibilityExtraLarge);
     _empty.frame = CGRectInset(bounds, _margin, 0);
