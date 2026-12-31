@@ -48,3 +48,14 @@ Emil Kowalski's `apple-design`. `node .agents/skills/apple-hig/scripts/pull-hig.
 guideline pages again from developer.apple.com.
 
 The copied skills are not part of the mod and not covered by the GPL-3.0 license of this repository.
+
+## Optional Codex skills
+
+The ISA test branch adds two optional Codex skills from [addyosmani/agent-skills](https://github.com/addyosmani/agent-skills/tree/abeb209), under the MIT license (each directory carries a copy).
+
+| Skill | When to use |
+| --- | --- |
+| `debugging-and-error-recovery` | Reproduce and isolate a bug before fixing it. |
+| `code-review-and-quality` | Review a change for correctness, regression risk, and security. |
+
+Use these when the task warrants them; the repository's `AGENTS.md` and Vitrine's specialized skills remain authoritative for project-specific details. Do not start additional agents or external model reviews just because a generic checklist mentions them. These two skills are only registered for Codex, with no Claude Code symlinks or hooks added.
