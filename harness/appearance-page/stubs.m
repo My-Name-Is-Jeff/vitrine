@@ -34,9 +34,6 @@ NSArray<NSString *> *SGAppFontFamilies(void) {
     return @[@"Avenir Next", @"Georgia"];
 }
 
-// Theme/LookPictures.m: the App look row, whose pictures the harness does not draw.
-SGModRow *SGRLookRow(void) { return [SGModRow new]; }
-
 // What the Font card's preview reads of the player and the play log: nothing played, so it draws its made-up songs.
 SGShownTrack *SGShownTrackNow(void) { return nil; }
 void SGShownTrackArtwork(SGShownTrack *track, void (^done)(UIImage *image)) { done(nil); }

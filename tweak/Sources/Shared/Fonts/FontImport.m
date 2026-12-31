@@ -298,9 +298,18 @@ static UIImage *tile(NSInteger index, CGSize size) {
             [plus drawAtPoint:CGPointMake((size.width - plus.size.width) / 2, (size.height - plus.size.height) / 2)];
             return;
         }
-        NSDictionary *attributes = @{NSFontAttributeName: choiceFont(index, 28, NO), NSForegroundColorAttributeName: UIColor.whiteColor};
-        CGSize text = [@"Aa" sizeWithAttributes:attributes];
-        [@"Aa" drawAtPoint:CGPointMake((size.width - text.width) / 2, (size.height - text.height) / 2) withAttributes:attributes];
+        // A single, optically centered regular-weight specimen like the
+        // full-size font picker. Compare typefaces rather than competing rows of text.
+        NSString *letters = @"Aa";
+        CGFloat sizePt = size.width * .38;
+        NSDictionary *attrs = @{NSFontAttributeName: choiceFont(index, sizePt, NO), NSForegroundColorAttributeName: UIColor.whiteColor};
+        CGSize measured = [letters sizeWithAttributes:attrs];
+        CGFloat scale=MIN(1, MIN((size.width-12)/MAX(1,measured.width),(size.height-8)/MAX(1,measured.height)));
+        if (scale<1) {
+            attrs=@{NSFontAttributeName: choiceFont(index,sizePt*scale,NO),NSForegroundColorAttributeName:UIColor.whiteColor};
+            measured=[letters sizeWithAttributes:attrs];
+        }
+        [letters drawAtPoint:CGPointMake((size.width-measured.width)/2,(size.height-measured.height)/2) withAttributes:attrs];
     }];
 }
 

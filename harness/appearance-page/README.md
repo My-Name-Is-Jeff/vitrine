@@ -42,3 +42,17 @@ file leaves no face.
 
 What it does not cover: a finger on the pull-down (UIKit opens it only from a touch), the document picker itself,
 and Fonts.x's hooks, which `harness/fonts/check.sh` runs.
+
+## Appearance option cards
+
+The harness now builds the actual theme pictures and App icon row, with three original synthetic icons
+in its own bundle. It does not install or modify Spotify. The fixture font families are Avenir Next and Georgia.
+
+    xcrun simctl launch <udid> com.vojta.appearancepageharness redesign verify-options
+
+Omit `redesign` to verify the native look. The report is `Documents/appearance-options-verification.txt`
+inside the harness's data container. These checks exercise the real card controls, selected names,
+restoration of previous choices, theme renderings, font specimens and Home Screen sample. Only the
+preview is tested for app icons automatically: no request to modify the actual icon is made by the
+verification, because the operating system may present a confirmation for that separate action.
+The fixture icons are deliberately synthetic, and do not enter the application source/resources.

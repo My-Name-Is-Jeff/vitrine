@@ -4,6 +4,11 @@
 #import <UIKit/UIKit.h>
 
 @class SGModRow;
+// A small Home Screen sample using only the icon shipped in this bundle. No change to the actual icon.
+@interface SGAppIconPreview : UIView
+- (void)showIcon:(NSString *)name;
+@end
+
 
 // The Appearance card's row, or nil when the IPA carries no alternate icon.
 SGModRow *SGAppIconRow(void);

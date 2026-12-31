@@ -31,6 +31,7 @@ typedef NS_ENUM(NSInteger, SGRMiniature) {
 
 // Corners are rounded by 0.12 of the width, as a picture card rounds its picture (SGPictureCell.m).
 UIImage *SGRMiniatureImage(SGRMiniature kind, CGSize size);
+UIImage *SGRMiniatureImageWithArtwork(SGRMiniature kind, CGSize size, UIImage *artwork);
 
 // `row`, a switch, with an ⓘ that shows what it looks like off and on.
 SGModRow *SGRWithLooks(SGModRow *row, SGRMiniature off, SGRMiniature on);

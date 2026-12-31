@@ -1,3 +1,5 @@
+#import "Shared/AppIcon/AppIcon.h"
+#import "Redesigned/Theme/AppLook.h"
 // Mod Settings > Appearance as App/Pages.m builds it, with the real rows of either look's accent
 // (Native/Appearance/AppearanceSettings.m, Redesigned/Kit/SGRAppearanceSettings.m), the font rows and their import
 // (Shared/Fonts/FontImport.m) and the Settings/ framework, stubs.m for the hooks. The launch line sets the keys up
@@ -52,11 +54,14 @@ static NSInteger hex(NSString *text) {
 - (UIViewController *)appearancePage {
     SGModRow *look = SGOptionRow(@"Redesigned UI", nil, SGKeyRedesign);
     look.glows = YES;
-    return [[SGModPage alloc] initWithTitle:@"Appearance" intro:SGRestartNote sections:@[
+    NSMutableArray<SGModSection *> *sections = [@[
         SGSection(nil, @[SGWithSymbol(look, @"sparkles")]),
         SGSection(nil, SGFlag(SGKeyRedesign, NO) ? SGRAppearanceRows() : SGNativeAppearanceRows()),
         SGAppFontSection([SGFontPreview new]),
-    ] footer:nil];
+    ] mutableCopy];
+    SGModRow *icon = SGAppIconRow();
+    if (icon) [sections addObject:SGSection(nil, @[icon])];
+    return [[SGModPage alloc] initWithTitle:@"Appearance" intro:SGRestartNote sections:sections footer:nil];
 }
 
 - (UIViewController *)picturePage {
@@ -124,6 +129,12 @@ static NSInteger hex(NSString *text) {
                 [key isEqualToString:SGKeyRedesign] || [key isEqualToString:SGRKeyFullBleedCovers] || [key hasPrefix:@"spotifyglass.harness"]) [store removeObjectForKey:key];
         }
     }
+    if ([args containsObject:@"verify-options"]) {
+        for (NSString *key in @[SGRKeySaveLook, SGRKeyFullBleedCovers, SGRKeyAlbumDisc, SGRKeyDiscVinyl, SGKeyAppFont])
+            [store removeObjectForKey:key];
+        [store setInteger:99 forKey:SGRKeyLook];   // an older imported unknown theme must preview Standard
+        SGPrefsChanged();
+    }
     NSMutableArray<NSString *> *actions = [NSMutableArray array];
     for (NSString *arg in [args subarrayWithRange:NSMakeRange(1, args.count - 1)]) {
         if ([arg isEqualToString:@"redesign"]) SGSetEnabled(SGKeyRedesign, YES);
@@ -174,11 +185,166 @@ static NSInteger hex(NSString *text) {
     return [sheet isKindOfClass:UINavigationController.class] ? (UIColorPickerViewController *)sheet.viewControllers.firstObject : nil;
 }
 
+// These are the actual cards and their setters on the Appearance page, not copied rendering functions.
+- (NSIndexPath *)optionPath:(NSString *)title row:(SGModRow * __autoreleasing *)found {
+    SGModPage *page = (SGModPage *)self.nav.topViewController;
+    for (NSUInteger i = 0; i < page.settingsSections.count; i++) {
+        NSArray<SGModRow *> *rows = page.settingsSections[i].rows;
+        for (NSUInteger j = 0; j < rows.count; j++) if ([rows[j].title isEqualToString:title]) {
+            if (found) *found = rows[j];
+            return [NSIndexPath indexPathForRow:(NSInteger)j inSection:(NSInteger)i];
+        }
+    }
+    return nil;
+}
+
+- (UITableViewCell *)showOption:(NSIndexPath *)path {
+    if (!path) return nil;
+    [self.table scrollToRowAtIndexPath:path atScrollPosition:UITableViewScrollPositionMiddle animated:NO];
+    [self.table layoutIfNeeded];
+    return [self.table cellForRowAtIndexPath:path];
+}
+
+- (UIControl *)pickOption:(NSIndexPath *)path index:(NSInteger)index {
+    UITableViewCell *cell = [self showOption:path];
+    NSMutableArray<UIControl *> *cards = [NSMutableArray array];
+    findViews(cell.contentView, NSClassFromString(@"SGPictureCard"), cards);
+    UIControl *card = index >= 0 && index < (NSInteger)cards.count ? cards[(NSUInteger)index] : nil;
+    [card sendActionsForControlEvents:UIControlEventTouchUpInside];
+    [(SGModPage *)self.nav.topViewController readValues];
+    return card;
+}
+
+static UIView *optionPart(UIView *view, NSString *identifier) {
+    if ([view.accessibilityIdentifier isEqualToString:identifier]) return view;
+    for (UIView *child in view.subviews) {
+        UIView *found = optionPart(child, identifier);
+        if (found) return found;
+    }
+    return nil;
+}
+
+static BOOL containsOptionValue(UITableViewCell *cell, NSString *value) {
+    NSMutableArray<UILabel *> *labels = [NSMutableArray array];
+    findViews(cell.contentView, UILabel.class, labels);
+    for (UILabel *label in labels) if ([label.text isEqualToString:value]) return YES;
+    return NO;
+}
+
+- (void)verifyOptions {
+    NSMutableArray<NSString *> *results = [NSMutableArray array];
+    __block NSUInteger failures = 0;
+    void (^check)(BOOL, NSString *) = ^(BOOL ok, NSString *message) {
+        if (!ok) failures++;
+        NSString *line = [NSString stringWithFormat:@"%@ %@", ok ? @"PASS" : @"FAIL", message];
+        [results addObject:line]; NSLog(@"[harness] %@", line);
+    };
+    SGModRow *save = nil, *cover = nil, *theme = nil, *font = nil, *icon = nil;
+    NSIndexPath *savePath = [self optionPath:@"Save button" row:&save];
+    NSIndexPath *coverPath = [self optionPath:@"Album and playlist covers" row:&cover];
+    NSIndexPath *themePath = [self optionPath:@"Theme" row:&theme];
+    NSIndexPath *fontPath = [self optionPath:@"Font" row:&font];
+    NSIndexPath *iconPath = [self optionPath:@"App icon" row:&icon];
+
+    if (SGFlag(SGKeyRedesign, NO)) {
+        check(save && cover && theme && font, @"real Appearance exposes the four option rows");
+        NSUInteger baseline = SGRestartCount();
+        check([save.value() isEqualToString:@"Circle"] && containsOptionValue([self showOption:savePath], @"Circle"), @"save choice name is shown next to the picker");
+        UIControl *star = [self pickOption:savePath index:2];
+        check(SGRSaveLookPicked() == SGRSaveLookStar && [save.value() isEqualToString:@"Star"] &&
+              (star.accessibilityTraits & UIAccessibilityTraitSelected), @"star card updates existing setting, name and selection");
+        [self pickOption:savePath index:0];
+        check(SGRSaveLookPicked() == SGRSaveLookCircle && SGRestartCount() == baseline, @"save choice reverts without leaving restart count");
+
+        NSInteger originalCover = cover.segmentIndex();
+        UIControl *vinyl = [self pickOption:coverPath index:3];
+        check([cover.value() isEqualToString:@"Vinyl"] && SGHidden(SGRKeyAlbumDisc) && SGHidden(SGRKeyDiscVinyl) &&
+              (vinyl.accessibilityTraits & UIAccessibilityTraitSelected), @"vinyl choice uses original cover preferences and name");
+        [self pickOption:coverPath index:originalCover];
+        check(cover.segmentIndex() == originalCover && SGRestartCount() == baseline, @"cover choice restores former settings");
+
+        check(theme.segmentIndex() == SGRLookStandard && [theme.value() isEqualToString:@"Standard"], @"unknown old theme displays Standard safely");
+        SGSetInt(SGRKeyLook, SGRLookStandard); // set a valid baseline before testing change/revert
+        UIControl *day = [self pickOption:themePath index:SGRLookGlossyDay];
+        check(SGInt(SGRKeyLook, -1) == SGRLookGlossyDay && [theme.value() isEqualToString:@"Glossy day"] &&
+              (day.accessibilityTraits & UIAccessibilityTraitSelected), @"theme choice updates selected title and stored value");
+        NSMutableSet<NSData *> *images = [NSMutableSet set];
+        for (NSInteger i = 0; i < 5; i++) {
+            UIImage *image = theme.picture(i, theme.pictureSize);
+            NSData *bytes = image ? UIImagePNGRepresentation(image) : nil;
+            if (bytes.length) [images addObject:bytes];
+        }
+        check(images.count == 5 && theme.pictureSize.width >= 88, @"all five larger original theme pictures render distinctly");
+        [self pickOption:themePath index:SGRLookStandard];
+        check(SGInt(SGRKeyLook, -1) == SGRLookStandard && [theme.value() isEqualToString:@"Standard"], @"theme restores Standard");
+    } else {
+        check(font && !save && !cover && !theme, @"native Appearance has Font without redesign-only rows");
+    }
+
+    NSInteger beforeFont = font.segmentIndex();
+    NSUInteger georgia = [font.segments indexOfObject:@"Georgia"], avenir = [font.segments indexOfObject:@"Avenir Next"];
+    if (georgia != NSNotFound && avenir != NSNotFound) {
+        NSData *first = UIImagePNGRepresentation(font.picture((NSInteger)georgia, CGSizeMake(64, 64)));
+        NSData *second = UIImagePNGRepresentation(font.picture((NSInteger)avenir, CGSizeMake(64, 64)));
+        check(first.length && second.length && ![first isEqualToData:second], @"two font specimens show distinct centered letterforms");
+        UIControl *chosen = [self pickOption:fontPath index:(NSInteger)georgia];
+        check([font.value() isEqualToString:@"Georgia"] && (chosen.accessibilityTraits & UIAccessibilityTraitSelected) && font.preview.window,
+              @"font card retains full live sample and selected name");
+        [self pickOption:fontPath index:beforeFont];
+        check(font.segmentIndex() == beforeFont, @"font choice reverts to prior selection");
+    } else check(NO, @"fixture fonts are available");
+
+    // The test app carries original solid-color icon fixtures. Exercise only the non-mutating Home Screen sample.
+    // The normal iOS alternate-icon request is deliberately left to a manual check, since iOS can require a prompt.
+    SGAppIconPreview *preview = (SGAppIconPreview *)icon.preview;
+    UIView *temporary = nil;
+    if (iconPath) [self showOption:iconPath];
+    if (!preview) {
+        preview = [SGAppIconPreview new];
+        temporary = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 320, 116)];
+        preview.frame = temporary.bounds;
+        [temporary addSubview:preview];
+        [self.window addSubview:temporary];
+    }
+    NSString *actual = UIApplication.sharedApplication.alternateIconName;
+    [preview showIcon:@"Fixture_Amber"];
+    UIImageView *previewImage = (UIImageView *)optionPart(preview, @"app-icon-home-image");
+    UILabel *name = (UILabel *)optionPart(preview, @"app-icon-home-name");
+    NSData *amber = previewImage.image ? UIImagePNGRepresentation(previewImage.image) : nil;
+    check(amber.length && [name.text isEqualToString:@"Fixture Amber"], @"larger icon sample shows bundled amber fixture and its name");
+    [preview showIcon:@"Fixture_Violet"];
+    NSData *violet = previewImage.image ? UIImagePNGRepresentation(previewImage.image) : nil;
+    check(violet.length && ![violet isEqualToData:amber] && [name.text isEqualToString:@"Fixture Violet"], @"larger icon sample changes to another bundled icon");
+    check((!actual && !UIApplication.sharedApplication.alternateIconName) || [actual isEqualToString:UIApplication.sharedApplication.alternateIconName],
+          @"preview itself never changes the real Home Screen icon");
+    [preview showIcon:actual];
+    [preview layoutIfNeeded];
+    if (preview.bounds.size.width >= 216) {
+        NSUInteger left = 0, right = 0;
+        for (UIView *tile in preview.subviews) if (tile.class == UIView.class && !tile.hidden) {
+            if (CGRectGetMidX(tile.frame) < CGRectGetMidX(preview.bounds)) left++;
+            else right++;
+        }
+        check(left > 0 && left == right, @"home sample neighboring tiles are balanced on both sides");
+    }
+    [temporary removeFromSuperview];
+    if (icon) check(icon.value().length > 0 && icon.preview.window, @"supported icon picker owns the same sample and current value");
+    else NSLog(@"[harness] system alternate icons are unavailable; App icon row correctly omitted, sample tested independently");
+
+    NSString *report = [NSString stringWithFormat:@"%lu checks, %lu failures; alternate icon row %@\n%@\n", (unsigned long)results.count,
+                        (unsigned long)failures, icon ? @"available" : @"unavailable", [results componentsJoinedByString:@"\n"]];
+    NSString *documents = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
+    [report writeToFile:[documents stringByAppendingPathComponent:@"appearance-options-verification.txt"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    NSLog(@"[harness] %@", report);
+}
+
 - (void)run:(NSString *)action {
     NSArray<NSString *> *parts = [action componentsSeparatedByString:@"="];
     NSString *verb = parts.firstObject, *value = parts.count > 1 ? parts[1] : @"";
     UITableView *table = self.table;
-    if ([verb isEqualToString:@"open"]) {
+    if ([verb isEqualToString:@"verify-options"]) {
+        [self verifyOptions];
+    } else if ([verb isEqualToString:@"open"]) {
         UIButton *button = [self buttonAt:value];
         if (@available(iOS 17.4, *)) [button performPrimaryAction];
     } else if ([verb isEqualToString:@"menu"]) {
