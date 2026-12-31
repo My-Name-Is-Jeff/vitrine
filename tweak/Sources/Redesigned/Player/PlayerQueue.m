@@ -127,31 +127,47 @@ static NSString *showOf(SPTPlayerTrack *episode) {
 // What played has no part of its own: it is not in Spotify's list of what comes.
 static const NSInteger kPlayed = -1;
 
-static const CGFloat kSwipeShowOffset = 6.0;
-static const CGFloat kQueueTriggerOffset = 68.0;
-static const CGFloat kQueueFlickOffset = 26.0;
-static const CGFloat kQueueFlickVelocity = 240.0;
+// Matches Spotify SPTSwipeableTableViewCell / Shelf and ListSwipeKit swipe-to-queue constants.
+static const CGFloat kSwipeRevealPercentage = 0.0125;    // layoutForPercentage: reveals past 1.25% (~2.4 pt on 390 pt row)
+static const CGFloat kSwipeTriggerPercentage = 0.5;      // configureShelf:forGesture: triggerPercentage = 0.5 (0.25 * width, ~97.5 pt on 390 pt row; ListSwipeKit = 100 pt)
+static const CGFloat kSwipeRubberBandRate = 0.55;        // moveContainerWithHorizontalTranslation: hyperbolic damping factor
+static const CGFloat kSwipeHintGrayAlpha = 0.60;         // translucent gray30 fill while unarmed
+static const NSTimeInterval kSwipeHighlightDuration = 0.06; // ListSwipeKit arm/disarm highlight transition
+static const NSTimeInterval kSwipeResetDuration = 0.4;   // resetContainerFromPoint: spring duration
+static const NSTimeInterval kSwipeCommitDelay = 0.1;     // resetContainerFromPoint: delay when action shelf triggered
+static const CGFloat kSwipeResetDamping = 0.6;
+static const CGFloat kSwipeResetSpringVelocity = 0.9;
 
-static UIColor *swipeQueueGreen(void) { return [UIColor colorWithRed:29.0 / 255.0 green:185.0 / 255.0 blue:84.0 / 255.0 alpha:1.0]; }
+static CGFloat swipeRevealOffsetForWidth(CGFloat width) {
+    return MAX(1.0, width) * (kSwipeRevealPercentage * 0.5);
+}
 
-static CGFloat swipeRubberBand(CGFloat raw, CGFloat limit) {
+static CGFloat swipeTriggerOffsetForWidth(CGFloat width) {
+    return MAX(1.0, width) * (kSwipeTriggerPercentage * 0.5);
+}
+
+// Spotify SPTEncoreColors.gray30 (#535353) — translucent hint until triggered.
+static UIColor *swipeQueueHintGray(CGFloat alpha) {
+    return [UIColor colorWithRed:83.0 / 255.0 green:83.0 / 255.0 blue:83.0 / 255.0 alpha:alpha];
+}
+
+// Spotify SPTEncoreColors.green135 (#19B551) — action color once triggered.
+static UIColor *swipeQueueGreen(void) {
+    return [UIColor colorWithRed:25.0 / 255.0 green:181.0 / 255.0 blue:81.0 / 255.0 alpha:1.0];
+}
+
+static CGFloat swipeRubberBand(CGFloat raw, CGFloat limit, CGFloat width) {
     if (raw <= limit) return raw;
     CGFloat over = raw - limit;
-    return limit + (over * 390.0 * 0.55) / (390.0 + 0.55 * over);
+    CGFloat dim = MAX(1.0, width);
+    return limit + (over * dim * kSwipeRubberBandRate) / (dim + kSwipeRubberBandRate * over);
 }
 
-static CGFloat swipeSpringVelocity(CGFloat logicalVel, CGFloat delta) {
-    if (fabs(delta) < 1.0) return 0.0;
-    CGFloat v = logicalVel / delta;
-    return MIN(10.0, MAX(-6.0, v));
-}
-
-static const UIImpactFeedbackStyle kSwipeHapticStyle = UIImpactFeedbackStyleRigid;
-static const CGFloat kSwipeConfirmHapticIntensity = 0.65;
+static const UIImpactFeedbackStyle kSwipeHapticStyle = UIImpactFeedbackStyleLight; // ListSwipeKit initWithStyle:0
 
 static void playSwipeConfirmHaptic(UIImpactFeedbackGenerator *generator) {
     UIImpactFeedbackGenerator *gen = generator ?: [[UIImpactFeedbackGenerator alloc] initWithStyle:kSwipeHapticStyle];
-    [gen impactOccurredWithIntensity:kSwipeConfirmHapticIntensity];
+    [gen impactOccurred];
     if (generator) [generator prepare];
 }
 
@@ -232,6 +248,7 @@ static UIImage *swipeQueueImage(void) {
     [_queueIcon.layer removeAllAnimations];
     _queueCapsule.hidden = YES;
     _queueCapsule.alpha = 0;
+    _queueCapsule.backgroundColor = swipeQueueHintGray(kSwipeHintGrayAlpha);
     _queueCapsule.transform = CGAffineTransformIdentity;
     _queueIcon.transform = CGAffineTransformIdentity;
 }
@@ -259,7 +276,7 @@ static UIImage *swipeQueueImage(void) {
 - (void)ensureQueueCapsule {
     if (_queueCapsule) return;
     _queueCapsule = [UIView new];
-    _queueCapsule.backgroundColor = swipeQueueGreen();
+    _queueCapsule.backgroundColor = swipeQueueHintGray(kSwipeHintGrayAlpha);
     _queueCapsule.layer.cornerCurve = kCACornerCurveCircular;
     _queueCapsule.clipsToBounds = YES;
     _queueCapsule.alpha = 0;
@@ -317,7 +334,9 @@ static UIImage *swipeQueueImage(void) {
     BOOL rtl = [self isRTL];
     CGFloat margin = [self effectiveMargin];
     CGFloat qOff = _swipeOffset;
-    if (qOff < kSwipeShowOffset) {
+    CGFloat showOffset = swipeRevealOffsetForWidth(w);
+    CGFloat triggerOffset = swipeTriggerOffsetForWidth(w);
+    if (qOff < showOffset) {
         _queueCapsule.alpha = 0;
         if (UIView.inheritedAnimationDuration <= 0) _queueCapsule.hidden = YES;
         return;
@@ -325,20 +344,34 @@ static UIImage *swipeQueueImage(void) {
     _queueCapsule.hidden = NO;
     CGFloat capLeft = 9.0, capRight = MIN(w - 9.0, margin + qOff - 8.0);
     CGFloat capW = MAX(18.0, capRight - capLeft);
-    CGFloat t = MIN(1.0, MAX(0.0, (qOff - kSwipeShowOffset) / (kQueueTriggerOffset - kSwipeShowOffset)));
+    CGFloat t = MIN(1.0, MAX(0.0, (qOff - showOffset) / MAX(1.0, triggerOffset - showOffset)));
     CGFloat eased = 1.0 - (1.0 - t) * (1.0 - t);
     CGFloat capH = MIN(capW, MIN(MAX(28.0, h - 8.0), 18.0 + 30.0 * eased));
     CGFloat x = rtl ? (w - capLeft - capW) : capLeft;
     _queueCapsule.bounds = CGRectMake(0, 0, capW, capH);
     _queueCapsule.center = CGPointMake(x + capW * 0.5, midY);
     _queueCapsule.layer.cornerRadius = capH * 0.5;
-    _queueCapsule.alpha = MIN(1.0, t * 1.45);
-    _queueCapsule.backgroundColor = _queueArmed ? swipeQueueGreen()
-        : [UIColor colorWithRed:(18.0 + 11.0 * eased) / 255.0 green:(96.0 + 89.0 * eased) / 255.0 blue:(48.0 + 36.0 * eased) / 255.0 alpha:1.0];
+    if (!_queueArmed && !_committingQueue) _queueCapsule.alpha = MIN(1.0, t * 1.45);
     _queueIcon.center = CGPointMake(capW * 0.5, capH * 0.5);
     if (!_queueArmed && !_queueIconBouncing) {
         CGFloat s = 0.55 + 0.45 * eased;
         _queueIcon.transform = CGAffineTransformMakeScale(s, s);
+    }
+}
+- (void)setQueueCapsuleArmed:(BOOL)armed animated:(BOOL)animated {
+    UIView *capsule = _queueCapsule;
+    if (!capsule) return;
+    UIColor *targetColor = armed ? swipeQueueGreen() : swipeQueueHintGray(kSwipeHintGrayAlpha);
+    void (^applyColor)(void) = ^{
+        capsule.backgroundColor = targetColor;
+        if (armed) capsule.alpha = 1.0;
+    };
+    if (animated && !SGRReduceMotion()) {
+        [UIView animateWithDuration:kSwipeHighlightDuration delay:0
+                            options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction
+                         animations:applyColor completion:nil];
+    } else {
+        applyColor();
     }
 }
 - (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)gesture {
@@ -372,17 +405,22 @@ static UIImage *swipeQueueImage(void) {
             [self cancelLeadingAnimation];
             _panOriginX = [pan translationInView:self].x;
             _queueArmed = NO;
+            [self setQueueCapsuleArmed:NO animated:NO];
             _impact = [[UIImpactFeedbackGenerator alloc] initWithStyle:kSwipeHapticStyle];
             [_impact prepare];
             _queueCapsule.transform = CGAffineTransformIdentity;
             break;
         case UIGestureRecognizerStateChanged: {
+            CGFloat w = self.bounds.size.width;
+            CGFloat triggerOffset = swipeTriggerOffsetForWidth(w);
             CGFloat dx = [pan translationInView:self].x - _panOriginX;
             CGFloat raw = MAX(0.0, rtl ? -dx : dx);
-            _swipeOffset = swipeRubberBand(raw, kQueueTriggerOffset);
-            BOOL armed = raw >= kQueueTriggerOffset;
-            if (armed != _queueArmed) {
+            _swipeOffset = swipeRubberBand(raw, triggerOffset, w);
+            BOOL armed = raw > triggerOffset;
+            BOOL armedChanged = armed != _queueArmed;
+            if (armedChanged) {
                 _queueArmed = armed;
+                [self setQueueCapsuleArmed:armed animated:YES];
                 if (armed) {
                     playSwipeConfirmHaptic(_impact);
                     NSUInteger token = ++_queueAnimToken;
@@ -411,29 +449,25 @@ static UIImage *swipeQueueImage(void) {
         case UIGestureRecognizerStateEnded:
         case UIGestureRecognizerStateCancelled:
         case UIGestureRecognizerStateFailed: {
-            CGFloat vx = [pan velocityInView:self].x;
-            CGFloat logicalVel = rtl ? -vx : vx;
             BOOL ended = pan.state == UIGestureRecognizerStateEnded;
+            CGFloat dx = [pan translationInView:self].x - _panOriginX;
+            CGFloat raw = MAX(0.0, rtl ? -dx : dx);
+            BOOL shouldCommit = ended && raw > swipeTriggerOffsetForWidth(self.bounds.size.width);
+            BOOL needsHaptic = !_queueArmed;
             _impact = nil;
-            BOOL flick = ended && _swipeOffset >= kQueueFlickOffset && logicalVel >= kQueueFlickVelocity;
-            if (ended && (_queueArmed || flick)) [self commitQueueWithHaptic:!_queueArmed velocity:logicalVel];
-            else [self closeSwipeAnimated:YES velocity:logicalVel];
+            if (shouldCommit) [self commitQueueWithHaptic:needsHaptic];
+            else [self closeSwipeAnimated:YES];
             break;
         }
         default: break;
     }
 }
 - (void)closeSwipeAnimated:(BOOL)animated {
-    [self closeSwipeAnimated:animated velocity:0.0];
-}
-- (void)closeSwipeAnimated:(BOOL)animated velocity:(CGFloat)logicalVel {
-    if (_committingQueue || (!_shifted && !_leadingAnimating && _swipeOffset < 0.5)) return;
+    if (_committingQueue || (!_shifted && !_leadingAnimating && _swipeOffset < 0.5 && (!_queueCapsule || _queueCapsule.hidden))) return;
     NSUInteger queueToken = ++_queueAnimToken;
     _queueIconBouncing = NO;
-    CGFloat prev = _swipeOffset;
     _queueArmed = NO;
     _swipeOffset = 0;
-    CGFloat vel = swipeSpringVelocity(logicalVel, -prev);
     __weak SGRQueueCell *weakSelf = self;
     void (^apply)(void) = ^{
         SGRQueueCell *cell = weakSelf;
@@ -445,11 +479,12 @@ static UIImage *swipeQueueImage(void) {
         SGRQueueCell *cell = weakSelf;
         if (!cell || cell->_queueAnimToken != queueToken || cell->_committingQueue) return;
         cell->_leadingAnimating = NO;
-        if (cell->_swipeOffset < kSwipeShowOffset) [cell resetQueueCapsule];
+        if (cell->_swipeOffset < swipeRevealOffsetForWidth(cell.bounds.size.width)) [cell resetQueueCapsule];
     };
     if (animated && !SGRReduceMotion()) {
         _leadingAnimating = YES;
-        [UIView animateWithDuration:0.30 delay:0 usingSpringWithDamping:0.82 initialSpringVelocity:vel
+        [UIView animateWithDuration:kSwipeResetDuration delay:0
+             usingSpringWithDamping:kSwipeResetDamping initialSpringVelocity:kSwipeResetSpringVelocity
                             options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction animations:apply completion:finish];
     } else {
         _leadingAnimating = NO;
@@ -458,9 +493,9 @@ static UIImage *swipeQueueImage(void) {
     }
 }
 - (void)tapQueueCapsule {
-    if (!_committingQueue) [self commitQueueWithHaptic:YES velocity:0.0];
+    if (!_committingQueue) [self commitQueueWithHaptic:YES];
 }
-- (void)commitQueueWithHaptic:(BOOL)needsHaptic velocity:(CGFloat)logicalVel {
+- (void)commitQueueWithHaptic:(BOOL)needsHaptic {
     if (_committingQueue) return;
     if (needsHaptic) playSwipeConfirmHaptic(nil);
     NSUInteger token = ++_queueAnimToken;
@@ -468,10 +503,9 @@ static UIImage *swipeQueueImage(void) {
     _committingQueue = YES;
     _queueArmed = NO;
     _impact = nil;
-    CGFloat prev = _swipeOffset;
     _swipeOffset = 0;
+    if (_queueCapsule) [self setQueueCapsuleArmed:YES animated:needsHaptic];
     if (_onQueue) _onQueue(self);
-    CGFloat vel = swipeSpringVelocity(logicalVel, -prev);
     __weak SGRQueueCell *weakSelf = self;
     void (^apply)(void) = ^{
         SGRQueueCell *cell = weakSelf;
@@ -483,22 +517,25 @@ static UIImage *swipeQueueImage(void) {
         SGRQueueCell *cell = weakSelf;
         if (!cell || cell->_queueAnimToken != token || !cell->_committingQueue) return;
         cell->_leadingAnimating = NO;
-        cell->_queueCapsule.hidden = YES;
-        cell->_queueCapsule.alpha = 0;
-        cell->_queueIcon.transform = CGAffineTransformIdentity;
+        [cell resetQueueCapsule];
         cell->_committingQueue = NO;
     };
     if (SGRReduceMotion()) { _leadingAnimating = NO; apply(); finish(YES); }
     else {
         _leadingAnimating = YES;
-        [UIView animateWithDuration:0.34 delay:0 usingSpringWithDamping:0.80 initialSpringVelocity:vel
+        [UIView animateWithDuration:kSwipeResetDuration delay:kSwipeCommitDelay
+             usingSpringWithDamping:kSwipeResetDamping initialSpringVelocity:kSwipeResetSpringVelocity
                             options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction animations:apply completion:finish];
     }
 }
 - (void)layoutSubviews {
+    if (_committingQueue) {
+        [super layoutSubviews];
+        return;
+    }
     if (!_shifted) {
         [super layoutSubviews];
-        if (_queueCapsule && _swipeOffset >= kSwipeShowOffset) [self layoutQueueCapsule];
+        if (_queueCapsule && _swipeOffset >= swipeRevealOffsetForWidth(self.bounds.size.width)) [self layoutQueueCapsule];
         return;
     }
     // Reset our leading-swipe transform around super layoutSubviews so UIKit lays out accessories accurately.
@@ -511,7 +548,7 @@ static UIImage *swipeQueueImage(void) {
     self.contentView.transform = shift;
     [self setAccessoryTransform:shift];
     _shifted = !CGAffineTransformIsIdentity(shift);
-    if (_queueCapsule && (_shifted || _swipeOffset >= kSwipeShowOffset)) [self layoutQueueCapsule];
+    if (_queueCapsule && (_shifted || _swipeOffset >= swipeRevealOffsetForWidth(self.bounds.size.width))) [self layoutQueueCapsule];
 }
 - (void)prepareForReuse {
     [super prepareForReuse];
