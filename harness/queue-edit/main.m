@@ -134,6 +134,66 @@ int main(void) {
         marked->_metadata = @{@"hidden": @"true"};
         check(@"a hidden track is not shown", number(SGQueueEntries(@[marked])[0].part), number(SGQueuePartHidden));
 
+        // The provider, not the queue UI, owns the end of a 20-track playlist.
+        // Observe fixture reports across its boundary; not a simulated audio engine.
+        NSMutableArray<NSString *> *twenty=[NSMutableArray array];
+        for(NSUInteger i=1;i<=20;i++)[twenty addObject:[NSString stringWithFormat:@"p%02lu",(unsigned long)i]];
+        NSString *playlist=[twenty componentsJoinedByString:@" "];
+        e=over(&p,[[twenty subarrayWithRange:NSMakeRange(1,19)] componentsJoinedByString:@" "]);
+        check(@"20-track fixture: 19 finite upcoming after first track",number(e.entries.count),@"19");
+        SPTPlayerTrack *recommendation=track(@"r1");
+        recommendation->_metadata=@{@"autoplay.is_autoplay":@"true"};
+        p->list=@[track(@"p20"),recommendation,track(@"~r2")];[e queueIs:p->list];
+        check(@"Autoplay On boundary report preserves finite final track and native recommendations",[[e.entries valueForKeyPath:@"part"] componentsJoinedByString:@""],@"122");
+        p->list=@[recommendation,track(@"~r2")];[e queueIs:p->list];
+        check(@"final playlist track consumed: next provider source changes to autoplay",[[e.entries valueForKeyPath:@"part"] componentsJoinedByString:@""],@"22");
+        check(@"native recommendation identity unchanged",names([e.entries valueForKey:@"track"]),@"r1 r2");
+        // Native playing source has advanced to r1; next report r2/r3 is supplied by the fixture provider.
+        p->list=@[track(@"~r2"),track(@"~r3")];[e queueIs:p->list];
+        check(@"provider reports recommendation as current, following native queue consumes it",shown(e),@"r2 r3");
+        check(@"recommendation source persists without UI transport or queue writes",number(p->writes),@"0");
+        e=over(&p,@"p20");p->list=@[];[e queueIs:p->list];
+        check(@"Autoplay Off boundary report empty; no fabricated continuation",shown(e),@"");
+        check(@"no writes at Autoplay Off boundary",number(p->writes),@"0");
+        e=over(&p,@"p20");p->list=queue(playlist);[e queueIs:p->list];
+        check(@"repeat-context provider reports playlist again, not a recommendation",[[e.entries valueForKeyPath:@"part"] componentsJoinedByString:@""],@"11111111111111111111");
+        check(@"native repeat source unchanged and no UI writes",number(p->writes),@"0");
+
+        // Selection is one guarded write, preserving unselected parts and
+        // refusing snapshots that no longer describe the same occurrences.
+        e=over(&p,@"+q +r +s a b ~z | c");
+        NSArray *selection=SGQueueSelectionSnapshot(e.entries);
+        BOOL accepted=[e editSelection:[NSSet setWithObjects:@"ur",@"us",nil] action:SGQueueSelectionPlayNext expected:selection authorize:^BOOL{return YES;}];
+        check(@"batch Play next accepted",accepted?@"yes":@"no",@"yes");
+        [p run];check(@"batch Play next stable selected order",names(p->list),@"r s q a b z | c");
+        check(@"one native write",number(p->writes),@"1");
+        e=over(&p,whole);selection=SGQueueSelectionSnapshot(e.entries);
+        check(@"cannot play next from later context ahead of hand queue",SGQueueSelectionApply(e.entries,[NSSet setWithObject:@"ub"],SGQueueSelectionPlayNext)?@"allowed":@"refused",@"refused");
+        check(@"cannot move hand queue behind context",SGQueueSelectionApply(e.entries,[NSSet setWithObject:@"uq"],SGQueueSelectionMoveToEnd)?@"allowed":@"refused",@"refused");
+        accepted=[e editSelection:[NSSet setWithObject:@"ua"] action:SGQueueSelectionMoveToEnd expected:selection authorize:^BOOL{return YES;}];
+        check(@"Move to end accepted",accepted?@"yes":@"no",@"yes");
+        [p run];check(@"Move to end preserves autoplay and delimiter",names(p->list),@"q r b a z | c d");
+        e=over(&p,whole);selection=SGQueueSelectionSnapshot(e.entries);
+        accepted=[e editSelection:[NSSet setWithObjects:@"uq",@"ub",nil] action:SGQueueSelectionRemove expected:selection authorize:^BOOL{return YES;}];
+        check(@"batch Remove accepted",accepted?@"yes":@"no",@"yes");
+        [p run];check(@"Remove selected across finite parts only",names(p->list),@"r a z | c d");
+        check(@"batch Remove one write",number(p->writes),@"1");
+        e=over(&p,whole);selection=SGQueueSelectionSnapshot(e.entries);
+        accepted=[e editSelection:[NSSet setWithObject:@"ua"] action:SGQueueSelectionRemove expected:selection authorize:^BOOL{return YES;}];
+        check(@"selection initially valid",accepted?@"yes":@"no",@"yes");
+        p->list=queue(@"+r +q a b ~z | c d");[p run];
+        check(@"fresh reorder invalidates whole selection",names(p->list),@"r q a b z | c d");
+        check(@"stale snapshot performs no write",number(p->writes),@"0");
+        e=over(&p,whole);selection=SGQueueSelectionSnapshot(e.entries);
+        __block BOOL permit=YES;
+        accepted=[e editSelection:[NSSet setWithObject:@"ua"] action:SGQueueSelectionRemove expected:selection authorize:^BOOL{return permit;}];
+        check(@"selection initially authorized",accepted?@"yes":@"no",@"yes");
+        permit=NO;[p run];check(@"authorization rechecked at fresh read",number(p->writes),@"0");
+        check(@"duplicate UID rejected",SGQueueSelectionSnapshot(SGQueueEntries(queue(@"a:1 b:1")))?@"allowed":@"refused",@"refused");
+        check(@"URI only rejected",SGQueueSelectionSnapshot(SGQueueEntries(queue(@"a: b")))?@"allowed":@"refused",@"refused");
+        check(@"read-only selection preserves ambiguous occurrences without authorizing any write",SGQueueSelectionViewSnapshot(SGQueueEntries(queue(@"a:1 b:1"))).count==2&&!SGQueueSelectionSnapshot(SGQueueEntries(queue(@"a:1 b:1")))?@"safe":@"unsafe",@"safe");
+        check(@"autoplay cannot be selected",SGQueueSelectionApply(SGQueueEntries(queue(whole)),[NSSet setWithObject:@"uz"],SGQueueSelectionRemove)?@"allowed":@"refused",@"refused");
+
         e = over(&p, whole);
         [e remove:[NSSet setWithObject:@"ua"]];
         check(@"a removed song goes at once", shown(e), @"q r b z | c d");
