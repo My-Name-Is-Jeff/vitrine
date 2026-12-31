@@ -5,6 +5,8 @@
 #import "Navbar.h"
 #import "TabBarColor.h"
 #import "TabBarGeometry.h"
+#import "NavbarPreviewState.h"
+#import "NavbarPreview.h"
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
 #import "Redesigned/Kit/SGRAccent.h"
 #import "Redesigned/Kit/SGRAccentSwatches.h"
@@ -718,6 +720,7 @@ static const CGFloat kPictureHeight = 76, kPictureRing = 5, kPictureNameGap = 4;
 
 typedef NS_ENUM(NSInteger, SGRNavbarSection) {
     SGRNavbarSectionSwitch,
+    SGRNavbarSectionColor,
     SGRNavbarSectionLabels,
     SGRNavbarSectionCompact,
     SGRNavbarSectionMiniPlayer,   // the now playing bar's rows, drawn by SGModPage
@@ -753,9 +756,8 @@ static const CGFloat kCheckCenter = 26;   // a 17pt symbol at a row's 16pt margi
 @implementation SGRNavbarPage {
     NSMutableArray<NSMutableDictionary *> *_entries;
     SGRTabBarPreview *_preview;
-    UIView *_header;
+    SGRNavbarPreview *_barPreview;
     SGRLabelCard *_withNames, *_iconsOnly;
-    SGModRow *_color;
     // The Mini player rows, and what they started out by: whether the bar is slim, and compact unless asked otherwise.
     SGModSection *_miniPlayer;
     BOOL _barSlim, _barCompact;
@@ -763,15 +765,36 @@ static const CGFloat kCheckCenter = 26;   // a 17pt symbol at a row's 16pt margi
 
 // SGModPage keeps the Mini player section, and an empty one for each section this page draws itself.
 - (instancetype)init {
-    SGModSection *miniPlayer = SGSection(@"Mini player", SGRNowPlayingBarRows());
+    __block __weak SGRNavbarPage *weakPage = nil;
+    SGModSection *miniPlayer = SGSection(@"Mini player", SGRNowPlayingBarRows(^{ [weakPage updateMiniPreview]; }));
+    SGModSection *barColor = SGSection(nil, @[]);
+    if (!SGRLegacyTabBarOn() && SGRBarTintAvailable()) {
+        void (^changed)(void) = ^{
+            SGRRefreshTabBar();
+            [weakPage showChoices];
+        };
+        barColor.rows = @[
+            SGRGlassColorRow(@"Glass color", SGRKeyTabBarColor, SGRKeyTabBarColorCustom, changed),
+            SGRBarTintIntensityRow(@"Tab bar tint intensity", SGRKeyTabBarTintIntensity, changed),
+        ];
+    }
     NSMutableArray<SGModSection *> *sections = [NSMutableArray array];
     for (NSInteger i = 0; i < SGRNavbarSectionCount; i++)
-        [sections addObject:i == SGRNavbarSectionMiniPlayer ? miniPlayer : SGSection(nil, @[])];
+        [sections addObject:i == SGRNavbarSectionMiniPlayer ? miniPlayer :
+                            i == SGRNavbarSectionColor ? barColor : SGSection(nil, @[])];
     if (!(self = [super initWithTitle:@"Tab bar & mini player" intro:nil sections:sections footer:nil])) return nil;
+    weakPage = self;
     _miniPlayer = miniPlayer;
+    [self observeMiniPlayerRows];
     _barSlim = SGRBarSlim(nil);
     _barCompact = SGRBarCompactByDefault(nil);
     return self;
+}
+
+- (void)rebuildMiniPlayerRows {
+    __weak typeof(self) weakSelf = self;
+    _miniPlayer.rows = SGRNowPlayingBarRows(^{ [weakSelf updateMiniPreview]; });
+    [self observeMiniPlayerRows];
 }
 
 - (void)viewDidLoad {
@@ -779,20 +802,23 @@ static const CGFloat kCheckCenter = 26;   // a 17pt symbol at a row's 16pt margi
     self.tableView.allowsSelectionDuringEditing = YES;
     self.tableView.editing = YES;
     _preview = [SGRTabBarPreview new];
-    _header = [UIView new];
-    [_header addSubview:_preview];
-    self.tableView.tableHeaderView = _header;
+    _barPreview = [[SGRNavbarPreview alloc] initWithTabBar:_preview];
+    __weak typeof(self) weakPage = self;
+    _barPreview.modeChanged = ^{ [weakPage updateMiniPreview]; };
+    // Use the settings framework's pinned preview, just like Lyrics and Live Activity. It automatically
+    // releases the preview when accessibility or a short viewport needs the room for the rows.
+    [self leadWithPreview:_barPreview below:@[]];
     _withNames = [[SGRLabelCard alloc] initWithTitle:SGL(@"Icons and names") names:YES];
     _iconsOnly = [[SGRLabelCard alloc] initWithTitle:SGL(@"Icons only") names:NO];
     for (SGRLabelCard *card in @[_withNames, _iconsOnly]) [card addTarget:self action:@selector(labelsPicked:) forControlEvents:UIControlEventTouchUpInside];
     _entries = navbarEntries();
-    __weak typeof(self) weakSelf = self;
-    _color = SGRGlassColorRow(@"Glass color", SGRKeyTabBarColor, SGRKeyTabBarColorCustom, ^{
-        SGRRefreshTabBar();
-        SGRRefreshNowPlayingBar();
-        [weakSelf showChoices];
-    });
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(trackTintChanged:)
+        name:SGRMiniPlayerTrackTintDidChangeNotification object:nil];
     [self showChoices];
+}
+
+- (void)trackTintChanged:(NSNotification *)note {
+    if (SGRMiniPlayerFollowsTrackColor() && self.viewIfLoaded.window) [self updateMiniPreview];
 }
 
 - (void)viewWillAppear:(BOOL)animated {
@@ -801,18 +827,15 @@ static const CGFloat kCheckCenter = 26;   // a 17pt symbol at a row's 16pt margi
     [self reload];
 }
 
-- (void)viewWillLayoutSubviews {
-    [super viewWillLayoutSubviews];
-    UITableView *table = self.tableView;
-    CGFloat width = table.bounds.size.width;
-    UIEdgeInsets sides = SGPageColumnSides(table);
+- (CGFloat)layOutHeaderForWidth:(CGFloat)width {
+    UIEdgeInsets sides = SGPageColumnSides(self.tableView);
+    sides.left = MAX(16, sides.left);
+    sides.right = MAX(16, sides.right);
     CGFloat column = width - sides.left - sides.right;
-    CGFloat height = [_preview sizeThatFits:CGSizeMake(column, CGFLOAT_MAX)].height;
-    _preview.frame = CGRectMake(sides.left, 8, column, height);
-    CGSize size = CGSizeMake(width, CGRectGetMaxY(_preview.frame) + 8);
-    if (CGSizeEqualToSize(_header.bounds.size, size)) return;
-    _header.frame = (CGRect){CGPointZero, size};
-    table.tableHeaderView = _header;
+    if (column <= 0) return 0;
+    CGFloat height = [_barPreview sizeThatFits:CGSizeMake(column, CGFLOAT_MAX)].height;
+    _barPreview.frame = CGRectMake(sides.left, 6, column, height);
+    return CGRectGetMaxY(_barPreview.frame) + 8;
 }
 
 // A fold of an iPhone Duo and a change of the text size move those two under the open page.
@@ -824,12 +847,77 @@ static const CGFloat kCheckCenter = 26;   // a 17pt symbol at a row's 16pt margi
     if (slim == _barSlim && compact == _barCompact) return;
     _barSlim = slim;
     _barCompact = compact;
-    _miniPlayer.rows = SGRNowPlayingBarRows();
+    [self rebuildMiniPlayerRows];
     [self replaceSettingsSections:self.settingsSections];
+    [self updateMiniPreview];
+}
+
+- (void)observeMiniPlayerRows {
+    __weak typeof(self) weakSelf = self;
+    for (SGModRow *row in _miniPlayer.rows) {
+        void (^changed)(BOOL) = row.changed;
+        void (^chosen)(NSInteger) = row.chosen;
+        NSString *key = row.key;
+        if (key) row.changed = ^(BOOL on) {
+            if (changed) changed(on);
+            if (([key isEqualToString:SGRKeyBarInlineConnect] || [key isEqualToString:SGRKeyNavbarMinimize])
+                && SGEnabled(SGRKeyNavbarMinimize))
+                [weakSelf selectMinimizedPreview];
+            else if ([key isEqualToString:SGRKeyBarNextButton] || [key isEqualToString:SGRHideBarLike])
+                [weakSelf selectExpandedPreview];
+            else [weakSelf updateMiniPreview];
+        };
+        if (row.menu) row.chosen = ^(NSInteger index) {
+            if (chosen) chosen(index);
+            [weakSelf updateMiniPreview];
+        };
+    }
+}
+
+- (void)selectExpandedPreview {
+    [_barPreview selectExpanded];
+    [self updateMiniPreview];
+}
+
+- (void)selectMinimizedPreview {
+    [_barPreview setMinimizeAvailable:SGEnabled(SGRKeyNavbarMinimize) && (!SGRSystemTabBarOn() || SGRUIKitTabBarOn())];
+    [_barPreview selectMinimized];
+    [self updateMiniPreview];
+}
+
+- (void)updateMiniPreview {
+    if (!_barPreview) return;
+    BOOL available = SGEnabled(SGRKeyNavbarMinimize) && (!SGRSystemTabBarOn() || SGRUIKitTabBarOn());
+    [_barPreview setMinimizeAvailable:available];
+    BOOL minimized = _barPreview.minimized;
+    // The sample uses the shown tab list, including its selected icon style and split choices.
+    NSArray<NSDictionary *> *shown = SGRNavbarShownTabs();
+    if (!shown.count) shown = stockEntries();
+    NSDictionary *first = nil, *last = nil;
+    NSArray *apart = SGEnabled(SGRKeyNavbar) ? SGRNavbarSplitShown() : @[];
+    NSSet *apartIDs = [NSSet setWithArray:[apart valueForKey:SGRNavbarID]];
+    for (NSDictionary *entry in shown) {
+        NSString *identifier=entry[SGRNavbarID];
+        if (identifier && ![apartIDs containsObject:identifier]) { first=entry; break; }
+    }
+    first = first ?: shown.firstObject;
+    if (apart.count) last = apart.lastObject;
+    else if (SGHidden(SGRKeyNavbarAutoSplit)) {
+        for (NSDictionary *entry in shown)
+            if ([entry[SGRNavbarID] isEqualToString:@"tab:search"] && entry != first) { last = entry; break; }
+        if (!last && shown.count > 1) last = shown.lastObject;
+    }
+    if ([last[SGRNavbarID] isEqual:first[SGRNavbarID]]) last = nil;
+    [_barPreview showState:SGRMiniPlayerPreviewState(minimized, self.view.window)
+                   leading:first ? glyphFor(first, YES) : nil trailing:last ? glyphFor(last, NO) : nil
+                     color:SGRMiniPlayerColor() tabColor:SGRTabBarColor() ink:SGRTabBarInk()
+               compactTabs:SGHidden(SGRKeyNavbarCompact) || SGRIsBarCompact(self.view.window)];
+    [self.view setNeedsLayout];
 }
 
 - (void)showChoices {
     [_preview showEntries:_entries];
+    [self updateMiniPreview];
     NSMutableArray<NSDictionary *> *shown = [NSMutableArray array];
     for (NSDictionary *entry in _entries) if (![entry[SGRNavbarHidden] boolValue]) [shown addObject:entry];
     BOOL names = !SGHidden(SGRKeyNavbarHideLabels);
@@ -853,14 +941,14 @@ static const CGFloat kCheckCenter = 26;   // a 17pt symbol at a row's 16pt margi
 }
 
 - (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section {
-    if (section == SGRNavbarSectionMiniPlayer) return [super tableView:table numberOfRowsInSection:section];
+    if (section == SGRNavbarSectionMiniPlayer || section == SGRNavbarSectionColor) return [super tableView:table numberOfRowsInSection:section];
     // The system's bar has UIKit's own minimized size, on an iPhone Duo none at all, and no fade of the mod's.
     if (section == SGRNavbarSectionCompact) return SGRSystemTabBarOn() ? 0 : 2;
     if (section == SGRNavbarSectionTabs) return (NSInteger)_entries.count;
     // Under the switch: the fade under the glass bar on iOS 26, tabs in the accent on the capsule bar below (the iOS 26 bar is the system's).
     // Apple-style icons is the glass bar's only: the capsule bar learns its glyphs from Spotify's live icon views. So is
     // its color, which an app look's own plate would cover.
-    if (section == SGRNavbarSectionSwitch) return (SGRLegacyTabBarOn() || SGRLookNow() ? 3 : 4) - (SGRSystemTabBarOn() ? 1 : 0);
+    if (section == SGRNavbarSectionSwitch) return 3 - (SGRSystemTabBarOn() ? 1 : 0);
     if (section == SGRNavbarSectionSplit) return 3;
     return section == SGRNavbarSectionLinks ? 2 : 1;
 }
@@ -883,31 +971,31 @@ static const CGFloat kCheckCenter = 26;   // a 17pt symbol at a row's 16pt margi
 }
 
 - (UIView *)tableView:(UITableView *)table viewForHeaderInSection:(NSInteger)section {
-    if (section == SGRNavbarSectionMiniPlayer) return [super tableView:table viewForHeaderInSection:section];
+    if (section == SGRNavbarSectionMiniPlayer || section == SGRNavbarSectionColor) return [super tableView:table viewForHeaderInSection:section];
     NSString *title = [self headerFor:section];
     return title ? SGSectionHeader(table, title) : nil;
 }
 
 - (CGFloat)tableView:(UITableView *)table heightForHeaderInSection:(NSInteger)section {
-    if (section == SGRNavbarSectionMiniPlayer) return [super tableView:table heightForHeaderInSection:section];
+    if (section == SGRNavbarSectionMiniPlayer || section == SGRNavbarSectionColor) return [super tableView:table heightForHeaderInSection:section];
     if (section == SGRNavbarSectionCompact && SGRSystemTabBarOn()) return CGFLOAT_MIN;
     return [self headerFor:section] ? SGSectionHeaderHeight() : SGSectionGap;
 }
 
 - (UIView *)tableView:(UITableView *)table viewForFooterInSection:(NSInteger)section {
-    if (section == SGRNavbarSectionMiniPlayer) return [super tableView:table viewForFooterInSection:section];
+    if (section == SGRNavbarSectionMiniPlayer || section == SGRNavbarSectionColor) return [super tableView:table viewForFooterInSection:section];
     NSString *text = [self footerFor:section];
     return text ? SGSectionFooter(table, text) : nil;
 }
 
 - (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {
-    if (section == SGRNavbarSectionMiniPlayer) return [super tableView:table heightForFooterInSection:section];
+    if (section == SGRNavbarSectionMiniPlayer || section == SGRNavbarSectionColor) return [super tableView:table heightForFooterInSection:section];
     NSString *text = [self footerFor:section];
     return text ? SGSectionFooterHeight(table, text) : CGFLOAT_MIN;
 }
 
 - (CGFloat)tableView:(UITableView *)table heightForRowAtIndexPath:(NSIndexPath *)path {
-    if (path.section == SGRNavbarSectionMiniPlayer) return [super tableView:table heightForRowAtIndexPath:path];
+    if (path.section == SGRNavbarSectionMiniPlayer || path.section == SGRNavbarSectionColor) return [super tableView:table heightForRowAtIndexPath:path];
     return path.section == SGRNavbarSectionLabels ? [SGRLabelCard height] + 2 * kLabelsEdge : UITableViewAutomaticDimension;
 }
 
@@ -969,10 +1057,9 @@ static const CGFloat kLabelsSide = 16 - kPictureRing, kLabelsEdge = 11;   // the
 - (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)path {
     if (path.section == SGRNavbarSectionLabels) return [self labelsCell:table];
     if (path.section == SGRNavbarSectionTabs) return [self tabCell:table at:path];
-    if (path.section == SGRNavbarSectionMiniPlayer) return [super tableView:table cellForRowAtIndexPath:path];
+    if (path.section == SGRNavbarSectionMiniPlayer || path.section == SGRNavbarSectionColor) return [super tableView:table cellForRowAtIndexPath:path];
     // Without the fade's row the ones under it move up.
     if (path.section == SGRNavbarSectionSwitch && path.row && SGRSystemTabBarOn()) path = [NSIndexPath indexPathForRow:path.row + 1 inSection:path.section];
-    if (path.section == SGRNavbarSectionSwitch && path.row == 3) return _color.cell(table);
     UITableViewCell *cell = SGDequeueCell(table, @"navbar");
     cell.accessibilityTraits = UIAccessibilityTraitNone;
     switch (path.section) {
@@ -1110,7 +1197,7 @@ static const CGFloat kLabelsSide = 16 - kPictureRing, kLabelsEdge = 11;   // the
 }
 
 - (void)tableView:(UITableView *)table didSelectRowAtIndexPath:(NSIndexPath *)path {
-    if (path.section == SGRNavbarSectionMiniPlayer) {
+    if (path.section == SGRNavbarSectionMiniPlayer || path.section == SGRNavbarSectionColor) {
         [super tableView:table didSelectRowAtIndexPath:path];
         return;
     }
@@ -1184,12 +1271,14 @@ static const CGFloat kLabelsSide = 16 - kPictureRing, kLabelsEdge = 11;   // the
     SGSetEnabled(SGRKeyNavbarCompact, toggle.on);
     SGRRefreshTabBar();
     SGRNowPlayingBarFollowTabBar();
+    [self selectMinimizedPreview];
 }
 
 - (void)autoSplitToggled:(UISwitch *)toggle {
     SGSetEnabled(SGRKeyNavbarAutoSplit, toggle.on);
     SGRRefreshTabBar();
     SGRNowPlayingBarFollowTabBar();
+    [self selectMinimizedPreview];
 }
 
 - (void)keepShortTabsSplitToggled:(UISwitch *)toggle {
