@@ -5,10 +5,11 @@
 #import "Core/SGCore.h"
 #import "LiveActivity.h"
 #import "SGLiveActivityPreview.h"
+#import "Shared/PreviewArtwork/SGPreviewArtwork.h"
 
 static const NSTimeInterval kStep = 3, kFade = 0.35;
-static const CGFloat kTop = 4, kBottom = 16;           // around the slice, inside the table's header
-static const CGFloat kCorner = 30, kDateTop = 16, kCardGap = 8, kCardInset = 12, kSliceBottom = 14;
+static const CGFloat kTop = 12, kBottom = 8;           // around the slice, inside the table's header
+static const CGFloat kCorner = 26, kDateTop = 10, kCardGap = 2, kCardInset = 10, kSliceBottom = 10;
 // iOS clips a lock screen Live Activity at this height, and the card here with it.
 static const CGFloat kClip = 160;
 
@@ -38,13 +39,15 @@ static CGFloat styleSize(UIFontTextStyle style) {
 #define kCaption2 styleSize(UIFontTextStyleCaption2)
 static UIFont *font(CGFloat size, UIFontWeight weight) { return [UIFont systemFontOfSize:size weight:weight]; }
 
-static NSString *const kTitle = @"Paper Lanterns", *const kArtist = @"The Quiet Harbor";
+static NSString *const kTitle = @"Starboy", *const kArtist = @"The Weeknd, Daft Punk";
+static NSString *const kQuietArtist = @"The Quiet Harbor";
 static NSString *const kQuietTitle = @"Low Tide (Interlude)";
 typedef struct { __unsafe_unretained NSString *line, *next, *translation; } Line;
+// Original illustration text for the settings demo, not lyrics from Starboy.
 static const Line kLines[] = {
-    {@"We hung our wishes on paper lanterns", @"and watched them drift across the bay", @"Colgamos nuestros deseos en farolillos de papel"},
-    {@"and watched them drift across the bay", @"Every light a little promise", @"y los vimos flotar por la bahía"},
-    {@"Every light a little promise", @"the morning couldn't take away", @"Cada luz, una pequeña promesa"},
+    {@"Neon on the water", @"A quiet street at dawn", @"Neón sobre el agua"},
+    {@"A quiet street at dawn", @"Little sparks in motion", @"Una calle tranquila al alba"},
+    {@"Little sparks in motion", @"A spark before the sun", @"Pequeñas chispas en movimiento"},
 };
 static const NSInteger kLineCount = 3;
 static NSString *const kQueue[][2] = {
@@ -121,45 +124,29 @@ static UIView *filled(UIView *content, UIColor *fill, CGFloat corner, CGFloat he
     return box;
 }
 
-// The made-up cover: a dusk over the bay, coral into plum, with a lantern low in it.
-static UIImage *coverImage(void) {
-    static UIImage *image;
-    if (image) return image;
-    CGFloat side = 104;
-    image = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(side, side)] imageWithActions:^(UIGraphicsImageRendererContext *context) {
-        CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
-        NSArray *colors = @[(id)[UIColor colorWithRed:0.94 green:0.54 blue:0.36 alpha:1].CGColor,
-                            (id)[UIColor colorWithRed:0.42 green:0.17 blue:0.44 alpha:1].CGColor];
-        CGGradientRef gradient = CGGradientCreateWithColors(space, (__bridge CFArrayRef)colors, NULL);
-        CGContextDrawLinearGradient(context.CGContext, gradient, CGPointZero, CGPointMake(side, side), 0);
-        CGGradientRelease(gradient);
-        CGColorSpaceRelease(space);
-        [[UIColor colorWithRed:1 green:0.86 blue:0.55 alpha:0.9] setFill];
-        [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(side * 0.38, side * 0.5, side * 0.24, side * 0.28)] fill];
-        [[UIColor colorWithWhite:0 alpha:0.25] setFill];
-        UIRectFill(CGRectMake(0, side * 0.82, side, side * 0.18));
-    }];
-    return image;
-}
-
+// The actual release artwork, loaded asynchronously and shared by each widget step.
 static UIView *cover(CGFloat side) {
-    UIImageView *view = [[UIImageView alloc] initWithImage:coverImage()];
+    UIImageView *view = [[UIImageView alloc] initWithImage:SGPreviewCachedArtwork(SGPreviewStarboyArtwork)];
+    view.backgroundColor = [UIColor colorWithWhite:.1 alpha:1];
+    view.contentMode = UIViewContentModeScaleAspectFill;
     view.layer.cornerRadius = side / 6;
     view.layer.cornerCurve = kCACornerCurveContinuous;
     view.clipsToBounds = YES;
     [view.widthAnchor constraintEqualToConstant:side].active = YES;
     pin(view, side);
+    __weak UIImageView *weakView=view;
+    SGPreviewLoadArtwork(SGPreviewStarboyArtwork,^(UIImage *artwork){ if(artwork) weakView.image=artwork; });
     return view;
 }
 
 // The widget's ProgressBar: SwiftUI's linear bar tinted white, held a little further on at each step.
-static UIView *progressBar(CGFloat share) {
+static UIView *progressBar(CGFloat share, UIColor *accent) {
     UIView *track = [UIView new];
     track.backgroundColor = dim(0.22);
     track.layer.cornerRadius = 2;
     pin(track, 4);
     UIView *fill = [UIView new];
-    fill.backgroundColor = UIColor.whiteColor;
+    fill.backgroundColor = accent;
     fill.layer.cornerRadius = 2;
     fill.translatesAutoresizingMaskIntoConstraints = NO;
     [track addSubview:fill];
@@ -215,14 +202,14 @@ static UIView *lyricsView(Look look, NSInteger step) {
     // track in the lines' size.
     if (look.withoutLyrics == SGLiveActivityWithoutLyricsNote) {
         UIStackView *note = stack(@[label(kQuietTitle, font(kHeadline, UIFontWeightSemibold), UIColor.whiteColor, 1, edge),
-                                    label(kArtist, font(kSubheadline, UIFontWeightMedium), dim(0.6), 1, edge),
+                                    label(kQuietArtist, font(kSubheadline, UIFontWeightMedium), dim(0.6), 1, edge),
                                     label(@"No synced lyrics for this song", font(kCaption, UIFontWeightMedium), dim(0.6), 1, edge)],
                                   UILayoutConstraintAxisVertical, 2);
         [note setCustomSpacing:6 afterView:note.arrangedSubviews[1]];
         return note;
     }
     return stack(@[label(kQuietTitle, lineFont(look), UIColor.whiteColor, 1, edge),
-                   label(kArtist, font(kSubheadline, UIFontWeightMedium), dim(0.6), 1, edge)],
+                   label(kQuietArtist, font(kSubheadline, UIFontWeightMedium), dim(0.6), 1, edge)],
                  UILayoutConstraintAxisVertical, 2);
 }
 
@@ -309,29 +296,47 @@ static UIView *card(Look look, NSInteger step) {
     BOOL panel = look.view == SGLiveActivityPanel;
     UIView *content = look.view == SGLiveActivityLyrics ? lyricsView(look, step) : panel ? panelView(look, step) : queueView();
     content.tag = PartWords;
-    NSMutableArray<UIView *> *top = [NSMutableArray array];
-    if (look.artwork && !panel) {
-        [top addObject:cover(52)];
-        top.lastObject.tag = PartCover;
+    NSMutableArray<UIView *> *rows = [NSMutableArray array];
+    BOOL lyricSample = look.view == SGLiveActivityLyrics && step < kLineCount;
+    if (lyricSample) {
+        NSMutableArray<UIView *> *header = [NSMutableArray array];
+        if(look.artwork) { UIView *art=cover(22); art.tag=PartCover; [header addObject:art]; }
+        UILabel *track=label(nil,font(kCaption,UIFontWeightRegular),UIColor.whiteColor,1,NSTextAlignmentNatural);
+        track.attributedText=trackLine(kTitle,kArtist,kCaption);
+        track.adjustsFontSizeToFitWidth=YES; track.minimumScaleFactor=.75;
+        [header addObject:track];
+        [rows addObject:stack(header,UILayoutConstraintAxisHorizontal,6)];
+        [rows addObject:content];
+    } else {
+        NSMutableArray<UIView *> *top = [NSMutableArray array];
+        if (look.artwork && !panel) {
+            [top addObject:cover(52)]; top.lastObject.tag = PartCover;
+        }
+        [top addObject:content];
+        UIStackView *row = stack(top, UILayoutConstraintAxisHorizontal, 12);
+        row.alignment = UIStackViewAlignmentCenter; [rows addObject:row];
     }
-    [top addObject:content];
-    UIStackView *row = stack(top, UILayoutConstraintAxisHorizontal, 12);
-    row.alignment = UIStackViewAlignmentCenter;
-    NSMutableArray<UIView *> *rows = [NSMutableArray arrayWithObject:row];
     if (look.progress) {
-        [rows addObject:progressBar(0.3 + 0.06 * step)];
-        rows.lastObject.tag = PartBar;
+        UIView *bar = progressBar(0.3 + 0.06 * step, accentOf(look));
+        if(lyricSample) {
+            UILabel *remaining=label(@"-2:30",font(kCaption2,UIFontWeightRegular),dim(.65),1,NSTextAlignmentRight);
+            UIStackView *progressRow=stack(@[bar,remaining],UILayoutConstraintAxisHorizontal,8);
+            progressRow.alignment=UIStackViewAlignmentCenter;
+            [remaining setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+            bar=progressRow;
+        }
+        bar.tag=PartBar; [rows addObject:bar];
     }
-    UIStackView *family = stack(rows, UILayoutConstraintAxisVertical, panel ? 6 : 10);
+    UIStackView *family = stack(rows, UILayoutConstraintAxisVertical, lyricSample ? 4 : panel ? 6 : 10);
     family.layoutMarginsRelativeArrangement = YES;
-    family.directionalLayoutMargins = panel ? NSDirectionalEdgeInsetsMake(8, 12, 8, 12) : NSDirectionalEdgeInsetsMake(12, 16, 12, 16);
+    family.directionalLayoutMargins = lyricSample ? NSDirectionalEdgeInsetsMake(8, 12, 8, 12) : panel ? NSDirectionalEdgeInsetsMake(8, 12, 8, 12) : NSDirectionalEdgeInsetsMake(12, 16, 12, 16);
 
     UIView *background;
     if (look.colors == SGLiveActivityColorsPlain) {
         background = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterialDark]];
     } else {
         background = [UIView new];
-        background.backgroundColor = sampleTint();
+        background.backgroundColor = look.colors == SGLiveActivityColorsSpotify ? [UIColor colorWithRed:4./255 green:6./255 blue:16./255 alpha:1] : sampleTint();
     }
     background.layer.cornerRadius = 22;
     background.layer.cornerCurve = kCACornerCurveContinuous;
@@ -384,16 +389,10 @@ static NSString *stepName(NSInteger view, NSInteger step) {
     [self addSubview:_slice];
     // A dusk wallpaper, for the Plain card's material to have something to blur.
     _wallpaper = [CAGradientLayer layer];
-    _wallpaper.colors = @[(id)[UIColor colorWithRed:0.16 green:0.29 blue:0.48 alpha:1].CGColor,
-                          (id)[UIColor colorWithRed:0.34 green:0.22 blue:0.52 alpha:1].CGColor,
-                          (id)[UIColor colorWithRed:0.09 green:0.06 blue:0.17 alpha:1].CGColor];
-    _wallpaper.locations = @[@0, @0.45, @1];
+    _wallpaper.colors = @[(id)[UIColor colorWithRed:11./255 green:18./255 blue:41./255 alpha:1].CGColor, (id)[UIColor colorWithRed:16./255 green:25./255 blue:48./255 alpha:1].CGColor];
     [_slice.layer addSublayer:_wallpaper];
     _date = label(nil, font(17, UIFontWeightSemibold), dim(0.85), 1, NSTextAlignmentCenter);
-    UIFont *large = font(72, UIFontWeightSemibold);
-    // nil for a font the listener chose (Shared/Fonts/Fonts.x), which has no designs and stays as it is.
-    UIFontDescriptor *rounded = [large.fontDescriptor fontDescriptorWithDesign:UIFontDescriptorSystemDesignRounded];
-    _clock = label(nil, rounded ? [UIFont fontWithDescriptor:rounded size:72] : large, dim(0.9), 1, NSTextAlignmentCenter);
+    _clock = label(nil, font(78, UIFontWeightLight), dim(0.9), 1, NSTextAlignmentCenter);
     [_slice addSubview:_date];
     [_slice addSubview:_clock];
 
@@ -405,18 +404,23 @@ static NSString *stepName(NSInteger view, NSInteger step) {
     return self;
 }
 
-- (CGFloat)sliceHeight {
-    return kDateTop + ceil(_date.font.lineHeight) + ceil(_clock.font.lineHeight) + kCardGap + kClip + kSliceBottom;
+- (CGFloat)sliceHeightForWidth:(CGFloat)width {
+    // Match the compact lock-screen sample while keeping enough room for larger
+    // Dynamic Type and the full control-menu card. Fixed across demo steps.
+    CGFloat header = kDateTop + ceil(_date.font.lineHeight) + ceil(_clock.font.lineHeight) + kCardGap;
+    CGFloat cardRoom = UIContentSizeCategoryCompareToCategory(self.traitCollection.preferredContentSizeCategory, UIContentSizeCategoryExtraLarge) == NSOrderedDescending ? kClip : 126;
+    return MAX(round(width * .67), header + cardRoom + kSliceBottom);
 }
 
 - (CGSize)sizeThatFits:(CGSize)size {
-    return CGSizeMake(size.width, kTop + [self sliceHeight] + kBottom);
+    CGFloat width = MAX(1, size.width-self.layoutMargins.left-self.layoutMargins.right);
+    return CGSizeMake(size.width, kTop + [self sliceHeightForWidth:width] + kBottom);
 }
 
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGFloat inset = self.layoutMargins.left, width = self.bounds.size.width - inset - self.layoutMargins.right;
-    _slice.frame = CGRectMake(inset, kTop, width, [self sliceHeight]);
+    _slice.frame = CGRectMake(inset, kTop, width, [self sliceHeightForWidth:width]);
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     _wallpaper.frame = _slice.bounds;
@@ -431,7 +435,7 @@ static NSString *stepName(NSInteger view, NSInteger step) {
     if (!card || width <= 0) return;
     CGSize fits = [card systemLayoutSizeFittingSize:CGSizeMake(width, UILayoutFittingCompressedSize.height)
                       withHorizontalFittingPriority:UILayoutPriorityRequired verticalFittingPriority:UILayoutPriorityFittingSizeLevel];
-    card.frame = CGRectMake(kCardInset, CGRectGetMaxY(_clock.frame) + kCardGap, width, MIN(kClip, ceil(fits.height)));
+    card.frame = CGRectMake(kCardInset, CGRectGetMaxY(_clock.frame) + kCardGap, width, MIN(MAX(1, _slice.bounds.size.height - CGRectGetMaxY(_clock.frame) - kCardGap - kSliceBottom), MIN(kClip, ceil(fits.height))));
 }
 
 - (Look)look {

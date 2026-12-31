@@ -162,6 +162,10 @@ typedef NS_ENUM(NSInteger, SGActionStyle) {
 // too where it is much more than half the room between the bars (landscape, a small screen, a large text size), and while
 // VoiceOver or Switch Control moves through the rows, which would stop behind it.
 - (void)leadWithPreview:(UIView *)preview below:(NSArray<UIView *> *)below;
+// Opt-in for previews that animate or work while visible. The block is called on the main thread only when
+// visibility changes: a visible part of the preview, on an appeared page, in an active app. It receives NO
+// on registration when the preview is not yet visible. Keep weak references to the page in this block.
+- (void)observePreviewVisibility:(void (^)(BOOL visible))changed;
 // Whether the preview has the room to stay, asked on every layout pass. A page whose preview always scrolls away answers NO.
 - (BOOL)previewStays;
 // Rings what a row just changed in the preview, for a moment: `part` is asked for its view once the change is drawn, and

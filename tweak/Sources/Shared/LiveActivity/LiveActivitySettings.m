@@ -21,6 +21,8 @@ static NSArray<NSString *> *viewNames(void) {
     [super viewDidLoad];
     self.preview = [SGLiveActivityPreview new];
     [self leadWithPreview:self.preview below:nil];
+    __weak SGLiveActivityPreview *preview = self.preview;
+    [self observePreviewVisibility:^(BOOL visible) { preview.running = visible; }];
     // Back from iOS Settings, where offRow leads.
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refreshVisibility) name:UIApplicationDidBecomeActiveNotification object:nil];
 }
@@ -29,16 +31,6 @@ static NSArray<NSString *> *viewNames(void) {
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
     [self.preview reload];
-}
-
-- (void)viewDidAppear:(BOOL)animated {
-    [super viewDidAppear:animated];
-    self.preview.running = YES;
-}
-
-- (void)viewWillDisappear:(BOOL)animated {
-    [super viewWillDisappear:animated];
-    self.preview.running = NO;
 }
 
 @end

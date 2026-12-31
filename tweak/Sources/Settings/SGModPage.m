@@ -881,6 +881,8 @@ static void markRestartRows(NSArray<SGModSection *> *sections, BOOL page) {
     CAGradientLayer *_fade;
     BOOL _pinned;
     UIView *_ring;
+    void (^_previewVisibilityChanged)(BOOL);
+    BOOL _previewObservers, _previewAppeared, _previewForeground, _previewVisible;
     CGFloat _leadY;   // how far the lead has moved down the header to stay in sight
 }
 
@@ -1211,6 +1213,7 @@ BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections) {
     [_header.lead.layer addSublayer:_fade];
     [_header.lead addSubview:preview];
     self.tableView.tableHeaderView = _header;
+    if (!_previewObservers) [self observePreviewVisibility:nil];
 }
 
 - (CGFloat)layOutHeaderForWidth:(CGFloat)width {
@@ -1240,23 +1243,78 @@ BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections) {
     table.tableHeaderView = _header;
 }
 
+// The table's bounds are already in its content coordinates. Exclude the bars from the visible viewport.
+// The preview can still be in a window after scrolling away or while a new settings page covers it.
+- (BOOL)previewVisibleNow {
+    if (!_previewAppeared || !_previewForeground || !_preview.window || _preview.hidden || _preview.alpha <= 0.01) return NO;
+    UITableView *table = self.tableView;
+    CGRect viewport = UIEdgeInsetsInsetRect(table.bounds, table.adjustedContentInset);
+    CGRect part = [_preview convertRect:_preview.bounds toView:table];
+    return !CGRectIsEmpty(viewport) && !CGRectIsEmpty(CGRectIntersection(viewport, part));
+}
+
+- (void)updatePreviewVisibility {
+    BOOL visible = [self previewVisibleNow];
+    if (!visible && _ring) {
+        [_ring removeFromSuperview];
+        _ring = nil; // also cancels a focus that has not been drawn yet
+    }
+    if (!_previewVisibilityChanged || _previewVisible == visible) return;
+    _previewVisible = visible;
+    _previewVisibilityChanged(visible);
+}
+
+- (void)previewAppResigned {
+    _previewForeground = NO;
+    [self updatePreviewVisibility];
+}
+
+- (void)previewAppBecameActive {
+    _previewForeground = YES;
+    [self updatePreviewVisibility];
+}
+
+- (void)observePreviewVisibility:(void (^)(BOOL))changed {
+    if (_previewVisibilityChanged && _previewVisible) _previewVisibilityChanged(NO);
+    _previewVisibilityChanged = [changed copy];
+    _previewForeground = UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
+    if (!_previewObservers) {
+        _previewObservers = YES;
+        NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+        [center addObserver:self selector:@selector(previewAppResigned) name:UIApplicationWillResignActiveNotification object:nil];
+        [center addObserver:self selector:@selector(previewAppBecameActive) name:UIApplicationDidBecomeActiveNotification object:nil];
+    }
+    _previewVisible = [self previewVisibleNow];
+    if (changed) changed(_previewVisible);
+}
+
 - (void)ringInPreview:(UIView *(^)(void))part {
     [_ring removeFromSuperview];
+    _ring = nil;
+    if (!part || ![self previewVisibleNow]) return;
     UIView *ring = _ring = [UIView new];
     __weak typeof(self) weakSelf = self;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         SGModPage *page = weakSelf;
-        if (!page || page->_ring != ring) return;
+        if (!page || page->_ring != ring || ![page previewVisibleNow]) return;
         UIView *lead = page->_header.lead, *view = part();
-        if (!view.window || ![view isDescendantOfView:lead]) return;
+        if (!view.window || ![view isDescendantOfView:lead] || view.hidden || CGRectIsEmpty(view.bounds)) return;
         ring.frame = CGRectInset([lead convertRect:view.bounds fromView:view], -5, -5);
         ring.userInteractionEnabled = NO;
+        ring.accessibilityElementsHidden = YES;
         ring.layer.borderWidth = 2;
         ring.layer.borderColor = SGAccentMark().CGColor;
         ring.layer.cornerRadius = MIN(MAX(view.layer.cornerRadius, 3) + 5, ring.bounds.size.height / 2);
         ring.layer.cornerCurve = kCACornerCurveContinuous;
-        ring.alpha = 0;
+        BOOL reduce = UIAccessibilityIsReduceMotionEnabled();
+        ring.alpha = reduce ? 1 : 0;
         [lead addSubview:ring];
+        if (reduce) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.9 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                [ring removeFromSuperview];
+            });
+            return;
+        }
         [UIView animateWithDuration:0.15 animations:^{ ring.alpha = 1; } completion:^(BOOL shown) {
             [UIView animateWithDuration:0.15 delay:0.6 options:UIViewAnimationOptionCurveEaseOut animations:^{ ring.alpha = 0; }
                              completion:^(BOOL gone) { [ring removeFromSuperview]; }];
@@ -1320,6 +1378,14 @@ BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections) {
         if (table.topEdgeEffect.hidden != _pinned) table.topEdgeEffect.hidden = _pinned;
     }
     [self placeLead];
+    [self updatePreviewVisibility];
+}
+
+- (void)scrollViewDidScroll:(UIScrollView *)scrollView {
+    [super scrollViewDidScroll:scrollView];
+    if (!_header || scrollView != self.tableView) return;
+    [self placeLead];
+    [self updatePreviewVisibility];
 }
 
 - (void)updateSettingsInsets { SGInsetForBars(self.tableView); }
@@ -1375,7 +1441,15 @@ BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections) {
 
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
+    _previewAppeared = YES;
+    [self updatePreviewVisibility];
     [self showSearchFocus];
+}
+
+- (void)viewWillDisappear:(BOOL)animated {
+    _previewAppeared = NO;
+    [self updatePreviewVisibility];
+    [super viewWillDisappear:animated];
 }
 
 - (void)viewDidDisappear:(BOOL)animated {

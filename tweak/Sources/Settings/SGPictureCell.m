@@ -159,6 +159,9 @@ static CGFloat noteRoom(SGModRow *row, CGFloat width) {
 
 #pragma mark - the cell
 
+@interface SGPictureCell () <UIScrollViewDelegate>
+@end
+
 @implementation SGPictureCell {
     SGModRow *_row;
     UILabel *_title, *_value, *_subtitle, *_note;
@@ -167,6 +170,8 @@ static CGFloat noteRoom(SGModRow *row, CGFloat width) {
     NSMutableArray<SGPictureCard *> *_cards;
     NSString *_state;   // the row's pictureState the cards are drawn for
     BOOL _reveal;   // bring the chosen card into view on the next layout
+    BOOL _layingOutCards;
+    CGSize _pictureSize;
 }
 
 + (CGFloat)widthFor:(SGModRow *)row {
@@ -201,12 +206,14 @@ static CGFloat noteRoom(SGModRow *row, CGFloat width) {
     _strip = [SGPictureStrip new];
     _strip.showsHorizontalScrollIndicator = NO;
     _strip.scrollsToTop = NO;
+    _strip.delegate = self;
     _cards = [NSMutableArray array];
     for (UIView *view in @[_title, _value, _subtitle, _strip, _note]) [self.contentView addSubview:view];
     return self;
 }
 
 - (void)showRow:(SGModRow *)row waiting:(BOOL)waiting {
+    _pictureSize = CGSizeZero;
     _row = row;
     _title.font = SGTitleFont();
     _title.text = SGL(row.title);
@@ -282,6 +289,7 @@ static CGFloat noteRoom(SGModRow *row, CGFloat width) {
 
     CGSize picture = pictureSize(_row, width);
     CGFloat cardHeight = picture.height + 2 * kRing + kNameGap + namesHeight(_row, picture);
+    _layingOutCards = YES;
     _strip.frame = CGRectMake(0, top, width, cardHeight);
     CGFloat total = (_cards.count - 1) * kCardGap;
     for (SGPictureCard *card in _cards) total += columnWidth(card.name.text, card.name.font, picture);
@@ -295,7 +303,6 @@ static CGFloat noteRoom(SGModRow *row, CGFloat width) {
     }
     for (SGPictureCard *card in _cards) {
         CGFloat column = columnWidth(card.name.text, card.name.font, picture);
-        [self drawCard:card size:picture];
         card.picture.bounds = (CGRect){CGPointZero, picture};
         // Not its frame: a pick lays the cell out while the card is still scaled by the press, and a frame set then leaves
         // it larger, its picture and ring jumping, until the next layout.
@@ -306,9 +313,30 @@ static CGFloat noteRoom(SGModRow *row, CGFloat width) {
     }
     [self placeNote];
     _strip.contentSize = CGSizeMake(x - kCardGap + kSide, cardHeight);
-    if (!_reveal) return;
-    _reveal = NO;
-    for (SGPictureCard *card in _cards) if (card.selected) [_strip scrollRectToVisible:CGRectInset(card.frame, -kSide, 0) animated:NO];
+    if (_reveal) {
+        _reveal = NO;
+        for (SGPictureCard *card in _cards) if (card.selected) [_strip scrollRectToVisible:CGRectInset(card.frame, -kSide, 0) animated:NO];
+    }
+    _pictureSize = picture;
+    _layingOutCards = NO;
+    [self drawVisibleCards];
+}
+
+// The picker can contain dozens of choices. Make only the thumbnails around its visible horizontal window;
+// as it scrolls the next ones appear, using the row's cache. Selection and layout never depend on the image.
+- (void)drawVisibleCards {
+    if (_layingOutCards || !_row || !self.window || _pictureSize.width <= 0 || _pictureSize.height <= 0) return;
+    CGRect visible = CGRectInset(_strip.bounds, -_pictureSize.width / 2, 0);
+    for (SGPictureCard *card in _cards) if (CGRectIntersectsRect(visible, card.frame)) [self drawCard:card size:_pictureSize];
+}
+
+- (void)scrollViewDidScroll:(UIScrollView *)scrollView {
+    if (scrollView == _strip) [self drawVisibleCards];
+}
+
+- (void)didMoveToWindow {
+    [super didMoveToWindow];
+    if (self.window) [self setNeedsLayout];
 }
 
 - (void)placeNote {
@@ -319,20 +347,24 @@ static CGFloat noteRoom(SGModRow *row, CGFloat width) {
 - (void)drawCard:(SGPictureCard *)card size:(CGSize)size {
     SGModRow *row = _row;
     NSInteger index = card.tag;
-    NSString *key = [NSString stringWithFormat:@"%ld/%g/%@", (long)index, size.width, _state ?: @""];
+    NSString *key = [NSString stringWithFormat:@"%ld/%g/%g/%@", (long)index, size.width, size.height, _state ?: @""];
     UIImage *drawn = row.drawn[key];
-    if (!drawn && !row.slowPicture) row.drawn[key] = drawn = row.picture(index, size);
-    card.picture.image = drawn;
     BOOL asked = [card.drawing isEqualToString:key];
+    if (asked && !drawn) return;
+    if (!drawn && !row.slowPicture) drawn = row.picture(index, size);
+    if (drawn) row.drawn[key] = drawn;
+    card.picture.image = drawn;
     card.drawing = key;
-    if (drawn || asked) return;
+    if (drawn || !row.slowPicture) return;
+    __weak SGPictureCard *weakCard = card;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         UIImage *image = row.picture(index, size);
         dispatch_async(dispatch_get_main_queue(), ^{
-            row.drawn[key] = image;
-            if (![card.drawing isEqualToString:key]) return;   // the card has gone on to another size or state
-            [UIView transitionWithView:card.picture duration:0.2 options:UIViewAnimationOptionTransitionCrossDissolve
-                            animations:^{ card.picture.image = image; } completion:nil];
+            if (image) row.drawn[key] = image;
+            SGPictureCard *shown = weakCard;
+            if (!shown.window || ![shown.drawing isEqualToString:key]) return;   // recycled, or another size or state
+            [UIView transitionWithView:shown.picture duration:UIAccessibilityIsReduceMotionEnabled() ? 0 : 0.2 options:UIViewAnimationOptionTransitionCrossDissolve
+                            animations:^{ shown.picture.image = image; } completion:nil];
         });
     });
 }
@@ -354,14 +386,12 @@ static CGFloat noteRoom(SGModRow *row, CGFloat width) {
         [self placeNote];
     }
     NSString *state = _row.pictureState ? _row.pictureState() : nil;
-    if (state && ![state isEqualToString:_state]) {
+    if (state != _state && ![state isEqualToString:_state]) {
         _state = state;
-        for (SGPictureCard *card in _cards) {
-            CGSize size = card.picture.bounds.size;
-            if (size.width <= 0) continue;   // drawn by the first layout
-            [UIView transitionWithView:card.picture duration:0.2 options:UIViewAnimationOptionTransitionCrossDissolve
-                            animations:^{ [self drawCard:card size:size]; } completion:nil];
-        }
+        // A state change is often driven by another option. Only update visible cards, and don't let a
+        // previous slow thumbnail's completion replace a card after the state changes.
+        for (SGPictureCard *card in _cards) card.drawing = nil;
+        [self drawVisibleCards];
     }
     for (SGPictureCard *card in _cards) {
         BOOL on = card.tag == selected;
