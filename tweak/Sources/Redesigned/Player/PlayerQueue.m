@@ -188,6 +188,10 @@ static UIImage *swipeQueueImage(void) {
     return image;
 }
 
+static inline CGRect mirrorRect(CGRect rect, CGFloat width, BOOL rtl) {
+    return rtl ? CGRectMake(width - CGRectGetMaxX(rect), rect.origin.y, rect.size.width, rect.size.height) : rect;
+}
+
 @interface SGRQueueCell : UICollectionViewListCell <UIGestureRecognizerDelegate>
 @property (nonatomic, copy) NSString *identifier;
 @property (nonatomic) BOOL played;
@@ -420,7 +424,7 @@ static UIImage *swipeQueueImage(void) {
     if (!_largeText) {
         CGFloat coverY = round((h - kCover) * 0.5);
         CGRect coverRect = CGRectMake(margin, coverY, kCover, kCover);
-        _rowCover.frame = rtl ? CGRectMake(w - CGRectGetMaxX(coverRect), coverRect.origin.y, coverRect.size.width, coverRect.size.height) : coverRect;
+        _rowCover.frame = mirrorRect(coverRect, w, rtl);
         textX = margin + kCover + 12.0;
     }
     CGFloat textW = MAX(40.0, w - trailPad - textX);
@@ -428,10 +432,8 @@ static UIImage *swipeQueueImage(void) {
     CGFloat subH = ceil([_rowSubtitle sizeThatFits:CGSizeMake(textW, CGFLOAT_MAX)].height);
     CGFloat totalH = titleH + 1.0 + subH;
     CGFloat y = round((h - totalH) * 0.5);
-    CGRect tRect = CGRectMake(textX, y, textW, titleH);
-    CGRect sRect = CGRectMake(textX, y + titleH + 1.0, textW, subH);
-    _rowTitle.frame = rtl ? CGRectMake(w - CGRectGetMaxX(tRect), tRect.origin.y, tRect.size.width, tRect.size.height) : tRect;
-    _rowSubtitle.frame = rtl ? CGRectMake(w - CGRectGetMaxX(sRect), sRect.origin.y, sRect.size.width, sRect.size.height) : sRect;
+    _rowTitle.frame = mirrorRect(CGRectMake(textX, y, textW, titleH), w, rtl);
+    _rowSubtitle.frame = mirrorRect(CGRectMake(textX, y + titleH + 1.0, textW, subH), w, rtl);
 }
 - (void)applyRowOffset:(CGFloat)logicalX {
     BOOL rtl = [self isRTL];
@@ -1121,14 +1123,16 @@ static UIImage *swipeQueueImage(void) {
     cell.accessibilityTraits |= UIAccessibilityTraitButton;
     cell.actions = ^{ return [weakSelf spokenFor:identifier] ?: @[]; };
     if (played) {
-        cell.accessories = @[];
+        if (cell.accessories.count) cell.accessories = @[];
         return;
     }
-    UICellAccessoryReorder *handle = [UICellAccessoryReorder new];
-    handle.displayedState = UICellAccessoryDisplayedAlways;
-    handle.showsVerticalSeparator = NO;
-    handle.tintColor = SGRTertiary();
-    cell.accessories = @[handle];
+    if (!cell.accessories.count) {
+        UICellAccessoryReorder *handle = [UICellAccessoryReorder new];
+        handle.displayedState = UICellAccessoryDisplayedAlways;
+        handle.showsVerticalSeparator = NO;
+        handle.tintColor = SGRTertiary();
+        cell.accessories = @[handle];
+    }
 }
 
 // The menu's actions, and the handle's two.
