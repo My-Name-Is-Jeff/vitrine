@@ -50,7 +50,11 @@ NSString *SGRPlayerQueueTaken(void) {
 }
 
 BOOL SGRPlayerQueueFits(void) {
-    if (!SGEnabled(SGRKeyPlayerQueue) || !SGPlayerState().track || SGRPlayerQueueTaken()) return NO;
+    return SGEnabled(SGRKeyPlayerQueue) && SGRPlayerQueueAvailable();
+}
+
+BOOL SGRPlayerQueueAvailable(void) {
+    if (!SGPlayerState().track || SGRPlayerQueueTaken()) return NO;
     static BOOL has;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
@@ -672,7 +676,7 @@ static const NSInteger kPlayed = -1;
             // One of an earlier song is shown and not written to: Spotify's next report is on its way. Nor is a Jam's or
             // the DJ's that began since.
             NSString *playing = SGPlayerState().track.UID;
-            done(playing && [queue.track.UID isEqualToString:playing] && SGRPlayerQueueFits() ? queue : nil, queue.nextTracks ?: @[]);
+            done(playing && [queue.track.UID isEqualToString:playing] && (self.sidewaysPresentation ? SGRPlayerQueueAvailable() : SGRPlayerQueueFits()) ? queue : nil, queue.nextTracks ?: @[]);
         });
     }];
 }

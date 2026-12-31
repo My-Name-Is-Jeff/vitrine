@@ -5,10 +5,13 @@
 @interface SGRQueueView : UIView
 // From the view's sides to the covers and the handles.
 @property (nonatomic) CGFloat margin;
+// An explicit landscape presentation is independent of the portrait inline-queue preference.
+@property (nonatomic) BOOL sidewaysPresentation;
 @end
 
 // Whether the queue button opens this list now. Spotify's own page opens with the switch off, with Spotify's DJ or Vitrine
 // DJ, whose queue has its own page and order, in a Jam, where others choose too, and where this Spotify lacks what the list needs.
 BOOL SGRPlayerQueueFits(void);
+BOOL SGRPlayerQueueAvailable(void);
 // Why the songs to come are not the listener's alone, a DJ's or a Jam's, for the log; nil when they are.
 NSString *SGRPlayerQueueTaken(void);

@@ -45,6 +45,21 @@ int main(void) {
     assert(SGRMinimizeStepEx(&h, -60, -100, 2000, false));   // near the top, not at it
     assert(!SGRMinimizeStepEx(&h, -100, -100, 2000, false)); // the top
     assert(SGRMinimizeStepEx(&h, -60, -100, 2000, false));   // and down again minimizes
+    // Sideways starts compact on a turn, but the normal scroll-up policy gets the final say.
+    SGRMinimizeTrack wide = {500, true};
+    assert(SGRMinimizeStepEx(&wide, 600, 0, 1000, true));
+    assert(SGRMinimizeStepEx(&wide, 577, 0, 1000, true));   // 23 pt back: not yet
+    assert(!SGRMinimizeStepEx(&wide, 576, 0, 1000, true));  // a real upward scroll
+    assert(SGRMinimizeCanApply(wide.minimized, true, true, true));
+    assert(SGRMinimizeStepEx(&wide, 600, 0, 1000, true));   // down again compacts
+    assert(SGRMinimizeCanApply(wide.minimized, true, true, true));
+    assert(!SGRMinimizeCanApply(wide.minimized, false, true, true));  // no new touch
+    SGRMinimizeTrack capsule = {600, true};
+    assert(SGRMinimizeStepEx(&capsule, 300, 0, 1000, false));
+    assert(!SGRMinimizeStepEx(&capsule, 0, 0, 1000, false));
+    assert(!SGRMinimizeCanApply(capsule.minimized, true, true, false)); // sideways with option off
+    assert(SGRMinimizeCanApply(capsule.minimized, true, false, false)); // same top upright
+    assert(SGRMinimizeCanApply(capsule.minimized, true, true, true));   // option on; top expands
     puts("minimize-check: ok");
     return 0;
 }

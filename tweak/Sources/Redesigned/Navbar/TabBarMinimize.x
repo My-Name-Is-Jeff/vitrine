@@ -10,8 +10,8 @@
 // From then on a player with no song changes nothing, as it has none for a moment between two songs.
 //
 // On a phone on its side (Kit/SGRSideways.h) the bar and the card on two rows would take a third of the screen, so there it is
-// minimized as the app turns (TabBar.x), whatever the setting, and only a tap on its circle brings it back until
-// the next scroll down.
+// minimized as the app turns (TabBar.x), whatever the setting. It then expands on a scroll up like it does
+// upright, unless the capsule bar's Expand on scroll up setting is off; there a tap on the circle brings it back.
 //
 // Only a page's own scroll views count: those inside Spotify's tab bar container. The player and the now
 // playing bar are outside it, and a shelf scrolling sideways has nothing to scroll down.
@@ -54,7 +54,8 @@ static void scrolled(UIScrollView *scrollView, CGFloat before) {
         // The capsule bar only comes back at the top of the page, and a scroll to the top that no finger made (a tap
         // on the status bar, Home tapped again) gets there too. That is a page that was off its top and now is on it:
         // any scroll view of the container laid out again at its own top (a shelf, a page of another tab) is not.
-        if (!SGRTabBarMinimized() || !SGRLegacyTabBarOn() || SGRSideways(scrollView.window)) return;
+        if (!SGRTabBarMinimized() || !SGRLegacyTabBarOn() ||
+            !SGRMinimizeCanApply(false, false, SGRSideways(scrollView.window), SGHidden(SGRKeyNavbarExpandOnScrollUp))) return;
         UIEdgeInsets inset = scrollView.adjustedContentInset;
         CGFloat top = -inset.top, bottom = scrollView.contentSize.height + inset.bottom - scrollView.bounds.size.height;
         if (before > top + 1 && scrollView.contentOffset.y <= top + 1 && bottom - top >= kSGRMinimizeRange && inContainer(scrollView)) {
@@ -95,7 +96,7 @@ static void scrolled(UIScrollView *scrollView, CGFloat before) {
     BOOL squishOn = allowMinimize && squishSwitch;
     CGFloat progress = (squishOn && scrollView.isTracking) ? SGRMinimizeProgress(&sg_track, offset, top, bottom) : 0;
     BOOL minimized = SGRMinimizeStepEx(&sg_track, offset, top, bottom, expandsOnUp);
-    if (minimized == currentMinimized || (minimized ? !allowMinimize : sideways)) {
+    if (minimized == currentMinimized || !SGRMinimizeCanApply(minimized, allowMinimize, sideways, expandsOnUp)) {
         sg_track.minimized = currentMinimized;
         if (squishSwitch) {
             if (SGRTabBarMinimized() == SGRTabBarMinimizedTarget()) {

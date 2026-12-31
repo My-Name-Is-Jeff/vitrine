@@ -48,9 +48,11 @@ static BOOL signedIn(UIViewController *root) {
 }
 
 static UIInterfaceOrientationMask orientations(UIViewController *root) {
-    if (SGPlayerIsOpen() || !signedIn(root)) return UIInterfaceOrientationMaskPortrait;
+    if (!signedIn(root)) return UIInterfaceOrientationMaskPortrait;
+    BOOL handoff = SGRNativePlayerKeepsSide(root.viewIfLoaded.window);
+    if (SGPlayerIsOpen() && !handoff) return UIInterfaceOrientationMaskPortrait;
     for (UIViewController *over = root.presentedViewController; over; over = over.presentedViewController) {
-        if (!over.isBeingDismissed && !turns(over)) return UIInterfaceOrientationMaskPortrait;
+        if (!over.isBeingDismissed && !(handoff && SGRNativePlayerPresentation(over)) && !turns(over)) return UIInterfaceOrientationMaskPortrait;
     }
     return UIInterfaceOrientationMaskAllButUpsideDown;
 }

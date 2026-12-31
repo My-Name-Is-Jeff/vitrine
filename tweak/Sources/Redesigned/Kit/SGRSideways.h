@@ -42,6 +42,8 @@ void SGRLayOutAgain(UIView *page);
 // A header sideways, in its own coordinates with its top at the top of the screen: the cover and, beside it, the block
 // of text and buttons (SGRHeaderInfo with `leading`), both ending on the same line.
 typedef struct { CGRect cover, text; } SGRSidewaysHeader;
+// Pure geometry, with physical (not already mirrored) safe-area insets.
+SGRSidewaysHeader SGRSidewaysHeaderFor(CGFloat width, CGFloat coverSide, UIEdgeInsets safe, BOOL rtl);
 SGRSidewaysHeader SGRSidewaysHeaderIn(UIView *header);
 CGRect SGRSidewaysCoverIn(UIView *header);   // zero upright
 // Where a header's text and buttons go: beside the cover sideways, else under it between SGRSideInsets.
@@ -59,3 +61,9 @@ void SGRForgetSideways(UIView *header, void (^forget)(void));
 // UIKit puts the navigation bar's back button sideways.
 CGFloat SGRSidewaysCornerSide(UIView *page);
 extern const CGFloat SGRSidewaysCornerTop;
+
+
+// The queue replaces the player's trailing column, never its original artwork.
+// `pane` is in the player's coordinates; the content rects are local to it.
+typedef struct { CGRect pane, heading, done, list; } SGRSidewaysQueueFrames;
+SGRSidewaysQueueFrames SGRSidewaysQueueFramesFor(CGSize size, UIEdgeInsets safe, CGFloat artworkEnd, CGFloat detailsStart, BOOL rtl);

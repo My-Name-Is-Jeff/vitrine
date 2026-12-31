@@ -44,6 +44,13 @@ static inline bool SGRMinimizeStep(SGRMinimizeTrack *track, CGFloat offset, CGFl
     return SGRMinimizeStepEx(track, offset, top, bottom, true);
 }
 
+// The bar starts minimized as a phone turns sideways, but a page may expand it again when
+// its scroll-up policy allows it. The capsule bar with that setting off stays compact sideways;
+// upright it still expands at the top. A new touch is required to minimize it in either orientation.
+static inline bool SGRMinimizeCanApply(bool minimized, bool allowMinimize, bool sideways, bool expandsOnUp) {
+    return minimized ? allowMinimize : (!sideways || expandsOnUp);
+}
+
 // Interactive pre-minimize scroll progress (0 at rest, up to 1 right before SGRMinimizeStep flips to minimized)
 // while expanded and scrolling down.
 static inline CGFloat SGRMinimizeProgress(const SGRMinimizeTrack *track, CGFloat offset, CGFloat top, CGFloat bottom) {

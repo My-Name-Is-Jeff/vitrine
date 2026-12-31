@@ -460,6 +460,16 @@ static void buildLikedSongs(UIViewController *page, CGFloat W) {
 @implementation SGRHarnessDelegate
 
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)options {
+    // Reproduce a clamped, collapsed header that still intersects the page:
+    // neither its stale location nor a late layout pass may show its cover
+    // over the first visible rows.
+    check(SGRPlaylistSidewaysCoverAlpha(0, 224, 224) == 1, @"sideways playlist cover at rest");
+    check(SGRPlaylistSidewaysCoverAlpha(-50, 224, 274) == 1, @"sideways playlist cover pulled down");
+    check(SGRPlaylistSidewaysCoverAlpha(120, 224, 104) == 0.5, @"sideways playlist cover fades during scroll");
+    check(SGRPlaylistSidewaysCoverAlpha(180, 224, 44) == 0, @"sideways playlist cover below pinned navigation band");
+    check(SGRPlaylistSidewaysCoverAlpha(500, 224, 120) == 0, @"sideways playlist cover gone despite stale header frame");
+    check(SGRPlaylistSidewaysCoverAlpha(0, 224, 44) == 0, @"sideways playlist cover gone despite late scroll callback");
+    check(SGRPlaylistSidewaysCoverAlpha(0, 224, 224) == 1, @"sideways playlist cover returns on scroll up");
     self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
     CGFloat W = self.window.bounds.size.width, H = self.window.bounds.size.height;
 

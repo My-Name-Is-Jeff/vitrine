@@ -133,6 +133,12 @@ static UIView *firstOfClass(UIView *root, Class wanted) {
 @property (nonatomic, strong) UIView *shade;
 // How far down the header a drawn page's block starts with the list at rest, 0 before it is seen there.
 @property (nonatomic) CGFloat restBlockTop;
+// A sideways cover is outside the info view's horizontal bounds, so that
+// view's line-by-line scroll fade deliberately skips it.
+@property (nonatomic) BOOL sidewaysCover;
+@property (nonatomic, weak) UIView *sidewaysPage;
+@property (nonatomic) CGFloat sidewaysFindBar;
+@property (nonatomic) CGFloat sidewaysRestBottom;
 @end
 
 @interface SGRPlaylistShade : UIView
@@ -303,6 +309,55 @@ static CGFloat scrolledFrom(UIScrollView *list, CGFloat bar) {
     return list ? list.contentOffset.y + list.adjustedContentInset.top - bar : 0;
 }
 
+// The cover should disappear before the top navigation band crosses its
+// last few pixels. Scroll progress is independent of Spotify's clamped
+// header frames; the actual position also catches a header that moved
+// ahead of its scroll callback (e.g. after a rotation).
+CGFloat SGRPlaylistSidewaysCoverAlpha(CGFloat scrolled, CGFloat restBottom, CGFloat visibleBottom) {
+    static const CGFloat kBar = 64, kFade = 80;
+    CGFloat distance = MAX(0, scrolled);
+    CGFloat remaining = MIN(restBottom - distance, visibleBottom);
+    CGFloat span = MIN(kFade, MAX(1, restBottom - kBar));
+    return round(MAX(0, MIN(1, (remaining - kBar) / span)) * 100) / 100;
+}
+
+static void updateSidewaysCover(SGRPlaylistHero *hero, UIScrollView *list) {
+    UIView *page = hero.sidewaysPage;
+    if (!hero.sidewaysCover || !page || !SGRSideways(page)) return;
+    CGFloat bottom = CGRectGetMaxY([hero convertRect:hero.bounds toView:page]);
+    CGFloat distance = scrolledFrom(list, hero.sidewaysFindBar);
+    CGFloat alpha = SGRPlaylistSidewaysCoverAlpha(distance, hero.sidewaysRestBottom, bottom);
+    if (hero.alpha != alpha) hero.alpha = alpha;
+}
+
+static void followSidewaysCover(SGRPlaylistHero *hero, UIView *layout, CGFloat restBottom) {
+    static char kFollowCoverKey;
+    UIViewController *header = SGRPlaylistHeaderOf(layout);
+    UIView *page = SGRPlaylistPageOf(layout);
+    id<SGPlaylistHeaderHeights> heights = (id<SGPlaylistHeaderHeights>)header;
+    UIScrollView *list = [header respondsToSelector:@selector(parentScrollView)] ? heights.parentScrollView : nil;
+    if (!list) {
+        BOOL artist = SGClassEndsWith(header.class, @"CollectionArtistHeaderViewController");
+        list = (UIScrollView *)SGRFindByIdentifier(page, artist ? @"CollectionArtistView.tableView" : SGRPlaylistListIdentifier, &kListKey);
+    }
+    hero.sidewaysPage = page;
+    hero.sidewaysFindBar = [header respondsToSelector:@selector(topAccessoryViewHeight)] ? heights.topAccessoryViewHeight : 0;
+    hero.sidewaysRestBottom = restBottom;
+    if (list) {
+        SGRWeakView *box = objc_getAssociatedObject(list, &kListHeroKey);
+        if (!box) {
+            box = [SGRWeakView new];
+            objc_setAssociatedObject(list, &kListHeroKey, box, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        box.view = hero;
+        SGRFollowOffset(list, &kFollowCoverKey, ^(UIScrollView *scroll) {
+            SGRPlaylistHero *shown = (SGRPlaylistHero *)((SGRWeakView *)objc_getAssociatedObject(scroll, &kListHeroKey)).view;
+            updateSidewaysCover(shown, scroll);
+        });
+    }
+    updateSidewaysCover(hero, list);
+}
+
 // The list's own pass: the disc's reflections turn with the scroll. The square itself rides in the header, which moves it.
 void SGRPlaylistSquareScrolled(UIScrollView *list) {
     SGRPlaylistHero *hero = (SGRPlaylistHero *)((SGRWeakView *)objc_getAssociatedObject(list, &kListHeroKey)).view;
@@ -318,7 +373,7 @@ void SGRPlaylistCoverScrolled(UIScrollView *list, CGFloat bar) {
         [hero.disc turnForScroll:scrolledFrom(list, bar)];
         return;
     }
-    if (hero.restHeight > 0 && !SGRSideways(list) && ![hero.superview isKindOfClass:SGRWidePane.class]) placeDrawn(hero, scrolledFrom(list, bar));
+    if (hero.restHeight > 0 && !hero.sidewaysCover && !SGRSideways(list) && ![hero.superview isKindOfClass:SGRWidePane.class]) placeDrawn(hero, scrolledFrom(list, bar));
 }
 
 // The hero sits in the plane Spotify's color wash is drawn on, which slides away as the header collapses, so
@@ -344,6 +399,7 @@ static void applyHero(UIView *layout, UIView *cover, UIImage *art, UIView *plane
     // On its side: the cover beside the text, still a square, and in the text's view, which moves and fades with the header.
     // The plane is no use for it: it keeps the height it has upright, folded away.
     BOOL sideways = SGRSideways(layout);
+    hero.sidewaysCover = sideways && !pane;
     // Full bleed covers off, the square is the hero's: Spotify's artwork square, a mix's full bleed picture cut square, or
     // a drawn cover.
     BOOL riding = !SGRFullBleedCovers() && !sideways && !pane;
@@ -357,13 +413,14 @@ static void applyHero(UIView *layout, UIView *cover, UIImage *art, UIView *plane
         hero.autoresizingMask = UIViewAutoresizingNone;
         hero.square = YES;
         hero.hidden = NO;
-        hero.alpha = 1;
         SGRFadeUnderPlayer(hero.picture, nil);
         if (pane) {
+            hero.alpha = 1;
             hero.frame = pane.cover;
         } else {
             SGRSidewaysHeader at = SGRSidewaysHeaderIn(layout);
             hero.frame = CGRectOffset(at.cover, -CGRectGetMinX(at.text), -CGRectGetMinY(at.text));
+            followSidewaysCover(hero, layout, CGRectGetMaxY(at.cover));
         }
         if (cover) [hero followCover:coverImageIn(cover)];
         else [hero takeImage:art];
@@ -440,6 +497,8 @@ static void applyHero(UIView *layout, UIView *cover, UIImage *art, UIView *plane
         return;
     }
     // Both flexible, for a plane resized after this pass in the same frame.
+    // Leaving the sideways layout restores the normal portrait cover.
+    if (hero.alpha != 1) hero.alpha = 1;
     hero.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     CGRect across = SGRCoverAcross(plane), frame = CGRectMake(CGRectGetMinX(across), 0, across.size.width, bottom);
     if (!CGRectEqualToRect(hero.frame, frame)) hero.frame = frame;

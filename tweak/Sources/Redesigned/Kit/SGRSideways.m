@@ -116,20 +116,36 @@ CGFloat SGRSidewaysHeaderHeight(void) {
     return SGRSidewaysCornerTop + coverSide() + kCoverBelow;
 }
 
-SGRSidewaysHeader SGRSidewaysHeaderIn(UIView *header) {
-    CGFloat width = header.bounds.size.width, side = coverSide();
-    UIEdgeInsets safe = (header.window ?: header).safeAreaInsets;
-    CGFloat edge = (width - MIN(SGRHeaderColumn, width - safe.left - safe.right)) / 2 + kColumnInset;
-    // In line with the songs, or past the back button where the column starts under it.
-    CGFloat corner = SGRSidewaysCornerSide(header) + SGRGlassCircleSize + kColumnInset;
-    CGRect cover = CGRectMake(round(MAX(edge, corner)), SGRSidewaysCornerTop, side, side);
-    CGFloat x = CGRectGetMaxX(cover) + kCoverGap;
-    CGRect text = CGRectMake(x, CGRectGetMinY(cover), MAX(0, width - MAX(edge, corner) - x), side + SGRHeaderInfoBottom);
-    if (header.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft) {
+SGRSidewaysHeader SGRSidewaysHeaderFor(CGFloat width, CGFloat side, UIEdgeInsets safe, BOOL rtl) {
+    // Center in the actual usable region, not around the physical screen's midpoint.
+    // The safe area can be very asymmetric while the phone rotates (notch/island,
+    // a sheet, or a temporarily inset page). Work in logical coordinates, then mirror.
+    CGFloat leading = MAX(0, rtl ? safe.right : safe.left);
+    CGFloat trailing = MAX(0, rtl ? safe.left : safe.right);
+    CGFloat usable = MAX(0, width - leading - trailing);
+    CGFloat columnPad = MAX(0, (usable - SGRHeaderColumn) / 2);
+    CGFloat corner = MAX(16, leading - 24) + SGRGlassCircleSize + kColumnInset;
+    CGFloat start = MIN(width, MAX(leading + columnPad + kColumnInset, corner));
+    CGFloat end = MAX(start, width - trailing - columnPad - kColumnInset);
+    // Keep at least a modest title region while a narrow intermediate layout
+    // passes through during a turn. Ordinary phone landscape keeps full cover size.
+    CGFloat gap = MIN(kCoverGap, MAX(0, end - start));
+    CGFloat available = MAX(0, end - start - gap);
+    side = MIN(side, MAX(0, available - MIN(96, available / 2)));
+    CGRect cover = CGRectMake(round(start), SGRSidewaysCornerTop, side, side);
+    CGFloat x = CGRectGetMaxX(cover) + gap;
+    CGRect text = CGRectMake(x, CGRectGetMinY(cover), MAX(0, end - x), side + SGRHeaderInfoBottom);
+    if (rtl) {
         cover.origin.x = width - CGRectGetMaxX(cover);
         text.origin.x = width - CGRectGetMaxX(text);
     }
     return (SGRSidewaysHeader){cover, text};
+}
+SGRSidewaysHeader SGRSidewaysHeaderIn(UIView *header) {
+    UIEdgeInsets safe=(header.window ?: header).safeAreaInsets, own=header.safeAreaInsets;
+    safe.left=MAX(safe.left,own.left);safe.right=MAX(safe.right,own.right);
+    return SGRSidewaysHeaderFor(header.bounds.size.width, coverSide(), safe,
+        header.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft);
 }
 
 CGRect SGRSidewaysCoverIn(UIView *header) {
@@ -158,4 +174,22 @@ void SGRForgetSideways(UIView *header, void (^forget)(void)) {
     dispatch_async(dispatch_get_main_queue(), again);
     // An album's header has its height back only late in the turn.
     [header.window.rootViewController.transitionCoordinator animateAlongsideTransition:nil completion:^(id<UIViewControllerTransitionCoordinatorContext> context) { again(); }];
+}
+
+
+SGRSidewaysQueueFrames SGRSidewaysQueueFramesFor(CGSize size, UIEdgeInsets safe, CGFloat artworkEnd, CGFloat detailsStart, BOOL rtl) {
+    // Leave the original artwork untouched. The queue's controls align with
+    // the player's detail column, with a little room for their margins.
+    CGFloat edge = MIN(size.width, MAX(artworkEnd, detailsStart - 16));
+    CGFloat l = MAX(edge + 12, safe.left + 16) - edge, r = size.width - safe.right - 16 - edge;
+    CGFloat t = safe.top + 6, b = size.height - safe.bottom - 8;
+    CGFloat width = MAX(0, r-l), height = MAX(0, b-t);
+    CGFloat doneX = rtl ? l : l+MAX(0,width-54);
+    CGFloat headingX = rtl ? l+54 : l+10;
+    return (SGRSidewaysQueueFrames){
+        .pane = CGRectMake(edge, 0, MAX(0,size.width-edge), size.height),
+        .heading = CGRectMake(headingX,t,MAX(0,width-64),44),
+        .done = CGRectMake(doneX,t,54,44),
+        .list = CGRectMake(l,t+44,width,MAX(0,height-44))
+    };
 }
