@@ -14,16 +14,16 @@
 #import "Haptics.h"
 #import "SGVibrationsPreview.h"
 
-static const NSInteger kRings = 9;
-static const CGFloat kFirstRadius = 15, kRingGap = 10.5;
-static const CGFloat kDotGap = 8.5;   // between two dots of a ring, along it
-static const CGFloat kDot = 2.5, kMiddle = 6;
-static const CGFloat kField = 2 * (kFirstRadius + (kRings - 1) * kRingGap) + 24;
-static const CGFloat kCaptionGap = 6, kBottom = 14;
+static const NSInteger kRings = 19;
+static const CGFloat kFirstRadius = 17, kRingGap = 8.5;
+static const CGFloat kDotGap = 6.5;   // between two dots of a ring, along it
+static const CGFloat kDot = 3.2, kMiddle = 7;
+static const CGFloat kField = 2 * (kFirstRadius + (kRings - 1) * kRingGap) + 12;
+static const CGFloat kCaptionGap = 6, kBottom = 14, kFieldAspect = .54;
 // How far a full-strength crest pushes the first ring out, how long it takes to reach the next ring, how
 // long a ring takes to settle, and how long it stays lit: short, so the light reads as one ring traveling.
 static const CGFloat kCrest = 6;
-static const CFTimeInterval kRingDelay = 0.05, kCrestLength = 0.6, kLightLength = 0.34;
+static const CFTimeInterval kRingDelay = 0.025, kCrestLength = 0.6, kLightLength = 0.34;
 // Music Haptics' taps are felt at their own strength; their crest is this much of a tapped one.
 static const CGFloat kPulse = 0.32;
 
@@ -83,6 +83,8 @@ static CAKeyframeAnimation *keyframes(NSString *path, NSArray *values, NSArray<N
     NSMutableArray<CALayer *> *_dots, *_crests;
     UILabel *_caption;
     Feature _feature;
+    UISegmentedControl *_mode;
+    UIButton *_touch;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -104,22 +106,26 @@ static CAKeyframeAnimation *keyframes(NSString *path, NSArray *values, NSArray<N
         // Every other ring turned half a step, so the dots weave rather than line up in spokes.
         replicator.transform = CATransform3DMakeRotation(ring % 2 ? M_PI / count : 0, 0, 0, 1);
         // Fainter outward, so the field has no hard edge.
-        CGFloat rest = 0.46 - 0.34 * ring / (kRings - 1);
+        CGFloat rest = 0.23 - 0.175 * ring / (kRings - 1);
         CALayer *dot = [self dotOfSize:kDot colour:UIColor.whiteColor];
         dot.position = CGPointMake(centre.x + radius, centre.y);
         dot.opacity = rest;
         CALayer *crest = [self dotOfSize:kDot colour:accent];
         crest.position = dot.position;
-        crest.opacity = 0;
+        crest.opacity = ring == 1 ? 0.85 : ring == 2 ? 0.38 : ring == 0 ? 0.12 : 0;
         [replicator addSublayer:dot];
         [replicator addSublayer:crest];
         [_field addSublayer:replicator];
         [_dots addObject:dot];
         [_crests addObject:crest];
     }
-    _middle = [self dotOfSize:kMiddle colour:accent];
+    _middle = [self dotOfSize:kMiddle colour:UIColor.whiteColor];
     _middle.position = centre;
-    _middle.opacity = 0.9;
+    _middle.opacity = 0.95;
+    _middle.shadowColor = accent.CGColor;
+    _middle.shadowOpacity = 1;
+    _middle.shadowRadius = 8;
+    _middle.shadowOffset = CGSizeZero;
     [_field addSublayer:_middle];
 
     _caption = [UILabel new];
@@ -128,10 +134,31 @@ static CAKeyframeAnimation *keyframes(NSString *path, NSArray *values, NSArray<N
     _caption.numberOfLines = 0;
     [self addSubview:_caption];
 
-    [self addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(play)]];
-    self.isAccessibilityElement = YES;
-    self.accessibilityTraits = UIAccessibilityTraitButton;
-    self.accessibilityLabel = SGL(@"Vibrations preview, rings of dots that ripple out from the middle with each tap");
+    _mode=[[UISegmentedControl alloc] initWithItems:@[SGL(@"Automatic"),SGL(@"Controls"),SGL(@"Music Haptics")]];
+    _mode.selectedSegmentIndex=0;_mode.accessibilityIdentifier=@"vibrations-preview-mode";
+    [_mode addTarget:self action:@selector(reload) forControlEvents:UIControlEventValueChanged]; _mode.hidden=YES; [self addSubview:_mode];
+    _touch=[UIButton buttonWithType:UIButtonTypeCustom];_touch.accessibilityLabel=SGL(@"Vibrations preview, rings of dots that ripple out from the middle with each tap");
+    [_touch addTarget:self action:@selector(play) forControlEvents:UIControlEventTouchUpInside];[self addSubview:_touch];
+    // The full-size field has no extra selector in its resting layout. Long press
+    // switches the demonstration only; a normal tap still demonstrates haptics.
+    __weak SGVibrationsPreview *weak=self;
+    NSMutableArray<UIAction *> *modes=[NSMutableArray array];
+    NSMutableArray<UIAccessibilityCustomAction *> *accessible=[NSMutableArray array];
+    for (NSUInteger i=0;i<_mode.numberOfSegments;i++) {
+        NSString *title=[_mode titleForSegmentAtIndex:i];
+        [modes addObject:[UIAction actionWithTitle:title image:nil identifier:nil handler:^(__kindof UIAction *a){
+            SGVibrationsPreview *v=weak; if (!v) return;
+            v->_mode.selectedSegmentIndex=i; [v reload];
+        }]];
+        [accessible addObject:[[UIAccessibilityCustomAction alloc] initWithName:title actionHandler:^BOOL(UIAccessibilityCustomAction *a){
+            SGVibrationsPreview *v=weak; if (!v) return NO;
+            v->_mode.selectedSegmentIndex=i; [v reload]; return YES;
+        }]];
+    }
+    _touch.menu=[UIMenu menuWithTitle:@"" children:modes];
+    _touch.showsMenuAsPrimaryAction=NO;
+    _touch.accessibilityCustomActions=accessible;
+    self.isAccessibilityElement = NO;
     [self reload];
     return self;
 }
@@ -146,9 +173,12 @@ static CAKeyframeAnimation *keyframes(NSString *path, NSArray *values, NSArray<N
 
 - (void)reload {
     _feature = featureNow();
+    if (_mode.selectedSegmentIndex==1) _feature=SGEnabled(SGKeyControlHaptics)?FeatureControls:FeatureNone;
+    if (_mode.selectedSegmentIndex==2) _feature=SGMusicHapticsOn()?(SGMusicHapticsSystemCovers()?FeatureCovered:FeatureMusic):(SGMusicHapticsInBackground()?FeatureNative:FeatureNone);
     _caption.font = SGSubtitleFont();
     _caption.text = captionFor(_feature);
     self.accessibilityHint = _caption.text;
+    _touch.accessibilityHint = _caption.text;
     [self setNeedsLayout];
 }
 
@@ -157,17 +187,23 @@ static CAKeyframeAnimation *keyframes(NSString *path, NSArray *values, NSArray<N
 }
 
 - (CGSize)sizeThatFits:(CGSize)size {
-    return CGSizeMake(size.width, kField + kCaptionGap + [self captionHeightForWidth:size.width - self.layoutMargins.left - self.layoutMargins.right] + kBottom);
+    CGFloat inner=MAX(1,size.width-self.layoutMargins.left-self.layoutMargins.right);
+    CGFloat fieldHeight=MIN(inner,kField)*kFieldAspect;
+    return CGSizeMake(size.width, 12 + fieldHeight + kCaptionGap + [self captionHeightForWidth:inner] + kBottom);
 }
 
 - (void)layoutSubviews {
     [super layoutSubviews];
-    CGFloat inset = self.layoutMargins.left, inner = self.bounds.size.width - inset - self.layoutMargins.right;
+    CGFloat inset = self.layoutMargins.left, inner = MAX(1,self.bounds.size.width - inset - self.layoutMargins.right);
+    CGFloat fieldWidth=MIN(inner,kField), fieldHeight=fieldWidth*kFieldAspect;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
-    _field.position = CGPointMake(inset + inner / 2, kField / 2);
+    _field.transform=CATransform3DMakeScale(fieldWidth/kField,fieldHeight/kField,1);
+    _field.position = CGPointMake(inset + inner / 2, 12 + fieldHeight / 2);
     [CATransaction commit];
-    _caption.frame = CGRectMake(inset, kField + kCaptionGap, inner, [self captionHeightForWidth:inner]);
+    _mode.frame=CGRectMake(inset,2,inner,32);
+    _touch.frame=CGRectMake(inset,12,inner,fieldHeight);
+    _caption.frame = CGRectMake(inset, 12 + fieldHeight + kCaptionGap, inner, [self captionHeightForWidth:inner]);
 }
 
 - (BOOL)accessibilityActivate {
@@ -200,7 +236,7 @@ static CAKeyframeAnimation *keyframes(NSString *path, NSArray *values, NSArray<N
     CFTimeInterval now = [_field convertTime:CACurrentMediaTime() fromLayer:nil];
     BOOL still = UIAccessibilityIsReduceMotionEnabled();
     // How many rings the crest carries over before it has lost two thirds of its height.
-    CGFloat reach = 1.5 + 7 * strength;
+    CGFloat reach = 2 + (kRings - 3) * strength;
     CGFloat light = 0.25 + 0.75 * strength;
 
     if (still) {
@@ -243,7 +279,7 @@ static CAKeyframeAnimation *keyframes(NSString *path, NSArray *values, NSArray<N
     SGMusicHapticsWatchTaps(^(float intensity) {
         SGVibrationsPreview *preview = weakSelf;
         // The music's taps are felt anyway; with Reduce Motion they are not also shown.
-        if (!preview || UIAccessibilityIsReduceMotionEnabled()) return;
+        if (!preview || preview->_mode.selectedSegmentIndex == 1 || UIAccessibilityIsReduceMotionEnabled()) return;
         [preview rippleAt:kPulse * intensity pressing:NO];
     });
 }

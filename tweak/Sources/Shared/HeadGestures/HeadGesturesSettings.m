@@ -57,6 +57,47 @@ static SGModRow *actionRow(NSString *title, SGHeadGesture gesture) {
                      ^(NSInteger index) { SGSetHeadGestureAction(gesture, index); });
 }
 
+// A manual rehearsal of the configured mapping. This does not read sensors,
+ // mimic a detected physical gesture, play a cue or send a player command.
+@interface SGHeadMappingPreview : UIView
+@end
+@implementation SGHeadMappingPreview {
+    NSArray<UIButton *> *_buttons;
+    UILabel *_result;
+}
+- (instancetype)initWithFrame:(CGRect)frame {
+    if (!(self=[super initWithFrame:frame])) return nil;
+    self.accessibilityIdentifier=@"head-mapping-preview";
+    NSMutableArray *buttons=[NSMutableArray array];
+    NSArray *names=@[@"Nod twice",@"Head shake"], *icons=@[@"arrow.up.and.down",@"arrow.left.and.right"];
+    for (NSUInteger i=0;i<2;i++) {
+        UIButtonConfiguration *config=[UIButtonConfiguration grayButtonConfiguration];config.cornerStyle=UIButtonConfigurationCornerStyleCapsule;
+        config.title=SGL(names[i]);config.image=[UIImage systemImageNamed:icons[i]];config.imagePadding=7;
+        UIButton *b=[UIButton buttonWithConfiguration:config primaryAction:nil];b.tag=i; b.accessibilityIdentifier=i?@"head-preview-shake":@"head-preview-nod";
+        [b addTarget:self action:@selector(picked:) forControlEvents:UIControlEventTouchUpInside]; [self addSubview:b];[buttons addObject:b];
+    }
+    _buttons=buttons;
+    _result=[UILabel new];_result.text=SGL(@"Preview");_result.font=SGSubtitleFont();_result.textColor=UIColor.whiteColor;
+    _result.textAlignment=NSTextAlignmentCenter;_result.adjustsFontSizeToFitWidth=YES;_result.accessibilityIdentifier=@"head-preview-result";[self addSubview:_result];
+    return self;
+}
+- (CGSize)sizeThatFits:(CGSize)size { return CGSizeMake(size.width,100); }
+- (void)layoutSubviews { [super layoutSubviews];CGFloat m=MAX(12,self.layoutMargins.left), w=MAX(1,(self.bounds.size.width-2*m-8)/2);
+    _buttons[0].frame=CGRectMake(m,12,w,40);_buttons[1].frame=CGRectMake(m+w+8,12,w,40);
+    _result.frame=CGRectMake(m,60,self.bounds.size.width-2*m,24);
+}
+- (void)picked:(UIButton *)button {
+    SGHeadGesture gesture=button.tag ? SGHeadGestureShake : SGHeadGestureDoubleNod;
+    NSInteger action=SGHeadGestureAction(gesture);
+    _result.text=[NSString stringWithFormat:@"%@  ·  %@",SGL(@"Preview"),SGL(actionNames()[(NSUInteger)MAX(0,MIN(action,(NSInteger)actionNames().count-1))])];
+}
+@end
+@interface SGHeadMappingPage : SGModPage
+@end
+@implementation SGHeadMappingPage
+- (void)viewDidLoad { [super viewDidLoad]; [self leadWithPreview:[SGHeadMappingPreview new] below:@[]]; }
+@end
+
 UIViewController *SGHeadGesturesSettingsPage(void) {
     SGModRow *toggle = SGOptionRow(@"Head gestures", @"Nod twice or shake your head to control the music", SGKeyHeadGestures);
     toggle.info = @"A gesture set to Play or pause listens with a song paused too. The chime is a tone in the music and sounds with the iPhone on silent too.";
@@ -108,7 +149,7 @@ UIViewController *SGHeadGesturesSettingsPage(void) {
     forgetRow.visible = ^BOOL { return anythingLearned(); };
     for (SGModRow *row in @[nodAction, shakeAction, chime, teach, sensitivity, tryRow, forgetRow]) row.waitsOn = SGKeyHeadGestures;
 
-    SGModPage *shown = [[SGModPage alloc] initWithTitle:@"AirPods gestures" intro:nil sections:@[
+    SGModPage *shown = [[SGHeadMappingPage alloc] initWithTitle:@"AirPods gestures" intro:nil sections:@[
         SGSection(nil, @[SGWithSymbol(toggle, @"airpodspro")]),
         SGNotedSection(@"Gestures", @[nodAction, shakeAction, chime],
             @"Needs AirPods Pro, AirPods Max, AirPods 3 or later, or some Beats. iOS asks once for Motion & Fitness access."),
