@@ -1229,7 +1229,8 @@ Redesigned:
                   bars the pages fade to half black (SGRBarFade, the stock bar's own subview), unless the Navbar page's Fade under the bar is off (on by default; iOS 26's glass bar only, the capsule bar below iOS 26 keeps SGRLegacyBottomFade; the bar's next layout drops the fade, and Spotify's own stays hidden, so no fade at all). A page scrolled down
                   minimizes the bar to two circles, the first or current tab and the last, with the now playing card
                   between them, and a scroll back up, its top or another tab brings it back
-                  (TabBarMinimize.x, MinimizeStep.h; the Tab bar & mini player page's Minimize on scroll). It stays minimized while the
+                  (TabBarMinimize.x, MinimizeStep.h; the Tab bar & mini player page's Minimize on scroll), but not
+                  before the player has had a song since launch, as nothing would fill that row. It stays minimized while the
                   player opens and closes; upright with Stay minimized in player off or under Reduce Motion, and always at an iPad's
                   width, the player brings it back too (SGRTabBarKeepsMinimized). On a phone on its side the bar is
                   minimized as soon as the app turns, whatever the tab bar switches say, so the bar and the card take one
@@ -1270,7 +1271,7 @@ Redesigned:
                   glass stays on the track and Spotify's Jam strip gets a pane of the same glass above it, and the fade under
                   the bars reaches above the strip while the card is above the bar; in the minimized row the card docks as it does outside a Jam and the strip
                   rides above it at its width (harness/tabbar/, jam). Another hat on the bar keeps the card above the tab bar.
-                  While something bright is behind a pane, its glass is darkened by SGRBarDim, 45%, so that the artists' line
+                  With a Glass color picked that white reads on, each pane has that color. Without one, and with Darken over bright pages on (`spotifyglass.redesign.tabbar.dim`, the default; off, every pane keeps the clear glass), while something bright is behind a pane, its glass is darkened by SGRBarDim, 45%, so that the artists' line
                   reads over a white cover (UIKit's luminance trackers under the pane, for the card a row of them close around its
                   two lines, so one cover there is enough, Core/SGBackdropLuma.m; always darkened where UIKit has none): at 82% white
                   it has 5:1 there, against 1.8:1 at 65% on the system's own glass (9.2.10, iOS 27); with Clear glass or Increase
@@ -1698,7 +1699,7 @@ Redesigned:
                   path, as Spotify's element model is Swift, counted from the last "Disc N" heading above it; a switch on the Albums page), its row's text and hairline
                   after it. A row with a title alone is 52 high, about 61 with an artist under it, and a playlist's 56 with its
                   48 cover: SGRSetRowPadding sets the room Encore's ListRow keeps above and below. The playing row's title and play indicator take the cover's colour in place of the
-                  accent (SGRTintPlayingRow, the playlist page's rows too). With CD cover or Vinyl picked under Album and
+                  accent (SGRTintPlayingRow, the playlist page's rows too), but for a white accent, which every title has. With CD cover or Vinyl picked under Album and
                   playlist covers on Appearance the cover is the square one on albums, playlists, Liked Songs and Local Files, and a disc
                   drawn by the mod (Kit/SGRDiscView.h) slides out once from behind it, the two centered together (editorial mix playlists follow the picker too: with Full width off they show the mix's picture
                   cut square, like any playlist): a bare silver CD, or a
@@ -2900,6 +2901,7 @@ and Mini player: Minimize on scroll (the tab bar's), Device button when minimize
 Spotify's device button in that minimized row, off by default), Compact mini player, Next button and Artwork shape, and
 Device button and Like button for the full bar (the Like button is hidden by BarConnect.x; Spotify's own flag
 ios-feature-nowplayingbar.add_button, which the native look's row forces off, takes it away in both looks until the redesign's own row turns the button on),
+and Darken over bright pages, from iOS 26 and without an app look (TabBarColor.m),
 checked in the simulator against harness/player/ (`settings`). Vibrations, a page of its own under either
 look opened from the main page (the row reads out which of the two are on), leads with a preview (Shared/Haptics/SGVibrationsPreview.m): rings of dots that a tap sends a crest across, out
 from the middle in the accent color, higher and further the stronger the Strength, while the first of Controls and
@@ -2984,10 +2986,11 @@ Apple's SF Symbols in place of Spotify's tab icons: Home shows house, Search mag
 Premium crown. The selected tab shows the symbol's `.fill` variant; magnifyingglass and plus have none, so Search and Create look the same
 selected. Any other tab of Spotify's keeps Spotify's icon, and a tab you added keeps the icon you picked. It applies as soon as it is switched, with no restart. The
 row is there only when the bar is the redesign's glass bar, which needs iOS 26; below that the row is hidden and the setting is ignored.
-Glass color, under it, is a row of the accent's circles for the bar alone: None (the default, the system's own glass, darkened as the now playing bar's is), the
+Glass color, under it, is a row of the accent's circles for the bar, the mini player and the search fields docked beside it: None (the default, the system's own glass, darkened as the now playing bar's is), the
 accent color whatever it is, Blue, Red, Orange, Purple and a custom one (`spotifyglass.redesign.tabbar.color`, -1, -2 or 0xRRGGBB). `TabBarColor.m`
 puts the color in the glass of UIKit's platter as its tint, so it moves and minimizes with it, and draws every tab in black or white, whichever
-has the higher contrast with the color and the darker bubble on it (3.7:1 or more, TabBarInk.h), by giving the bar the light or the dark appearance; the open tab keeps UIKit's bubble and its filled glyph. It applies at once, and is not
+has the higher contrast with the color and the darker bubble on it (3.7:1 or more, TabBarInk.h), by giving the bar the light or the dark appearance; the open tab keeps UIKit's bubble and its filled glyph. The mini player, its Jam strip and
+those search fields take the color too, darkened where it must be for small text to read (`SGRBarColor`), whatever is behind them. Their text is always white, so a color that takes black tabs stays on the bar alone. It applies at once, and is not
 there with an app look on or below iOS 26. Checked against harness/tabbar (`color`, `ink-check.c`).
 On an iPhone Duo, Spotify 9.2.10 uses a `UITabBarController` with UIKit's own bar, which stands at the side of the screen, or at its
 foot with the phone open and upright. There `Navbar/TabBarSystem.x` puts the same choices into the controller's tabs, and TabBar.x draws
