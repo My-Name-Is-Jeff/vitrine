@@ -60,6 +60,7 @@ static NSString *trimmed(NSString *text) {
     NSDictionary<NSString *, id> *_tags, *_shown;   // the file's own names, and the ones it goes by now
     NSArray<UITextField *> *_fields;
     NSArray<UILabel *> *_labels;
+    NSArray<UIButton *> *_tagButtons;  // independent suggestions from the local file identity, not a lookup service
     NSArray<UIStackView *> *_stacks;
     NSArray<NSLayoutConstraint *> *_labelWidths;
     UITableViewCell *_coverCell, *_restoreCell;
@@ -81,7 +82,7 @@ static NSString *trimmed(NSString *text) {
     _cover = path ? [UIImage imageWithContentsOfFile:path] : nil;
     _hasStoredCover = _cover != nil;
 
-    NSMutableArray *fields = [NSMutableArray array], *labels = [NSMutableArray array], *stacks = [NSMutableArray array], *widths = [NSMutableArray array];
+    NSMutableArray *fields = [NSMutableArray array], *labels = [NSMutableArray array], *stacks = [NSMutableArray array], *widths = [NSMutableArray array], *tagButtons = [NSMutableArray array];
     for (NSUInteger i = 0; i < fieldKeys().count; i++) {
         NSString *key = fieldKeys()[i];
         UILabel *label = [UILabel new];
@@ -108,11 +109,19 @@ static NSString *trimmed(NSString *text) {
         [labels addObject:label];
         [stacks addObject:stack];
         [widths addObject:[label.widthAnchor constraintEqualToConstant:0]];
+        UIButtonConfiguration *tagConfig = [UIButtonConfiguration plainButtonConfiguration];
+        tagConfig.image = [UIImage systemImageNamed:@"arrow.uturn.backward"];
+        UIButton *tag = [UIButton buttonWithConfiguration:tagConfig primaryAction:nil];
+        tag.frame = CGRectMake(0,0,44,44);
+        tag.showsMenuAsPrimaryAction = YES;
+        tag.accessibilityLabel = [NSString stringWithFormat:@"%@: %@",fieldLabels()[i],SGL(@"The file's own")];
+        [tagButtons addObject:tag];
     }
     _fields = fields;
     _labels = labels;
     _stacks = stacks;
     _labelWidths = widths;
+    _tagButtons = tagButtons;
 
     self.title = SGL(@"Edit info");
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemCancel target:self action:@selector(cancel)];
@@ -191,6 +200,23 @@ static NSString *trimmed(NSString *text) {
     self.navigationItem.rightBarButtonItem.enabled = dirty && !_makingCover;
     // A swipe down then asks before the changes go (presentationControllerDidAttemptToDismiss:).
     self.modalInPresentation = dirty;
+    // A one-field proposal, keeping other typed values and cover drafts untouched.
+    // The local URI already provides these names. An empty/missing field never invents a tag.
+    __weak typeof(self) weakSelf = self;
+    for (NSUInteger i=0;i<_tagButtons.count;i++) {
+        UIButton *button = _tagButtons[i];
+        NSString *original = trimmed(_tags[fieldKeys()[i]]);
+        button.hidden = original.length == 0;
+        button.enabled = original.length && ![trimmed(_fields[i].text) isEqualToString:original];
+        button.accessibilityValue = original;
+        if (original.length) {
+            button.menu = [UIMenu menuWithTitle:SGL(@"The file's own") children:@[
+                [UIAction actionWithTitle:original image:[UIImage systemImageNamed:@"text.badge.checkmark"] identifier:nil handler:^(UIAction *action) {
+                    [weakSelf useOriginalName:i];
+                }]
+            ]];
+        } else button.menu = nil;
+    }
     BOOL restorable = self.differsFromFile;
     UIListContentConfiguration *content = [UIListContentConfiguration cellConfiguration];
     content.text = SGL(@"Restore file's info");
@@ -272,6 +298,14 @@ static NSString *trimmed(NSString *text) {
 }
 
 #pragma mark - the actions
+
+- (void)useOriginalName:(NSUInteger)index {
+    if(index>=_fields.count)return;
+    NSString *original=trimmed(_tags[fieldKeys()[index]]);
+    if(!original.length)return;
+    _fields[index].text=original;
+    [self changed];
+}
 
 - (void)restore {
     for (NSUInteger i = 0; i < _fields.count; i++) _fields[i].text = _tags[fieldKeys()[i]];
@@ -375,6 +409,7 @@ static NSString *trimmed(NSString *text) {
     if (stack.superview) return (UITableViewCell *)stack.superview.superview;
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
     cell.selectionStyle = UITableViewCellSelectionStyleNone;
+    if (trimmed(_tags[fieldKeys()[(NSUInteger)indexPath.row]]).length) cell.accessoryView=_tagButtons[(NSUInteger)indexPath.row];
     [cell.contentView addSubview:stack];
     UILayoutGuide *margins = cell.contentView.layoutMarginsGuide;
     [NSLayoutConstraint activateConstraints:@[
