@@ -2929,7 +2929,5 @@ const char *const SGLanguage_ru[] = {
     "Could not save the translations", "Не удалось сохранить переводы",
     "Could not translate songs", "Не удалось перевести треки",
     "Could not read reply", "Не удалось прочитать ответ",
-    "Apple Music swipe actions", "Жесты смахивания Apple Music",
-    "Swipe right to queue, left to delete", "Смахните вправо для очереди, влево для удаления",
     0,
 };

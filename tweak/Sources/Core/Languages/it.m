@@ -2928,7 +2928,5 @@ const char *const SGLanguage_it[] = {
     "Could not save the translations", "Impossibile salvare le traduzioni",
     "Could not translate songs", "Impossibile tradurre i brani",
     "Could not read reply", "Impossibile leggere la risposta",
-    "Apple Music swipe actions", "Azioni di scorrimento Apple Music",
-    "Swipe right to queue, left to delete", "Scorri a destra per la coda, a sinistra per eliminare",
     0,
 };

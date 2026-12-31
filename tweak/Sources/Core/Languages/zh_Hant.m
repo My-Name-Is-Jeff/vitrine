@@ -2928,7 +2928,5 @@ const char *const SGLanguage_zh_Hant[] = {
     "Could not save the translations", "無法儲存翻譯",
     "Could not translate songs", "無法翻譯歌曲",
     "Could not read reply", "無法讀取回覆",
-    "Apple Music swipe actions", "Apple Music 滑動操作",
-    "Swipe right to queue, left to delete", "向右滑動加入佇列，向左滑動刪除",
     0,
 };

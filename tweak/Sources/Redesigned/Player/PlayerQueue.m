@@ -381,7 +381,7 @@ static UIImage *swipeQueueImage(void) {
 }
 - (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)gesture {
     if (gesture != _swipePan) return YES;
-    if (!SGEnabled(SGRKeyPlayerQueueSwipeActions) || !_queueSwipeEnabled || _committingQueue
+    if (!_queueSwipeEnabled || _committingQueue
         || self.configurationState.isSwiped || self.configurationState.cellDragState != UICellConfigurationDragStateNone) return NO;
     CGPoint vel = [_swipePan velocityInView:self];
     if (fabs(vel.x) <= fabs(vel.y) * 1.05) return NO;
@@ -723,15 +723,10 @@ static UIImage *swipeQueueImage(void) {
 
 - (void)targetListFrame:(CGRect *)outList leadInset:(CGFloat *)outLead trailInset:(CGFloat *)outTrail forBounds:(CGRect)bounds {
     CGRect frame = bounds;
-    BOOL expand = NO;
-    if (SGEnabled(SGRKeyPlayerQueueSwipeActions)) {
-        CGRect wrap = fullWidthRectInView(self, bounds);
-        CGFloat extra = wrap.size.width - bounds.size.width;
-        if (extra > 0.5 && extra <= 48.0) {
-            frame = wrap;
-            expand = YES;
-        }
-    }
+    CGRect wrap = fullWidthRectInView(self, bounds);
+    CGFloat extra = wrap.size.width - bounds.size.width;
+    BOOL expand = (extra > 0.5 && extra <= 48.0);
+    if (expand) frame = wrap;
     if (outList) *outList = frame;
     if (!expand) {
         if (outLead) *outLead = 0;
@@ -746,13 +741,12 @@ static UIImage *swipeQueueImage(void) {
 }
 
 - (void)applyContainerMarginsToCell:(UICollectionViewListCell *)cell lead:(CGFloat *)outLead trail:(CGFloat *)outTrail {
-    BOOL appleStyle = SGEnabled(SGRKeyPlayerQueueSwipeActions);
-    CGFloat lead = appleStyle ? [self leadMargin] : _margin;
-    CGFloat trail = appleStyle ? [self trailMargin] : _margin;
+    CGFloat lead = [self leadMargin];
+    CGFloat trail = [self trailMargin];
     // Match Music.app: apply container margins directly to the cell so the reorder accessory aligns under header controls.
-    cell.insetsLayoutMarginsFromSafeArea = !appleStyle;
-    cell.preservesSuperviewLayoutMargins = !appleStyle;
-    cell.directionalLayoutMargins = appleStyle ? NSDirectionalEdgeInsetsMake(0, lead, 0, trail) : NSDirectionalEdgeInsetsZero;
+    cell.insetsLayoutMarginsFromSafeArea = NO;
+    cell.preservesSuperviewLayoutMargins = NO;
+    cell.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(0, lead, 0, trail);
     if (outLead) *outLead = lead;
     if (outTrail) *outTrail = trail;
 }
@@ -781,10 +775,9 @@ static UIImage *swipeQueueImage(void) {
     content.imageToTextPadding = 12;
     content.imageProperties.maximumSize = content.imageProperties.reservedLayoutSize = CGSizeMake(kCover, kCover);
     content.imageProperties.cornerRadius = SGRRadiusThumb;
-    BOOL appleStyle = SGEnabled(SGRKeyPlayerQueueSwipeActions);
     CGFloat leadMargin = 0, trailMargin = 0;
     [self applyContainerMarginsToCell:cell lead:&leadMargin trail:&trailMargin];
-    content.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(kRowPadding, leadMargin, kRowPadding, appleStyle && played ? trailMargin : 8);
+    content.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(kRowPadding, leadMargin, kRowPadding, played ? trailMargin : 8);
     // Text that large has the row to itself.
     content.image = large ? nil : SGNoSongCover();
     NSURL *address = large ? nil : [self coverOf:track];
@@ -798,7 +791,7 @@ static UIImage *swipeQueueImage(void) {
     cell.contentConfiguration = content;
     cell.swipeMargin = leadMargin;
     NSString *trackAddress = SGURIString(track.URI);
-    BOOL swipeEnabled = appleStyle && ([trackAddress hasPrefix:@"spotify:track:"] || isEpisode(trackAddress));
+    BOOL swipeEnabled = ([trackAddress hasPrefix:@"spotify:track:"] || isEpisode(trackAddress));
     cell.queueSwipeEnabled = swipeEnabled;
     if (swipeEnabled) {
         cell.willBeginSwipe = ^(SGRQueueCell *active) { [weakSelf closeSwipesExcept:active]; };
@@ -814,8 +807,7 @@ static UIImage *swipeQueueImage(void) {
     }
     cell.configurationUpdateHandler = ^(UICollectionViewCell *shown, UICellConfigurationState *state) {
         UIBackgroundConfiguration *ground = UIBackgroundConfiguration.clearConfiguration;
-        BOOL tintSwipe = state.isSwiped && !SGEnabled(SGRKeyPlayerQueueSwipeActions);
-        if (state.isHighlighted || state.cellDragState != UICellConfigurationDragStateNone || tintSwipe) ground.backgroundColor = [UIColor colorWithWhite:1 alpha:0.1];
+        if (state.isHighlighted || state.cellDragState != UICellConfigurationDragStateNone) ground.backgroundColor = [UIColor colorWithWhite:1 alpha:0.1];
         shown.backgroundConfiguration = ground;
     };
     cell.accessibilityTraits |= UIAccessibilityTraitButton;
@@ -839,7 +831,7 @@ static UIImage *swipeQueueImage(void) {
     NSMutableArray<UIAccessibilityCustomAction *> *spoken = [NSMutableArray array];
     NSString *(^now)(void) = [self keyLater:identifier];
     NSString *address = SGURIString(_tracks[identifier ?: @""].URI);
-    BOOL upcomingQueueable = ![identifier hasPrefix:@"<"] && SGEnabled(SGRKeyPlayerQueueSwipeActions)
+    BOOL upcomingQueueable = ![identifier hasPrefix:@"<"]
                           && ([address hasPrefix:@"spotify:track:"] || isEpisode(address));
     if (upcomingQueueable) {
         [spoken addObject:[[UIAccessibilityCustomAction alloc] initWithName:SGL(@"Add to Queue") image:[UIImage systemImageNamed:@"text.line.last.and.arrowtriangle.forward"]
@@ -1088,8 +1080,7 @@ static UIImage *swipeQueueImage(void) {
     CGRect listFrame;
     CGFloat leadInset = 0, trailInset = 0;
     [self targetListFrame:&listFrame leadInset:&leadInset trailInset:&trailInset forBounds:bounds];
-    BOOL wantsSafeAreaInsets = !SGEnabled(SGRKeyPlayerQueueSwipeActions);
-    if (_list.insetsLayoutMarginsFromSafeArea != wantsSafeAreaInsets) _list.insetsLayoutMarginsFromSafeArea = wantsSafeAreaInsets;
+    if (_list.insetsLayoutMarginsFromSafeArea) _list.insetsLayoutMarginsFromSafeArea = NO;
     BOOL insetsChanged = fabs(leadInset - _leadInset) > 0.5 || fabs(trailInset - _trailInset) > 0.5;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
@@ -1342,20 +1333,17 @@ static BOOL lacks(SPTPlayerTrack *track) {
     if (_list.hasInteractiveMovement) return [UISwipeActionsConfiguration configurationWithActions:@[]];
     NSString *key = [_source itemIdentifierForIndexPath:path];
     if (!key || [key hasPrefix:@"<"]) return [UISwipeActionsConfiguration configurationWithActions:@[]];
-    BOOL appleStyle = SGEnabled(SGRKeyPlayerQueueSwipeActions);
     __weak SGRQueueView *weakSelf = self;
     UIContextualAction *remove = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleDestructive
-                                                                         title:appleStyle ? nil : SGL(@"Remove")
+                                                                         title:nil
                                                                        handler:^(UIContextualAction *action, UIView *view, void (^done)(BOOL)) {
         SGRQueueView *queueView = weakSelf;
         if (!queueView) { done(NO); return; }
         [queueView remove:key];
         done(YES);
     }];
-    if (appleStyle) {
-        remove.image = swipeRemoveImage();
-        remove.accessibilityLabel = SGL(@"Remove");
-    }
+    remove.image = swipeRemoveImage();
+    remove.accessibilityLabel = SGL(@"Remove");
     return [UISwipeActionsConfiguration configurationWithActions:@[remove]];
 }
 

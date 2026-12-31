@@ -2928,7 +2928,5 @@ const char *const SGLanguage_nl[] = {
     "Could not save the translations", "Vertalingen niet bewaard",
     "Could not translate songs", "Nummers niet vertaald",
     "Could not read reply", "Antwoord niet leesbaar",
-    "Apple Music swipe actions", "Apple Music-veegacties",
-    "Swipe right to queue, left to delete", "Veeg naar rechts voor de wachtrij, naar links om te verwijderen",
     0,
 };
