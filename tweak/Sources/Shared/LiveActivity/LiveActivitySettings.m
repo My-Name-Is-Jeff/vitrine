@@ -78,13 +78,14 @@ UIViewController *SGLiveActivitySettingsPage(void) {
     __block __weak SGLiveActivityPage *weakPage;
     void (^refresh)(NSString *) = ^(NSString *key) {
         SGLiveActivityPreview *preview = weakPage.preview;
-        [preview reload];
+        [preview showSetting:key];
         [weakPage ringInPreview:^UIView *{ return [preview partFor:key]; }];
     };
 
     SGModRow *on = SGOptionRow(@"Live Activity", nil, SGKeyLiveActivity);
     on.changed = ^(BOOL value) { SGSetLiveActivityEnabled(value); };
     SGModRow *view = SGPickRow(@"Shows", nil, SGKeyLiveActivityView, viewNames(), SGLiveActivityLyrics);
+    view.chosen = ^(NSInteger index) { refresh(SGKeyLiveActivityView); };
     SGModRow *without = menuRow(@"Without lyrics", SGKeyLiveActivityWithoutLyrics, @[@"Note", @"Track"], SGLiveActivityWithoutLyricsNote, refresh);
     SGModRow *alignment = menuRow(@"Alignment", SGKeyLiveActivityAlignment, @[@"Left", @"Center"], SGLiveActivityAlignCenter, refresh);
     SGModRow *translation = SGOptionRow(@"Translations", @"Under the line, when the lyrics have one", SGKeyLiveActivityTranslation);

@@ -718,6 +718,7 @@ const char *const SGLanguage_vi[] = {
     "Liveprog's EEL2 · zlib License", "Liveprog's EEL2 · zlib License",
     "Loading AutoEq's list…", "Đang tải danh sách của AutoEq…",
     "Local files from the Files app", "Tệp cục bộ từ ứng dụng Tệp",
+    "Dynamic Island", "Dynamic Island",
     "Lock screen", "Màn hình khóa",
     "Lock screen lyrics", "Lời bài hát trên màn hình khóa",
     "Lock screen translation", "Bản dịch trên màn hình khóa",

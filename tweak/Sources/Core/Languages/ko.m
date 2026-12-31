@@ -718,6 +718,7 @@ const char *const SGLanguage_ko[] = {
     "Liveprog's EEL2 · zlib License", "Liveprog의 EEL2 · zlib License",
     "Loading AutoEq's list…", "AutoEq 목록 불러오는 중…",
     "Local files from the Files app", "파일 앱의 로컬 파일",
+    "Dynamic Island", "Dynamic Island",
     "Lock screen", "잠금 화면",
     "Lock screen lyrics", "잠금 화면 가사",
     "Lock screen translation", "잠금 화면 번역",

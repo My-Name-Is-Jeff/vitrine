@@ -718,6 +718,7 @@ const char *const SGLanguage_zh_Hant[] = {
     "Liveprog's EEL2 · zlib License", "Liveprog 的 EEL2 · zlib License",
     "Loading AutoEq's list…", "正在載入 AutoEq 的清單…",
     "Local files from the Files app", "來自「檔案」App 的本機檔案",
+    "Dynamic Island", "動態島",
     "Lock screen", "鎖定畫面",
     "Lock screen lyrics", "鎖定畫面歌詞",
     "Lock screen translation", "鎖定畫面翻譯",

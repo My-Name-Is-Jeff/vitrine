@@ -718,6 +718,7 @@ const char *const SGLanguage_pl[] = {
     "Liveprog's EEL2 · zlib License", "EEL2 w Liveprog · licencja zlib",
     "Loading AutoEq's list…", "Wczytywanie listy AutoEq…",
     "Local files from the Files app", "Pliki lokalne z aplikacji Pliki",
+    "Dynamic Island", "Dynamic Island",
     "Lock screen", "Ekran blokady",
     "Lock screen lyrics", "Tekst na ekranie blokady",
     "Lock screen translation", "Tłumaczenie na ekranie blokady",

@@ -8,22 +8,6 @@
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/SponsorBlock/SGSponsorBlock.h"
 
-// Widget first: the line in place of the artist (on the Lyrics page too, the same switch) and Like and dislike,
-// the one lock screen control a song gets, which the Artwork section's star takes the place of
-// (Shared/AnimatedArtwork/LockScreenStar.x locks the flag off). Spotify's flags for podcasts, audiobooks and its
-// own lock screen artwork stay on the All flags page: the Artwork section is the mod's.
-UIViewController *SGLockScreenWidgetPage(void) {
-    SGModRow *likes = SGFlagRow(@"Like and dislike buttons", @"ios-feature-lockscreen.like_dislike_enabled");
-    SGModRow *video = SGFormerly(SGShownRow(@"“Video available” label", @"Spotify's label for a song or episode with a video", SGKeyHideLockScreenVideoLabel), @"Video available");
-    // The star is there from iOS 26 on, so nothing locks the buttons below it.
-    NSString *note = nil;
-    if (@available(iOS 26.0, *)) note = @"Like and dislike buttons are off while Star button switches artwork and lyrics is on: the star takes their place.";
-    return [[SGModPage alloc] initWithTitle:@"Lock screen" intro:SGRestartNote sections:@[
-        SGNotedSection(@"Player", @[SGLockScreenLyricsRow(), SGLockScreenArtistInTitleRow(), SGLockScreenTranslationRow(), likes, video], note),
-        SGSection(@"Artwork", SGLockScreenMotionRows()),
-    ] footer:nil];
-}
-
 SGModSection *SGTrimSilenceSection(void) {
     SGModRow *trim = SGWithSymbol(SGAppliesAtOnce(SGOptionRow(@"Trim silence", @"Shorten long pauses in podcasts and audiobooks", SGKeyTrimSilence)), @"waveform");
     trim.changed = ^(BOOL on) { SGTrimSilenceChanged(); };

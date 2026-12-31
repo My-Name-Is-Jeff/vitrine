@@ -719,6 +719,7 @@ const char *const SGLanguage_ru[] = {
     "Liveprog's EEL2 · zlib License", "Liveprog EEL2 · Лицензия zlib",
     "Loading AutoEq's list…", "Загрузка списка AutoEq…",
     "Local files from the Files app", "Локальные файлы из приложения «Файлы»",
+    "Dynamic Island", "Dynamic Island",
     "Lock screen", "Экран блокировки",
     "Lock screen lyrics", "Текст на экране блокировки",
     "Lock screen translation", "Перевод на экране блокировки",
