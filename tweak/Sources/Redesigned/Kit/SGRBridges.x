@@ -8,6 +8,7 @@
 #import "SGRBridges.h"
 #import "SGRedesign.h"
 #import "SGRRestyle.h"
+#import "Redesigned/NowPlayingBar/NowPlayingBar.h"
 
 #pragma mark - now playing artwork
 
@@ -251,23 +252,34 @@ static SGRArtworkFollower *sg_follower;
 static char kBarCardKey, kBarImageKey;
 static __weak UIView *sg_barView;
 
-static void publishBarArtwork(void) {
+// The redesigned artwork may have moved into the glass capsule. Read its own
+// visible image container first, then the original host mini-player hierarchy.
+static UIImageView *barCoverIn(UIView *root) {
+    if (!root || !root.window) return nil;
+    if ([root isKindOfClass:UIImageView.class] && ((UIImageView *)root).image) return (UIImageView *)root;
+    return (UIImageView *)SGFirstView(root,^BOOL(UIView *view){
+        return [view isKindOfClass:UIImageView.class] && ((UIImageView *)view).image != nil && !view.hidden && view.alpha>.01;
+    });
+}
+void SGRRefreshNowPlayingArtworkFromBar(void) {
     followPlayer();
     if (publishLocalCover()) return;
-    UIView *card = SGRFindByIdentifier(sg_barView, @"SPTNowPlayingBar", &kBarCardKey);
-    UIView *holder = SGRFindByIdentifier(card, @"Encore.ImageView", &kBarImageKey);
-    UIImageView *cover = nil;
-    for (UIView *sub in holder.subviews) {
-        if ([sub isKindOfClass:UIImageView.class]) cover = (UIImageView *)sub;
+    if ([sg_artworkURI isEqual:sg_wantedURI] && sg_artworkQuality==SGRArtworkQualityExact) return;
+    UIView *artwork=SGRNowPlayingArtworkView();
+    UIImageView *cover=barCoverIn(artwork);
+    if (!cover) {
+        UIView *card=SGRFindByIdentifier(sg_barView,@"SPTNowPlayingBar",&kBarCardKey);
+        UIView *holder=SGRFindByIdentifier(card,@"Encore.ImageView",&kBarImageKey);
+        cover=barCoverIn(holder);
     }
-    UIImage *image = cover.image;
-    NSString *uri = SGURIString(SGPlayerState().track.URI);
-    if (!image || !uri) return;
-    SGRSetNowPlayingArtwork(image, uri, SGRArtworkQualityLow);
+    UIImage *image=cover.image;
+    NSString *uri=SGURIString(SGPlayerState().track.URI);
+    if (!image || !uri.length) return;
+    // The existing publisher rejects images previously published for a different track.
+    SGRSetNowPlayingArtwork(image,uri,SGRArtworkQualityLow);
 }
-
 // The bar sets its picture when the image has loaded, which lays nothing out, so a track change looks
-// again a few times while the picture comes in. One that loads later still is the fetch's to bring.
+// again while the picture comes in, including slower image loads. Every retry is tied to that track.
 @interface SGRBarArtworkWatcher : NSObject <SGPlayerStateObserver>
 @end
 
@@ -279,8 +291,10 @@ static void publishBarArtwork(void) {
     NSString *track = SGURIString(state.track.URI);
     if (!track || [track isEqualToString:_track]) return;
     _track = track;
-    for (NSNumber *delay in @[@0, @0.3, @1, @2.5]) {
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay.doubleValue * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ publishBarArtwork(); });
+    for (NSNumber *delay in @[@0, @0.3, @1, @2.5, @5, @8, @12]) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay.doubleValue * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            if ([SGURIString(SGPlayerState().track.URI) isEqual:track]) SGRRefreshNowPlayingArtworkFromBar();
+        });
     }
 }
 
@@ -293,7 +307,7 @@ static SGRBarArtworkWatcher *sg_barWatcher;
 - (void)viewDidLayoutSubviews {
     %orig;
     sg_barView = ((UIViewController *)self).viewIfLoaded;
-    publishBarArtwork();
+    SGRRefreshNowPlayingArtworkFromBar();
 }
 %end
 %end

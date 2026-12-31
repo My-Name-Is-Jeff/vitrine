@@ -38,6 +38,8 @@ void SGRSetNowPlayingArtwork(UIImage *image, NSString *trackURI, SGRArtworkQuali
 // animated:]: the same identity is the same picture) are filled when asked for. Until the playing
 // track's own picture is in, this is the last one.
 UIImage *SGRNowPlayingArtwork(NSString **trackURI, NSString **identity);
+// Recheck the app’s actual visible mini-player cover while an artwork preview is open.
+void SGRRefreshNowPlayingArtworkFromBar(void);
 
 #pragma mark - the player's open and close
 

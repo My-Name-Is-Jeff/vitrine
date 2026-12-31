@@ -4,6 +4,15 @@
 #import "Settings/SGModPage.h"
 #import "NowPlaying.h"
 #import "Shared/Flags/Flags.h"
+#import "Shared/Player/SGPlayerControlsPreview.h"
+
+static SGPlayerPreviewState nativeControlsState(void) {
+    return (SGPlayerPreviewState){
+        .lyrics = !SGHidden(SGHideLyricsInline), .shuffle = !SGHidden(SGHideShuffle), .repeat = !SGHidden(SGHideRepeat),
+        .add = !SGHidden(SGHideAddTo), .queue = !SGHidden(SGHideQueue), .share = !SGHidden(SGHideShare),
+        .device = !SGHidden(SGHideConnect), .artworkBackdrop = SGHidden(SGKeyPlayerBackdrop), .glassHeader = SGHidden(SGKeyPlayer),
+    };
+}
 
 NSArray<SGModSection *> *SGNativePlayerScreenSections(NSArray<SGModRow *> *shared) {
     return @[
@@ -13,6 +22,7 @@ NSArray<SGModSection *> *SGNativePlayerScreenSections(NSArray<SGModRow *> *share
             SGFormerly(SGShownFlagRow(@"Canvas", @"ios-feature-canvas.canvas_enabled"), @"Disable Canvas"),
         ]),
         SGSection(@"On the player", [@[
+            SGPlayerControlsPreviewRow(^SGPlayerPreviewState { return nativeControlsState(); }),
             SGWithPartSymbol(SGShownRow(@"Lyrics preview", nil, SGHideLyricsInline), @"quote.bubble"),
             SGWithPartSymbol(SGShownRow(@"Shuffle", nil, SGHideShuffle), @"shuffle"),
             SGWithPartSymbol(SGShownRow(@"Repeat", nil, SGHideRepeat), @"repeat"),
