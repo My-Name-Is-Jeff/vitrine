@@ -2943,5 +2943,6 @@ const char *const SGLanguage_es[] = {
     "Lyrics & translation", "Letras y traducción",
     "AI providers & keys", "Proveedores de IA y claves",
     "Listening statistics", "Estadísticas de escucha",
+    "Developer", "Desarrollador",
     0,
 };
