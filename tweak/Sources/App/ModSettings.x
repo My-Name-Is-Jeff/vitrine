@@ -73,6 +73,27 @@ static const NSInteger kLookTile = SGLookTile, kScreensTile = 0x0A78F0, kSoundTi
 
 static NSString *onOrOff(BOOL on) { return on ? @"On" : @"Off"; }
 
+// One entry point for AI-assisted music features and private listening insights. Each row routes to
+// the existing feature page; no second provider, translation, DJ or statistics implementation is created.
+static UIViewController *aiListeningPage(void) {
+    SGModRow *dj = pageRow(@"AI DJ", @"dot.radiowaves.left.and.right", SGColorRGB(kScreensTile),
+                           ^UIViewController *{ return SGDJSettingsPage(); });
+    dj.value = ^NSString *{ return onOrOff(SGFlag(SGKeyVitrineDJ, NO)); };
+    SGModRow *lyrics = pageRow(@"Lyrics & translation", @"quote.bubble.fill", SGColorRGB(kScreensTile),
+                               ^UIViewController *{ return SGLyricsSettingsPage(); });
+    // Keep the existing look summary visible without changing the lyrics settings implementation.
+    lyrics.value = ^NSString *{ return SGRedesignedUIStored() ? SGRLyricsLookSummary() : @""; };
+    SGModRow *providers = pageRow(@"AI providers & keys", @"key.fill", SGColorRGB(kGrayTile),
+                                  ^UIViewController *{ return SGAPIKeysPage(); });
+    SGModRow *stats = pageRow(@"Listening statistics", @"chart.bar.fill", SGColorRGB(kGrayTile),
+                              ^UIViewController *{ return SGListeningStatsPage(); });
+    return [[SGModPage alloc] initWithTitle:@"AI & Listening" intro:@"AI-assisted music tools, lyrics and private listening insights."
+                                   sections:@[
+        SGSection(@"AI tools", @[dj, lyrics, providers]),
+        SGSection(@"Your listening", @[stats]),
+    ] footer:@"AI provider requests use the provider and privacy settings you configure. Listening statistics stay on this device."];
+}
+
 static UIViewController *modSettingsPage(void) {
     SGCheckForUpdate(NO);
     NSMutableArray<SGModSection *> *sections = [NSMutableArray array];
@@ -135,10 +156,7 @@ static UIViewController *modSettingsPage(void) {
     // The player's background and the lyrics' look are the redesign's; an empty value shows the chevron alone.
     SGModRow *player = pageRow(@"Player", @"play.fill", SGColorRGB(kScreensTile), ^UIViewController *{ return SGPlayerSettingsPage(); });
     player.value = ^NSString *{ return redesigned() ? SGRPlayerBackgroundNames()[(NSUInteger)SGRPlayerBackground()] : @""; };
-    SGModRow *lyrics = pageRow(@"Lyrics", @"quote.bubble.fill", SGColorRGB(kScreensTile), ^UIViewController *{ return SGLyricsSettingsPage(); });
-    lyrics.value = ^NSString *{ return redesigned() ? SGRLyricsLookSummary() : @""; };
-    SGModRow *dj = pageRow(@"DJ", @"dot.radiowaves.left.and.right", SGColorRGB(kScreensTile), ^UIViewController *{ return SGDJSettingsPage(); });
-    dj.value = ^NSString *{ return onOrOff(SGFlag(SGKeyVitrineDJ, NO)); };
+    // AI DJ and lyrics settings live in the unified AI & Listening page below.
     [sections addObject:SGSection(@"Screens", @[
         screen(pageRow(@"Home", @"house.fill", SGColorRGB(kScreensTile), ^UIViewController *{ return SGRHomeSettingsPage(); }), redesigned),
         nativeHome,
@@ -151,8 +169,6 @@ static UIViewController *modSettingsPage(void) {
         screen(pageRow(@"Artists", @"music.mic", SGColorRGB(kScreensTile), ^UIViewController *{ return SGRArtistSettingsPage(); }), redesigned),
         screen(SGFormerly(pageRow(@"Artists", @"music.mic", SGColorRGB(kScreensTile), ^UIViewController *{ return SGArtistSettingsPage(); }), @"Artist"), native),
         player,
-        lyrics,
-        dj,
         pageRow(@"Podcasts", @"mic.badge.plus", SGColorRGB(kScreensTile), ^UIViewController *{ return SGPodcastsSettingsPage(); }),
     ])];
 
@@ -198,12 +214,11 @@ static UIViewController *modSettingsPage(void) {
     [sections addObjectsFromArray:@[
         SGSection(nil, @[pageRow(@"Premium, ads & privacy", @"hand.raised.fill", SGColorRGB(kPremiumTile), ^UIViewController *{ return SGAdsSettingsPage(); })]),
         SGSection(@"Advanced", @[
-            pageRow(@"API keys", @"key.fill", SGColorRGB(kGrayTile), ^UIViewController *{ return SGAPIKeysPage(); }),
             pageRow(@"Labs", @"testtube.2", SGColorRGB(kGrayTile), ^UIViewController *{ return SGLabsPage(); }),
             pageRow(@"All flags", @"flag.fill", SGColorRGB(kGrayTile), ^UIViewController *{ return SGAllFlagsPage(); }),
         ]),
         SGSection(@"More", @[
-            pageRow(@"Listening stats", @"chart.bar.fill", SGColorRGB(kGrayTile), ^UIViewController *{ return SGListeningStatsPage(); }),
+            pageRow(@"AI & Listening", @"sparkles", SGColorRGB(kGrayTile), ^UIViewController *{ return aiListeningPage(); }),
             about,
         ]),
     ]];

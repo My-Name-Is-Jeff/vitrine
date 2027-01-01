@@ -80,6 +80,8 @@ app, and the `vitrine:` scheme it does that with. See [Safari links](safari-link
 
 ## Layers
 
+The shared device profile reads the local `hw.machine` identifier to name supported iPhone models and scale display effects; it never sends that identifier or the device name anywhere. The shared snowfall layer uses Core Animation on the player background, follows the Appearance setting in either look, and pauses for Reduce Motion and Low Power Mode.
+
 The mod has two looks, picked by Redesigned UI at the top of Mod Settings: Spotify's own screens with the mod's
 tweaks on them, or the redesign, which starts from a clean sheet. What does not draw on Spotify's
 screens works under both. So the sources are four layers, each a directory of features:

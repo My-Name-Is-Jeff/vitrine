@@ -9,6 +9,8 @@
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
 
+static NSString * const kSGDeveloperCredit = @"Phạm Anh Khôi";
+
 // The commit this build is of, written by scripts/build-stamp.sh when tweak/Makefile runs.
 #if __has_include("SGBuildStamp.h")
 #import "SGBuildStamp.h"
@@ -95,7 +97,8 @@ UIViewController *SGAboutPage(void) {
     if (SGWhatsNewChanges().count) [links insertObject:withSymbol(SGActionRow(@"What's New", nil, ^{ SGShowWhatsNew(); }), @"sparkles") atIndex:links.count - 1];
     NSMutableArray<SGModRow *> *build = [NSMutableArray arrayWithObjects:updates, betas,
         SGStatRow(@"Version", ^NSString *{ return SG_BUILD_STAMP[0] ? @(SG_VERSION " (" SG_BUILD_STAMP ")") : @(SG_VERSION); }),
-        SGStatRow(@"Spotify", ^NSString *{ return spotify; }), nil];
+        SGStatRow(@"Spotify", ^NSString *{ return spotify; }),
+        SGStatRow(@"Developer", ^NSString *{ return kSGDeveloperCredit; }), nil];
     SGModRow *signedUntil = SGSigningExpiryRow();
     if (signedUntil) [build addObject:signedUntil];
     __block __weak SGModPage *weakPage;
