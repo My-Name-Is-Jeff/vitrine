@@ -289,7 +289,7 @@ static void setOpen(BOOL open, BOOL animated);
     if (!_queue) {
         _queue = [[SGRQueueView alloc] initWithFrame:self.bounds];
         _queue.layer.anchorPoint = CGPointMake(0.5, 0.0);
-        _queue.frame = self.bounds;
+        _queue.center = CGPointMake(CGRectGetMidX(self.bounds), CGRectGetMinY(self.bounds));
     }
     if (_queue.superview != self) [self insertSubview:_queue belowSubview:_thumb];
     return _queue;
@@ -402,7 +402,7 @@ static SGRLyricsLayout layoutForMode(UIView *host, BOOL queue) {
     // column, so the band began at its top and the thumbnail and title covered the header's buttons.
     UIView *header = sg_header.viewIfLoaded;
     CGFloat bandTop = CGRectGetMinY(area);
-    if (header.window == host.window) bandTop = MAX(bandTop, CGRectGetMaxY(untransformed(header, host)));
+    if (header.window && header.window == host.window) bandTop = MAX(bandTop, CGRectGetMaxY(untransformed(header, host)));
     l.thumb = CGRectMake(leading, bandTop + kThumbTop, kThumbSide, kThumbSide);
     if (l.words) {
         // As large as a song's, so that shrinking it leaves the thumbnail the same shadow and corners.
@@ -1387,13 +1387,13 @@ static void replace(void) {
 
 - (void)viewWillAppear:(BOOL)animated {
     %orig;
+    if (sg_open && sg_queue && !SGRPlayerQueueFits()) {
+        setOpen(NO, NO);
+        return;
+    }
     if (!keepsStageOnMinimize()) {
         // Keep queue alive if this viewWillAppear is a cancelled pull-down gesture; viewDidDisappear closes it on real minimize.
         if (sg_open && !sg_queue) setOpen(NO, NO);
-        return;
-    }
-    if (sg_open && sg_queue && !SGRPlayerQueueFits()) {
-        setOpen(NO, NO);
         return;
     }
     // Do NOT set sg_host here: viewDidLayoutSubviews attaches touch watcher and wake tap when sg_host != host.
