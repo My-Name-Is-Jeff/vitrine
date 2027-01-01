@@ -2943,5 +2943,6 @@ const char *const SGLanguage_zh_Hant[] = {
     "Lyrics & translation", "歌詞與翻譯",
     "AI providers & keys", "AI 服務提供者與金鑰",
     "Listening statistics", "聆聽統計",
+    "Developer", "開發者",
     0,
 };
