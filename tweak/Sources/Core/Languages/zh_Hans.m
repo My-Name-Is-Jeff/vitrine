@@ -2943,5 +2943,6 @@ const char *const SGLanguage_zh_Hans[] = {
     "Lyrics & translation", "歌词与翻译",
     "AI providers & keys", "AI 服务提供方与密钥",
     "Listening statistics", "聆听统计",
+    "Developer", "开发者",
     0,
 };
