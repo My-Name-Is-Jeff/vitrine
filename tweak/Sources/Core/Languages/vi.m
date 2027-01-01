@@ -2943,5 +2943,6 @@ const char *const SGLanguage_vi[] = {
     "Lyrics & translation", "Lời bài hát & dịch thuật",
     "AI providers & keys", "Nhà cung cấp AI & khóa API",
     "Listening statistics", "Thống kê nghe nhạc",
+    "Developer", "Nhà phát triển",
     0,
 };
