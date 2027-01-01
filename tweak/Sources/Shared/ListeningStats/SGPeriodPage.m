@@ -6,6 +6,7 @@
 #import "SGPlacesChart.h"
 #import "SGPlayLog.h"
 #import "StatsPages.h"
+#import "SGRecap.h"
 
 static const int64_t kDay = 86400;
 enum { kTop = 25 };
@@ -212,6 +213,23 @@ static UITableViewCell *fittedPicker(UITableViewCell *cell) {
     return row;
 }
 
+// Only the sums that were drawn are shared, even if a different period is still loading.
+- (void)shareRecap {
+    SGPeriodSums *sums = _sums;
+    if (!sums.stats.plays) return;
+    NSString *period = SGL(@"All time");
+    if (sums.span.from != INT64_MIN) {
+        NSString *first = SGStatsDate(sums.span.from, @"dMMMy");
+        NSString *last = SGStatsDate(MIN(sums.at, sums.span.to - 1), @"dMMMy");
+        period = [first isEqualToString:last] ? first : [NSString stringWithFormat:@"%@ – %@", first, last];
+    }
+    UIImage *image = SGRecapImage(sums.stats, sums.times, period);
+    if (!image) return;
+    UIActivityViewController *sheet = [[UIActivityViewController alloc] initWithActivityItems:@[image] applicationActivities:nil];
+    sheet.popoverPresentationController.sourceView = SGTopController().view.window;
+    SGPresentAfterMenu(sheet);
+}
+
 - (NSArray<SGModSection *> *)sections {
     NSMutableArray<SGModSection *> *sections = [NSMutableArray array];
     if (_pickers) {
@@ -223,10 +241,15 @@ static UITableViewCell *fittedPicker(UITableViewCell *cell) {
     }
     SGStats *stats = _sums.stats;
     SGTimes *times = _sums.times;
-    [sections addObject:SGSection(nil, @[
+    NSMutableArray<SGModRow *> *totals = [NSMutableArray arrayWithArray:@[
         [self totalRow:@"Listening time" value:!stats ? SGStatsLoading : stats.ms || !stats.plays ? SGStatsDuration(stats.ms) : SGStatsNoTime before:SGStatsDuration(times.msBefore)],
         [self totalRow:@"Plays" value:stats ? SGStatsNumber(stats.plays) : SGStatsLoading before:SGStatsPlays(times.playsBefore)],
-    ])];
+    ]];
+    if (stats.plays) {
+        __weak SGPeriodPage *weakSelf = self;
+        [totals addObject:SGActionRow(@"Share", nil, ^{ [weakSelf shareRecap]; })];
+    }
+    [sections addObject:SGSection(nil, totals)];
     if (!stats.plays) return sections;
     if (stats.ms) [sections addObject:self.whenSection];
     [sections addObject:self.pickSection];

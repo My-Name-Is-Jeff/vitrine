@@ -22,6 +22,7 @@
 #import "Shared/Player/PlayerState.h"
 #import "Shared/ListeningStats/ListeningStats.h"
 #import "Shared/ListeningStats/SGPlayLog.h"
+#import "Shared/ListeningStats/SGRecap.h"
 
 extern id<SGPlayerStateObserver> SGHarnessObserver;
 
@@ -213,7 +214,24 @@ static NSArray<NSString *> *goesFirst(void) { return @[@"erase", @"seed", @"hist
     NSArray<NSString *> *parts = [action componentsSeparatedByString:@"="];
     NSString *verb = parts.firstObject, *value = parts.count > 1 ? parts[1] : @"";
     UITableView *table = self.table;
-    if ([verb isEqualToString:@"erase"]) {
+    if ([verb isEqualToString:@"recap"]) {
+        SGStats *stats = [SGStats new];
+        SGTimes *times = [SGTimes new];
+        NSCAssert(!SGRecapImage(stats, times, @"Week"), @"Empty history must not export");
+        stats.plays = 7;
+        stats.ms = 1260000;
+        times.compared = YES;
+        times.msBefore = 600000;
+        SGStatEntry *entry = [SGStatEntry new];
+        entry.name = @"A very long title with a line break\nand more characters";
+        entry.detail = @"Demo artist";
+        stats.tracks = @[entry, entry, entry, entry, entry, entry, entry];
+        stats.artists = @[];
+        UIImage *image = SGRecapImage(stats, times, @"Dec 25 – Dec 31");
+        NSCAssert(image && CGImageGetWidth(image.CGImage) == 1080 && CGImageGetHeight(image.CGImage) == 1920, @"Recap must be 9:16");
+        NSCAssert(UIImagePNGRepresentation(image).length > 1000, @"Recap must be a non-empty PNG");
+        NSLog(@"[harness] recap: empty history, long and missing names, dimensions and PNG checked");
+    } else if ([verb isEqualToString:@"erase"]) {
         [SGListeningLog() erase];
     } else if ([verb isEqualToString:@"seed"]) {
         int64_t now = time(NULL), day = 86400;

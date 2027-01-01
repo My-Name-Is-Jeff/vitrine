@@ -108,3 +108,7 @@ were asked for, a tap told the player that one song, and a play recorded meanwhi
     xcrun simctl launch <udid> com.vitrine.listeningstatsharness erase on recent open select=0.1 tell voice
 
 What it does not cover: Spotify's real player reporting, and a real export from Spotify.
+
+### Recap card
+
+With the simulator harness built, launch with `recap` to assert that an empty log has no share image, long names and fewer than five entries are accepted, and the renderer produces an encodable 1080×1920 image. For the UI path, seed the log, enter Past week, tap Share below the totals, and check that iOS presents the image share sheet. Repeat in either look and with a custom date range; close the share sheet without posting.
