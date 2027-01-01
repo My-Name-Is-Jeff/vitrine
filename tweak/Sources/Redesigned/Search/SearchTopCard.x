@@ -1,5 +1,6 @@
-// Search redesign: the first result, on the page typed into and on the results page, large: its cover at 120pt, its
-// title and the line under it beside it, under them a Play button with the row's ⋯ and add buttons on glass, or an
+// Search redesign: the first result, on the page typed into and on the results page, large: its cover as tall as what
+// stands beside it, a small grey line of what Spotify says of it ("Lyrics match", "New release", in Spotify's own words),
+// its title and the line under it, under them a Play button with the row's ⋯ and add buttons on glass, or an
 // artist's Follow, where Spotify's row has one, as the circle their page has, and a line across the page under it all.
 // A tap on the cover or the text is a tap on Spotify's row: a song starts, anything else opens its page. A press held on
 // a result with a ⋯ opens its menu. Spotify's own row stays and does the rest (its buttons, VoiceOver, and for Play its
@@ -29,13 +30,14 @@
 #import "Redesigned/Artist/Artist.h"
 #import "Settings/SGModPage.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Navigation/StockTabs.h"
 #import "Shared/Player/SGPlace.h"
 #import "Search.h"
 
-static const CGFloat kCover = 48, kCardCover = 120;       // Spotify's cover, and the card's
+static const CGFloat kCover = 48, kLeastCover = 120;      // Spotify's cover, and the card's at the least
 static const CGFloat kCoverTop = 4, kCoverBottom = 16;    // over the cover in its cell, and from it to the line
 static const CGFloat kAfterLine = 8;                      // from the line to what follows
-static const CGFloat kCardHeight = kCoverTop + kCardCover + kCoverBottom + kAfterLine;
+static const CGFloat kLeastColumn = 180;                  // what a large cover leaves the text and buttons
 static const CGFloat kColumnGap = 12;                     // the cover to the text and buttons
 static const CGFloat kButtonSide = 40, kButtonGap = 8;
 static const CGFloat kDots = 18;                          // the ⋯ on glass, as large as the other circles' glyphs
@@ -47,11 +49,15 @@ static const CGFloat kRowMargin = 16;                     // Spotify's margin in
 // Spotify lists five suggestions at most over the results (9.1.78); no row after this one is looked at.
 static const NSInteger kLastRowLookedAt = 10;
 
+static NSString *const kBetween = @" \u2022 ";             // one attribute and the next, as in Spotify's own line
+
 static char kCardKey, kTopKey, kSuggestionsKey, kPictureKey, kGlassKey, kLineKey;
 
 @interface SGRSearchResultAlbum : NSObject
 + (NSArray<NSString *> *)albumIn:(UIView *)element;
 + (NSArray<NSString *> *)resultIn:(UIView *)element;
++ (NSArray<NSString *> *)attributesIn:(UIView *)element;
++ (BOOL)isVideoIn:(UIView *)element;
 @end
 
 static BOOL isResultRow(UICollectionViewCell *cell) {
@@ -202,12 +208,20 @@ static BOOL canPlay(NSString *uri) {
 // has it. Activated by itself: the middle of the row, where VoiceOver would tap it, is on the Play button.
 @interface SGRSearchResultElement : UIAccessibilityElement
 @property (nonatomic, weak) UIView *row;
+@property (nonatomic, copy) NSString *about;   // the card's line over the title, which Spotify's row does not say
 @property (nonatomic, copy) void (^open)(void);
 @end
 
 @implementation SGRSearchResultElement
 - (BOOL)isAccessibilityElement { return YES; }
-- (NSString *)accessibilityLabel { return self.row.accessibilityLabel; }
+- (NSString *)accessibilityLabel {
+    NSString *label = self.row.accessibilityLabel;
+    // Spotify's row says some of it itself ("Verified", "Video").
+    for (NSString *word in label ? [self.about componentsSeparatedByString:kBetween] : nil) {
+        if (![label localizedCaseInsensitiveContainsString:word]) label = [NSString stringWithFormat:@"%@, %@", label, word];
+    }
+    return label;
+}
 - (NSString *)accessibilityValue { return self.row.accessibilityValue; }
 - (NSString *)accessibilityHint { return self.row.accessibilityHint; }
 - (UIAccessibilityTraits)accessibilityTraits { return self.row.accessibilityTraits; }
@@ -232,6 +246,10 @@ static BOOL canPlay(NSString *uri) {
 @property (nonatomic, strong) NSHashTable<UIGestureRecognizer *> *stilled;   // the row's swipe
 @property (nonatomic, strong) UIView *rule;           // everything over the line, which is drawn under it
 @property (nonatomic, strong) UILabel *title, *subtitle;
+@property (nonatomic, strong) UILabel *about;         // what Spotify says of the result, over the title
+@property (nonatomic, copy) NSArray<NSString *> *attributes;   // the same, as SearchResultAlbum.swift gives it
+@property (nonatomic, copy) NSString *reason;         // why Spotify found it, where its row says so
+@property (nonatomic) CGFloat side;                   // the cover's
 @property (nonatomic, strong) SGRSearchPlay *play;
 @property (nonatomic, strong) UIImageView *large;     // the sharp picture, inside Spotify's
 @property (nonatomic, weak) UIView *cover, *column;   // Spotify's own
@@ -282,8 +300,10 @@ static BOOL canPlay(NSString *uri) {
     _title.lineBreakMode = NSLineBreakByTruncatingTail;
     _subtitle = [UILabel new];
     _subtitle.textColor = SGRSecondary();
-    // The row says both, and takes the touches.
-    for (UILabel *label in @[_title, _subtitle]) label.isAccessibilityElement = NO;
+    // The row says them, and takes the touches.
+    _about = [UILabel new];
+    _about.textColor = SGRSecondary();
+    for (UILabel *label in @[_about, _title, _subtitle]) label.isAccessibilityElement = NO;
     _play = [SGRSearchPlay new];
     [_play addTarget:self action:@selector(playTapped) forControlEvents:UIControlEventTouchUpInside];
     _large = [UIImageView new];
@@ -321,7 +341,8 @@ static BOOL canPlay(NSString *uri) {
     }
     _element.row = row;
     // What is over the buttons, so that a finger on one of them finds the button.
-    _element.accessibilityFrameInContainerSpace = CGRectMake(0, 0, cell.bounds.size.width, kCoverTop + kCardCover - kButtonSide - kTextGap / 2);
+    _element.accessibilityFrameInContainerSpace = CGRectMake(0, 0, cell.bounds.size.width, kCoverTop + _side - kButtonSide - kTextGap / 2);
+    _element.about = _about.text;
     [self nameAdd];
     NSMutableArray *elements = [NSMutableArray arrayWithObject:_element];
     UIView *follow = _followHolder.superview ? _followCircle : _plainFollow;
@@ -406,6 +427,8 @@ static BOOL canPlay(NSString *uri) {
     if (_followCircle.source) [_followCircle feedFrom:_followCircle.source];
 }
 
+- (UICollectionViewCell *)cell { return _cell; }
+
 // On the page typed into, where Spotify answers nearly every key.
 - (BOOL)typedInto {
     return SGRSearchIsTypedList(_cell.superview);
@@ -440,24 +463,33 @@ static BOOL canPlay(NSString *uri) {
 
 // The text one of Spotify's labels shows, for a label of a result's text; nil for a badge's, and with nothing in it.
 // Without the mark a picture in the line leaves in its text (Spotify's own logo before "Spotify").
-static NSString *textOf(UIView *view) {
+static NSString *textOf(UIView *view, CGFloat *size) {
     if (!SGClassIs(view.class, @"SPTEncoreLabel") || ![view.accessibilityIdentifier isEqualToString:@"Encore.Label"]) return nil;
     for (UIView *sub in view.subviews) {
         NSString *text = [sub isKindOfClass:UILabel.class] ? ((UILabel *)sub).text : nil;
         text = [[text stringByReplacingOccurrencesOfString:@"\uFFFC " withString:@""] stringByReplacingOccurrencesOfString:@"\uFFFC" withString:@""];
-        if (text.length) return text;
+        if (!text.length) continue;
+        if (size) *size = ((UILabel *)sub).font.pointSize;
+        return text;
     }
     return nil;
+}
+
+// Square, which the picture of a music video is not.
+static BOOL isCover(UIView *view) {
+    return view.clipsToBounds && fabs(view.bounds.size.width - kCover) < 0.5 && fabs(view.bounds.size.height - kCover) < 0.5;
 }
 
 // The row's cover and the column its text is in; NO before the row is laid out, and for one with neither, which the card
 // leaves as it is.
 static BOOL findParts(SGRSearchTopCard *card, UIView *content) {
-    if (card.cover && card.column && [card.cover isDescendantOfView:content] && [card.column isDescendantOfView:content]) return YES;
-    UIView *cover = SGFirstView(content, ^BOOL(UIView *v) {
-        return v.clipsToBounds && fabs(v.bounds.size.width - kCover) < 0.5 && fabs(v.bounds.size.height - kCover) < 0.5;
-    });
-    UIView *column = cover ? SGFirstView(content, ^BOOL(UIView *v) { return textOf(v) != nil; }) : nil;
+    if (card.cover && card.column && isCover(card.cover) && [card.cover isDescendantOfView:content] && [card.column isDescendantOfView:content]) return YES;
+    UIView *cover = SGFirstView(content, ^BOOL(UIView *v) { return isCover(v); });
+    // A music video's cover has a tag with its length, a label like the title's and before it. A song shown in that row
+    // later hides the tag and keeps its text, so what is in the cover's own square is not the result's text.
+    UIView *square = cover;
+    while (square.superview && square.superview != content && fabs(square.superview.bounds.size.width - kCover) < 0.5) square = square.superview;
+    UIView *column = cover ? SGFirstView(content, ^BOOL(UIView *v) { return textOf(v, NULL) != nil && ![v isDescendantOfView:square]; }) : nil;
     while (column && ![cover isDescendantOfView:column.superview]) column = column.superview;
     if (!column) return NO;
     card.cover = cover;
@@ -467,25 +499,38 @@ static BOOL findParts(SGRSearchTopCard *card, UIView *content) {
     return YES;
 }
 
-// The column's lines: Spotify's first text is the title, the next the line under it, with its mark for explicit content.
+// The column's lines: the largest text is the title, the next the line under it, with its mark for explicit content. Over
+// the title of a song found by its lyrics Spotify says so, "Lyrics match" on the page typed into and the line itself on the
+// results page (11 pt, the title 17 and the line under it 13, 9.2.10).
 static void readText(SGRSearchTopCard *card) {
     NSMutableArray<NSString *> *lines = [NSMutableArray array];
     __block BOOL explicitMark = NO;
+    __block CGFloat largest = 0;
+    __block NSUInteger at = 0;   // the title
     SGForEachView(card.column, ^(UIView *v) {
-        NSString *text = textOf(v);
+        CGFloat size = 0;
+        NSString *text = textOf(v, &size);
         BOOL mark = !text && [v.accessibilityIdentifier isEqualToString:@"Components.UI.ExplicitIcon"];
         if ((!text && !mark) || !SGShownUnder(v, card.column)) return;
         if (mark) explicitMark = YES;
-        else [lines addObject:text];
+        else {
+            if (size > largest) {
+                largest = size;
+                at = lines.count;
+            }
+            [lines addObject:text];
+        }
     });
-    NSString *title = lines.firstObject, *under = lines.count > 1 ? lines[1] : @"";
-    NSArray *read = @[title ?: @"", under, @(explicitMark)];
+    NSString *title = at < lines.count ? lines[at] : nil, *under = lines.count > at + 1 ? lines[at + 1] : @"";
+    NSString *reason = at > 0 ? lines[0] : @"";
+    NSArray *read = @[title ?: @"", under, @(explicitMark), reason];
     if ([read isEqualToArray:card.read]) return;
     SGRRestingCoversMoved();
     card.read = read;
     card.address = nil;   // another result: its address and picture are read again
     card.play.uri = nil;
     card.title.text = title;
+    card.reason = reason;
     NSMutableAttributedString *subtitle = [[NSMutableAttributedString alloc] initWithString:under];
     if (explicitMark) {
         NSTextAttachment *e = [NSTextAttachment textAttachmentWithImage:[[UIImage systemImageNamed:@"e.square.fill"] imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate]];
@@ -542,6 +587,11 @@ static void readResult(SGRSearchTopCard *card) {
     if (!result) return;
     card.play.uri = result[0];
     [card.play draw];
+    NSArray *attributes = [SGRSearchResultAlbum attributesIn:elementIn([card cell].contentView)];
+    if (![attributes isEqualToArray:card.attributes]) {
+        card.attributes = attributes;
+        [[card cell] setNeedsLayout];   // the picture of another result can come after the layout pass
+    }
     NSString *address = largeAddress(result[1]);
     card.address = address ?: @"";
     card.large.image = address ? [largePictures() objectForKey:address] : nil;
@@ -616,6 +666,73 @@ static SGRRestingCover *albumOf(UICollectionViewCell *cell) {
     cover.title = album[1];
     cover.artist = album[2];
     return cover;
+}
+
+#pragma mark - what Spotify says of the result
+
+// Spotify's own words for an attribute in the language it runs in, by the end of their key ("sTrackRowSearchLyricsMatch").
+// The tables are large: both are read once, off the main thread, and `then` is called on it when they are in.
+static NSDictionary<NSString *, NSString *> *sg_words;
+
+static void loadWords(void (^then)(void)) {
+    static NSMutableArray<void (^)(void)> *waiting;
+    if (sg_words) return;
+    if (waiting) {
+        [waiting addObject:then];
+        return;
+    }
+    waiting = [NSMutableArray arrayWithObject:then];
+    NSString *language = NSBundle.mainBundle.preferredLocalizations.firstObject ?: @"en";
+    NSDictionary *files = SGSpotifyStrings(@"INDEX");   // small, and it opens the bundle before the other thread needs it
+    NSString *file = [files isKindOfClass:NSDictionary.class] && [files[language] isKindOfClass:NSString.class] ? files[language] : language;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        NSArray *keys = SGSpotifyStrings(@"KEYS"), *values = SGSpotifyStrings(file);
+        NSMutableDictionary *words = [NSMutableDictionary dictionary];
+        if ([keys isKindOfClass:NSArray.class] && [values isKindOfClass:NSArray.class]) {
+            [keys enumerateObjectsUsingBlock:^(NSString *key, NSUInteger i, BOOL *stop) {
+                if (i >= values.count || ![key containsString:@"RowSearch"] || ![values[i] isKindOfClass:NSString.class]) return;
+                NSString *name = [key componentsSeparatedByString:@":"].lastObject;
+                if (name) words[name] = values[i];
+            }];
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            SGLog(@"search: %lu of Spotify's words for results", (unsigned long)words.count);
+            sg_words = words;
+            NSArray *calls = waiting;
+            waiting = [NSMutableArray array];
+            for (void (^call)(void) in calls) call();
+        });
+    });
+}
+
+// The attributes in words, as many as have room whole: the ones that say most come first. Not what the line under the
+// title has already ("Made for you").
+static NSString *aboutText(NSArray<NSString *> *attributes, NSString *under, UIFont *font, CGFloat width) {
+    NSMutableArray<NSString *> *said = [NSMutableArray array];
+    NSString *line = nil;
+    for (NSString *attribute in attributes) {
+        NSString *word = [attribute hasPrefix:@"="] ? [attribute substringFromIndex:1] : sg_words[attribute];
+        if (!word || !word.length || [said containsObject:word] || [under containsString:word]) continue;
+        [said addObject:word];
+        NSString *longer = [said componentsJoinedByString:kBetween];
+        if (line && ceil([longer sizeWithAttributes:@{NSFontAttributeName: font}].width) > width) {
+            [said removeLastObject];
+            continue;
+        }
+        line = longer;
+    }
+    return line;
+}
+
+static UIFont *aboutFont(void) { return SGRFont(UIFontTextStyleFootnote, UIFontWeightRegular, UIContentSizeCategoryExtraExtraLarge); }
+static UIFont *titleFont(void) { return SGRFont(UIFontTextStyleTitle2, UIFontWeightBold, UIContentSizeCategoryExtraExtraLarge); }
+static UIFont *subtitleFont(void) { return SGRFont(UIFontTextStyleSubheadline, UIFontWeightRegular, UIContentSizeCategoryExtraExtraLarge); }
+
+// The cover is as tall as all that can stand beside it, a title of two lines included, so that the list does not move as
+// one top result follows another. On a narrow page it leaves the column its room, and a long title one line.
+static CGFloat coverSide(CGFloat wide) {
+    CGFloat beside = ceil(aboutFont().lineHeight) + ceil(2 * titleFont().lineHeight) + ceil(subtitleFont().lineHeight) + kTextGap + kButtonSide;
+    return MAX(kLeastCover, MIN(beside, floor(wide - 2 * kRowMargin - kColumnGap - kLeastColumn)));
 }
 
 #pragma mark - moving Spotify's views
@@ -723,10 +840,10 @@ static void layoutCard(UICollectionViewCell *cell, SGRSearchTopCard *card) {
     followCover(card, cell);
     wash(card, cell);
 
-    UIFont *titleFont = SGRFont(UIFontTextStyleTitle2, UIFontWeightBold, UIContentSizeCategoryExtraExtraLarge);
-    UIFont *subtitleFont = SGRFont(UIFontTextStyleSubheadline, UIFontWeightRegular, UIContentSizeCategoryExtraExtraLarge);
-    if (![card.title.font isEqual:titleFont]) card.title.font = titleFont;
-    if (![card.subtitle.font isEqual:subtitleFont]) card.subtitle.font = subtitleFont;
+    UIFont *aboutIn = aboutFont(), *titleIn = titleFont(), *subtitleIn = subtitleFont();
+    if (![card.about.font isEqual:aboutIn]) card.about.font = aboutIn;
+    if (![card.title.font isEqual:titleIn]) card.title.font = titleIn;
+    if (![card.subtitle.font isEqual:subtitleIn]) card.subtitle.font = subtitleIn;
 
     UIView *more = buttonIn(content, card.column, @"Components.UI.ContextMenuButton");
     UIView *add = buttonIn(content, card.column, @"Components.UI.AddToButton");
@@ -736,18 +853,33 @@ static void layoutCard(UICollectionViewCell *cell, SGRSearchTopCard *card) {
     BOOL buttons = playable || more || add || follow;
     if (card.play.hidden == playable) card.play.hidden = !playable;
 
-    // Down the cover: the title, the line under it, and the buttons. A second line of title only where all of it fits.
-    CGFloat columnX = start + kRowMargin + kCardCover + kColumnGap;
+    // Down the cover: what Spotify says of it, the title, the line under it, and the buttons. A second line of title only
+    // where all of it fits.
+    CGFloat side = card.side;
+    CGFloat columnX = start + kRowMargin + side + kColumnGap;
     CGFloat columnWidth = MAX(0, start + wide - kRowMargin - columnX);
-    CGFloat subtitleHeight = card.subtitle.text.length ? ceil(subtitleFont.lineHeight) : 0;
-    CGFloat under = subtitleHeight + (buttons ? kTextGap + kButtonSide : 0);
-    NSInteger lines = ceil(2 * titleFont.lineHeight) + under <= kCardCover + 6 ? 2 : 1;
+    if (!sg_words && card.attributes.count) {
+        __weak UICollectionViewCell *weakCell = cell;
+        loadWords(^{ [weakCell setNeedsLayout]; });
+    }
+    // The reason in Spotify's row stands for the lyrics match of the result's model, and can quote the line.
+    NSArray *attributes = card.attributes;
+    if (card.reason.length) {
+        NSPredicate *others = [NSPredicate predicateWithFormat:@"SELF != %@", @"sTrackRowSearchLyricsMatch"];
+        attributes = [@[[@"=" stringByAppendingString:card.reason]] arrayByAddingObjectsFromArray:[attributes filteredArrayUsingPredicate:others] ?: @[]];
+    }
+    NSString *about = aboutText(attributes, card.subtitle.text, aboutIn, columnWidth);
+    if (![about ?: @"" isEqualToString:card.about.text ?: @""]) card.about.text = about;
+    CGFloat aboutHeight = about ? ceil(aboutIn.lineHeight) : 0;
+    CGFloat subtitleHeight = card.subtitle.text.length ? ceil(subtitleIn.lineHeight) : 0;
+    CGFloat others = aboutHeight + subtitleHeight + (buttons ? kTextGap + kButtonSide : 0);
+    NSInteger lines = ceil(2 * titleIn.lineHeight) + others <= side + 1 ? 2 : 1;
     if (card.title.numberOfLines != lines) card.title.numberOfLines = lines;
     CGFloat titleHeight = ceil([card.title sizeThatFits:CGSizeMake(columnWidth, CGFLOAT_MAX)].height);
-    // The buttons end where the cover does, and the title and its line are in the middle of the room over them.
-    CGFloat above = kCardCover - (buttons ? kButtonSide + kTextGap : 0);
-    CGFloat top = MAX(0, kCoverTop + round((above - titleHeight - subtitleHeight) / 2));
-    CGFloat buttonsY = buttons ? kCoverTop + kCardCover - kButtonSide / 2 : kCoverTop + kCardCover / 2;   // their middle
+    // The buttons end where the cover does, and the text is in the middle of the room over them.
+    CGFloat above = side - (buttons ? kButtonSide + kTextGap : 0);
+    CGFloat top = MAX(0, kCoverTop + round((above - aboutHeight - titleHeight - subtitleHeight) / 2));
+    CGFloat buttonsY = buttons ? kCoverTop + side - kButtonSide / 2 : kCoverTop + side / 2;   // their middle
 
     // Spotify's row is held where its buttons' middle is ours, so that they stay inside what takes their touches.
     CGFloat heldY = round(buttonsY - card.natural / 2);
@@ -764,9 +896,9 @@ static void layoutCard(UICollectionViewCell *cell, SGRSearchTopCard *card) {
     };
     NSMutableSet<UIView *> *moving = [NSMutableSet set];
 
-    CGPoint coverTo = point(start + kRowMargin + kCardCover / 2, kCoverTop + kCardCover / 2);
+    CGPoint coverTo = point(start + kRowMargin + side / 2, kCoverTop + side / 2);
     CGPoint coverAt = laidMiddle(card.cover, content);
-    CGFloat scale = kCardCover / kCover;
+    CGFloat scale = side / kCover;
     place(card, moving, card.cover, CGAffineTransformConcat(CGAffineTransformMakeScale(scale, scale),
                                                              CGAffineTransformMakeTranslation(coverTo.x - coverAt.x, coverTo.y - coverAt.y)));
     // An artist's circle stays one.
@@ -787,7 +919,7 @@ static void layoutCard(UICollectionViewCell *cell, SGRSearchTopCard *card) {
         // Not one of Spotify's stacks: an Encore stack passes no touches to a view that is not its own.
         if (!SGClassNamed(v.class, @"StackView")) host = v;
     }
-    for (UIView *own in @[card.title, card.subtitle, card.play]) if (own.superview != host) [host addSubview:own];
+    for (UIView *own in @[card.about, card.title, card.subtitle, card.play]) if (own.superview != host) [host addSubview:own];
     CGPoint hostAt = laidMiddle(host, content);
     hostAt = CGPointMake(hostAt.x - host.bounds.size.width / 2, hostAt.y - host.bounds.size.height / 2);
     void (^lay)(UIView *, CGFloat, CGFloat, CGFloat, CGFloat) = ^(UIView *view, CGFloat x, CGFloat y, CGFloat width, CGFloat height) {
@@ -795,8 +927,9 @@ static void layoutCard(UICollectionViewCell *cell, SGRSearchTopCard *card) {
         CGRect frame = CGRectMake(middle.x - hostAt.x - width / 2, middle.y - hostAt.y - height / 2, width, height);
         if (!CGRectEqualToRect(view.frame, frame)) view.frame = frame;
     };
-    lay(card.title, columnX, top, columnWidth, titleHeight);
-    lay(card.subtitle, columnX, top + titleHeight, columnWidth, subtitleHeight);
+    lay(card.about, columnX, top, columnWidth, aboutHeight);
+    lay(card.title, columnX, top + aboutHeight, columnWidth, titleHeight);
+    lay(card.subtitle, columnX, top + aboutHeight + titleHeight, columnWidth, subtitleHeight);
 
     BOOL followIcon = follow && [card.play.uri hasPrefix:@"spotify:artist:"];
     UIView *spotifyFollow = followIcon ? holderOf(follow, card.column) : nil;
@@ -865,7 +998,7 @@ static void takeOff(UICollectionViewCell *cell) {
     if (!card) return;
     SGRRestingCoversMoved();
     objc_setAssociatedObject(cell, &kCardKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    for (UIView *own in @[card.mark, card.rule, card.title, card.subtitle, card.play, card.large]) [own removeFromSuperview];
+    for (UIView *own in @[card.mark, card.rule, card.about, card.title, card.subtitle, card.play, card.large]) [own removeFromSuperview];
     [cell removeGestureRecognizer:card.tap];
     [cell removeGestureRecognizer:card.hold];
     for (UIGestureRecognizer *pan in card.stilled.allObjects) pan.enabled = YES;
@@ -904,8 +1037,10 @@ static void takeOff(UICollectionViewCell *cell) {
     if (suggestion) return %orig;
     UICollectionViewLayoutAttributes *result = %orig;
     BOOL top = isTopResult(cell, attributes.indexPath) && resultRow(cell.contentView);
-    // A taller row (an episode, a playlist with its genres) says more than a card has room for.
-    if (result.size.height > kTallestRow || !top) {
+    // A taller row (an episode, a playlist with its genres) says more than a card has room for, and a music video's wide
+    // picture is no cover.
+    UIView *element = top ? elementIn(cell.contentView) : nil;
+    if (result.size.height > kTallestRow || !top || (element && [SGRSearchResultAlbum isVideoIn:element])) {
         // The page typed into keeps no color for a top result that stays a row.
         if (top && SGRSearchIsTypedList(cell.superview)) SGRSearchWashTyped((UICollectionView *)cell.superview, nil);
         takeOff(cell);
@@ -916,7 +1051,8 @@ static void takeOff(UICollectionViewCell *cell) {
     card.looksAgain = NO;
     [cell setNeedsLayout];
     objc_setAssociatedObject(cell, &kCardKey, card, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    result.size = CGSizeMake(result.size.width, kCardHeight);
+    card.side = coverSide(MIN(result.size.width, SGRHeaderColumn));
+    result.size = CGSizeMake(result.size.width, kCoverTop + card.side + kCoverBottom + kAfterLine);
     return result;
 }
 

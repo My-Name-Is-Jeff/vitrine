@@ -1583,9 +1583,12 @@ Redesigned:
                   The results page takes the color of its top result (SearchResultColor.x): a wash 480pt tall, the color the
                   first row's cover gives on Home's palette call, fading to clear at the top of the results list, crossfading
                   as the query or a filter changes item 0 and kept while that row is scrolled off. The first result is
-                  large there and on the page typed into (SearchTopCard.x), which takes the cover's color too: the cover at
-                  120 pt (an artist's round) read at 640 px (while typing once the first result has stayed 0.4 s, since Spotify
-                  answers nearly every key, and not in Low Data Mode), the title and the line under it beside it, under them a white Play
+                  large there and on the page typed into (SearchTopCard.x), which takes the cover's color too: the cover as
+                  tall as what can stand beside it (135 pt at the usual text size, at least 120, an artist's round) read at 640 px (while typing once the first result has stayed 0.4 s, since Spotify
+                  answers nearly every key, and not in Low Data Mode), beside it a small grey line of what Spotify says of
+                  the result (why it was found: "Lyrics match", or the line itself on the results page; a release label, Premium
+                  only, verified, made for you, a video, the year, the length), in Spotify's own words from its string tables
+                  (SGSpotifyStrings) and as many as have room, the title and the line under it, under them a white Play
                   button (Pause while it is what plays) with the row's ⋯ and add buttons on glass, their bottoms level with
                   the cover's, and a line across the page under it all. An artist's Follow, which only the results page's
                   rows have, is the circle of the artist's page, a check or a plus. A tap on the cover or the text is a tap on Spotify's row: a song starts, as
@@ -1602,7 +1605,7 @@ Redesigned:
                   a song of one
                   (SearchResultAlbum.swift). No other row does or is looked up: a list is scanned in seconds, and one that
                   moves draws the eye from the best match. A playlist's row on the results page has a name
-                  of its own (PlaylistRowSearchComplex) and is large too. A taller row (an episode) and the pages of one
+                  of its own (PlaylistRowSearchComplex) and is large too. A music video, whose picture is wide, a taller row (an episode) and the pages of one
                   filter keep Spotify's rows. While typing, Spotify's first suggestion that goes on from the text completes it in gray
                   after the caret, with an arrow that takes it, and the other suggestions are one row of glass pills in
                   place of a row each (SearchCompletion.x); a pill's tap is its row's. Left-to-right fields only for the
