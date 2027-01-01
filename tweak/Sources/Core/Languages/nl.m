@@ -2928,5 +2928,7 @@ const char *const SGLanguage_nl[] = {
     "Could not save the translations", "Vertalingen niet bewaard",
     "Could not translate songs", "Nummers niet vertaald",
     "Could not read reply", "Antwoord niet leesbaar",
+    "Keep queue open", "Wachtrij openhouden",
+    "Leave the queue open when the player minimizes", "Laat de wachtrij openstaan wanneer de speler wordt geminimaliseerd",
     0,
 };
