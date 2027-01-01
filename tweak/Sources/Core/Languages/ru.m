@@ -2944,5 +2944,6 @@ const char *const SGLanguage_ru[] = {
     "Lyrics & translation", "Тексты и перевод",
     "AI providers & keys", "Поставщики ИИ и ключи",
     "Listening statistics", "Статистика прослушивания",
+    "Developer", "Разработчик",
     0,
 };
