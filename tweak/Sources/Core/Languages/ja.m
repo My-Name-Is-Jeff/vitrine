@@ -2928,5 +2928,7 @@ const char *const SGLanguage_ja[] = {
     "Could not save the translations", "翻訳を保存できませんでした",
     "Could not translate songs", "曲を翻訳できませんでした",
     "Could not read reply", "応答を読み取れませんでした",
+    "Keep queue open", "キューを開いたままにする",
+    "Leave the queue open when the player minimizes", "プレーヤーを最小化してもキューを開いたままにする",
     0,
 };
