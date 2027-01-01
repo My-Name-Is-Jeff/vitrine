@@ -2943,5 +2943,6 @@ const char *const SGLanguage_ja[] = {
     "Lyrics & translation", "歌詞と翻訳",
     "AI providers & keys", "AIプロバイダーとキー",
     "Listening statistics", "リスニング統計",
+    "Developer", "開発者",
     0,
 };
