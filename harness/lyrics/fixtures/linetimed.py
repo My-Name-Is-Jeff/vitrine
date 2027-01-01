@@ -4,7 +4,7 @@ and filler words, so they carry no song's lyrics:
 
 - linetimed.ttml  Apple Music TTML with itunes:timing="Line": two voices, a pair of lines sung over
                   each other, a right to left line, an 11 s break, and an English translation of some
-                  lines in the head, as BiniLyrics serves its line timed songs
+                  lines in the head, as LRC.RED serves its line timed songs
 - spotify-line.json    Spotify's color-lyrics JSON, syncType LINE_SYNCED
 - spotify-static.json  the same, UNSYNCED, every start 0
 - static.txt      plain text with stanza breaks, as LRCLIB's plainLyrics comes

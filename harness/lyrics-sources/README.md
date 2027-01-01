@@ -14,9 +14,11 @@
   fit are passed over, the closest KuGou lengths are tried first and at most three, and QQ's LRC is read.
 - which of LRCLIB's copies is taken (`LrcLib.m`), against a made-up server: a word timed one past the exact line timed one, in at
   most three requests, and none with another song's words;
-- titles (`SongMatch.m`) against made-up NetEase, BiniLyrics and Unison records: the artist's other song as long as
+- titles (`SongMatch.m`) against made-up NetEase, LRC.RED and Unison records: the artist's other song as long as
   the track is passed over, one song under two ways of writing its title (guests, versions, accents, punctuation,
   traditional characters, a censored letter, a translated name) is taken, and another part of it is not;
+- LRC.RED (`LrcRed.m`) against made-up files and search hits: the track's own ISRC first, then at most three hits up to one timed
+  by the word, untimed words when nothing is timed, the User-Agent on every request and the linked credit on every answer;
 - the credits a song opens and ends with, each form of them, and lines like them that are sung (`LyricsCredits.m`);
 - a TTML's translation with "Any": in one of the iPhone's languages, else none, but for a file the listener chose;
 - romanised titles both ways round against 40 or so pairs of other songs one letter apart, singers in another script or

@@ -235,7 +235,7 @@ static SGLRCSheet *sheetFrom(NSString *lrc) {
     return sheet;
 }
 
-// A TTML read as the lyrics sources read Apple Music's (BiniLyrics.m), its AMLL metadata naming the song.
+// A TTML read as the lyrics sources read Apple Music's (LrcRed.m), its AMLL metadata naming the song.
 // A file that holds no line the page could show has no lines, and is passed over.
 static NSString *translationTag(void) {
     return SGLyricsTranslationLanguage() ?: @"";

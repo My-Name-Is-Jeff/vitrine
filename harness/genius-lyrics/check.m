@@ -56,7 +56,7 @@ void SGLyricsGetText(NSURL *url, void (^done)(NSString *text)) {
     NSData *body = fetched(url);
     done(body ? [[NSString alloc] initWithData:body encoding:NSUTF8StringEncoding] : nil);
 }
-void SGLyricsGetTextThen(NSURL *url, id (^parse)(NSString *text), void (^done)(id parsed)) {
+void SGLyricsGetTextThen(NSURL *url, NSDictionary *headers, id (^parse)(NSString *text), void (^done)(id parsed)) {
     SGLyricsGetText(url, ^(NSString *text) { done(parse(text)); });
 }
 

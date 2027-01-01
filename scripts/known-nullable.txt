@@ -115,9 +115,9 @@
 1 tweak/Sources/Shared/LyricsMeanings/Meanings.m
 1 tweak/Sources/Shared/LyricsPiP/LyricsPiP.m
 2 tweak/Sources/Shared/LyricsPiP/SGLyricsPiPFrame.m
-1 tweak/Sources/Shared/LyricsSources/BiniLyrics.m
 1 tweak/Sources/Shared/LyricsSources/Genius.m
 4 tweak/Sources/Shared/LyricsSources/LrcLib.m
+1 tweak/Sources/Shared/LyricsSources/LrcRed.m
 3 tweak/Sources/Shared/LyricsSources/LyricsCache.m
 1 tweak/Sources/Shared/LyricsSources/LyricsHook.x
 1 tweak/Sources/Shared/LyricsSources/LyricsSources.m

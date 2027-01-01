@@ -22,7 +22,7 @@ The fixtures are real TTML and LRC with every word swapped for filler of the sam
 - `translated` Spanish with Apple's English translation and backing rows carried into it
 - `both` Korean with both, and English lines the pronunciation leaves out
 - `plain` line timed LRC, the words estimated, with a 13 s intro and a break after the first line
-- `linetimed` TTML timed by the line only (BiniLyrics' line timed shape): two voices, two lines sung
+- `linetimed` TTML timed by the line only (LRC.RED's line timed shape): two voices, two lines sung
   over each other at 42.4 s, a Hebrew line at 50.6 s, a 9 s break at 85.4 s, translations
 - `spotify-line`, `spotify-static` Spotify's own color-lyrics JSON, LINE_SYNCED and UNSYNCED, read by
   the real `SGKaraokeLinesFromBody`; `static` plain text, as LRCLIB's plainLyrics

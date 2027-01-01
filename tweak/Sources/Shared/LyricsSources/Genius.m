@@ -82,7 +82,7 @@ SGLyricsAsk SGGeniusAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *r
             return;
         }
         NSURL *embed = [NSURL URLWithString:[NSString stringWithFormat:@"https://genius.com/songs/%@/embed.js", song]];
-        SGLyricsGetTextThen(embed, ^id(NSString *js) { return SGGeniusEmbedRows(js); }, ^(NSArray<NSString *> *rows) {
+        SGLyricsGetTextThen(embed, nil, ^id(NSString *js) { return SGGeniusEmbedRows(js); }, ^(NSArray<NSString *> *rows) {
             if (!rows) {
                 SGLog(@"genius: %@ is song %@, no lines in its embed", SGLyricsLogName(query), song);
                 done(nil);

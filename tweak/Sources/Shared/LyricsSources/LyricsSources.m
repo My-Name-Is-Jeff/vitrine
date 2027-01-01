@@ -73,7 +73,7 @@ static NSString *const kLegacyNetEase = @"spotifyglass.neteaseWordTiming";
 
 // The requests lost to the network or to a server too busy to answer, counted by the source they were made for, so a
 // walk can tell "this source has no lyrics" from "it could not say" with another source out at the same time. A
-// request to a host that is no source's (BiniLyrics' search links to a file host) is counted under @"", for them all.
+// request to a host that is no source's is counted under @"", for them all.
 static NSCountedSet<NSString *> *failures(void) {
     static NSCountedSet<NSString *> *counted;
     static dispatch_once_t once;
@@ -196,8 +196,8 @@ void SGLyricsGetJSONReply(NSURL *url, NSDictionary<NSString *, NSString *> *head
     });
 }
 
-void SGLyricsGetTextThen(NSURL *url, id (^parse)(NSString *text), void (^done)(id parsed)) {
-    send(requestFor(url, nil), ^(NSData *body) {
+void SGLyricsGetTextThen(NSURL *url, NSDictionary<NSString *, NSString *> *headers, id (^parse)(NSString *text), void (^done)(id parsed)) {
+    send(requestFor(url, headers), ^(NSData *body) {
         NSString *text = textIn(body);
         id parsed = parse(text);
         // A page of a proxy's or a captcha, as in jsonIn.
@@ -207,7 +207,7 @@ void SGLyricsGetTextThen(NSURL *url, id (^parse)(NSString *text), void (^done)(i
 }
 
 void SGLyricsGetText(NSURL *url, void (^done)(NSString *text)) {
-    SGLyricsGetTextThen(url, ^id(NSString *text) { return text; }, done);
+    SGLyricsGetTextThen(url, nil, ^id(NSString *text) { return text; }, done);
 }
 
 void SGLyricsPostJSON(NSURL *url, NSDictionary<NSString *, NSString *> *headers, id body, void (^done)(id root)) {
@@ -285,7 +285,7 @@ NSArray<SGLyricsProvider *> *SGLyricsAllProviders(void) {
             return provider;
         };
         all = @[
-            make(@"binilyrics", @"BiniLyrics", @"Apple Music timing, by word or line", @[@"binimum.org", @"lrc.red"], SGBiniLyricsAsk),
+            make(@"binilyrics", @"LRC.RED", @"Word, line or no timing", @[@"lrc.red"], SGLrcRedAsk),
             make(@"amll", @"AMLL", @"Community word timing, few songs", @[@"amll.dev"], SGAMLLAsk),
             make(@"musixmatch", @"Musixmatch", @"Spotify's licensed catalog", @[@"musixmatch.com"], SGMusixmatchAsk),
             make(@"unison", @"Unison", @"Hand-timed, few tracks", @[@"unison.boidu.dev"], SGUnisonAsk),

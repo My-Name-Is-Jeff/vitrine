@@ -3,7 +3,7 @@
 // keeping the best answer rather than the first: a source with only plain text does not shut out a
 // later one that times every word.
 //
-// SGTTML.m reads the TTML that Apple Music's own lyrics are written in, which is what BiniLyrics,
+// SGTTML.m reads the TTML that Apple Music's own lyrics are written in, which is what LRC.RED,
 // Unison and AMLL serve. It is the only shape carrying a second voice and the (oh, aye) sung under a line; every other source times lines, or the words inside them, and nothing more.
 #import <UIKit/UIKit.h>
 #import "Core/SGLog.h"
@@ -117,7 +117,7 @@ typedef void (^SGLyricsAsk)(SGLyricsQuery *query, void (^done)(SGLyricsResult *r
 
 @interface SGLyricsProvider : NSObject
 @property (nonatomic, copy) NSString *key;      // stored in the order, never shown
-@property (nonatomic, copy) NSString *name;     // "BiniLyrics", what the credit reads
+@property (nonatomic, copy) NSString *name;     // "LRC.RED", what the credit reads
 @property (nonatomic, copy) NSString *detail;   // one line under the name on the Lyrics page
 // Searches by title and artist, so it has nothing to ask with until someone has named the track.
 // Musixmatch matches by Spotify's id and can go without.
@@ -202,7 +202,7 @@ void SGLyricsGetText(NSURL *url, void (^done)(NSString *text));
 // read off the main queue; `done` gets what it returns, on the main queue. `parse` must touch no state of
 // the main queue's.
 void SGLyricsGetJSONThen(NSURL *url, NSDictionary<NSString *, NSString *> *headers, id (^parse)(id root), void (^done)(id parsed));
-void SGLyricsGetTextThen(NSURL *url, id (^parse)(NSString *text), void (^done)(id parsed));
+void SGLyricsGetTextThen(NSURL *url, NSDictionary<NSString *, NSString *> *headers, id (^parse)(NSString *text), void (^done)(id parsed));
 // For the one source that is asked a question rather than sent to an address. body is anything
 // NSJSONSerialization writes; nothing is sent at all when it is not.
 void SGLyricsPostJSON(NSURL *url, NSDictionary<NSString *, NSString *> *headers, id body, void (^done)(id root));
@@ -248,7 +248,7 @@ NSArray<NSString *> *SGLyricsTranslationLanguageNames(void);
 NSString *SGLyricsTranslationLanguage(void);
 
 
-extern SGLyricsAsk SGBiniLyricsAsk;
+extern SGLyricsAsk SGLrcRedAsk;
 extern SGLyricsAsk SGAMLLAsk;
 // AMLL.m. Forgets that the track was not there.
 void SGAMLLForget(NSString *trackID);

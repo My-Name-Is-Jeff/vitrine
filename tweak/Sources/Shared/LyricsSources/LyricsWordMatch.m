@@ -2,8 +2,8 @@
 // laid against each other word by word, and a starred word takes the one opposite it only when that fits the letters
 // that show and stands between the same words. Nothing is guessed: a word no source has there stays starred.
 //
-// Measured on 2026-12-23 over 26 explicit songs: Apple's lyrics (BiniLyrics, Unison) star some words on half of them,
-// NetEase, QQ Music and KuGou on most, PetitLyrics on a few, Musixmatch and LRCLIB on none; 97 % of BiniLyrics' could
+// Measured on 2026-12-23 over 26 explicit songs: Apple's lyrics (LRC.RED, Unison) star some words on half of them,
+// NetEase, QQ Music and KuGou on most, PetitLyrics on a few, Musixmatch and LRCLIB on none; 97 % of LRC.RED's could
 // be filled. Known words starred out on purpose, over three rounds, came back as another word in 1 of 3186 with letters
 // showing and in 118 of 3159 (4 %) with none, most of those the same word spelled another way.
 //

@@ -83,13 +83,13 @@ BOOL SGKaraokeLooking(NSString *track) { return NO; }
 void SGKaraokeAskAgain(NSString *track) {}
 void SGKaraokeAskAllAgain(NSSet<NSString *> *but) {}
 
-// The sources: BiniLyrics stars a word out or does not, NetEase has it and can be held until sg_release runs.
+// The sources: LRC.RED stars a word out or does not, NetEase has it and can be held until sg_release runs.
 static NSString *const kStars = @"I keep the gr**n lamp/Walk along the wall", *const kFull = @"I keep the green lamp/Walk along the wall";
 static BOOL sg_starred, sg_hold;
-static BOOL sg_plain;               // BiniLyrics has the text alone, untimed
+static BOOL sg_plain;               // LRC.RED has the text alone, untimed
 static BOOL sg_clearText;           // the page's text is clear where the lines have a star
-static BOOL sg_wrong;               // BiniLyrics has another song's words, NetEase the song's
-static NSTimeInterval sg_walk;      // how long BiniLyrics takes
+static BOOL sg_wrong;               // LRC.RED has another song's words, NetEase the song's
+static NSTimeInterval sg_walk;      // how long LRC.RED takes
 static NSUInteger sg_asks;
 static void (^sg_release)(void);
 static SGLyricsResult *result(NSString *said) {
@@ -137,7 +137,7 @@ static void replayed(NSString *key, void (^done)(SGLyricsResult *result)) {
 NONE(SGAMLLAsk, @"amll") NONE(SGMusixmatchAsk, @"musixmatch") NONE(SGUnisonAsk, @"unison") NONE(SGLrcLibAsk, @"lrclib") NONE(SGLrcLibCopiesAsk, @"")
 NONE(SGSpicyLyricsAsk, @"spicylyrics") NONE(SGQQMusicAsk, @"qqmusic") NONE(SGKuGouAsk, @"kugou") NONE(SGPetitLyricsAsk, @"petitlyrics")
 NONE(SGImportedLRCAsk, @"importedLRC") NONE(SGGeniusAsk, @"genius")
-SGLyricsAsk SGBiniLyricsAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *result)) {
+SGLyricsAsk SGLrcRedAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *result)) {
     if (sg_replay) {
         replayed(@"binilyrics", done);
         return;
@@ -361,7 +361,7 @@ int main(int argc, char **argv) {
         CHECK([SGLyricsCreditFor(@"c1") isEqualToString:@"Spotify"]);
         length = service.body.length;
         turn(1.2);
-        CHECK([sg_view isEqualToString:kFull] && [SGLyricsCreditFor(@"c1") isEqualToString:@"BiniLyrics"] && service.body.length == length);
+        CHECK([sg_view isEqualToString:kFull] && [SGLyricsCreditFor(@"c1") isEqualToString:@"LRC.RED"] && service.body.length == length);
 
         // What they find is plain text: Spotify's timed lines stay, not kept a second time.
         play(NO, YES);

@@ -248,10 +248,13 @@ Shared:
                   looks the same (checked against every word masked by harness/lyrics-frames/)
     LyricsSources/ the sources lyrics come from, asked in the order the Lyrics page puts them in and merged into the
                   best answer (LyricsSources.m, the list to drag built by SGSourcesPageMake in Settings/SGSourcesPage.m): Apple Music's TTML from
-                  BiniLyrics.m (now lrc.red: first the TTML filed under Spotify's ISRC for the track, from
-                  SGSpotifyISRC in Haptics/SpotifyISRC.m, else its search by name), Unison.m and
+                  LrcRed.m (LRC.RED, https://lrc.red/api, stored as `binilyrics`, its name before: first the TTML filed under Spotify's
+                  ISRC for the track, from SGSpotifyISRC in Haptics/SpotifyISRC.m; with none there, or one with no timing, its
+                  search by name, of which up to three are read for one timed by the word; untimed words when nothing is timed.
+                  Its rules ask for a User-Agent that names the app and for a credit that links to lrc.red, which shows whatever
+                  Show source says), Unison.m and
                   AMLL.m (the AMLL TTML DB's API, api.amll.dev, by Spotify's track id alone; a
-                  small CC0 collection timed by the word, after BiniLyrics, which files most of the same songs; a miss is
+                  small CC0 collection timed by the word, after LRC.RED, which files most of the same songs; a miss is
                   kept for an hour, and lines running more than 4 s past the track are refused), all read by SGTTML.m,
                   which carries a second voice and the backing vocals, and in its head Apple's translation and its
                   pronunciation of a line, each keyed to the line by its itunes:key or lrc:key, the pronunciation
@@ -280,7 +283,7 @@ Shared:
                   version in another language do. A second name in brackets, after a slash or in another script is a name too.
                   Romanised words are compared by a loose key (Tōkyō, Toukyou; Annyeong, Annyŏng), and a title or name in
                   another script by its reading (夜に駆ける, "Yoru ni Kakeru"). An English title and a romanised one cannot be told
-                  to be one song, unless the catalog lists both. NetEase, BiniLyrics and Unison take a title that cannot be read
+                  to be one song, unless the catalog lists both. NetEase, LRC.RED and Unison take a title that cannot be read
                   when no other fits; a singer in another script needs a title that does, and a cover is never taken. The right record can still hold another
                   song's words, so an answer is held against Spotify's own (SGLyricsIsAnotherSong, SGLyricsAreOtherSongs in
                   LyricsWordMatch.m): with next to nothing in common in the same script and language it does not count, and
@@ -417,7 +420,7 @@ Shared:
                   the walk, so more songs come to the two; joined lines have words timed, so they end it. A pick is never joined. Both
                   switches are part of what a saved file is made under. The rule comes from a trial in December 2026: in the 31
                   of 60 songs where both could be judged it put 122 words right and made 22 wrong.
-                  Fill in censored words (SGKeyLyricsFillWords, on): sources star out words (BiniLyrics, Unison, NetEase,
+                  Fill in censored words (SGKeyLyricsFillWords, on): sources star out words (LRC.RED, Unison, NetEase,
                   QQ Music, KuGou and PetitLyrics did in songs checked in December 2026; Musixmatch and LRCLIB did not), and some
                   LRCLIB copies have a dash (– or -) for the word, alone or with its ending (–ed, –s). A dash counts only when
                   nothing but a space or an opening mark is before it and the song has one that keeps an ending or has a comma

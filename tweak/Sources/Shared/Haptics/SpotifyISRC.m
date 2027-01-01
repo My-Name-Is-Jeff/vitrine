@@ -1,4 +1,4 @@
-// A track's ISRC from Spotify's own metadata (Haptics.h, SGSpotifyISRC). Music Haptics, BiniLyrics and the block list can
+// A track's ISRC from Spotify's own metadata (Haptics.h, SGSpotifyISRC). Music Haptics, LRC.RED and the block list can
 // each want the same song's as it starts: a request already out answers everyone who asks meanwhile.
 #import <os/lock.h>
 #import "Core/SGLog.h"
@@ -30,7 +30,7 @@ static const NSUInteger kKeptISRCs = 100;
 @implementation SGISRCLook
 @end
 
-// BiniLyrics may ask from any thread.
+// LRC.RED may ask from any thread.
 static os_unfair_lock sg_lock = OS_UNFAIR_LOCK_INIT;
 static NSMutableDictionary<NSString *, SGISRCLook *> *sg_looks;   // under the lock, by track URI
 

@@ -15,6 +15,8 @@ static NSMutableString *sg_logged;
 void SGLogRemember(NSString *line) { [sg_logged appendFormat:@"%@\n", line]; }
 
 // What the sources reach outside themselves for: the requests, answered by sg_answer.
+@implementation SGLyricsLink
+@end
 @implementation SGLyricsResult
 @end
 @implementation SGLyricsQuery
@@ -47,7 +49,8 @@ static id (^sg_answer)(NSURL *url, id body);
 static NSTimeInterval (^sg_takes)(NSURL *url);   // how long the reply is on its way, nil for at once
 static BOOL sg_preferWords;
 BOOL SGFlag(NSString *key, BOOL fallback) { return [key isEqualToString:SGKeyLyricsPreferWordTiming] ? sg_preferWords : fallback; }
-void SGLyricsGetJSON(NSURL *url, NSDictionary *headers, void (^done)(id root)) { done(sg_answer(url, nil)); }
+static NSDictionary *sg_headers;
+void SGLyricsGetJSON(NSURL *url, NSDictionary *headers, void (^done)(id root)) { sg_headers = headers; done(sg_answer(url, nil)); }
 // `parse` is what runs in the network's callback, off the main queue. Words read anywhere else on the main queue are counted.
 static BOOL sg_parsing;
 static NSUInteger sg_readOnMain;
@@ -61,8 +64,9 @@ void SGLyricsGetJSONThen(NSURL *url, NSDictionary *headers, id (^parse)(id root)
     if (!sg_takes) reply();
     else dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(sg_takes(url) * NSEC_PER_SEC)), dispatch_get_main_queue(), reply);
 }
-void SGLyricsGetTextThen(NSURL *url, id (^parse)(NSString *text), void (^done)(id parsed)) { done(parse(sg_answer(url, nil))); }
-void SGSpotifyISRC(NSString *uri, NSUInteger tries, void (^done)(NSString *isrc)) { done(nil); }
+void SGLyricsGetTextThen(NSURL *url, NSDictionary *headers, id (^parse)(NSString *text), void (^done)(id parsed)) { sg_headers = headers; done(parse(sg_answer(url, nil))); }
+static NSString *sg_isrc;
+void SGSpotifyISRC(NSString *uri, NSUInteger tries, void (^done)(NSString *isrc)) { done(sg_isrc); }
 void SGLyricsPostJSON(NSURL *url, NSDictionary *headers, id body, void (^done)(id root)) { done(sg_answer(url, body)); }
 void SGLyricsPostFormThen(NSURL *url, NSDictionary *fields, id (^parse)(NSData *body), void (^done)(id parsed)) { done(parse(sg_answer(url, fields))); }
 
@@ -200,14 +204,14 @@ static void checkTitles(void) {
     CHECK([netEaseTakes(@"Lantern", @"Paper Boats", (@[@[@"ランタン", @"Paper Boats", @202], @[@"海", @"Paper Boats", @200]])) isEqualToString:@"ランタン"]);
     [NSURLProtocol unregisterClass:SGFakeNetEase.class];
 
-    // BiniLyrics' search by name and Unison: a record that names another song or singer is passed over, one that names none is taken.
+    // LRC.RED's search by name and Unison: a record that names another song or singer is passed over, one that names none is taken.
     NSString *(^takes)(SGLyricsAsk, NSArray<NSDictionary *> *) = ^NSString *(SGLyricsAsk ask, NSArray<NSDictionary *> *records) {
         __block NSString *taken = @"";
         sg_answer = ^id(NSURL *url, id body) {
             NSString *ttml = @"<tt><body><p begin=\"1.0\" end=\"2.0\">red boat</p></body></tt>";
             if ([url.host hasPrefix:@"unison"]) return @{@"data": ({ NSMutableDictionary *data = [records[0] mutableCopy]; data[@"format"] = @"ttml"; data[@"lyrics"] = ttml; data; })};
-            if ([url.host isEqualToString:@"file"]) { taken = url.lastPathComponent; return ttml; }
-            return @{@"results": records};
+            if ([url.path hasPrefix:@"/s/"]) { taken = [url.lastPathComponent substringToIndex:2]; return [taken hasPrefix:@"w"] ? [ttml stringByReplacingOccurrencesOfString:@"<tt>" withString:@"<tt timing=\"Word\">"] : ttml; }
+            return @{@"hits": records};
         };
         SGLyricsQuery *query = [SGLyricsQuery new];
         query.trackID = @"local";
@@ -218,19 +222,81 @@ static void checkTitles(void) {
         return taken;
     };
     NSDictionary *(^record)(NSString *, NSString *, NSString *) = ^NSDictionary *(NSString *file, NSString *title, NSString *artist) {
-        NSMutableDictionary *named = [@{@"lyricsUrl": [@"https://file/" stringByAppendingString:file], @"duration": @200, @"timing_type": [file hasPrefix:@"w"] ? @"word" : @"line"} mutableCopy];
-        named[@"track_name"] = named[@"song"] = title;
-        named[@"artist_name"] = named[@"artist"] = artist;
+        NSMutableDictionary *named = [@{@"isrc": [file stringByPaddingToLength:12 withString:@"0" startingAtIndex:0], @"duration": @200.4} mutableCopy];
+        named[@"title"] = named[@"song"] = title;
+        named[@"artist"] = artist;
         return named;
     };
-    CHECK([takes(SGBiniLyricsAsk, @[record(@"w1", @"Shut the Door", @"Paper Boats"), record(@"w2", @"Lantern", @"Somebody Else"), record(@"l1", @"Lantern", @"Paper Boats")]) isEqualToString:@"l1"]);
+    CHECK([takes(SGLrcRedAsk, @[record(@"w1", @"Shut the Door", @"Paper Boats"), record(@"w2", @"Lantern", @"Somebody Else"), record(@"l1", @"Lantern", @"Paper Boats")]) isEqualToString:@"l1"]);
     // A title that cannot be read comes after the track's own, word timed or not.
-    CHECK([takes(SGBiniLyricsAsk, @[record(@"w1", @"海", @"Paper Boats"), record(@"l1", @"Lantern", @"Paper Boats")]) isEqualToString:@"l1"]);
+    CHECK([takes(SGLrcRedAsk, @[record(@"w1", @"海", @"Paper Boats"), record(@"l1", @"Lantern", @"Paper Boats")]) isEqualToString:@"l1"]);
     for (NSArray *one in @[@[@"Lantern", @"Tin & Paper Boats"], @[@"Lantern (Live)", @"P\u00E0per Boats"], @[@"\u706F", @"Paper Boats"]]) {
-        CHECK([takes(SGBiniLyricsAsk, @[record(@"w1", one[0], one[1])]) isEqualToString:@"w1"] && takes(SGUnisonAsk, @[record(@"w1", one[0], one[1])]).length);
+        CHECK([takes(SGLrcRedAsk, @[record(@"w1", one[0], one[1])]) isEqualToString:@"w1"] && takes(SGUnisonAsk, @[record(@"w1", one[0], one[1])]).length);
     }
-    CHECK([takes(SGBiniLyricsAsk, @[record(@"w1", nil, nil)]) isEqualToString:@"w1"] && takes(SGUnisonAsk, @[record(@"w1", nil, nil)]).length);
+    CHECK([takes(SGLrcRedAsk, @[record(@"w1", nil, nil)]) isEqualToString:@"w1"] && takes(SGUnisonAsk, @[record(@"w1", nil, nil)]).length);
     CHECK(!takes(SGUnisonAsk, @[record(@"w1", @"Shut the Door", @"Paper Boats")]).length && !takes(SGUnisonAsk, @[record(@"w1", @"Lantern", @"Somebody Else")]).length);
+}
+
+// LRC.RED by ISRC, then by name: what is asked for, what wins, and its rules (a User-Agent that names the app, a linked credit).
+static void checkLrcRed(void) {
+    NSString *(^sheetTimed)(NSString *) = ^NSString *(NSString *timing) {
+        BOOL none = [timing isEqualToString:@"None"];
+        return [NSString stringWithFormat:@"<tt xmlns:lrc=\"http://lrc.red/lyric-ttml-internal\" lrc:timing=\"%@\"><head><metadata><songwriter>Nobody</songwriter></metadata></head><body>"
+            "<div><p%@>red &amp; boat</p><p%@>blue boat</p></div><div><p%@>green boat</p></div></body></tt>", timing,
+            none ? @"" : @" begin=\"1.0\" end=\"2.0\"", none ? @"" : @" begin=\"2.0\" end=\"3.0\"", none ? @"" : @" begin=\"3.0\" end=\"4.0\""];
+    };
+    __block NSDictionary<NSString *, NSString *> *files;
+    __block NSArray *hits;
+    NSMutableArray<NSString *> *asked = [NSMutableArray array];
+    sg_answer = ^id(NSURL *url, id body) {
+        CHECK([url.host isEqualToString:@"lrc.red"] && [sg_headers[@"User-Agent"] hasPrefix:@"Vitrine/"] && [sg_headers[@"User-Agent"] containsString:@"https://"]);
+        if ([url.path isEqualToString:@"/search.json"]) {
+            [asked addObject:[NSURLComponents componentsWithURL:url resolvingAgainstBaseURL:NO].queryItems[0].value];
+            return hits ? @{@"hits": hits} : nil;
+        }
+        NSString *isrc = url.lastPathComponent.stringByDeletingPathExtension;
+        [asked addObject:isrc];
+        return files[isrc] ? sheetTimed(files[isrc]) : nil;
+    };
+    SGLyricsResult *(^ask)(NSString *) = ^SGLyricsResult *(NSString *isrc) {
+        sg_isrc = isrc;
+        [asked removeAllObjects];
+        SGLyricsQuery *query = [SGLyricsQuery new];
+        query.trackID = @"0000000000000000000000";
+        query.title = @"Lantern (feat. Tin) - Remastered 2011";
+        query.artist = @"Paper Boats, Tin";
+        query.seconds = 200;
+        __block SGLyricsResult *got;
+        SGLrcRedAsk(query, ^(SGLyricsResult *result) { got = result; });
+        return got;
+    };
+    NSDictionary *(^hit)(NSString *, id) = ^NSDictionary *(NSString *isrc, id seconds) { return @{@"isrc": isrc, @"title": @"Lantern", @"artist": @"Paper Boats", @"duration": seconds}; };
+    NSString *own = @"AAAAA0000001", *near = @"AAAAA0000002", *next = @"AAAAA0000003", *last = @"AAAAA0000004", *fourth = @"AAAAA0000005", *far = @"AAAAA0000006";
+    hits = @[hit(far, @230.2), hit(fourth, @203.9), hit(last, @202.6), hit(next, @201.4), hit(near, @200.2), hit(own, @200), hit(@"../../evil", @200), @"junk", @{@"isrc": NSNull.null}];
+
+    // The track's own recording when it is timed, and no search.
+    files = @{own: @"Line", near: @"Word"};
+    SGLyricsResult *got = ask(own);
+    CHECK(got.synced && !got.wordTimed && got.karaokeLines.count == 3 && [asked isEqualToArray:@[own]]);
+    CHECK(got.creditRequired && got.creditLinks.count == 1 && [got.creditLinks[0].url.absoluteString isEqualToString:@"https://lrc.red"]);
+    // Nothing under it: the search by the bare names, read from the nearest on up to one timed by the word, three at most.
+    files = @{near: @"Line", next: @"Word", last: @"Word"};
+    got = ask(own);
+    CHECK(got.wordTimed && [asked isEqualToArray:(@[own, @"Lantern Paper Boats", near, next])]);
+    files = @{near: @"None", next: @"Line", last: @"Line", fourth: @"Word"};
+    got = ask(nil);
+    CHECK(got.synced && !got.wordTimed && [asked isEqualToArray:(@[@"Lantern Paper Boats", near, own, next])]);
+    // An untimed own recording gives way to a timed one only, and its words stand when there is none.
+    files = @{own: @"None", next: @"Line"};
+    CHECK(ask(own).synced);
+    files = @{own: @"None", near: @"None"};
+    got = ask(own);
+    CHECK(got && !got.synced && !got.wordTimed && [got.texts isEqualToArray:(@[@"red & boat", @"blue boat", @"\u266A", @"green boat"])] && got.creditRequired);
+    hits = nil;
+    CHECK(ask(own).texts.count == 4);
+    files = @{};
+    CHECK(!ask(own) && !ask(nil));
+    sg_isrc = nil;
 }
 
 static NSString *sg_language;
@@ -466,7 +532,7 @@ static void checkChoruses(void) {
         NSArray<SGKaraokeLine *> *lines = sheet(name);
         NSArray<NSValue *> *choruses = SGLyricsChoruses(lines);
         CHECK(choruses.count == expected[name].count);
-        // lrc.red's copies, which are what BiniLyrics sends, name the parts under their own prefix.
+        // LRC.RED's copies name the parts under their own prefix.
         NSString *xml = [NSString stringWithContentsOfFile:[@FIXTURES stringByAppendingString:name] encoding:NSUTF8StringEncoding error:nil];
         xml = [[xml stringByReplacingOccurrencesOfString:@"itunes:songPart" withString:@"lrc:songPart"]
             stringByReplacingOccurrencesOfString:@"<tt " withString:@"<tt xmlns:lrc=\"http://lrc.red/lyric-ttml-internal\" "];
@@ -836,6 +902,7 @@ int main(int argc, char **argv) {
         checkLrcLibCopies();
         checkScripts();
     checkCredits();
+        checkLrcRed();
         checkChoruses();
         // Thai, Lao, Khmer and Burmese, long lines with no space, and Thai among Latin and brackets.
         checkSplit(@"ฉันรักเธอมากกว่าสิ่งใดในโลกนี้และจะอยู่เคียงข้างเธอตลอดไป", YES);

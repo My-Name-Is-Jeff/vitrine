@@ -36,7 +36,7 @@ static inline CGFloat SGKaraokeAnchorIn(CGFloat height) {
     return MIN(SGKaraokeAnchorMost, height * SGKaraokeAnchor);
 }
 // A pause in the singing this long is an instrumental break, and three dots hold its place: from the end of the
-// last line sung before it to the start of the next, or from the top of the song to the first line. BiniLyrics'
+// last line sung before it to the start of the next, or from the top of the song to the first line. LRC.RED's
 // web player, which copies Apple Music's, draws them from seven seconds. The dots go this many seconds before the
 // next line starts, so it has that long to move up into their place.
 static const NSInteger SGKaraokeBreakMinMs = 7000;

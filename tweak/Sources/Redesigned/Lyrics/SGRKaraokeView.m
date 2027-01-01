@@ -1732,7 +1732,7 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
     _dots.frame = CGRectMake(_margin, top, _builtWidth - 2 * _margin, _dots.bounds.size.height);
 }
 
-// A credit the source's terms require shows whatever Show source says (Shared/LyricsSources/SpicyLyrics.m).
+// A credit the source's terms require shows whatever Show source says (SpicyLyrics.m, LrcRed.m in Shared/LyricsSources/).
 - (void)creditTo:(NSString *)source {
     _creditSource = source;
     BOOL shown = source.length && (_crediting || SGLyricsCreditRequired(source));

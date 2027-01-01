@@ -37,9 +37,9 @@ SGModSection *SGLyricsSourcesSection(BOOL namingSource) {
     NSMutableArray<SGModRow *> *rows = [NSMutableArray arrayWithObjects:sources, words, joined, starred, imported,
         SGNeedsRestart(SGSwitchRow(@"Lyrics for every track", @"Even where Spotify has none", SGKeyLyricsAllTracks)),
         SGSavedLyricsRow(), nil];
-    // Spicy Lyrics' terms ask for its credit wherever its lines show (Shared/LyricsSources/SpicyLyrics.m), so the switch
-    // says so, or its credit under the lyrics reads as the switch not working (issue #20).
-    if (namingSource) [rows addObject:SGNeedsRestart(SGOptionRow(@"Show source", @"Spicy Lyrics is always credited after the last line: its terms ask for it", SGKeyLyricsCredit))];
+    // Spicy Lyrics' and LRC.RED's terms ask for a credit wherever their lines show (SpicyLyrics.m, LrcRed.m), so the switch
+    // says so, or the credit under the lyrics reads as the switch not working (issue #20).
+    if (namingSource) [rows addObject:SGNeedsRestart(SGOptionRow(@"Show source", @"Spicy Lyrics and LRC.RED are always credited after the last line: their terms ask for it", SGKeyLyricsCredit))];
     if (SGEeveeLyricsOn()) {
         [rows addObject:SGNeedsRestart(SGOptionRow(@"Use these sources anyway", @"Only if EeveeSpotify's lyrics are really off", SGKeyLyricsBesideEevee))];
         return SGNotedSection(@"Sources", rows, @"EeveeSpotify's lyrics are on, so it answers Spotify's lyrics and these sources stay "
