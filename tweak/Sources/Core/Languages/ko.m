@@ -2943,5 +2943,6 @@ const char *const SGLanguage_ko[] = {
     "Lyrics & translation", "가사 및 번역",
     "AI providers & keys", "AI 제공업체 및 키",
     "Listening statistics", "감상 통계",
+    "Developer", "개발자",
     0,
 };
