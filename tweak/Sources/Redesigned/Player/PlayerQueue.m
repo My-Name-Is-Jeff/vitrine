@@ -320,6 +320,8 @@ static const NSInteger kPlayed = -1;
     // Songs go out of sight under the title and over the progress bar without a line. On this view, not on the list, whose
     // layer moves as it scrolls.
     _fade = [CAGradientLayer layer];
+    // Anchor at the top edge so expanding/shrinking the queue downward never shifts the top header feather.
+    _fade.anchorPoint = CGPointMake(0.5, 0.0);
     _fade.colors = @[(id)UIColor.clearColor.CGColor, (id)UIColor.blackColor.CGColor, (id)UIColor.blackColor.CGColor, (id)UIColor.clearColor.CGColor];
     self.layer.mask = _fade;
 
@@ -701,9 +703,11 @@ static const NSInteger kPlayed = -1;
     CGRect bounds = self.bounds;
     CGFloat height = bounds.size.height;
     if (height < 1) return;
-    if (!CGRectEqualToRect(_fade.bounds, bounds) || fabs(_lastFadeHeight - height) > 0.25) {
-        CGPoint targetPos = CGPointMake(CGRectGetMidX(bounds), CGRectGetMidY(bounds));
-        NSArray<NSNumber *> *targetLocations = @[@0, @(kFade / 2 / height), @(1 - kFade / height), @1];
+    CGPoint targetPos = CGPointMake(CGRectGetMidX(bounds), CGRectGetMinY(bounds));
+    if (!CGRectEqualToRect(_fade.bounds, bounds) || fabs(_fade.position.x - targetPos.x) > 0.25 || fabs(_fade.position.y - targetPos.y) > 0.25 || fabs(_lastFadeHeight - height) > 0.25) {
+        CGFloat topEnd = MIN(0.5, (kFade * 0.5) / height);
+        CGFloat botStart = MAX(topEnd, 1.0 - kFade / height);
+        NSArray<NSNumber *> *targetLocations = @[@0, @(topEnd), @(botStart), @1];
         CGRect fromBounds = CGRectZero;
         CGPoint fromPos = CGPointZero;
         NSArray *fromLocations = nil;
@@ -712,7 +716,8 @@ static const NSInteger kPlayed = -1;
             CALayer *pres = _fade.presentationLayer ?: _fade;
             fromBounds = pres.bounds;
             fromPos = pres.position;
-            fromLocations = ([pres isKindOfClass:CAGradientLayer.class] ? ((CAGradientLayer *)pres).locations : nil) ?: _fade.locations;
+            NSArray *presLocs = ([pres isKindOfClass:CAGradientLayer.class] ? ((CAGradientLayer *)pres).locations : nil) ?: _fade.locations;
+            fromLocations = (presLocs.count == targetLocations.count) ? presLocs : targetLocations;
         }
         _lastFadeHeight = height;
         [CATransaction begin];
@@ -738,7 +743,9 @@ static const NSInteger kPlayed = -1;
                 [_fade addAnimation:spring forKey:key];
             };
             addSpring(@"bounds", @"sgr_maskBounds", [NSValue valueWithCGRect:fromBounds], [NSValue valueWithCGRect:bounds]);
-            addSpring(@"position", @"sgr_maskPos", [NSValue valueWithCGPoint:fromPos], [NSValue valueWithCGPoint:targetPos]);
+            if (fabs(fromPos.x - targetPos.x) > 0.5 || fabs(fromPos.y - targetPos.y) > 0.5) {
+                addSpring(@"position", @"sgr_maskPos", [NSValue valueWithCGPoint:fromPos], [NSValue valueWithCGPoint:targetPos]);
+            }
             addSpring(@"locations", @"sgr_maskLocs", fromLocations, targetLocations);
         }
     }
