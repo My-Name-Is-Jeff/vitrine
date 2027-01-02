@@ -45,9 +45,9 @@ static const NSUInteger kAskedAtOnce = 50;
 NSString *SGRPlayerQueueTaken(void) {
     SPTPlayerState *state = SGPlayerState();
     NSString *context = SGURIString(state.contextURI), *jam = state.options.modes[@"jam"];
-    if (SGPlayerVoice() || [context hasPrefix:@"spotify:internal:"] || [context isEqualToString:SGDJPlaylistURI]) return @"the DJ plays";
+    if (SGPlayerVoice() || [context hasPrefix:@"spotify:internal:"]) return @"the DJ plays";
     // Spotify's DJ uses the inline queue through DJQueue.h when enabled; otherwise its own page opens.
-    if (([context isEqualToString:@"spotify:playlist:37i9dQZF1EYkqdzj48dyYq"]
+    if (([context isEqualToString:SGDJPlaylistURI]
          || ([context hasPrefix:@"spotify:playlist:"] && state.track.metadata[@"segment"]))
         && !SGDJQueueEnabledForState(state)) return @"the DJ plays";
     return jam && ![jam isEqualToString:@"off"] ? @"in a Jam" : nil;
@@ -211,6 +211,29 @@ static const NSInteger kPlayed = -1;
 // A touch beside the switch is given to the part of it that takes touches, which is not the UISwitch itself.
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
     return [self pointInside:point withEvent:event] ? [_control hitTest:CGPointMake(CGRectGetMidX(_control.bounds), CGRectGetMidY(_control.bounds)) withEvent:event] : nil;
+}
+@end
+
+// Positions the shared Next DJ Set pill on the section title's line (margins 12 and 6) with its full 44pt tap target.
+@interface SGRQueueNextSetSlot : UIView
+@property (nonatomic, readonly) UIButton *button;
+@end
+@implementation SGRQueueNextSetSlot
+- (instancetype)initWithFrame:(CGRect)frame {
+    if (!(self = [super initWithFrame:frame])) return nil;
+    _button = SGRDJQueueMakeNextSetButton();
+    [self addSubview:_button];
+    return self;
+}
+- (CGSize)sizeThatFits:(CGSize)size {
+    return [_button sizeThatFits:CGSizeMake(MIN(size.width > 0 ? size.width : 200, 200), 44)];
+}
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    _button.frame = CGRectMake(0, CGRectGetMidY(self.bounds) - 22 + 3, self.bounds.size.width, 44);
+}
+- (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event {
+    return CGRectContainsPoint(_button.frame, point);
 }
 @end
 
@@ -387,13 +410,26 @@ static const NSInteger kPlayed = -1;
 
 // The menu's actions, and the handle's two.
 - (NSArray<UIAccessibilityCustomAction *> *)spokenFor:(NSString *)identifier {
+    SPTPlayerTrack *track = _tracks[identifier ?: @""];
+    BOOL played = [identifier hasPrefix:@"<"];
+    BOOL djManaged = _djMode && !played && SGDJQueueIsManagedTrack(track);
+    if (djManaged && SGDJQueueIsCardRow(track)) return @[];
     __weak SGRQueueView *weakSelf = self;
     NSMutableArray<UIAccessibilityCustomAction *> *spoken = [NSMutableArray array];
-    NSString *(^now)(void) = [self keyLater:identifier];
-    if (![identifier hasPrefix:@"<"]) [spoken addObjectsFromArray:@[
-        [[UIAccessibilityCustomAction alloc] initWithName:SGL(@"Move up") actionHandler:^BOOL(UIAccessibilityCustomAction *action) { return [weakSelf step:now() by:-1]; }],
-        [[UIAccessibilityCustomAction alloc] initWithName:SGL(@"Move down") actionHandler:^BOOL(UIAccessibilityCustomAction *action) { return [weakSelf step:now() by:1]; }],
-    ]];
+    if (djManaged) {
+        NSInteger idx = [self djIndexOfTrack:track];
+        NSInteger minIdx = [self djMinManagedIndex];
+        if (idx != NSNotFound && minIdx != NSNotFound && idx > minIdx)
+            [spoken addObject:[[UIAccessibilityCustomAction alloc] initWithName:SGL(@"Move up") actionHandler:^BOOL(UIAccessibilityCustomAction *action) { return [weakSelf step:identifier by:-1]; }]];
+        if (idx != NSNotFound && minIdx != NSNotFound && idx >= minIdx && idx + 1 < (NSInteger)_djUpcoming.count)
+            [spoken addObject:[[UIAccessibilityCustomAction alloc] initWithName:SGL(@"Move down") actionHandler:^BOOL(UIAccessibilityCustomAction *action) { return [weakSelf step:identifier by:1]; }]];
+    } else if (!played) {
+        NSString *(^now)(void) = [self keyLater:identifier];
+        [spoken addObjectsFromArray:@[
+            [[UIAccessibilityCustomAction alloc] initWithName:SGL(@"Move up") actionHandler:^BOOL(UIAccessibilityCustomAction *action) { return [weakSelf step:now() by:-1]; }],
+            [[UIAccessibilityCustomAction alloc] initWithName:SGL(@"Move down") actionHandler:^BOOL(UIAccessibilityCustomAction *action) { return [weakSelf step:now() by:1]; }],
+        ]];
+    }
     for (NSArray<UIAction *> *group in [self menuFor:identifier]) for (UIAction *item in group)
         [spoken addObject:[[UIAccessibilityCustomAction alloc] initWithName:item.title image:item.image actionHandler:^BOOL(UIAccessibilityCustomAction *action) {
             [item performWithSender:nil target:nil];
@@ -451,16 +487,15 @@ static const NSInteger kPlayed = -1;
     }
     if (_djMode && part == SGQueuePartComing && SGDJQueueNextSetVisible()) {
         BOOL busy = SGDJQueueNextSetBusy();
-        UIButtonConfiguration *nextLook = UIButtonConfiguration.plainButtonConfiguration;
-        nextLook.attributedTitle = [[NSAttributedString alloc] initWithString:busy ? SGL(@"Changing…") : SGL(@"Next DJ Set") attributes:@{
-            NSFontAttributeName: SGRFont(UIFontTextStyleSubheadline, UIFontWeightRegular, UIContentSizeCategoryAccessibilityLarge)}];
-        nextLook.baseForegroundColor = SGRSecondary();
-        nextLook.contentInsets = NSDirectionalEdgeInsetsMake(15, 12, 9, 0);
-        UIButton *nextSet = [UIButton buttonWithConfiguration:nextLook primaryAction:[UIAction actionWithHandler:^(UIAction *action) {
-            SGDJQueueNextSetTapped();
-        }]];
-        nextSet.enabled = SGDJQueueNextSetEnabled();
-        UICellAccessoryCustomView *trailing = [[UICellAccessoryCustomView alloc] initWithCustomView:nextSet placement:UICellAccessoryPlacementTrailing];
+        BOOL requestMode = SGDJQueueNextSetRequestMode();
+        NSString *title = busy ? SGL(@"Changing…") : SGL(@"Next DJ Set");
+        CGFloat fontSize = SGRFont(UIFontTextStyleFootnote, UIFontWeightBold, UIContentSizeCategoryAccessibilityLarge).pointSize;
+        SGRQueueNextSetSlot *slot = [SGRQueueNextSetSlot new];
+        SGRDJQueueUpdateNextSetButton(slot.button, SGDJQueueNextSetEnabled(), requestMode, title, fontSize);
+        [slot sizeToFit];
+        UICellAccessoryCustomView *trailing = [[UICellAccessoryCustomView alloc] initWithCustomView:slot placement:UICellAccessoryPlacementTrailing];
+        trailing.maintainsFixedSize = YES;
+        trailing.reservedLayoutWidth = slot.bounds.size.width;
         header.accessories = @[trailing];
         return;
     }
@@ -481,7 +516,8 @@ static const NSInteger kPlayed = -1;
 - (void)fillHeaderOf:(NSInteger)part {
     for (NSIndexPath *path in [_list indexPathsForVisibleSupplementaryElementsOfKind:UICollectionElementKindSectionHeader]) {
         if ([self partAt:path.section] != part) continue;
-        [self fillHeader:(UICollectionViewListCell *)[_list supplementaryViewForElementKind:UICollectionElementKindSectionHeader atIndexPath:path] at:path.section];
+        UICollectionViewListCell *header = (UICollectionViewListCell *)[_list supplementaryViewForElementKind:UICollectionElementKindSectionHeader atIndexPath:path];
+        if (header) [self fillHeader:header at:path.section];
     }
 }
 
@@ -843,7 +879,7 @@ static BOOL isDJManagedKey(NSString *key) {
 - (void)player:(id)player queueDidChange:(SPTPlayerQueueImplementation *)queue {
     dispatch_async(dispatch_get_main_queue(), ^{
         if (!self->_observed || ![queue respondsToSelector:@selector(nextTracks)]) return;
-        self->_played = queue.prevTracks ?: @[];
+        if (!self->_djMode) self->_played = queue.prevTracks ?: @[];
         [self->_editor queueIs:queue.nextTracks ?: @[]];
     });
 }
@@ -851,7 +887,7 @@ static BOOL isDJManagedKey(NSString *key) {
 - (void)readQueue:(void (^)(id, NSArray<SPTPlayerTrack *> *))done {
     [(id<SGRQueuePlayer>)SGPlayer() getQueueWithCallback:^(SPTPlayerQueueImplementation *queue) {
         dispatch_async(dispatch_get_main_queue(), ^{
-            self->_played = queue.prevTracks ?: @[];
+            if (!self->_djMode) self->_played = queue.prevTracks ?: @[];
             // One of an earlier song is shown and not written to: Spotify's next report is on its way. Nor is a Jam's or
             // the DJ's that began since.
             NSString *playing = SGPlayerState().track.UID;
@@ -1047,7 +1083,7 @@ static BOOL lacks(SPTPlayerTrack *track) {
 - (UISwipeActionsConfiguration *)swipeAt:(NSIndexPath *)path {
     NSString *key = [_source itemIdentifierForIndexPath:path];
     if (!key) return nil;
-    if (_djMode && SGDJQueueIsCardRow(_tracks[key])) return nil;
+    if (_djMode && SGDJQueueIsCardRow(_tracks[key])) return [UISwipeActionsConfiguration configurationWithActions:@[]];
     __weak SGRQueueView *weakSelf = self;
     UIContextualAction *remove = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleDestructive title:SGL(@"Remove")
                                                                        handler:^(UIContextualAction *action, UIView *view, void (^done)(BOOL)) {
