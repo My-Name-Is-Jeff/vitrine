@@ -2928,5 +2928,8 @@ const char *const SGLanguage_zh_Hant[] = {
     "Could not save the translations", "無法儲存翻譯",
     "Could not translate songs", "無法翻譯歌曲",
     "Could not read reply", "無法讀取回覆",
+    "Edit", "編輯",
+    "Edit Queue", "編輯佇列",
+    "Clear (queue)", "清除",
     0,
 };

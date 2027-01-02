@@ -2929,5 +2929,8 @@ const char *const SGLanguage_ru[] = {
     "Could not save the translations", "Не удалось сохранить переводы",
     "Could not translate songs", "Не удалось перевести треки",
     "Could not read reply", "Не удалось прочитать ответ",
+    "Edit", "Править",
+    "Edit Queue", "Изменить очередь",
+    "Clear (queue)", "Очистить",
     0,
 };
