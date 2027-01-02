@@ -21,10 +21,111 @@ static const CGFloat kCover = SGSongCoverSide, kRowPadding = 4, kFade = 16;
 static const NSUInteger kAskedAtOnce = 50;
 static NSString *const kSGREdgeFeatherMaskName = @"sgr_edgeFeather";
 
-static NSArray<NSNumber *> *fadeLocationsForHeight(CGFloat height) {
-    CGFloat topEnd = MIN(0.5, (kFade * 0.5) / height);
-    CGFloat botStart = MAX(topEnd, 1.0 - kFade / height);
-    return @[@0, @(topEnd), @(botStart), @1];
+typedef struct {
+    CGFloat topH;
+    CGFloat botH;
+    CGFloat midH;
+} SGREdgeFeatherMetrics;
+
+// Split into fixed 8 pt top + solid mid + 16 pt bottom sublayers so QuartzCore's
+// 256-texel 1D gradient LUT never clamps or stretches when the list height grows.
+static inline SGREdgeFeatherMetrics edgeFeatherMetricsForHeight(CGFloat height) {
+    CGFloat h = MAX(0.0, height);
+    CGFloat topH = MIN(kFade * 0.5, h * 0.5);
+    CGFloat botH = MIN(kFade, MAX(0.0, h - topH));
+    CGFloat midH = MAX(0.0, h - topH - botH);
+    return (SGREdgeFeatherMetrics){topH, botH, midH};
+}
+
+static NSDictionary<NSString *, id<CAAction>> *edgeFeatherNoActions(void) {
+    static NSDictionary<NSString *, id<CAAction>> *actions;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        id nullAction = NSNull.null;
+        actions = @{
+            @"bounds": nullAction,
+            @"position": nullAction,
+            @"frame": nullAction,
+            @"sublayers": nullAction,
+            @"hidden": nullAction,
+            @"backgroundColor": nullAction,
+            @"colors": nullAction,
+            @"locations": nullAction
+        };
+    });
+    return actions;
+}
+
+static BOOL isEdgeFeatherMaskLayer(CALayer *layer) {
+    return [layer.name isEqualToString:kSGREdgeFeatherMaskName] && layer.sublayers.count == 3;
+}
+
+static CALayer *makeEdgeFeatherMaskLayer(void) {
+    NSDictionary<NSString *, id<CAAction>> *noActions = edgeFeatherNoActions();
+    CALayer *mask = [CALayer layer];
+    mask.name = kSGREdgeFeatherMaskName;
+    mask.anchorPoint = CGPointMake(0.5, 0.0);
+    mask.allowsGroupBlending = NO;
+    mask.actions = noActions;
+
+    CAGradientLayer *topGrad = [CAGradientLayer layer];
+    topGrad.anchorPoint = CGPointMake(0.5, 0.0);
+    topGrad.colors = @[(id)UIColor.clearColor.CGColor, (id)UIColor.blackColor.CGColor];
+    topGrad.startPoint = CGPointMake(0.5, 0.0);
+    topGrad.endPoint = CGPointMake(0.5, 1.0);
+    topGrad.edgeAntialiasingMask = 0;
+    topGrad.actions = noActions;
+
+    CALayer *midLayer = [CALayer layer];
+    midLayer.anchorPoint = CGPointMake(0.5, 0.0);
+    midLayer.backgroundColor = UIColor.blackColor.CGColor;
+    midLayer.edgeAntialiasingMask = 0;
+    midLayer.actions = noActions;
+
+    CAGradientLayer *botGrad = [CAGradientLayer layer];
+    botGrad.anchorPoint = CGPointMake(0.5, 0.0);
+    botGrad.colors = @[(id)UIColor.blackColor.CGColor, (id)UIColor.clearColor.CGColor];
+    botGrad.startPoint = CGPointMake(0.5, 0.0);
+    botGrad.endPoint = CGPointMake(0.5, 1.0);
+    botGrad.edgeAntialiasingMask = 0;
+    botGrad.actions = noActions;
+
+    mask.sublayers = @[topGrad, midLayer, botGrad];
+    return mask;
+}
+
+static void layoutEdgeFeatherMask(CALayer *mask, CGRect maskFrame) {
+    if (!isEdgeFeatherMaskLayer(mask)) return;
+    CGFloat width = MAX(0.0, maskFrame.size.width);
+    CGFloat height = MAX(0.0, maskFrame.size.height);
+    SGREdgeFeatherMetrics m = edgeFeatherMetricsForHeight(height);
+    CALayer *topGrad = mask.sublayers[0];
+    CALayer *midLayer = mask.sublayers[1];
+    CALayer *botGrad = mask.sublayers[2];
+
+    CGRect targetBounds = CGRectMake(0.0, 0.0, width, height);
+    CGPoint targetPos = CGPointMake(CGRectGetMidX(maskFrame), CGRectGetMinY(maskFrame));
+    if (!CGRectEqualToRect(mask.bounds, targetBounds)) mask.bounds = targetBounds;
+    if (!CGPointEqualToPoint(mask.position, targetPos)) mask.position = targetPos;
+
+    CGRect topBounds = CGRectMake(0.0, 0.0, width, m.topH);
+    CGPoint topPos = CGPointMake(width * 0.5, 0.0);
+    if (!CGRectEqualToRect(topGrad.bounds, topBounds)) topGrad.bounds = topBounds;
+    if (!CGPointEqualToPoint(topGrad.position, topPos)) topGrad.position = topPos;
+
+    BOOL hideMid = m.midH < 0.01;
+    if (midLayer.hidden != hideMid) midLayer.hidden = hideMid;
+    if (!hideMid) {
+        CGRect midBounds = CGRectMake(0.0, 0.0, width, m.midH);
+        CGPoint midPos = CGPointMake(width * 0.5, m.topH);
+        if (!CGRectEqualToRect(midLayer.bounds, midBounds)) midLayer.bounds = midBounds;
+        if (!CGPointEqualToPoint(midLayer.position, midPos)) midLayer.position = midPos;
+    }
+
+    CGRect botBounds = CGRectMake(0.0, 0.0, width, m.botH);
+    CGPoint botPos = CGPointMake(width * 0.5, height - m.botH);
+    if (!CGRectEqualToRect(botGrad.bounds, botBounds)) botGrad.bounds = botBounds;
+    if (!CGPointEqualToPoint(botGrad.position, botPos)) botGrad.position = botPos;
 }
 
 static void clearEdgeFeatherMaskOnView(UIView *view) {
@@ -744,7 +845,7 @@ static CGRect fullWidthRectInView(UIView *view, CGRect bounds) {
 @implementation SGRQueueView {
     UIView *_listWrap;
     SGRQueueList *_list;
-    CAGradientLayer *_fade;
+    CALayer *_fade;
     UILabel *_empty;
     UICollectionViewDiffableDataSource<NSNumber *, NSString *> *_source;
     SGQueueEditor *_editor;
@@ -832,8 +933,7 @@ static CGRect fullWidthRectInView(UIView *view, CGRect bounds) {
     [_listWrap addSubview:_list];
     // Songs go out of sight under the title and over the progress bar without a line. On the list wrapper, not on the list, whose
     // layer moves as it scrolls.
-    _fade = [CAGradientLayer layer];
-    _fade.colors = @[(id)UIColor.clearColor.CGColor, (id)UIColor.blackColor.CGColor, (id)UIColor.blackColor.CGColor, (id)UIColor.clearColor.CGColor];
+    _fade = makeEdgeFeatherMaskLayer();
     _listWrap.layer.mask = _fade;
 
     _empty = [UILabel new];
@@ -1218,6 +1318,50 @@ static CGRect fullWidthRectInView(UIView *view, CGRect bounds) {
     [CATransaction commit];
 }
 
+- (BOOL)applyEdgeFeatherMaskToView:(UIView *)view wrapBounds:(CGRect)wrapBounds metrics:(SGREdgeFeatherMetrics)m skipCell:(UIView *)skipCell {
+    if (!view) return NO;
+    if (view == skipCell) {
+        clearEdgeFeatherMaskOnView(view);
+        return NO;
+    }
+    CALayer *existing = view.layer.mask;
+    BOOL isOurs = isEdgeFeatherMaskLayer(existing);
+    if (existing && !isOurs) return NO;
+    CGRect inWrap = [_listWrap convertRect:view.bounds fromView:view];
+    if (CGRectIsNull(inWrap) || CGRectIsInfinite(inWrap) || !isfinite(inWrap.origin.y) || !isfinite(inWrap.size.height)) return NO;
+    CGFloat height = wrapBounds.size.height;
+    BOOL hitsTop = CGRectGetMinY(inWrap) < m.topH && CGRectGetMaxY(inWrap) > 0.0;
+    BOOL hitsBot = CGRectGetMaxY(inWrap) > (height - m.botH) && CGRectGetMinY(inWrap) < height;
+    if (!hitsTop && !hitsBot) return NO;
+    CGRect maskFrame = [view convertRect:wrapBounds fromView:_listWrap];
+    if (CGRectIsNull(maskFrame) || CGRectIsInfinite(maskFrame) || !isfinite(maskFrame.origin.y) || !isfinite(maskFrame.size.height) || maskFrame.size.height < 1.0) return NO;
+    CALayer *mask = isOurs ? existing : nil;
+    if (!mask) {
+        mask = makeEdgeFeatherMaskLayer();
+        view.layer.mask = mask;
+    }
+    layoutEdgeFeatherMask(mask, maskFrame);
+    return YES;
+}
+
+- (void)updateEdgeFeatherMaskForView:(UIView *)view {
+    if (!_dragHidMask || !view) return;
+    CGRect wrapBounds = _listWrap.bounds;
+    CGFloat height = wrapBounds.size.height;
+    if (!isfinite(height) || height < 1.0) return;
+    SGREdgeFeatherMetrics m = edgeFeatherMetricsForHeight(height);
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    if ([self applyEdgeFeatherMaskToView:view wrapBounds:wrapBounds metrics:m skipCell:_list.backdropCell]) {
+        if (!_maskedEdgeViews) _maskedEdgeViews = [NSHashTable weakObjectsHashTable];
+        [_maskedEdgeViews addObject:view];
+    } else {
+        clearEdgeFeatherMaskOnView(view);
+        [_maskedEdgeViews removeObject:view];
+    }
+    [CATransaction commit];
+}
+
 - (void)updateEdgeFeatherMasks {
     if (!_dragHidMask) return;
     CGRect wrapBounds = _listWrap.bounds;
@@ -1226,43 +1370,24 @@ static CGRect fullWidthRectInView(UIView *view, CGRect bounds) {
         [self clearEdgeFeatherMasks];
         return;
     }
-    NSArray<NSNumber *> *locations = fadeLocationsForHeight(height);
-    CGFloat topEndY = locations[1].doubleValue * height;
-    CGFloat botStartY = locations[2].doubleValue * height;
-    NSArray *colors = _fade.colors;
+    SGREdgeFeatherMetrics m = edgeFeatherMetricsForHeight(height);
     UIView *skipCell = _list.backdropCell;
-    __block NSHashTable<UIView *> *active = nil;
-
-    void (^applyToView)(UIView *) = ^(UIView *view) {
-        if (!view || view == skipCell) return;
-        CALayer *existing = view.layer.mask;
-        BOOL isOurs = [existing isKindOfClass:CAGradientLayer.class] && [existing.name isEqualToString:kSGREdgeFeatherMaskName];
-        if (existing && !isOurs) return;
-        CGRect inWrap = [_listWrap convertRect:view.bounds fromView:view];
-        if (CGRectIsNull(inWrap) || CGRectIsInfinite(inWrap) || !isfinite(inWrap.origin.y) || !isfinite(inWrap.size.height)) return;
-        BOOL hitsTop = CGRectGetMinY(inWrap) < topEndY && CGRectGetMaxY(inWrap) > 0.0;
-        BOOL hitsBot = CGRectGetMaxY(inWrap) > botStartY && CGRectGetMinY(inWrap) < height;
-        if (!hitsTop && !hitsBot) return;
-        CGRect maskFrame = [view convertRect:wrapBounds fromView:_listWrap];
-        if (CGRectIsNull(maskFrame) || CGRectIsInfinite(maskFrame) || !isfinite(maskFrame.origin.y) || !isfinite(maskFrame.size.height) || maskFrame.size.height < 1.0) return;
-        CAGradientLayer *mask = isOurs ? (CAGradientLayer *)existing : nil;
-        if (!mask) {
-            mask = [CAGradientLayer layer];
-            mask.name = kSGREdgeFeatherMaskName;
-            mask.actions = @{@"bounds": NSNull.null, @"position": NSNull.null, @"locations": NSNull.null, @"colors": NSNull.null};
-            mask.colors = colors;
-            view.layer.mask = mask;
-        }
-        if (!CGRectEqualToRect(mask.frame, maskFrame)) mask.frame = maskFrame;
-        if (![mask.locations isEqualToArray:locations]) mask.locations = locations;
-        if (!active) active = [NSHashTable weakObjectsHashTable];
-        [active addObject:view];
-    };
+    NSHashTable<UIView *> *active = nil;
 
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
-    for (UIView *cell in _list.visibleCells) applyToView(cell);
-    for (UIView *header in [_list visibleSupplementaryViewsOfKind:UICollectionElementKindSectionHeader]) applyToView(header);
+    for (UIView *cell in _list.visibleCells) {
+        if ([self applyEdgeFeatherMaskToView:cell wrapBounds:wrapBounds metrics:m skipCell:skipCell]) {
+            if (!active) active = [NSHashTable weakObjectsHashTable];
+            [active addObject:cell];
+        }
+    }
+    for (UIView *header in [_list visibleSupplementaryViewsOfKind:UICollectionElementKindSectionHeader]) {
+        if ([self applyEdgeFeatherMaskToView:header wrapBounds:wrapBounds metrics:m skipCell:skipCell]) {
+            if (!active) active = [NSHashTable weakObjectsHashTable];
+            [active addObject:header];
+        }
+    }
     for (UIView *prev in _maskedEdgeViews) {
         if (!active || ![active containsObject:prev]) clearEdgeFeatherMaskOnView(prev);
     }
@@ -1282,8 +1407,7 @@ static CGRect fullWidthRectInView(UIView *view, CGRect bounds) {
     if (!CGRectEqualToRect(_list.frame, listFrame)) _list.frame = listFrame;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
-    _fade.frame = _listWrap.bounds;
-    _fade.locations = fadeLocationsForHeight(height);
+    layoutEdgeFeatherMask(_fade, _listWrap.bounds);
     [CATransaction commit];
     if (_dragHidMask) [self updateEdgeFeatherMasks];
     _empty.font = SGRFont(UIFontTextStyleBody, UIFontWeightRegular, UIContentSizeCategoryAccessibilityExtraLarge);
@@ -1433,17 +1557,31 @@ static BOOL lacks(SPTPlayerTrack *track) {
 #pragma mark the listener
 
 - (void)collectionView:(UICollectionView *)list willDisplayCell:(UICollectionViewCell *)cell forItemAtIndexPath:(NSIndexPath *)path {
+    if (_dragHidMask) [self updateEdgeFeatherMaskForView:cell];
     NSString *identifier = [_source itemIdentifierForIndexPath:path], *address = SGURIString(_tracks[identifier ?: @""].URI);
     if (_asking || !lacks(_tracks[identifier ?: @""]) || [_asked containsObject:address]) return;
     _asking = YES;   // the rows that come up with this one are asked for with it
     dispatch_async(dispatch_get_main_queue(), ^{ [self nameFrom:path]; });
 }
 
+- (void)collectionView:(UICollectionView *)list willDisplaySupplementaryView:(UICollectionReusableView *)view
+      forElementOfKind:(NSString *)elementKind atIndexPath:(NSIndexPath *)indexPath {
+    if (_dragHidMask) [self updateEdgeFeatherMaskForView:view];
+}
+
 // By a finger, VoiceOver, or a row held at the edge. UIKit moves the list as well, when a row or a heading turns out
 // taller than it had guessed.
+- (void)collectionView:(UICollectionView *)list didEndDisplayingCell:(UICollectionViewCell *)cell forItemAtIndexPath:(NSIndexPath *)path {
+    if (!_dragHidMask && !_maskedEdgeViews.count) return;
+    clearEdgeFeatherMaskOnView(cell);
+    [_maskedEdgeViews removeObject:cell];
+}
+
 - (void)collectionView:(UICollectionView *)list didEndDisplayingSupplementaryView:(UICollectionReusableView *)view
       forElementOfKind:(NSString *)elementKind atIndexPath:(NSIndexPath *)indexPath {
+    if (!_dragHidMask && !_maskedEdgeViews.count) return;
     clearEdgeFeatherMaskOnView(view);
+    [_maskedEdgeViews removeObject:view];
 }
 
 - (void)scrollViewDidScroll:(UIScrollView *)scroll {
