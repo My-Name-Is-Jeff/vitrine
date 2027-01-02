@@ -2928,5 +2928,7 @@ const char *const SGLanguage_vi[] = {
     "Could not save the translations", "Không lưu được bản dịch",
     "Could not translate songs", "Không dịch được bài hát",
     "Could not read reply", "Không đọc được phản hồi",
+    "Similar music will keep playing", "Nhạc tương tự sẽ tiếp tục phát",
+    "Clear (queue)", "Xóa",
     0,
 };

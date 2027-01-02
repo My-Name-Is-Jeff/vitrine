@@ -2928,5 +2928,7 @@ const char *const SGLanguage_zh_Hant[] = {
     "Could not save the translations", "無法儲存翻譯",
     "Could not translate songs", "無法翻譯歌曲",
     "Could not read reply", "無法讀取回覆",
+    "Similar music will keep playing", "將繼續播放相似音樂",
+    "Clear (queue)", "清除",
     0,
 };

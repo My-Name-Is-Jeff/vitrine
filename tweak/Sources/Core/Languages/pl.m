@@ -2928,5 +2928,7 @@ const char *const SGLanguage_pl[] = {
     "Could not save the translations", "Nie udało się zapisać tłumaczeń",
     "Could not translate songs", "Nie udało się przetłumaczyć utworów",
     "Could not read reply", "Nie udało się odczytać odpowiedzi",
+    "Similar music will keep playing", "Podobna muzyka będzie grać dalej",
+    "Clear (queue)", "Wyczyść",
     0,
 };
