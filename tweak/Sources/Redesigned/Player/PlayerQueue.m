@@ -18,7 +18,23 @@
 #import "PlayerQueue.h"
 
 static const CGFloat kCover = SGSongCoverSide, kRowPadding = 4, kFade = 16;
+static const CGFloat kQueueSnapThreshold = 200, kQueuePosEps = 0.5, kQueueVelEps = 1e-3, kHistoryFeather = 8;
+static NSString *const kHistoryRowClipMaskName = @"sgr_historyRowClipMask";
 static const NSUInteger kAskedAtOnce = 50;
+
+typedef struct {
+    CGFloat boundaryY, viewportH, historyAnchor, snapThreshold;
+} SGRQueueHistoryMetrics;
+
+static inline BOOL SGRQueuePosEqual(CGFloat a, CGFloat b) { return fabs(a - b) <= kQueuePosEps; }
+static inline BOOL SGRQueuePosGreaterOrEqual(CGFloat a, CGFloat b) { return a >= b - kQueuePosEps; }
+static inline BOOL SGRQueuePosLessOrEqual(CGFloat a, CGFloat b) { return a <= b + kQueuePosEps; }
+
+static inline SGRQueueHistoryMetrics SGRMakeHistoryMetrics(CGFloat boundaryY, CGFloat viewportH) {
+    CGFloat anchor = MAX(0.0, boundaryY - MIN(viewportH, boundaryY));
+    CGFloat threshold = (boundaryY - anchor > 0.0) ? MIN(kQueueSnapThreshold, (boundaryY - anchor) * 0.5) : kQueueSnapThreshold;
+    return (SGRQueueHistoryMetrics){boundaryY, viewportH, anchor, threshold};
+}
 
 @interface SPTPlayerQueueImplementation : NSObject <NSCopying>
 @property (nonatomic, readonly) SPTPlayerTrack *track;
@@ -127,12 +143,24 @@ static NSString *showOf(SPTPlayerTrack *episode) {
 // What played has no part of its own: it is not in Spotify's list of what comes.
 static const NSInteger kPlayed = -1;
 
+static void clearHistoryClip(UICollectionViewCell *cell) {
+    cell.contentView.alpha = 1.0;
+    if ([cell.contentView.layer.mask.name isEqualToString:kHistoryRowClipMaskName]) cell.contentView.layer.mask = nil;
+}
+
 @interface SGRQueueCell : UICollectionViewListCell
 @property (nonatomic, copy) NSString *identifier;
 // Made when VoiceOver asks: what a row offers changes with its place, and a move fills no row anew.
 @property (nonatomic, copy) NSArray<UIAccessibilityCustomAction *> *(^actions)(void);
 @end
 @implementation SGRQueueCell
+- (void)prepareForReuse {
+    [super prepareForReuse];
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    clearHistoryClip(self);
+    [CATransaction commit];
+}
 - (NSArray<UIAccessibilityCustomAction *> *)accessibilityCustomActions { return self.actions(); }
 @end
 
@@ -232,6 +260,9 @@ static const NSInteger kPlayed = -1;
     __weak UISwitch *_switch;
     CGFloat _height;                                          // of all rows, as it was measured last
     CGFloat _next;                                            // where what comes begins, down the list
+    UICollectionViewListCell *_historyHeader;
+    CGPoint _initialDraggingOffset;
+    BOOL _shouldPlayHapticFeedback;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -252,9 +283,15 @@ static const NSInteger kPlayed = -1;
     _list.prefetchingEnabled = NO;   // a row made ahead is not among the visible ones that a late cover or name is put in
     _list.delegate = self;
     self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;   // its menu's too, on a phone in light mode
+    self.clipsToBounds = YES;
     SGRHideTopEdge(_list);
     [_list addGestureRecognizer:[SGRQueueHold new]];
     [self addSubview:_list];
+    _historyHeader = [UICollectionViewListCell new];
+    _historyHeader.hidden = YES;
+    _historyHeader.accessibilityElementsHidden = YES;
+    _historyHeader.layer.zPosition = 20;
+    [_list addSubview:_historyHeader];
     // Songs go out of sight under the title and over the progress bar without a line. On this view, not on the list, whose
     // layer moves as it scrolls.
     _fade = [CAGradientLayer layer];
@@ -268,6 +305,7 @@ static const NSInteger kPlayed = -1;
     _empty.numberOfLines = 0;
     _empty.hidden = YES;
     [self addSubview:_empty];
+    [self configurePlayedHeader:_historyHeader];
     [self makeSource];
     return self;
 }
@@ -398,8 +436,33 @@ static const NSInteger kPlayed = -1;
     return part == SGQueuePartAutoplay ? SGL(@"Autoplay") : SGL(@"Continue playing");
 }
 
+- (void)configurePlayedHeader:(UICollectionViewListCell *)header {
+    BOOL large = UIContentSizeCategoryIsAccessibilityCategory(self.traitCollection.preferredContentSizeCategory);
+    UIListContentConfiguration *content = UIListContentConfiguration.plainHeaderConfiguration;
+    content.text = SGL(@"Recently played");
+    content.textProperties.font = SGRFont(UIFontTextStyleTitle3, UIFontWeightSemibold, UIContentSizeCategoryAccessibilityLarge);
+    content.textProperties.color = SGRPrimary();
+    content.textProperties.numberOfLines = large ? 2 : 1;
+    content.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(12, _margin, 6, _margin);
+    header.contentConfiguration = content;
+    header.backgroundConfiguration = UIBackgroundConfiguration.clearConfiguration;
+    header.accessibilityTraits = UIAccessibilityTraitHeader;
+}
+
 - (void)fillHeader:(UICollectionViewListCell *)header at:(NSInteger)section {
     NSInteger part = [self partAt:section];
+    if (part == kPlayed) {
+        [self configurePlayedHeader:header];
+        header.accessories = @[];
+        // The popped-down _historyHeader stands in for this section so rows feather cleanly behind it.
+        header.alpha = 0.0;
+        header.accessibilityElementsHidden = YES;
+        header.userInteractionEnabled = NO;
+        return;
+    }
+    header.alpha = 1.0;
+    header.accessibilityElementsHidden = NO;
+    header.userInteractionEnabled = YES;
     BOOL large = UIContentSizeCategoryIsAccessibilityCategory(self.traitCollection.preferredContentSizeCategory);
     UIListContentConfiguration *content = UIListContentConfiguration.plainHeaderConfiguration;
     content.text = [self titleOf:part];
@@ -559,6 +622,7 @@ static const NSInteger kPlayed = -1;
     if (kept) _list.contentOffset = CGPointMake(0, MAX(0, CGRectGetMinY([_list layoutAttributesForItemAtIndexPath:[_source indexPathForItemIdentifier:kept]].frame) - y));
     else if (_scrolled && !edit && before.numberOfItems) _list.contentOffset = CGPointMake(0, MAX(0, _list.contentOffset.y + _next - from));
     _placing = NO;
+    [self updateHistoryHeaderAndClipping];
     [self nameContext];
     [self showAutoplayAfter:shown];
 }
@@ -579,6 +643,100 @@ static const NSInteger kPlayed = -1;
     return nil;
 }
 
+- (BOOL)hasPlayedSection {
+    return _source.snapshot.sectionIdentifiers.firstObject.integerValue == kPlayed;
+}
+
+- (CGFloat)playedHeaderHeight {
+    if ([self hasPlayedSection] && _list.numberOfSections > 0) {
+        UICollectionViewLayoutAttributes *attrs = [_list layoutAttributesForSupplementaryElementOfKind:UICollectionElementKindSectionHeader
+                                                                                         atIndexPath:[NSIndexPath indexPathForItem:0 inSection:0]];
+        if (attrs && attrs.frame.size.height > 1.0) return attrs.frame.size.height;
+    }
+    CGFloat width = _list.bounds.size.width > 1.0 ? _list.bounds.size.width : self.bounds.size.width;
+    if (width < 1.0) return 44.0;
+    CGSize size = [_historyHeader systemLayoutSizeFittingSize:CGSizeMake(width, UILayoutFittingCompressedSize.height)
+                                withHorizontalFittingPriority:UILayoutPriorityRequired
+                                      verticalFittingPriority:UILayoutPriorityFittingSizeLevel];
+    return MAX(1.0, size.height);
+}
+
+// Keep "Recently played" popping down from the top edge over history rows with a feathered top mask.
+- (void)updateHistoryHeaderAndClipping {
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    BOOL hasHistory = [self hasPlayedSection] && _next > kQueuePosEps;
+    CGFloat scrollY = _list.contentOffset.y;
+    if (!hasHistory || scrollY >= _next - kQueuePosEps) {
+        _historyHeader.hidden = YES;
+        _historyHeader.accessibilityElementsHidden = YES;
+        for (UICollectionViewCell *cell in _list.visibleCells) clearHistoryClip(cell);
+        [CATransaction commit];
+        return;
+    }
+
+    CGFloat w = _list.bounds.size.width;
+    CGFloat headerH = [self playedHeaderHeight];
+    CGFloat headerDocY = MIN(MAX(0.0, scrollY), MAX(0.0, _next - headerH));
+    CGRect headerFrame = CGRectMake(0.0, headerDocY, w, headerH);
+    if (!CGRectEqualToRect(_historyHeader.frame, headerFrame)) _historyHeader.frame = headerFrame;
+    _historyHeader.hidden = NO;
+    _historyHeader.accessibilityElementsHidden = NO;
+    if (!_list.hasInteractiveMovement) [_list bringSubviewToFront:_historyHeader];
+
+    CGFloat headerBottomDocY = headerDocY + headerH;
+    CGFloat fadeH = MIN(kHistoryFeather, headerH * 0.5);
+    CGFloat clipTopDocY = headerBottomDocY - fadeH;
+
+    for (UICollectionViewCell *cell in _list.visibleCells) {
+        if (![cell isKindOfClass:SGRQueueCell.class]) continue;
+        SGRQueueCell *queueCell = (SGRQueueCell *)cell;
+        if (![queueCell.identifier hasPrefix:@"<"]) {
+            clearHistoryClip(queueCell);
+            continue;
+        }
+        CGFloat cellMinY = CGRectGetMinY(queueCell.frame) + queueCell.contentView.frame.origin.y;
+        CGFloat cellH = queueCell.contentView.bounds.size.height;
+        CGFloat cellMaxY = cellMinY + cellH;
+        if (cellMaxY <= clipTopDocY + 0.1 || cellH <= 0.1) {
+            queueCell.contentView.alpha = 0.0;
+            if ([queueCell.contentView.layer.mask.name isEqualToString:kHistoryRowClipMaskName]) queueCell.contentView.layer.mask = nil;
+        } else if (cellMinY >= headerBottomDocY - 0.1) {
+            clearHistoryClip(queueCell);
+        } else {
+            queueCell.contentView.alpha = 1.0;
+            CAGradientLayer *mask = [queueCell.contentView.layer.mask isKindOfClass:CAGradientLayer.class] &&
+                                    [queueCell.contentView.layer.mask.name isEqualToString:kHistoryRowClipMaskName]
+                ? (CAGradientLayer *)queueCell.contentView.layer.mask
+                : nil;
+            if (!mask) {
+                mask = [CAGradientLayer layer];
+                mask.name = kHistoryRowClipMaskName;
+                mask.actions = @{@"bounds": NSNull.null, @"position": NSNull.null, @"locations": NSNull.null, @"colors": NSNull.null};
+                mask.colors = @[
+                    (id)[UIColor colorWithWhite:1.0 alpha:0.0].CGColor,
+                    (id)[UIColor colorWithWhite:1.0 alpha:0.22].CGColor,
+                    (id)[UIColor colorWithWhite:1.0 alpha:0.62].CGColor,
+                    (id)[UIColor colorWithWhite:1.0 alpha:1.0].CGColor,
+                    (id)[UIColor colorWithWhite:1.0 alpha:1.0].CGColor,
+                ];
+                mask.startPoint = CGPointMake(0.5, 0.0);
+                mask.endPoint = CGPointMake(0.5, 1.0);
+                queueCell.contentView.layer.mask = mask;
+            }
+            CGRect maskBounds = queueCell.contentView.bounds;
+            if (!CGRectEqualToRect(mask.bounds, maskBounds)) mask.bounds = maskBounds;
+            CGPoint maskPos = CGPointMake(CGRectGetMidX(maskBounds), CGRectGetMidY(maskBounds));
+            if (!CGPointEqualToPoint(mask.position, maskPos)) mask.position = maskPos;
+            CGFloat relClipTop = MAX(0.0, MIN(1.0, (clipTopDocY - cellMinY) / cellH));
+            CGFloat relClipBot = MAX(relClipTop, MIN(1.0, (headerBottomDocY - cellMinY) / cellH));
+            CGFloat span = MAX(0.0, relClipBot - relClipTop);
+            mask.locations = @[@(relClipTop), @(relClipTop + span * 0.35), @(relClipTop + span * 0.72), @(relClipBot), @1.0];
+        }
+    }
+    [CATransaction commit];
+}
+
 // What comes is at the top until the listener scrolls, with what played above it, out of sight.
 - (void)settle {
     _placing = YES;
@@ -589,8 +747,11 @@ static const NSInteger kPlayed = -1;
         NSInteger first = [sections.firstObject integerValue] == kPlayed ? 1 : 0;
         CGFloat all = _list.contentSize.height;
         _next = first == 0 ? 0 : all;
-        if (first && first < (NSInteger)sections.count)
-            _next = CGRectGetMinY([_list layoutAttributesForSupplementaryElementOfKind:UICollectionElementKindSectionHeader atIndexPath:[NSIndexPath indexPathForItem:0 inSection:first]].frame);
+        if (first && first < (NSInteger)sections.count && first < _list.numberOfSections) {
+            UICollectionViewLayoutAttributes *attrs = [_list layoutAttributesForSupplementaryElementOfKind:UICollectionElementKindSectionHeader
+                                                                                             atIndexPath:[NSIndexPath indexPathForItem:0 inSection:first]];
+            if (attrs) _next = CGRectGetMinY(attrs.frame);
+        }
         CGFloat foot = MAX(kFade, _list.bounds.size.height - (all - _next));
         if (fabs(_list.contentInset.bottom - foot) > 0.5) _list.contentInset = UIEdgeInsetsMake(0, 0, foot, 0);
         if (!_scrolled && fabs(_list.contentOffset.y - _next) > 0.5) _list.contentOffset = CGPointMake(0, _next);
@@ -599,6 +760,7 @@ static const NSInteger kPlayed = -1;
         if (fabs(_height - all) < 0.5) break;
     }
     _placing = NO;
+    [self updateHistoryHeaderAndClipping];
 }
 
 - (void)layoutSubviews {
@@ -618,10 +780,18 @@ static const NSInteger kPlayed = -1;
     [self settle];
 }
 
+- (void)traitCollectionDidChange:(UITraitCollection *)previous {
+    [super traitCollectionDidChange:previous];
+    [self configurePlayedHeader:_historyHeader];
+    [self updateHistoryHeaderAndClipping];
+}
+
 - (void)setMargin:(CGFloat)margin {
     if (_margin == margin) return;
     _margin = margin;
+    [self configurePlayedHeader:_historyHeader];
     [_list reloadData];
+    [self updateHistoryHeaderAndClipping];
 }
 
 // Listens to Spotify only while on screen, or until the edits made there are in its queue.
@@ -751,19 +921,151 @@ static BOOL lacks(SPTPlayerTrack *track) {
 #pragma mark the listener
 
 - (void)collectionView:(UICollectionView *)list willDisplayCell:(UICollectionViewCell *)cell forItemAtIndexPath:(NSIndexPath *)path {
+    [self updateHistoryHeaderAndClipping];
     NSString *identifier = [_source itemIdentifierForIndexPath:path], *address = SGURIString(_tracks[identifier ?: @""].URI);
     if (_asking || !lacks(_tracks[identifier ?: @""]) || [_asked containsObject:address]) return;
     _asking = YES;   // the rows that come up with this one are asked for with it
     dispatch_async(dispatch_get_main_queue(), ^{ [self nameFrom:path]; });
 }
 
+- (void)collectionView:(UICollectionView *)list didEndDisplayingCell:(UICollectionViewCell *)cell forItemAtIndexPath:(NSIndexPath *)path {
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    clearHistoryClip(cell);
+    [CATransaction commit];
+}
+
+- (void)collectionView:(UICollectionView *)list willDisplaySupplementaryView:(UICollectionReusableView *)view forElementKind:(NSString *)kind atIndexPath:(NSIndexPath *)path {
+    if (![kind isEqualToString:UICollectionElementKindSectionHeader]) return;
+    NSArray<NSNumber *> *sections = _source.snapshot.sectionIdentifiers;
+    BOOL played = path.section >= 0 && path.section < (NSInteger)sections.count && sections[path.section].integerValue == kPlayed;
+    view.alpha = played ? 0.0 : 1.0;
+    view.accessibilityElementsHidden = played;
+    view.userInteractionEnabled = !played;
+}
+
+- (BOOL)scrollViewShouldScrollToTop:(UIScrollView *)scroll {
+    scroll.decelerationRate = UIScrollViewDecelerationRateNormal;
+    CGFloat targetY = ([self hasPlayedSection] && scroll.contentOffset.y >= _next - kQueuePosEps) ? _next : 0.0;
+    if (fabs(scroll.contentOffset.y - targetY) > kQueuePosEps) {
+        [scroll setContentOffset:CGPointMake(0.0, targetY) animated:YES];
+    } else {
+        [self finishScrollDecelerationForScrollView:scroll];
+    }
+    return NO;
+}
+
+- (void)scrollViewWillBeginDragging:(UIScrollView *)scroll {
+    scroll.decelerationRate = UIScrollViewDecelerationRateNormal;
+    _initialDraggingOffset = scroll.contentOffset;
+    if ([self hasPlayedSection] && _next > kQueuePosEps && !_list.hasInteractiveMovement) {
+        SGRQueueHistoryMetrics metrics = SGRMakeHistoryMetrics(_next, self.bounds.size.height);
+        CGFloat initialDelta = SGRQueuePosGreaterOrEqual(_initialDraggingOffset.y, metrics.boundaryY)
+            ? (metrics.boundaryY - _initialDraggingOffset.y)
+            : (_initialDraggingOffset.y - metrics.historyAnchor);
+        _shouldPlayHapticFeedback = (initialDelta < metrics.snapThreshold);
+        SGPrepareFeedback(SGFeedbackRelease);
+    } else {
+        _shouldPlayHapticFeedback = NO;
+    }
+}
+
 // By a finger, VoiceOver, or a row held at the edge. UIKit moves the list as well, when a row or a heading turns out
 // taller than it had guessed.
 - (void)scrollViewDidScroll:(UIScrollView *)scroll {
+    [self updateHistoryHeaderAndClipping];
     if (_placing) return;
+    if ([self hasPlayedSection] && _next > kQueuePosEps && !_list.hasInteractiveMovement && (scroll.isDragging || scroll.isDecelerating)) {
+        SGRQueueHistoryMetrics metrics = SGRMakeHistoryMetrics(_next, self.bounds.size.height);
+        CGFloat delta = SGRQueuePosGreaterOrEqual(_initialDraggingOffset.y, metrics.boundaryY)
+            ? (metrics.boundaryY - scroll.contentOffset.y)
+            : (scroll.contentOffset.y - metrics.historyAnchor);
+        if (delta >= metrics.snapThreshold) {
+            if (_shouldPlayHapticFeedback) {
+                SGPlayFeedback(SGFeedbackRelease);
+                _shouldPlayHapticFeedback = NO;
+            }
+        } else if (!_shouldPlayHapticFeedback) {
+            _shouldPlayHapticFeedback = YES;
+        }
+    }
     if (scroll.isTracking || scroll.isDecelerating || fabs(scroll.contentSize.height - _height) < 0.5) { _scrolled = YES; return; }
     _height = scroll.contentSize.height;
     [self setNeedsLayout];
+}
+
+- (void)finishScrollDecelerationForScrollView:(UIScrollView *)scroll {
+    scroll.decelerationRate = UIScrollViewDecelerationRateNormal;
+    _shouldPlayHapticFeedback = NO;
+    if (!_placing) _scrolled = !SGRQueuePosEqual(scroll.contentOffset.y, _next);
+}
+
+- (void)scrollViewDidEndDecelerating:(UIScrollView *)scroll {
+    [self finishScrollDecelerationForScrollView:scroll];
+}
+
+- (void)scrollViewDidEndScrollingAnimation:(UIScrollView *)scroll {
+    [self finishScrollDecelerationForScrollView:scroll];
+}
+
+- (void)scrollViewDidEndDragging:(UIScrollView *)scroll willDecelerate:(BOOL)decelerate {
+    if (!decelerate) [self finishScrollDecelerationForScrollView:scroll];
+}
+
+- (void)scrollViewWillEndDragging:(UIScrollView *)scroll withVelocity:(CGPoint)velocity targetContentOffset:(inout CGPoint *)targetContentOffset {
+    BOOL hasHistory = [self hasPlayedSection] && _next > kQueuePosEps;
+    if (!hasHistory || _placing || _list.hasInteractiveMovement) {
+        scroll.decelerationRate = UIScrollViewDecelerationRateNormal;
+        return;
+    }
+    const CGPoint originalTarget = *targetContentOffset;
+    const SGRQueueHistoryMetrics metrics = SGRMakeHistoryMetrics(_next, self.bounds.size.height);
+    const CGFloat boundaryY = metrics.boundaryY;
+    const CGFloat historyAnchor = metrics.historyAnchor;
+    const CGFloat snapThreshold = metrics.snapThreshold;
+    const CGFloat viewportH = metrics.viewportH;
+    const CGFloat initY = _initialDraggingOffset.y;
+    const CGFloat currY = scroll.contentOffset.y;
+    const CGFloat velY = velocity.y;
+    const CGFloat proposedY = targetContentOffset->y;
+    const CGFloat headerH = [self playedHeaderHeight];
+
+    // 1. Started at or below Up Next boundary, swiping down toward History
+    if (SGRQueuePosGreaterOrEqual(initY, boundaryY) && velY < -kQueueVelEps) {
+        if (SGRQueuePosLessOrEqual(currY, boundaryY)) {
+            if (SGRQueuePosGreaterOrEqual(currY, historyAnchor) || historyAnchor <= kQueuePosEps) {
+                targetContentOffset->y = historyAnchor;
+            }
+        } else if (!SGRQueuePosEqual(proposedY, boundaryY) && proposedY < boundaryY) {
+            targetContentOffset->y = boundaryY;
+        }
+    }
+    // 2. Started clearly inside History, swiping up toward Up Next
+    else if (!SGRQueuePosEqual(initY, boundaryY) && initY <= boundaryY - headerH && velY > kQueueVelEps) {
+        if (SGRQueuePosLessOrEqual(currY, boundaryY) && SGRQueuePosGreaterOrEqual(proposedY + viewportH, boundaryY)) {
+            targetContentOffset->y = boundaryY;
+        }
+    }
+    // 3. Slow release inside History transition zone (historyAnchor < currY < boundaryY)
+    else if (!SGRQueuePosEqual(currY, boundaryY) && currY < boundaryY &&
+             !SGRQueuePosEqual(currY, historyAnchor) && currY > historyAnchor) {
+        if (SGRQueuePosGreaterOrEqual(initY, boundaryY)) {
+            targetContentOffset->y = SGRQueuePosGreaterOrEqual(boundaryY - proposedY, snapThreshold) ? historyAnchor : boundaryY;
+        } else {
+            BOOL reversedMidSnap = (!SGRQueuePosEqual(initY, historyAnchor) && initY > historyAnchor &&
+                                    (proposedY > initY + 20.0 || currY > initY + 20.0));
+            targetContentOffset->y = (reversedMidSnap || SGRQueuePosGreaterOrEqual(currY - historyAnchor, snapThreshold))
+                ? boundaryY
+                : historyAnchor;
+        }
+    }
+
+    if (!SGRQueuePosEqual(targetContentOffset->x, originalTarget.x) ||
+        !SGRQueuePosEqual(targetContentOffset->y, originalTarget.y)) {
+        scroll.decelerationRate = UIScrollViewDecelerationRateFast;
+    } else {
+        scroll.decelerationRate = UIScrollViewDecelerationRateNormal;
+    }
 }
 
 - (void)collectionView:(UICollectionView *)list didSelectItemAtIndexPath:(NSIndexPath *)path {
