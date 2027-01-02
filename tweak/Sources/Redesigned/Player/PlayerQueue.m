@@ -169,10 +169,31 @@ static const NSInteger kPlayed = -1;
 - (NSArray<UIAccessibilityCustomAction *> *)accessibilityCustomActions { return self.actions ? self.actions() : @[]; }
 - (void)setEditMode:(BOOL)editMode {
     _editMode = editMode;
-    _checkmark.hidden = !editMode;
-    _checkmark.alpha = editMode ? 1 : 0;
+    if (_checkmark) {
+        if (_checkmark.superview != self.contentView) {
+            [self.contentView addSubview:_checkmark];
+        }
+        _checkmark.hidden = !editMode;
+        _checkmark.alpha = editMode ? 1 : 0;
+    }
     [self updateCheckmarkAnimated:NO];
+    [self layoutCheckmark];
     [self setNeedsLayout];
+}
+
+- (void)layoutCheckmark {
+    if (!_checkmark) return;
+    if (_checkmark.superview != self.contentView) {
+        [self.contentView addSubview:_checkmark];
+    }
+    _checkmark.hidden = !_editMode;
+    _checkmark.alpha = _editMode ? 1 : 0;
+    if (!_editMode) return;
+    [self.contentView bringSubviewToFront:_checkmark];
+    CGRect bounds = self.contentView.bounds;
+    BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    CGFloat x = rtl ? (bounds.size.width - _editMargin - 22) : _editMargin;
+    _checkmark.frame = CGRectMake(x, round((bounds.size.height - 22) * 0.5), 22, 22);
 }
 - (void)setSelectedForEdit:(BOOL)selectedForEdit {
     [self setSelectedForEdit:selectedForEdit animated:NO];
@@ -227,12 +248,7 @@ static const NSInteger kPlayed = -1;
 }
 - (void)layoutSubviews {
     [super layoutSubviews];
-    if (!_checkmark) return;
-    [self.contentView bringSubviewToFront:_checkmark];
-    CGRect bounds = self.contentView.bounds;
-    BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
-    CGFloat x = rtl ? (bounds.size.width - _editMargin - 22) : _editMargin;
-    _checkmark.frame = CGRectMake(x, round((bounds.size.height - 22) * 0.5), 22, 22);
+    [self layoutCheckmark];
 }
 @end
 
@@ -314,6 +330,18 @@ static void configureEditPillBackdrop(UIButton *btn) {
 
     [self addSubview:_clearButton];
     [self addSubview:_doneButton];
+    CGSize cs = [_clearButton sizeThatFits:CGSizeMake(200, 44)];
+    CGSize ds = [_doneButton sizeThatFits:CGSizeMake(200, 44)];
+    CGFloat cw = ceil(cs.width), dw = ceil(ds.width);
+    self.bounds = CGRectMake(0, 0, cw + 8 + dw, 44);
+    BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    if (rtl) {
+        _doneButton.frame = CGRectMake(0, 0, dw, 44);
+        _clearButton.frame = CGRectMake(dw + 8, 0, cw, 44);
+    } else {
+        _clearButton.frame = CGRectMake(0, 0, cw, 44);
+        _doneButton.frame = CGRectMake(cw + 8, 0, dw, 44);
+    }
     return self;
 }
 - (CGSize)sizeThatFits:(CGSize)size {
@@ -868,8 +896,10 @@ static void configureEditPillBackdrop(UIButton *btn) {
     _editMode = editMode;
     if (!editMode) [_selectedKeys removeAllObjects];
     [_list cancelInteractiveMovement];
-    [self fillHeaderOf:SGQueuePartQueued];
-    [self fillHeaderOf:SGQueuePartComing];
+    [UIView performWithoutAnimation:^{
+        [self fillHeaderOf:SGQueuePartQueued];
+        [self fillHeaderOf:SGQueuePartComing];
+    }];
     [self refreshVisibleCellsForEdit];
 
     CGAffineTransform hiddenT = CGAffineTransformConcat(CGAffineTransformMakeScale(0.92, 0.92), CGAffineTransformMakeTranslation(0, 10));
