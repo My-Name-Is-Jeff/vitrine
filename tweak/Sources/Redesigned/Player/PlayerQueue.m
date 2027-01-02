@@ -689,8 +689,13 @@ static BOOL isDJManagedKey(NSString *key) {
     [_source applySnapshot:snapshot animatingDifferences:edit && self.window && !SGRReduceMotion()];
     [self settle];
     _placing = YES;
-    if (kept) _list.contentOffset = CGPointMake(0, MAX(0, CGRectGetMinY([_list layoutAttributesForItemAtIndexPath:[_source indexPathForItemIdentifier:kept]].frame) - y));
-    else if (_scrolled && !edit && before.numberOfItems) _list.contentOffset = CGPointMake(0, MAX(0, _list.contentOffset.y + _next - from));
+    if (kept) {
+        NSIndexPath *keptPath = [_source indexPathForItemIdentifier:kept];
+        UICollectionViewLayoutAttributes *keptAttrs = keptPath ? [_list layoutAttributesForItemAtIndexPath:keptPath] : nil;
+        if (keptAttrs) _list.contentOffset = CGPointMake(0, MAX(0, CGRectGetMinY(keptAttrs.frame) - y));
+    } else if (_scrolled && !edit && before.numberOfItems) {
+        _list.contentOffset = CGPointMake(0, MAX(0, _list.contentOffset.y + _next - from));
+    }
     _placing = NO;
     [self fillHeaderOf:SGQueuePartComing];
 }
