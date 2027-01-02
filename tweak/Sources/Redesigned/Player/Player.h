@@ -148,6 +148,7 @@ BOOL SGRPlayerLyricsComing(void);
 BOOL SGRPlayerLyricsOpen(void);
 // The queue in the lyrics' place (PlayerQueue.h): on until switched off.
 #define SGRKeyPlayerQueue @"spotifyglass.redesign.player.queue"
+#define SGRKeyPlayerQueuePreviewCard @"spotifyglass.redesign.queue.previewCard"
 BOOL SGRPlayerQueueOpen(void);
 // Whether the cover is the thumbnail, with the lyrics or the queue under it.
 BOOL SGRPlayerStageOpen(void);
