@@ -643,7 +643,7 @@ static CGRect coverTarget(UIView *overlay) {
             if (bar.alpha > 0.001) bar.alpha = 0;
         }
         if (!self->_follows) overlay.frame = (CGRect){origin, self->_spotifyFrame.size};
-        BOOL lyricsOpen = SGHidden(SGRKeyLyricsKeepOnMinimize) && SGRPlayerLyricsOpen();
+        BOOL lyricsOpen = SGRPlayerQueueOpen() || (SGHidden(SGRKeyLyricsKeepOnMinimize) && SGRPlayerLyricsOpen());
         CGRect coverInPlayer = lyricsOpen ? SGRPlayerLyricsThumbFrameIn(overlay) : coverTarget(overlay);
         BOOL canAttemptLayout = lyricsOpen ? !self->_attemptedLyricsThumbLayout
                                            : (self->_syncsHost && !self->_attemptedCoverLayout);
@@ -652,7 +652,7 @@ static CGRect coverTarget(UIView *overlay) {
             else self->_attemptedCoverLayout = YES;
             [overlay setNeedsLayout];
             [overlay layoutIfNeeded];
-            lyricsOpen = SGHidden(SGRKeyLyricsKeepOnMinimize) && SGRPlayerLyricsOpen();
+            lyricsOpen = SGRPlayerQueueOpen() || (SGHidden(SGRKeyLyricsKeepOnMinimize) && SGRPlayerLyricsOpen());
             coverInPlayer = lyricsOpen ? SGRPlayerLyricsThumbFrameIn(overlay) : coverTarget(overlay);
         }
 
@@ -924,6 +924,7 @@ static const CFTimeInterval kGiveUp = 0.9;   // ticking with no move this long; 
 // close together after the main queue's first turn, and no longer than kHoldMost.
 static const CFTimeInterval kSteadyFrame = 0.04, kHoldMost = 1.5;
 static const float kCloseSpeed = 1.5;         // how much faster than Spotify's a close it runs on its own plays
+static BOOL sg_hadOpen;
 
 @interface SGRMorphFollower : NSObject
 @property (nonatomic, strong) SGRPlayerMorph *morph;
@@ -979,7 +980,7 @@ static void runAtSpeed(CALayer *layer, float speed) {
     if (self.heldSince) {
         BOOL steady = self.lastTick && now - self.lastTick < kSteadyFrame;
         self.lastTick = now;
-        if (!steady && now - self.heldSince < kHoldMost) return;
+        if (!SGRPlayerQueueOpening() && !steady && now - self.heldSince < kHoldMost) return;
         runAtSpeed(container.layer, 1);
         self.heldSince = 0;
     }
@@ -1016,6 +1017,7 @@ static void runAtSpeed(CALayer *layer, float speed) {
     if (logged++ < 3) SGLog(@"player morph: let go after %.2f s still, %@", CACurrentMediaTime() - self.settledSince, wasSettled ? @"settled" : @"given up");
     [self.link invalidate];
     self.link = nil;
+    if (!self.closing && wasSettled) sg_hadOpen = YES;
     // A close Spotify has not finished goes on from where it is. Otherwise back to the real time, or the player's next
     // animation starts late by the hold.
     if (wasSettled || !self.closing) {
@@ -1113,7 +1115,7 @@ static void followTransition(id transition, id<UIViewControllerContextTransition
     if (follower.closing && !context.isInteractive) {
         runAtSpeed(container.layer, kCloseSpeed);
         follower.sped = YES;
-    } else if (!follower.closing && !context.isInteractive) {
+    } else if (!follower.closing && !context.isInteractive && !sg_hadOpen && !SGRPlayerQueueOpening()) {
         runAtSpeed(container.layer, 0);
         follower.heldSince = CACurrentMediaTime();
     }

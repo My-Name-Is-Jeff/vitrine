@@ -38,6 +38,7 @@
 #import "Redesigned/Lyrics/SGRSingButton.h"
 #import "Settings/SGPageStyle.h"
 #import "Redesigned/ContextMenu/ContextMenu.h"
+#import "Shared/Navigation/Links.h"
 #import "Shared/Sing/Sing.h"
 #import "Shared/Lyrics/KaraokeLines.h"
 #import "Shared/Lyrics/Lyrics.h"
@@ -45,6 +46,7 @@
 #import "Shared/LocalFiles/LocalFiles.h"
 #import "Shared/Player/PlayerVoice.h"
 #import "Redesigned/Theme/PlayerSkin.h"
+#import "Redesigned/NowPlayingBar/NowPlayingBar.h"
 #import "Player.h"
 #import "PlayerQueue.h"
 
@@ -92,6 +94,9 @@ static BOOL sg_thumbKeptHidden;             // hidden by PlayerMorph while a sta
 static BOOL sg_playerVisible;               // YES while the player view controller is presented on screen
 static BOOL sg_closedLeaving;               // the lines were put away as the player began to leave
 static BOOL sg_returns;                     // the DJ's words put the lines away: they come back with the song (bringBack)
+static CFTimeInterval sg_openQueuePendingUntil;
+static CFTimeInterval sg_openQueueRetryAfter;
+static BOOL sg_reopenQueueAfterDismiss;
 
 SGRLyricsHide SGRLyricsHideMode(void) {
     NSInteger stored = SGInt(SGRKeyLyricsAutoHide, -1);
@@ -113,6 +118,7 @@ static BOOL keepsLyricsOnMinimize(void) {
 // The thumbnail and the lines, side by side under one view so the lines' own view has no sibling of
 // ours to hide: SGRKaraokeView takes the whole of whatever it is put in and dims what is next to it.
 static void setOpen(BOOL open, BOOL animated);
+static void consumePendingOpenQueue(void);
 
 @interface SGRPlayerLyricsOverlay : UIView
 @property (nonatomic, readonly) UIView *thumb;       // the cover, at full size, moved by its transform
@@ -972,6 +978,9 @@ static void setOpen(BOOL open, BOOL animated) {
     void (^settled)(BOOL) = ^(BOOL finished) {
         if (sg_lyricsTransition != transition) return;
         sg_moving = NO;
+        if (sg_openQueuePendingUntil > 0) {
+            dispatch_async(dispatch_get_main_queue(), ^{ consumePendingOpenQueue(); });
+        }
         // The video, its chip and the small cover, or the transcript, have left VoiceOver's reach, or are back in it.
         if (video) UIAccessibilityPostNotification(UIAccessibilityLayoutChangedNotification, nil);
         if (open) return;
@@ -1013,17 +1022,27 @@ static void setOpen(BOOL open, BOOL animated) {
           -l.lift, l.shift, l.stage.size.width, l.stage.size.height);
 }
 
+static BOOL canRedirectLegacyQueue(void) {
+    if (!SGEnabled(SGRKeyPlayerQueue)) return NO;
+    if (sg_host && SGRCoveredByWindow(sg_host)) return NO;
+    return SGRPlayerQueueFits();
+}
+
 // The lines in the queue's place, or the queue in theirs: the cover stays the thumbnail.
-static void swap(void) {
+static void swap(BOOL animated) {
     UIView *host = sg_host;
     SGRLyricsLayout l = layoutIn(host);
     SGRPlayerLyricsOverlay *overlay = objc_getAssociatedObject(host, &kOverlayKey);
     if (!l.ok || !overlay.superview) return;
-    setAlone(NO, YES);
+    setAlone(NO, animated);
     sg_queue = !sg_queue;
     l = layoutIn(host);
-    [UIView transitionWithView:overlay.stage duration:kLyricsIn options:UIViewAnimationOptionTransitionCrossDissolve | UIViewAnimationOptionAllowUserInteraction
-                    animations:^{ place(overlay, host, l); } completion:nil];
+    if (animated) {
+        [UIView transitionWithView:overlay.stage duration:kLyricsIn options:UIViewAnimationOptionTransitionCrossDissolve | UIViewAnimationOptionAllowUserInteraction
+                        animations:^{ place(overlay, host, l); } completion:nil];
+    } else {
+        place(overlay, host, l);
+    }
     tellLooking();
     syncAwake();
     SGRPlayerLyricsChanged();
@@ -1033,7 +1052,7 @@ static void swap(void) {
 void SGRPlayerToggleLyrics(void) {
     BOOL closes = SGRPlayerLyricsOpen();
     if (!closes && !SGRPlayerLyricsAvailable() && !SGRPlayerLyricsComing()) return;
-    if (SGRPlayerQueueOpen()) { swap(); return; }
+    if (SGRPlayerQueueOpen()) { swap(YES); return; }
     if (!closes) sg_queue = NO;
     setOpen(!closes, YES);
 }
@@ -1041,10 +1060,107 @@ void SGRPlayerToggleLyrics(void) {
 BOOL SGRPlayerToggleQueue(void) {
     if (SGRPlayerQueueOpen()) { setOpen(NO, YES); return YES; }
     if (!SGRPlayerQueueFits() || !layoutIn(sg_host).ok) return NO;
-    if (sg_open) { swap(); return YES; }
+    if (sg_open) { swap(YES); return YES; }
     sg_queue = YES;
     setOpen(YES, YES);
     return YES;
+}
+
+static const CFTimeInterval kOpenQueueTimeout = 2.5;
+
+static void clearPendingOpenQueue(void) {
+    sg_openQueuePendingUntil = 0;
+    sg_openQueueRetryAfter = 0;
+}
+
+static BOOL pendingQueueWanted(void) {
+    if (sg_openQueuePendingUntil <= 0) return NO;
+    if (CACurrentMediaTime() > sg_openQueuePendingUntil || !SGRPlayerQueueFits()) {
+        clearPendingOpenQueue();
+        return NO;
+    }
+    return YES;
+}
+
+BOOL SGRPlayerQueueOpening(void) {
+    return SGRPlayerQueueOpen() || pendingQueueWanted();
+}
+
+static void openQueueNow(BOOL animated) {
+    if (SGRPlayerQueueOpen()) return;
+    if (sg_open) {
+        swap(animated);
+        return;
+    }
+    sg_queue = YES;
+    setOpen(YES, animated);
+}
+
+static void consumePendingOpenQueue(void) {
+    if (!pendingQueueWanted()) return;
+    if (SGRPlayerQueueOpen()) {
+        clearPendingOpenQueue();
+        return;
+    }
+    UIView *host = sg_host;
+    BOOL attached = host && (host.window != nil || host.superview != nil || sg_player.isBeingPresented);
+    if (!attached || host.bounds.size.height < kLivingHeight || sg_moving) return;
+    if (!layoutIn(host).ok) return;
+    clearPendingOpenQueue();
+    openQueueNow(NO);
+}
+
+void SGRPlayerLyricsCoverLaidOut(void) {
+    if (pendingQueueWanted()) consumePendingOpenQueue();
+}
+
+void SGRPlayerOpenQueue(void) {
+    if (!canRedirectLegacyQueue()) {
+        SGOpenSpotifyURI([NSURL URLWithString:@"spotify:now-playing:queue"]);
+        return;
+    }
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{ SGRPlayerOpenQueue(); });
+        return;
+    }
+    UIView *host = sg_host;
+    UIViewController *player = sg_player;
+    BOOL playerVisible = (host && host.window != nil && player && !player.isBeingDismissed);
+    if (playerVisible) {
+        sg_reopenQueueAfterDismiss = NO;
+        clearPendingOpenQueue();
+        if (SGRPlayerQueueOpen()) return;
+        if (!sg_moving && layoutIn(host).ok) {
+            openQueueNow(YES);
+        } else {
+            sg_openQueuePendingUntil = CACurrentMediaTime() + kOpenQueueTimeout;
+            [host setNeedsLayout];
+        }
+        return;
+    }
+    if (player && player.isBeingDismissed) {
+        sg_reopenQueueAfterDismiss = YES;
+        sg_openQueuePendingUntil = CACurrentMediaTime() + kOpenQueueTimeout;
+        sg_openQueueRetryAfter = 0;
+        return;
+    }
+    sg_reopenQueueAfterDismiss = NO;
+    CFTimeInterval now = CACurrentMediaTime();
+    if (now < sg_openQueueRetryAfter) return;
+    sg_openQueuePendingUntil = now + kOpenQueueTimeout;
+    sg_openQueueRetryAfter = now + 0.15;
+    // Pre-open the queue before expanding so PlayerMorph targets the queue header thumbnail from frame 0
+    // instead of expanding to the full cover and switching to queue afterward.
+    BOOL preopened = NO;
+    if (host && !sg_moving && !SGRPlayerQueueOpen() && host.bounds.size.height >= kLivingHeight && layoutIn(host).ok) {
+        openQueueNow(NO);
+        preopened = SGRPlayerQueueOpen();
+    }
+    if (!SGRNowPlayingBarOpenPlayer()) {
+        clearPendingOpenQueue();
+        if (preopened && !playerVisible) setOpen(NO, NO);
+        SGLog(@"redesign player: could not open player for legacy queue redirect");
+    }
 }
 
 void SGRPlayerLyricsStayAway(void) {
@@ -1128,6 +1244,7 @@ static void replace(void) {
         SGLog(@"redesign player: the lyrics have the player's view %.0fx%.0f", host.bounds.size.width, host.bounds.size.height);
     }
     replace();
+    consumePendingOpenQueue();
     if (sg_returns) dispatch_async(dispatch_get_main_queue(), ^{ bringBack(); });
 }
 
@@ -1145,6 +1262,9 @@ static void replace(void) {
     sg_rest = nil;
     // The landscape screen outlives the lines for a track without lyrics, but not the player.
     SGRPlayerShowLandscape(NO);
+    if (!((UIViewController *)self).isBeingPresented && !sg_reopenQueueAfterDismiss) {
+        clearPendingOpenQueue();
+    }
     %orig;
 }
 
@@ -1154,10 +1274,23 @@ static void replace(void) {
     if (keepsLyricsOnMinimize() && sg_open && sg_alone && !((UIViewController *)self).viewIfLoaded.window) {
         setAlone(NO, NO);
     }
+    if (sg_reopenQueueAfterDismiss && !((UIViewController *)self).viewIfLoaded.window) {
+        sg_reopenQueueAfterDismiss = NO;
+        dispatch_async(dispatch_get_main_queue(), ^{ SGRPlayerOpenQueue(); });
+    }
 }
 
 - (void)viewWillAppear:(BOOL)animated {
     %orig;
+    BOOL wantsQueue = pendingQueueWanted();
+    if (wantsQueue) {
+        // Keep a pre-opened queue alive across presentation, or open it immediately before the morph starts.
+        if (!SGRPlayerQueueOpen()) consumePendingOpenQueue();
+        syncAwake();
+        SGRPlayerLyricsChanged();
+        replace();
+        return;
+    }
     if (!keepsLyricsOnMinimize()) {
         if (sg_open) setOpen(NO, NO);
         return;
@@ -1171,6 +1304,11 @@ static void replace(void) {
 - (void)viewDidAppear:(BOOL)animated {
     %orig;
     sg_playerVisible = YES;
+    if (SGRPlayerQueueOpen()) {
+        clearPendingOpenQueue();
+    } else {
+        consumePendingOpenQueue();
+    }
     // Appearing again without having gone is a pull down that was let go: the lines come back.
     BOOL returns = sg_closedLeaving;
     sg_closedLeaving = NO;
@@ -1208,12 +1346,14 @@ static void informationUnitLaidOut(UIViewController *unit) {
         dispatch_once(&once, ^{ SGLog(@"redesign player: the title rides on %@ %@", NSStringFromClass(element.class), NSStringFromCGRect(element.frame)); });
     }
     SGRPlayerTitleRowLaidOut(unit);
+    consumePendingOpenQueue();
     replace();
 }
 
 static void durationUnitLaidOut(UIViewController *unit) {
     if (offScreenBeside(unit, sg_duration)) return;
     sg_duration = unit;
+    consumePendingOpenQueue();
     replace();
 }
 
@@ -1404,9 +1544,360 @@ static void headerUnitLaidOut(UIViewController *unit) {
 
 static SGRPlayerLyricsWatcher *sg_watcher;
 
+#pragma mark - legacy queue interception
+
+static char kLegacyQueueRedirectKey;
+static char kLegacyQueueTransitionTokenKey;
+
+static BOOL isLegacyQueueURI(NSURL *uri) {
+    NSString *raw = uri.absoluteString;
+    if (!raw.length || !SGEnabled(SGRKeyPlayerQueue)) return NO;
+    NSString *lower = raw.lowercaseString;
+    if ([lower rangeOfString:@"queue"].location == NSNotFound
+        && [lower rangeOfString:@"up-next"].location == NSNotFound) return NO;
+    if ([lower hasPrefix:@"spotify://"]) {
+        lower = [@"spotify:" stringByAppendingString:[lower substringFromIndex:@"spotify://".length]];
+    } else if ([lower hasPrefix:@"https://open.spotify.com/"] || [lower hasPrefix:@"http://open.spotify.com/"]) {
+        NSRange slash = [lower rangeOfString:@".com/"];
+        lower = [@"spotify:" stringByAppendingString:[lower substringFromIndex:NSMaxRange(slash)]];
+    }
+    for (NSString *prefix in @[@"spotify:now-playing:queue", @"spotify:now-playing/queue", @"spotify:nowplaying:queue",
+                               @"spotify:internal:now-playing:queue", @"spotify:internal:nowplaying:queue",
+                               @"spotify:playback-queue", @"spotify:internal:playback-queue", @"spotify:playback:queue",
+                               @"spotify:queue", @"spotify:app:queue", @"spotify:internal:queue",
+                               @"spotify:page:queue", @"spotify:view:queue",
+                               @"spotify:up-next", @"spotify:now-playing:up-next"]) {
+        if ([lower isEqualToString:prefix]) return canRedirectLegacyQueue();
+        if ([lower hasPrefix:prefix] && lower.length > prefix.length) {
+            unichar ch = [lower characterAtIndex:prefix.length];
+            if (ch == '?' || ch == ':' || ch == '/' || ch == '#') return canRedirectLegacyQueue();
+        }
+    }
+    return NO;
+}
+
+static BOOL isLegacyQueueClass(Class cls) {
+    if (!cls) return NO;
+    return SGClassIs(cls, @"_TtC14Queue_ViewImpl19QueueViewController")
+        || (SGClassNamed(cls, @"Queue_ViewImpl") && SGClassNamed(cls, @"QueueViewController"));
+}
+
+static BOOL containsControllerMatching(UIViewController *vc, int depth, int maxDepth, BOOL checkPresented, BOOL (^match)(Class cls)) {
+    if (!vc || depth > maxDepth) return NO;
+    if (match(vc.class)) return YES;
+    if ([vc isKindOfClass:UINavigationController.class]) {
+        for (UIViewController *child in ((UINavigationController *)vc).viewControllers) {
+            if (containsControllerMatching(child, depth + 1, maxDepth, checkPresented, match)) return YES;
+        }
+    }
+    for (UIViewController *child in vc.childViewControllers) {
+        if (containsControllerMatching(child, depth + 1, maxDepth, checkPresented, match)) return YES;
+    }
+    if (checkPresented && vc.presentedViewController && containsControllerMatching(vc.presentedViewController, depth + 1, maxDepth, checkPresented, match)) return YES;
+    return NO;
+}
+
+static BOOL containsLegacyQueueController(UIViewController *vc) {
+    return containsControllerMatching(vc, 0, 6, YES, ^BOOL(Class cls) {
+        return isLegacyQueueClass(cls);
+    });
+}
+
+static void accelerateTransitionCoordinator(id<UIViewControllerTransitionCoordinator> coordinator) {
+    UIView *container = coordinator.containerView;
+    CALayer *layer = container.layer;
+    if (!coordinator || !layer) return;
+    NSUInteger token = [objc_getAssociatedObject(container, &kLegacyQueueTransitionTokenKey) unsignedIntegerValue] + 1;
+    objc_setAssociatedObject(container, &kLegacyQueueTransitionTokenKey, @(token), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    CFTimeInterval now = CACurrentMediaTime(), local = [layer convertTime:now fromLayer:nil];
+    layer.speed = 100.0f;
+    layer.beginTime = layer.superlayer ? [layer.superlayer convertTime:now fromLayer:nil] : now;
+    layer.timeOffset = local;
+    [coordinator animateAlongsideTransition:nil completion:^(id<UIViewControllerTransitionCoordinatorContext> ctx) {
+        if ([objc_getAssociatedObject(container, &kLegacyQueueTransitionTokenKey) unsignedIntegerValue] != token) return;
+        layer.speed = 1.0f;
+        layer.beginTime = 0;
+        layer.timeOffset = 0;
+    }];
+}
+
+static void hideLegacyQueueModalRoot(UIViewController *root, BOOL hide) {
+    if (!root) return;
+    if (hide && !root.presentingViewController && !root.isBeingPresented) return;
+    root.viewIfLoaded.alpha = hide ? 0.0 : 1.0;
+    root.viewIfLoaded.userInteractionEnabled = !hide;
+    UIView *presContainer = root.presentationController.containerView;
+    if (presContainer && presContainer != root.presentingViewController.viewIfLoaded && ![presContainer isKindOfClass:UIWindow.class]) {
+        presContainer.alpha = hide ? 0.0 : 1.0;
+        presContainer.userInteractionEnabled = !hide;
+    }
+}
+
+static UIViewController *topMenuRootController(void) {
+    UIViewController *menuRoot = SGTopController();
+    while (menuRoot && menuRoot.parentViewController && !menuRoot.presentingViewController) {
+        menuRoot = menuRoot.parentViewController;
+    }
+    return menuRoot;
+}
+
+static BOOL isContextMenuRoot(UIViewController *menuRoot) {
+    return menuRoot && containsControllerMatching(menuRoot, 0, 4, NO, ^BOOL(Class cls) {
+        return SGClassNamed(cls, @"ContextMenuViewController");
+    });
+}
+
+static void dismissVisibleContextMenuIfNeeded(dispatch_block_t then) {
+    UIViewController *menuRoot = topMenuRootController();
+    BOOL isContextMenu = isContextMenuRoot(menuRoot);
+    if (isContextMenu && menuRoot.presentingViewController && !menuRoot.isBeingDismissed) {
+        [menuRoot dismissViewControllerAnimated:NO completion:^{
+            if (then) then();
+        }];
+        if (menuRoot.transitionCoordinator) accelerateTransitionCoordinator(menuRoot.transitionCoordinator);
+        return;
+    }
+    // Only wait for an in-flight dismissal when it is actually a context menu; waiting on unrelated
+    // toasts/banners stalls opening the queue for the full dismissal animation.
+    if (isContextMenu && menuRoot.isBeingDismissed && menuRoot.transitionCoordinator) {
+        accelerateTransitionCoordinator(menuRoot.transitionCoordinator);
+        [menuRoot.transitionCoordinator animateAlongsideTransition:nil completion:^(id<UIViewControllerTransitionCoordinatorContext> ctx) {
+            if (then) then();
+        }];
+        return;
+    }
+    if (then) then();
+}
+
+static void redirectLegacyQueue(void) {
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{ redirectLegacyQueue(); });
+        return;
+    }
+    SGRSystemMenuDismissForRedirect(^{
+        if (isContextMenuRoot(topMenuRootController())) {
+            // Give native Spotify row handlers one tick to start their own dismissal before checking SGTopController().
+            dispatch_async(dispatch_get_main_queue(), ^{
+                dismissVisibleContextMenuIfNeeded(^{ SGRPlayerOpenQueue(); });
+            });
+            return;
+        }
+        SGRPlayerOpenQueue();
+    });
+}
+
+static UIViewController *legacyQueueModalRoot(UIViewController *vc) {
+    UIViewController *root = vc;
+    while (root.parentViewController) root = root.parentViewController;
+    return root;
+}
+
+static void dismissModalRoot(UIViewController *root, void (^onCancel)(void), dispatch_block_t done) {
+    if (!root) {
+        if (done) done();
+        return;
+    }
+    hideLegacyQueueModalRoot(root, YES);
+    __weak UIViewController *weakRoot = root;
+    if (root.isBeingPresented) {
+        id<UIViewControllerTransitionCoordinator> coordinator = root.transitionCoordinator;
+        if (!coordinator) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                dismissModalRoot(weakRoot, onCancel, done);
+            });
+            return;
+        }
+        accelerateTransitionCoordinator(coordinator);
+        [coordinator animateAlongsideTransition:nil completion:^(id<UIViewControllerTransitionCoordinatorContext> ctx) {
+            UIViewController *strongRoot = weakRoot;
+            if (ctx.isCancelled) {
+                hideLegacyQueueModalRoot(strongRoot, NO);
+                if (onCancel) onCancel();
+                return;
+            }
+            dismissModalRoot(strongRoot, onCancel, done);
+        }];
+        return;
+    }
+    if (root.isBeingDismissed && root.transitionCoordinator) {
+        accelerateTransitionCoordinator(root.transitionCoordinator);
+        [root.transitionCoordinator animateAlongsideTransition:nil completion:^(id<UIViewControllerTransitionCoordinatorContext> ctx) {
+            if (done) done();
+        }];
+        return;
+    }
+    if (root.presentingViewController) {
+        [root dismissViewControllerAnimated:NO completion:done];
+        if (root.transitionCoordinator) accelerateTransitionCoordinator(root.transitionCoordinator);
+        return;
+    }
+    if (done) done();
+}
+
+static void redirectPresentedLegacyQueueVC(UIViewController *vc) {
+    if (!vc || objc_getAssociatedObject(vc, &kLegacyQueueRedirectKey)) return;
+    UIViewController *root = legacyQueueModalRoot(vc);
+    hideLegacyQueueModalRoot(root, YES);
+    if (root.isBeingPresented && !root.transitionCoordinator) return;
+    objc_setAssociatedObject(vc, &kLegacyQueueRedirectKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    __weak UIViewController *weakVC = vc;
+    dismissModalRoot(root, ^{
+        UIViewController *strongVC = weakVC;
+        if (strongVC) objc_setAssociatedObject(strongVC, &kLegacyQueueRedirectKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }, ^{
+        UIViewController *strongVC = weakVC;
+        if (strongVC.navigationController && strongVC.navigationController.viewControllers.count > 1) {
+            [strongVC.navigationController popViewControllerAnimated:NO];
+        }
+        redirectLegacyQueue();
+    });
+}
+
+static BOOL redirectLegacyNavMutation(UINavigationController *nav) {
+    if (!SGEnabled(SGRKeyPlayerQueue)) return NO;
+    UIViewController *root = legacyQueueModalRoot(nav);
+    BOOL modal = root.presentingViewController != nil || root.isBeingPresented;
+    if (!(nav.viewIfLoaded.window != nil || nav.isBeingPresented || modal) || !canRedirectLegacyQueue()) return NO;
+    if (modal) dismissModalRoot(root, nil, ^{ redirectLegacyQueue(); });
+    else redirectLegacyQueue();
+    return YES;
+}
+
+%hook SPTLinkDispatcherImplementation
+- (void)navigateToURI:(NSURL *)uri options:(long long)options reason:(id)reason completionHandler:(id)completionHandler resultHandler:(id)resultHandler {
+    if (isLegacyQueueURI(uri)) {
+        redirectLegacyQueue();
+        return;
+    }
+    %orig;
+}
+- (BOOL)navigateToInternalURI:(NSURL *)uri options:(long long)options reason:(id)reason resultHandler:(id)resultHandler {
+    if (isLegacyQueueURI(uri)) {
+        redirectLegacyQueue();
+        return YES;
+    }
+    return %orig;
+}
+%end
+
+%group SGRLegacyQueueInteractionIDHook
+%hook SPTLinkDispatcherImplementation
+- (void)navigateToURI:(NSURL *)uri options:(long long)options interactionID:(id)interactionID {
+    if (isLegacyQueueURI(uri)) {
+        redirectLegacyQueue();
+        return;
+    }
+    %orig;
+}
+%end
+%end
+
+%hook SPTURISchemeDispatcher
+- (BOOL)handleURI:(NSURL *)uri context:(id)context {
+    if (isLegacyQueueURI(uri)) {
+        redirectLegacyQueue();
+        return YES;
+    }
+    return %orig;
+}
+%end
+
+%hook SPTSpotifyLinkHandler
+- (long long)handleSpotifyURL:(NSURL *)url context:(id)context {
+    if (isLegacyQueueURI(url)) {
+        redirectLegacyQueue();
+        return 3;
+    }
+    return %orig;
+}
+%end
+
+%hook UIViewController
+- (void)presentViewController:(UIViewController *)viewControllerToPresent animated:(BOOL)animated completion:(void (^)(void))completion {
+    if (SGEnabled(SGRKeyPlayerQueue)
+        && containsLegacyQueueController(viewControllerToPresent)
+        && canRedirectLegacyQueue()) {
+        if (completion) completion();
+        redirectLegacyQueue();
+        return;
+    }
+    %orig;
+}
+- (void)addChildViewController:(UIViewController *)childController {
+    %orig;
+    if (SGEnabled(SGRKeyPlayerQueue) && isLegacyQueueClass(childController.class) && canRedirectLegacyQueue()) {
+        UIViewController *root = legacyQueueModalRoot((UIViewController *)self);
+        if (root.presentingViewController || root.isBeingPresented) {
+            redirectPresentedLegacyQueueVC(childController);
+        }
+    }
+}
+%end
+
+%hook UINavigationController
+- (void)pushViewController:(UIViewController *)page animated:(BOOL)animated {
+    if (SGEnabled(SGRKeyPlayerQueue)
+        && containsLegacyQueueController(page)
+        && redirectLegacyNavMutation(self)) {
+        return;
+    }
+    %orig;
+}
+- (void)setViewControllers:(NSArray<UIViewController *> *)viewControllers animated:(BOOL)animated {
+    if (SGEnabled(SGRKeyPlayerQueue)) {
+        for (UIViewController *vc in viewControllers) {
+            if (containsLegacyQueueController(vc) && redirectLegacyNavMutation(self)) return;
+        }
+    }
+    %orig;
+}
+%end
+
+%group SGRLegacyQueueVCHooks
+%hook _TtC14Queue_ViewImpl19QueueViewController
+- (void)viewDidLoad {
+    %orig;
+    if (!canRedirectLegacyQueue()) return;
+    UIViewController *vc = (UIViewController *)self;
+    UIViewController *root = legacyQueueModalRoot(vc);
+    if (root.presentingViewController || root.isBeingPresented) {
+        redirectPresentedLegacyQueueVC(vc);
+    }
+}
+- (void)viewWillAppear:(BOOL)animated {
+    %orig;
+    if (!canRedirectLegacyQueue()) return;
+    UIViewController *vc = (UIViewController *)self;
+    UIViewController *root = legacyQueueModalRoot(vc);
+    hideLegacyQueueModalRoot(root, YES);
+    if (!root.isBeingPresented || root.transitionCoordinator) {
+        redirectPresentedLegacyQueueVC(vc);
+        return;
+    }
+    __weak UIViewController *weakVC = vc;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIViewController *strongVC = weakVC;
+        if (strongVC && (strongVC.viewIfLoaded.window || legacyQueueModalRoot(strongVC).presentingViewController)) {
+            redirectPresentedLegacyQueueVC(strongVC);
+        }
+    });
+}
+- (void)viewDidAppear:(BOOL)animated {
+    %orig;
+    if (!canRedirectLegacyQueue()) return;
+    redirectPresentedLegacyQueueVC((UIViewController *)self);
+}
+%end
+%end
+
 %ctor {
     if (!SGRedesignedUI()) return;
     %init;
+    if (objc_getClass("_TtC14Queue_ViewImpl19QueueViewController")) { %init(SGRLegacyQueueVCHooks); }
+    Class linkDispatcher = objc_getClass("SPTLinkDispatcherImplementation");
+    if ([linkDispatcher instancesRespondToSelector:NSSelectorFromString(@"navigateToURI:options:interactionID:")]) {
+        %init(SGRLegacyQueueInteractionIDHook);
+    }
     Class djInformation = SGRDJClass(@"DJMInformationUnitViewController");
     if (djInformation) { %init(SGRDJInformationHooks, SGRDJInformationUnit = djInformation); }
     Class djDuration = SGRDJClass(@"DJMDurationElementsUnit");
