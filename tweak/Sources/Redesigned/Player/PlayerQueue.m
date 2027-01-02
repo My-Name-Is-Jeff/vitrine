@@ -188,7 +188,10 @@ static const NSInteger kPlayed = -1;
         __weak SGRQueueCell *weakSelf = self;
         [UIView animateWithDuration:0.24 delay:0 usingSpringWithDamping:0.62 initialSpringVelocity:0.6
                             options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction
-                         animations:^{ if (weakSelf) weakSelf->_checkmark.transform = CGAffineTransformIdentity; }
+                         animations:^{
+                             SGRQueueCell *cell = weakSelf;
+                             if (cell) cell->_checkmark.transform = CGAffineTransformIdentity;
+                         }
                          completion:nil];
     } else {
         _checkmark.transform = CGAffineTransformIdentity;
@@ -1045,7 +1048,7 @@ static void configureEditPillBackdrop(UIButton *btn) {
     if (kept) _list.contentOffset = CGPointMake(0, MAX(0, CGRectGetMinY([_list layoutAttributesForItemAtIndexPath:[_source indexPathForItemIdentifier:kept]].frame) - y));
     else if (_scrolled && !edit && before.numberOfItems) _list.contentOffset = CGPointMake(0, MAX(0, _list.contentOffset.y + _next - from));
     _placing = NO;
-    if (_editMode && !comes) {
+    if (_editMode && (!comes || [self editHeaderPart] == NSNotFound)) {
         [self setEditMode:NO animated:NO];
     } else if (_editMode) {
         [self fillHeaderOf:SGQueuePartQueued];
