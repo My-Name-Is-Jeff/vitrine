@@ -1,4 +1,5 @@
 #import <UIKit/UIGestureRecognizerSubclass.h>
+#import <objc/message.h>
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Settings/SGPageStyle.h"
@@ -16,6 +17,10 @@
 #import "Shared/VitrineDJ/SGDJMessages.h"
 #import "Player.h"
 #import "PlayerQueue.h"
+
+static inline BOOL SGRListHasInteractiveMovement(UICollectionView *list) {
+    return [(id)list respondsToSelector:@selector(hasInteractiveMovement)] && [(id)list hasInteractiveMovement];
+}
 
 static const CGFloat kCover = SGSongCoverSide, kRowPadding = 4, kFade = 16;
 static const NSUInteger kAskedAtOnce = 50;
@@ -127,13 +132,426 @@ static NSString *showOf(SPTPlayerTrack *episode) {
 // What played has no part of its own: it is not in Spotify's list of what comes.
 static const NSInteger kPlayed = -1;
 
-@interface SGRQueueCell : UICollectionViewListCell
+// Matches Spotify SPTSwipeableTableViewCell / Shelf and ListSwipeKit swipe-to-queue constants.
+static const CGFloat kSwipeRevealPercentage = 0.0125;    // layoutForPercentage: reveals past 1.25% (~2.4 pt on 390 pt row)
+static const CGFloat kSwipeTriggerPercentage = 0.5;      // configureShelf:forGesture: triggerPercentage = 0.5 (0.25 * width, ~97.5 pt on 390 pt row; ListSwipeKit = 100 pt)
+static const CGFloat kSwipeRubberBandRate = 0.55;        // moveContainerWithHorizontalTranslation: hyperbolic damping factor
+static const CGFloat kSwipeHintGrayAlpha = 0.60;         // translucent gray30 fill while unarmed
+static const NSTimeInterval kSwipeHighlightDuration = 0.06; // ListSwipeKit arm/disarm highlight transition
+static const NSTimeInterval kSwipeResetDuration = 0.4;   // resetContainerFromPoint: spring duration
+static const NSTimeInterval kSwipeCommitDelay = 0.1;     // resetContainerFromPoint: delay when action shelf triggered
+static const CGFloat kSwipeResetDamping = 0.6;
+static const CGFloat kSwipeResetSpringVelocity = 0.9;
+
+static const UIViewAnimationOptions kSwipeAnimOpts = UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction;
+
+static CGFloat swipeRevealOffsetForWidth(CGFloat width) {
+    return MAX(1.0, width) * (kSwipeRevealPercentage * 0.5);
+}
+
+static CGFloat swipeTriggerOffsetForWidth(CGFloat width) {
+    return MAX(1.0, width) * (kSwipeTriggerPercentage * 0.5);
+}
+
+// Spotify SPTEncoreColors.gray30 (#535353) — translucent hint until triggered.
+static UIColor *swipeQueueHintGray(void) {
+    static UIColor *color;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ color = [UIColor colorWithRed:83.0 / 255.0 green:83.0 / 255.0 blue:83.0 / 255.0 alpha:kSwipeHintGrayAlpha]; });
+    return color;
+}
+
+// Spotify green (#1ED760) — action color once triggered.
+static UIColor *swipeQueueGreen(void) {
+    static UIColor *color;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ color = [UIColor colorWithRed:30.0 / 255.0 green:215.0 / 255.0 blue:96.0 / 255.0 alpha:1.0]; });
+    return color;
+}
+
+static CGFloat swipeRubberBand(CGFloat raw, CGFloat limit, CGFloat width) {
+    if (raw <= limit) return raw;
+    CGFloat over = raw - limit;
+    CGFloat dim = MAX(1.0, width);
+    return limit + (over * dim * kSwipeRubberBandRate) / (dim + kSwipeRubberBandRate * over);
+}
+
+static const UIImpactFeedbackStyle kSwipeHapticStyle = UIImpactFeedbackStyleLight; // ListSwipeKit initWithStyle:0
+
+static void playSwipeConfirmHaptic(UIImpactFeedbackGenerator *generator) {
+    UIImpactFeedbackGenerator *gen = generator ?: [[UIImpactFeedbackGenerator alloc] initWithStyle:kSwipeHapticStyle];
+    [gen impactOccurred];
+    if (generator) [generator prepare];
+}
+
+static CGRect fullWidthRectInView(UIView *view, CGRect bounds) {
+    CGRect frame = bounds;
+    if (!view.window) return frame;
+    CGRect winInView = [view convertRect:view.window.bounds fromView:view.window];
+    if (!CGRectIsNull(winInView) && !CGRectIsInfinite(winInView)
+        && isfinite(winInView.origin.x) && isfinite(winInView.size.width)
+        && winInView.size.width > 1.0
+        && winInView.size.width >= bounds.size.width - 1.0
+        && winInView.size.width < 4096.0) {
+        frame.origin.x = winInView.origin.x;
+        frame.size.width = winInView.size.width;
+    }
+    return frame;
+}
+
+// Matches Music.app sub_1002fe238: minus.circle.fill with configurationWithWeight:UIImageSymbolWeightMedium (5).
+static UIImage *swipeRemoveImage(void) {
+    static UIImage *image;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithWeight:UIImageSymbolWeightMedium];
+        image = [UIImage systemImageNamed:@"minus.circle.fill" withConfiguration:cfg];
+    });
+    return image;
+}
+
+static UIImage *swipeQueueImage(void) {
+    static UIImage *image;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:16.5 weight:UIImageSymbolWeightSemibold];
+        image = [[UIImage systemImageNamed:@"text.line.last.and.arrowtriangle.forward" withConfiguration:cfg]
+                 imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+    });
+    return image;
+}
+
+@interface SGRQueueCell : UICollectionViewListCell <UIGestureRecognizerDelegate>
 @property (nonatomic, copy) NSString *identifier;
+@property (nonatomic) BOOL queueSwipeEnabled;
+@property (nonatomic) CGFloat swipeMargin;
 // Made when VoiceOver asks: what a row offers changes with its place, and a move fills no row anew.
 @property (nonatomic, copy) NSArray<UIAccessibilityCustomAction *> *(^actions)(void);
+@property (nonatomic, copy) void (^willBeginSwipe)(SGRQueueCell *cell);
+@property (nonatomic, copy) void (^onQueue)(SGRQueueCell *cell);
+- (void)closeSwipeAnimated:(BOOL)animated;
 @end
-@implementation SGRQueueCell
-- (NSArray<UIAccessibilityCustomAction *> *)accessibilityCustomActions { return self.actions(); }
+@implementation SGRQueueCell {
+    UIPanGestureRecognizer *_swipePan;
+    UIView *_queueCapsule;
+    UIImageView *_queueIcon;
+    // Cached sibling accessory views (e.g. reorder handle) so 120Hz pan frames avoid subview/class string scans.
+    NSArray<UIView *> *_accessoryCache;
+    UIImpactFeedbackGenerator *_impact;
+    CGFloat _swipeOffset, _panOriginX;
+    NSUInteger _queueAnimToken;
+    BOOL _queueArmed, _queueIconBouncing, _committingQueue, _shifted, _leadingAnimating;
+}
+- (instancetype)initWithFrame:(CGRect)frame {
+    if (!(self = [super initWithFrame:frame])) return nil;
+    _swipePan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(handleSwipe:)];
+    _swipePan.delegate = self;
+    _swipePan.enabled = NO;
+    [self addGestureRecognizer:_swipePan];
+    return self;
+}
+- (void)setQueueSwipeEnabled:(BOOL)queueSwipeEnabled {
+    _queueSwipeEnabled = queueSwipeEnabled;
+    _swipePan.enabled = queueSwipeEnabled;
+    if (!queueSwipeEnabled && (_shifted || _leadingAnimating || _swipeOffset > 0 || _committingQueue || (_queueCapsule && !_queueCapsule.hidden))) [self resetSwipeState];
+}
+- (void)resetQueueCapsule {
+    if (!_queueCapsule) return;
+    [_queueCapsule.layer removeAllAnimations];
+    [_queueIcon.layer removeAllAnimations];
+    _queueCapsule.hidden = YES;
+    _queueCapsule.alpha = 0;
+    _queueCapsule.backgroundColor = swipeQueueHintGray();
+    _queueCapsule.transform = CGAffineTransformIdentity;
+    _queueIcon.tintColor = UIColor.whiteColor;
+    _queueIcon.transform = CGAffineTransformIdentity;
+}
+- (void)cancelLeadingAnimation {
+    if (!_leadingAnimating) return;
+    _leadingAnimating = NO;
+    [self.contentView.layer removeAllAnimations];
+    for (UIView *sub in _accessoryCache) [sub.layer removeAllAnimations];
+}
+- (void)resetSwipeState {
+    _queueAnimToken++;
+    _queueIconBouncing = NO;
+    _queueArmed = NO;
+    _committingQueue = NO;
+    _swipeOffset = 0;
+    _panOriginX = 0;
+    _impact = nil;
+    if (_shifted || _leadingAnimating) {
+        [self cancelLeadingAnimation];
+        [self applyRowOffset:0];
+    }
+    _accessoryCache = nil;
+    [self resetQueueCapsule];
+}
+- (void)ensureQueueCapsule {
+    if (_queueCapsule) return;
+    _queueCapsule = [UIView new];
+    _queueCapsule.backgroundColor = swipeQueueHintGray();
+    _queueCapsule.layer.cornerCurve = kCACornerCurveCircular;
+    _queueCapsule.clipsToBounds = YES;
+    _queueCapsule.alpha = 0;
+    _queueCapsule.hidden = YES;
+    _queueCapsule.userInteractionEnabled = NO;
+    _queueIcon = [[UIImageView alloc] initWithImage:swipeQueueImage()];
+    _queueIcon.tintColor = UIColor.whiteColor;
+    _queueIcon.contentMode = UIViewContentModeScaleAspectFit;
+    _queueIcon.frame = CGRectMake(0, 0, 22, 22);
+    _queueIcon.userInteractionEnabled = NO;
+    _queueIcon.accessibilityElementsHidden = YES;
+    [_queueCapsule addSubview:_queueIcon];
+    [self insertSubview:_queueCapsule atIndex:0];
+}
+- (BOOL)isRTL { return self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft; }
+- (void)rebuildAccessoryCache {
+    NSMutableArray<UIView *> *found = nil;
+    for (UIView *sub in self.subviews) {
+        if (sub == self.contentView || sub == _queueCapsule ||
+            sub == self.backgroundView || sub == self.selectedBackgroundView ||
+            SGClassEndsWith(sub.class, @"BackgroundView") ||
+            SGClassNamed(sub.class, @"SwipeAction")) continue;
+        if (!found) found = [NSMutableArray arrayWithCapacity:2];
+        [found addObject:sub];
+    }
+    _accessoryCache = found;
+}
+- (void)setAccessoryTransform:(CGAffineTransform)shift {
+    for (UIView *sub in _accessoryCache) sub.transform = shift;
+}
+- (CGFloat)effectiveMargin {
+    return _swipeMargin > 1 ? _swipeMargin : 16.0;
+}
+- (void)collapseQueueCapsule {
+    if (!_queueCapsule) return;
+    BOOL rtl = [self isRTL];
+    CGFloat midY = self.bounds.size.height * 0.5;
+    _queueCapsule.bounds = CGRectMake(0, 0, 18.0, 18.0);
+    _queueCapsule.center = CGPointMake(rtl ? self.bounds.size.width - 18.0 : 18.0, midY);
+    _queueCapsule.layer.cornerRadius = 9.0;
+    _queueCapsule.alpha = 0;
+    _queueIcon.center = CGPointMake(9.0, 9.0);
+    _queueIcon.transform = CGAffineTransformMakeScale(0.55, 0.55);
+}
+- (void)applyRowOffset:(CGFloat)logicalX {
+    CGFloat dx = [self isRTL] ? -logicalX : logicalX;
+    BOOL moving = fabs(dx) >= 0.01;
+    CGAffineTransform shift = moving ? CGAffineTransformMakeTranslation(dx, 0) : CGAffineTransformIdentity;
+    self.contentView.transform = shift;
+    [self setAccessoryTransform:shift];
+    _shifted = moving;
+}
+- (void)layoutQueueCapsule {
+    if (!_queueCapsule) return;
+    CGFloat w = self.bounds.size.width, h = self.bounds.size.height, midY = h * 0.5;
+    BOOL rtl = [self isRTL];
+    CGFloat margin = [self effectiveMargin];
+    CGFloat qOff = _swipeOffset;
+    CGFloat showOffset = swipeRevealOffsetForWidth(w);
+    CGFloat triggerOffset = swipeTriggerOffsetForWidth(w);
+    if (qOff < showOffset) {
+        _queueCapsule.alpha = 0;
+        if (UIView.inheritedAnimationDuration <= 0) _queueCapsule.hidden = YES;
+        return;
+    }
+    _queueCapsule.hidden = NO;
+    CGFloat capLeft = 9.0, capRight = MIN(w - 9.0, margin + qOff - 8.0);
+    CGFloat capW = MAX(18.0, capRight - capLeft);
+    CGFloat t = MIN(1.0, MAX(0.0, (qOff - showOffset) / MAX(1.0, triggerOffset - showOffset)));
+    CGFloat eased = 1.0 - (1.0 - t) * (1.0 - t);
+    CGFloat capH = MIN(capW, MIN(MAX(28.0, h - 8.0), 18.0 + 30.0 * eased));
+    CGFloat x = rtl ? (w - capLeft - capW) : capLeft;
+    _queueCapsule.bounds = CGRectMake(0, 0, capW, capH);
+    _queueCapsule.center = CGPointMake(x + capW * 0.5, midY);
+    _queueCapsule.layer.cornerRadius = capH * 0.5;
+    if (!_queueArmed && !_committingQueue) _queueCapsule.alpha = MIN(1.0, t * 1.45);
+    _queueIcon.center = CGPointMake(capW * 0.5, capH * 0.5);
+    if (!_queueArmed && !_queueIconBouncing) {
+        CGFloat s = 0.55 + 0.45 * eased;
+        _queueIcon.transform = CGAffineTransformMakeScale(s, s);
+    }
+}
+- (void)setQueueCapsuleArmed:(BOOL)armed animated:(BOOL)animated {
+    UIView *capsule = _queueCapsule;
+    UIImageView *icon = _queueIcon;
+    if (!capsule) return;
+    UIColor *targetColor = armed ? swipeQueueGreen() : swipeQueueHintGray();
+    UIColor *targetIconColor = armed ? UIColor.blackColor : UIColor.whiteColor;
+    void (^applyColor)(void) = ^{
+        capsule.backgroundColor = targetColor;
+        icon.tintColor = targetIconColor;
+        if (armed) capsule.alpha = 1.0;
+    };
+    if (animated && !SGRReduceMotion()) {
+        [UIView animateWithDuration:kSwipeHighlightDuration delay:0
+                            options:kSwipeAnimOpts
+                         animations:applyColor completion:nil];
+    } else {
+        applyColor();
+    }
+}
+- (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)gesture {
+    if (gesture != _swipePan) return YES;
+    if (!_queueSwipeEnabled || _committingQueue
+        || self.configurationState.isSwiped || self.configurationState.cellDragState != UICellConfigurationDragStateNone) return NO;
+    CGPoint vel = [_swipePan velocityInView:self];
+    if (fabs(vel.x) <= fabs(vel.y) * 1.05) return NO;
+    // Leave trailing-to-leading drags to UIKit's native Remove swipe action (sub_1002fe238).
+    CGFloat logicalVel = [self isRTL] ? -vel.x : vel.x;
+    if (logicalVel <= 0) return NO;
+    // Leave the reorder handle zone to the drag handle.
+    if (self.accessories.count) {
+        CGFloat locX = [_swipePan locationInView:self].x;
+        CGFloat handleZone = MAX(52.0, [self effectiveMargin] + 36.0);
+        if ([self isRTL] ? locX <= handleZone : locX >= self.bounds.size.width - handleZone) return NO;
+    }
+    return YES;
+}
+- (void)handleSwipe:(UIPanGestureRecognizer *)pan {
+    if (_committingQueue || self.bounds.size.width < 1.0) return;
+    BOOL rtl = [self isRTL];
+    __weak SGRQueueCell *weakSelf = self;
+    switch (pan.state) {
+        case UIGestureRecognizerStateBegan:
+            [self ensureQueueCapsule];
+            if (!_accessoryCache) [self rebuildAccessoryCache];
+            self.highlighted = NO;
+            if (_willBeginSwipe) _willBeginSwipe(self);
+            _queueAnimToken++;
+            _queueIconBouncing = NO;
+            [self cancelLeadingAnimation];
+            _panOriginX = [pan translationInView:self].x;
+            _queueArmed = NO;
+            [self setQueueCapsuleArmed:NO animated:NO];
+            _impact = [[UIImpactFeedbackGenerator alloc] initWithStyle:kSwipeHapticStyle];
+            [_impact prepare];
+            _queueCapsule.transform = CGAffineTransformIdentity;
+            break;
+        case UIGestureRecognizerStateChanged: {
+            CGFloat w = self.bounds.size.width;
+            CGFloat triggerOffset = swipeTriggerOffsetForWidth(w);
+            CGFloat dx = [pan translationInView:self].x - _panOriginX;
+            CGFloat raw = MAX(0.0, rtl ? -dx : dx);
+            _swipeOffset = swipeRubberBand(raw, triggerOffset, w);
+            BOOL armed = raw > triggerOffset;
+            if (armed != _queueArmed) {
+                _queueArmed = armed;
+                [self setQueueCapsuleArmed:armed animated:YES];
+                if (armed) {
+                    playSwipeConfirmHaptic(_impact);
+                    NSUInteger token = ++_queueAnimToken;
+                    _queueIconBouncing = YES;
+                    _queueIcon.transform = CGAffineTransformMakeScale(1.22, 1.22);
+                    void (^settleIcon)(void) = ^{
+                        SGRQueueCell *cell = weakSelf;
+                        if (cell && cell->_queueAnimToken == token) cell->_queueIcon.transform = CGAffineTransformIdentity;
+                    };
+                    void (^doneIcon)(BOOL) = ^(BOOL finished) {
+                        SGRQueueCell *cell = weakSelf;
+                        if (cell && cell->_queueAnimToken == token) cell->_queueIconBouncing = NO;
+                    };
+                    if (SGRReduceMotion()) { settleIcon(); doneIcon(YES); }
+                    else [UIView animateWithDuration:0.24 delay:0 usingSpringWithDamping:0.62 initialSpringVelocity:0.6
+                                             options:kSwipeAnimOpts animations:settleIcon completion:doneIcon];
+                }
+            }
+            [CATransaction begin];
+            [CATransaction setDisableActions:YES];
+            [self applyRowOffset:_swipeOffset];
+            [self layoutQueueCapsule];
+            [CATransaction commit];
+            break;
+        }
+        case UIGestureRecognizerStateEnded:
+        case UIGestureRecognizerStateCancelled:
+        case UIGestureRecognizerStateFailed: {
+            BOOL ended = pan.state == UIGestureRecognizerStateEnded;
+            CGFloat dx = [pan translationInView:self].x - _panOriginX;
+            CGFloat raw = MAX(0.0, rtl ? -dx : dx);
+            BOOL shouldCommit = ended && raw > swipeTriggerOffsetForWidth(self.bounds.size.width);
+            BOOL needsHaptic = !_queueArmed;
+            _impact = nil;
+            if (shouldCommit) [self commitQueueWithHaptic:needsHaptic];
+            else [self closeSwipeAnimated:YES];
+            break;
+        }
+        default: break;
+    }
+}
+- (void)settleSwipeAnimated:(BOOL)animated delay:(NSTimeInterval)delay committing:(BOOL)committing {
+    NSUInteger token = ++_queueAnimToken;
+    _queueIconBouncing = NO;
+    _queueArmed = NO;
+    _swipeOffset = 0;
+    __weak SGRQueueCell *weakSelf = self;
+    void (^apply)(void) = ^{
+        SGRQueueCell *cell = weakSelf;
+        if (!cell) return;
+        [cell applyRowOffset:0];
+        [cell collapseQueueCapsule];
+    };
+    void (^finish)(BOOL) = ^(BOOL finished) {
+        SGRQueueCell *cell = weakSelf;
+        if (!cell || cell->_queueAnimToken != token || cell->_committingQueue != committing) return;
+        cell->_leadingAnimating = NO;
+        if (committing || cell->_swipeOffset < swipeRevealOffsetForWidth(cell.bounds.size.width)) [cell resetQueueCapsule];
+        if (committing) cell->_committingQueue = NO;
+    };
+    if (animated && !SGRReduceMotion()) {
+        _leadingAnimating = YES;
+        [UIView animateWithDuration:kSwipeResetDuration delay:delay
+             usingSpringWithDamping:kSwipeResetDamping initialSpringVelocity:kSwipeResetSpringVelocity
+                            options:kSwipeAnimOpts animations:apply completion:finish];
+    } else {
+        _leadingAnimating = NO;
+        apply();
+        finish(YES);
+    }
+}
+- (void)closeSwipeAnimated:(BOOL)animated {
+    if (_committingQueue || (!_shifted && !_leadingAnimating && _swipeOffset < 0.5 && (!_queueCapsule || _queueCapsule.hidden))) return;
+    [self settleSwipeAnimated:animated delay:0 committing:NO];
+}
+- (void)commitQueueWithHaptic:(BOOL)needsHaptic {
+    if (_committingQueue) return;
+    if (needsHaptic) playSwipeConfirmHaptic(nil);
+    _committingQueue = YES;
+    _impact = nil;
+    if (_queueCapsule) [self setQueueCapsuleArmed:YES animated:needsHaptic];
+    if (_onQueue) _onQueue(self);
+    [self settleSwipeAnimated:YES delay:kSwipeCommitDelay committing:YES];
+}
+- (void)layoutSubviews {
+    if (_committingQueue) {
+        [super layoutSubviews];
+        return;
+    }
+    if (!_shifted) {
+        [super layoutSubviews];
+        if (_queueCapsule && _swipeOffset >= swipeRevealOffsetForWidth(self.bounds.size.width)) [self layoutQueueCapsule];
+        return;
+    }
+    // Reset our leading-swipe transform around super layoutSubviews so UIKit lays out accessories accurately.
+    CGFloat dx = [self isRTL] ? -_swipeOffset : _swipeOffset;
+    CGAffineTransform shift = fabs(dx) >= 0.01 ? CGAffineTransformMakeTranslation(dx, 0) : CGAffineTransformIdentity;
+    self.contentView.transform = CGAffineTransformIdentity;
+    [self setAccessoryTransform:CGAffineTransformIdentity];
+    [super layoutSubviews];
+    [self rebuildAccessoryCache];
+    self.contentView.transform = shift;
+    [self setAccessoryTransform:shift];
+    _shifted = !CGAffineTransformIsIdentity(shift);
+    if (_queueCapsule && (_shifted || _swipeOffset >= swipeRevealOffsetForWidth(self.bounds.size.width))) [self layoutQueueCapsule];
+}
+- (void)prepareForReuse {
+    [super prepareForReuse];
+    self.alpha = 1.0;
+    self.transform = CGAffineTransformIdentity;
+    [self resetSwipeState];
+}
+- (NSArray<UIAccessibilityCustomAction *> *)accessibilityCustomActions { return self.actions ? self.actions() : @[]; }
 @end
 
 // The player's own pan, which pulls it down, takes a sideways drag as well, before a row's swipe can. A swipe also waits for
@@ -232,6 +650,7 @@ static const NSInteger kPlayed = -1;
     __weak UISwitch *_switch;
     CGFloat _height;                                          // of all rows, as it was measured last
     CGFloat _next;                                            // where what comes begins, down the list
+    CGFloat _leadInset, _trailInset;                          // extra horizontal width absorbed when expanding to the window edge
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -312,6 +731,39 @@ static const NSInteger kPlayed = -1;
 
 #pragma mark rows
 
+- (CGFloat)leadMargin { return _margin + _leadInset; }
+- (CGFloat)trailMargin { return _margin + _trailInset; }
+
+- (void)targetListFrame:(CGRect *)outList leadInset:(CGFloat *)outLead trailInset:(CGFloat *)outTrail forBounds:(CGRect)bounds {
+    CGRect frame = bounds;
+    CGRect wrap = fullWidthRectInView(self, bounds);
+    CGFloat extra = wrap.size.width - bounds.size.width;
+    BOOL expand = (extra > 0.5 && extra <= 48.0);
+    if (expand) frame = wrap;
+    if (outList) *outList = frame;
+    if (!expand) {
+        if (outLead) *outLead = 0;
+        if (outTrail) *outTrail = 0;
+        return;
+    }
+    CGFloat left = MAX(0.0, bounds.origin.x - frame.origin.x);
+    CGFloat right = MAX(0.0, CGRectGetMaxX(frame) - CGRectGetMaxX(bounds));
+    BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    if (outLead) *outLead = rtl ? right : left;
+    if (outTrail) *outTrail = rtl ? left : right;
+}
+
+- (void)applyContainerMarginsToCell:(UICollectionViewListCell *)cell lead:(CGFloat *)outLead trail:(CGFloat *)outTrail {
+    CGFloat lead = [self leadMargin];
+    CGFloat trail = [self trailMargin];
+    // Match Music.app: apply container margins directly to the cell so the reorder accessory aligns under header controls.
+    cell.insetsLayoutMarginsFromSafeArea = NO;
+    cell.preservesSuperviewLayoutMargins = NO;
+    cell.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(0, lead, 0, trail);
+    if (outLead) *outLead = lead;
+    if (outTrail) *outTrail = trail;
+}
+
 - (NSURL *)coverOf:(SPTPlayerTrack *)track {
     return SGTrackPicture(track.metadata, YES) ?: _songs[SGURIString(track.URI) ?: @""].cover;
 }
@@ -336,7 +788,9 @@ static const NSInteger kPlayed = -1;
     content.imageToTextPadding = 12;
     content.imageProperties.maximumSize = content.imageProperties.reservedLayoutSize = CGSizeMake(kCover, kCover);
     content.imageProperties.cornerRadius = SGRRadiusThumb;
-    content.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(kRowPadding, _margin, kRowPadding, 8);
+    CGFloat leadMargin = 0, trailMargin = 0;
+    [self applyContainerMarginsToCell:cell lead:&leadMargin trail:&trailMargin];
+    content.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(kRowPadding, leadMargin, kRowPadding, played ? trailMargin : 8);
     // Text that large has the row to itself.
     content.image = large ? nil : SGNoSongCover();
     NSURL *address = large ? nil : [self coverOf:track];
@@ -348,22 +802,40 @@ static const NSInteger kPlayed = -1;
     });
     now = NO;
     cell.contentConfiguration = content;
+    cell.swipeMargin = leadMargin;
+    NSString *trackAddress = SGURIString(track.URI);
+    BOOL swipeEnabled = ([trackAddress hasPrefix:@"spotify:track:"] || isEpisode(trackAddress));
+    cell.queueSwipeEnabled = swipeEnabled;
+    if (swipeEnabled) {
+        cell.willBeginSwipe = ^(SGRQueueCell *active) { [weakSelf closeSwipesExcept:active]; };
+        cell.onQueue = ^(SGRQueueCell *active) {
+            SGRQueueView *view = weakSelf;
+            if (!view || !active.identifier) return;
+            NSString *addr = SGURIString(view->_tracks[active.identifier].URI);
+            if (addr.length) [view add:addr notifySuccess:NO];
+        };
+    } else {
+        cell.willBeginSwipe = nil;
+        cell.onQueue = nil;
+    }
     cell.configurationUpdateHandler = ^(UICollectionViewCell *shown, UICellConfigurationState *state) {
         UIBackgroundConfiguration *ground = UIBackgroundConfiguration.clearConfiguration;
-        if (state.isHighlighted || state.cellDragState != UICellConfigurationDragStateNone || state.isSwiped) ground.backgroundColor = [UIColor colorWithWhite:1 alpha:0.1];
+        if (state.isHighlighted || state.cellDragState != UICellConfigurationDragStateNone) ground.backgroundColor = [UIColor colorWithWhite:1 alpha:0.1];
         shown.backgroundConfiguration = ground;
     };
     cell.accessibilityTraits |= UIAccessibilityTraitButton;
     cell.actions = ^{ return [weakSelf spokenFor:identifier] ?: @[]; };
     if (played) {
-        cell.accessories = @[];
+        if (cell.accessories.count) cell.accessories = @[];
         return;
     }
-    UICellAccessoryReorder *handle = [UICellAccessoryReorder new];
-    handle.displayedState = UICellAccessoryDisplayedAlways;
-    handle.showsVerticalSeparator = NO;
-    handle.tintColor = SGRTertiary();
-    cell.accessories = @[handle];
+    if (!cell.accessories.count) {
+        UICellAccessoryReorder *handle = [UICellAccessoryReorder new];
+        handle.displayedState = UICellAccessoryDisplayedAlways;
+        handle.showsVerticalSeparator = NO;
+        handle.tintColor = SGRTertiary();
+        cell.accessories = @[handle];
+    }
 }
 
 // The menu's actions, and the handle's two.
@@ -371,6 +843,16 @@ static const NSInteger kPlayed = -1;
     __weak SGRQueueView *weakSelf = self;
     NSMutableArray<UIAccessibilityCustomAction *> *spoken = [NSMutableArray array];
     NSString *(^now)(void) = [self keyLater:identifier];
+    NSString *address = SGURIString(_tracks[identifier ?: @""].URI);
+    BOOL upcomingQueueable = ![identifier hasPrefix:@"<"]
+                          && ([address hasPrefix:@"spotify:track:"] || isEpisode(address));
+    if (upcomingQueueable) {
+        [spoken addObject:[[UIAccessibilityCustomAction alloc] initWithName:SGL(@"Add to Queue") image:[UIImage systemImageNamed:@"text.line.last.and.arrowtriangle.forward"]
+                                                             actionHandler:^BOOL(UIAccessibilityCustomAction *action) {
+            [weakSelf add:address];
+            return YES;
+        }]];
+    }
     if (![identifier hasPrefix:@"<"]) [spoken addObjectsFromArray:@[
         [[UIAccessibilityCustomAction alloc] initWithName:SGL(@"Move up") actionHandler:^BOOL(UIAccessibilityCustomAction *action) { return [weakSelf step:now() by:-1]; }],
         [[UIAccessibilityCustomAction alloc] initWithName:SGL(@"Move down") actionHandler:^BOOL(UIAccessibilityCustomAction *action) { return [weakSelf step:now() by:1]; }],
@@ -412,7 +894,9 @@ static const NSInteger kPlayed = -1;
     content.secondaryTextProperties.color = SGRSecondary();
     content.secondaryTextProperties.numberOfLines = large ? 2 : 1;
     content.textToSecondaryTextVerticalPadding = 1;
-    content.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(12, _margin, 6, _margin);
+    CGFloat leadMargin = 0, trailMargin = 0;
+    [self applyContainerMarginsToCell:header lead:&leadMargin trail:&trailMargin];
+    content.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(12, leadMargin, 6, trailMargin);
     header.contentConfiguration = content;
     header.backgroundConfiguration = UIBackgroundConfiguration.clearConfiguration;
     header.accessibilityTraits = UIAccessibilityTraitHeader;
@@ -606,13 +1090,28 @@ static const NSInteger kPlayed = -1;
     CGRect bounds = self.bounds;
     CGFloat height = bounds.size.height;
     if (height < 1) return;
+    CGRect listFrame;
+    CGFloat leadInset = 0, trailInset = 0;
+    [self targetListFrame:&listFrame leadInset:&leadInset trailInset:&trailInset forBounds:bounds];
+    if (_list.insetsLayoutMarginsFromSafeArea) _list.insetsLayoutMarginsFromSafeArea = NO;
+    BOOL insetsChanged = fabs(leadInset - _leadInset) > 0.5 || fabs(trailInset - _trailInset) > 0.5;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
-    _fade.frame = bounds;
+    _fade.frame = listFrame;
     _fade.locations = @[@0, @(kFade / 2 / height), @(1 - kFade / height), @1];
     [CATransaction commit];
     _placing = YES;
-    if (!CGRectEqualToRect(_list.frame, bounds)) _list.frame = bounds;
+    if (!CGRectEqualToRect(_list.frame, listFrame)) _list.frame = listFrame;
+    if (insetsChanged) {
+        _leadInset = leadInset;
+        _trailInset = trailInset;
+        __weak SGRQueueView *weakSelf = self;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            SGRQueueView *view = weakSelf;
+            if (!view || view->_list.isDragging || view->_list.isDecelerating || view->_list.hasActiveDrag || SGRListHasInteractiveMovement(view->_list)) return;
+            [view->_list reloadData];
+        });
+    }
     _empty.font = SGRFont(UIFontTextStyleBody, UIFontWeightRegular, UIContentSizeCategoryAccessibilityExtraLarge);
     _empty.frame = CGRectInset(bounds, _margin, 0);
     [self settle];
@@ -622,6 +1121,20 @@ static const NSInteger kPlayed = -1;
     if (_margin == margin) return;
     _margin = margin;
     [_list reloadData];
+}
+
+- (void)traitCollectionDidChange:(UITraitCollection *)previous {
+    [super traitCollectionDidChange:previous];
+    if (!previous) return;
+    BOOL sizeChanged = ![previous.preferredContentSizeCategory isEqualToString:self.traitCollection.preferredContentSizeCategory];
+    BOOL weightChanged = previous.legibilityWeight != self.traitCollection.legibilityWeight;
+    BOOL dirChanged = previous.layoutDirection != self.traitCollection.layoutDirection;
+    if (!sizeChanged && !weightChanged && !dirChanged) return;
+    BOOL prevLarge = UIContentSizeCategoryIsAccessibilityCategory(previous.preferredContentSizeCategory);
+    BOOL currLarge = UIContentSizeCategoryIsAccessibilityCategory(self.traitCollection.preferredContentSizeCategory);
+    [_list.collectionViewLayout invalidateLayout];
+    if (prevLarge != currLarge || dirChanged) [_list reloadData];
+    [self setNeedsLayout];
 }
 
 // Listens to Spotify only while on screen, or until the edits made there are in its queue.
@@ -641,6 +1154,7 @@ static const NSInteger kPlayed = -1;
         SGAddAutoplayObserver(self);
     }
     [_editor reload];
+    [self setNeedsLayout];
 }
 
 - (void)unobserve {
@@ -677,13 +1191,38 @@ static const NSInteger kPlayed = -1;
     }];
 }
 
+// Match Spotify Queue_ViewImpl so core and Connect accept queue mutations on restricted contexts.
+static id SGRSendQueueUpdate(id<SGRQueuePlayer> player, SPTPlayerQueueImplementation *edited) {
+    Class optionsClass = NSClassFromString(@"SPTCommandOptions");
+    id options = optionsClass ? [optionsClass new] : nil;
+    SEL setOverride = NSSelectorFromString(@"setOverrideRestrictions:");
+    if (options && [options respondsToSelector:setOverride])
+        ((void (*)(id, SEL, BOOL))objc_msgSend)(options, setOverride, YES);
+    SEL setQueueOptLog = NSSelectorFromString(@"setQueue:options:loggingParams:");
+    if ([player respondsToSelector:setQueueOptLog])
+        return ((id (*)(id, SEL, id, id, id))objc_msgSend)(player, setQueueOptLog, edited, options, nil);
+    SEL setQueueOpt = NSSelectorFromString(@"setQueue:options:");
+    if ([player respondsToSelector:setQueueOpt])
+        return ((id (*)(id, SEL, id, id))objc_msgSend)(player, setQueueOpt, edited, options);
+    return [player setQueue:edited];
+}
+
 - (void)write:(NSArray<SPTPlayerTrack *> *)next in:(SPTPlayerQueueImplementation *)queue done:(void (^)(BOOL))done {
     SPTPlayerQueueImplementation *edited = [queue copy];
     edited.nextTracks = next;
     SGLog(@"redesign queue: from %lu to %lu songs", (unsigned long)queue.nextTracks.count, (unsigned long)next.count);
-    SPTask *task = [(id<SGRQueuePlayer>)SGPlayer() setQueue:edited];
-    [task addCallback:^(id value) { dispatch_async(dispatch_get_main_queue(), ^{ done(YES); }); }];
-    [task addErrorCallback:^(NSError *error) {
+    id task = SGRSendQueueUpdate(SGPlayer(), edited);
+    if (!task) {
+        SGLog(@"redesign queue: Spotify returned no task for setQueue");
+        done(NO);
+        return;
+    }
+    if (![task respondsToSelector:@selector(addCallback:)] || ![task respondsToSelector:@selector(addErrorCallback:)]) {
+        done(YES);
+        return;
+    }
+    [(SPTask *)task addCallback:^(id value) { dispatch_async(dispatch_get_main_queue(), ^{ done(YES); }); }];
+    [(SPTask *)task addErrorCallback:^(NSError *error) {
         dispatch_async(dispatch_get_main_queue(), ^{
             SGLog(@"redesign queue: Spotify refused the change: %@", SGErrorCode(error));
             done(NO);
@@ -768,6 +1307,7 @@ static BOOL lacks(SPTPlayerTrack *track) {
 
 - (void)collectionView:(UICollectionView *)list didSelectItemAtIndexPath:(NSIndexPath *)path {
     [list deselectItemAtIndexPath:path animated:YES];
+    [self closeSwipesExcept:nil];
     NSString *identifier = [_source itemIdentifierForIndexPath:path];
     SPTPlayerTrack *track = _tracks[identifier ?: @""];
     if (!track) return;
@@ -817,15 +1357,31 @@ static BOOL lacks(SPTPlayerTrack *track) {
     return [_editor move:key after:before < 0 ? nil : part[before]];
 }
 
+- (void)closeSwipesExcept:(SGRQueueCell *)keep {
+    for (UICollectionViewCell *cell in _list.visibleCells) {
+        if (cell != keep && [cell isKindOfClass:SGRQueueCell.class]) [(SGRQueueCell *)cell closeSwipeAnimated:YES];
+    }
+}
+
+- (void)scrollViewWillBeginDragging:(UIScrollView *)scroll {
+    [self closeSwipesExcept:nil];
+}
+
 - (UISwipeActionsConfiguration *)swipeAt:(NSIndexPath *)path {
+    if (SGRListHasInteractiveMovement(_list)) return [UISwipeActionsConfiguration configurationWithActions:@[]];
     NSString *key = [_source itemIdentifierForIndexPath:path];
-    if (!key) return nil;
+    if (!key || [key hasPrefix:@"<"]) return [UISwipeActionsConfiguration configurationWithActions:@[]];
     __weak SGRQueueView *weakSelf = self;
-    UIContextualAction *remove = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleDestructive title:SGL(@"Remove")
+    UIContextualAction *remove = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleDestructive
+                                                                         title:nil
                                                                        handler:^(UIContextualAction *action, UIView *view, void (^done)(BOOL)) {
-        [weakSelf remove:key];
+        SGRQueueView *queueView = weakSelf;
+        if (!queueView) { done(NO); return; }
+        [queueView remove:key];
         done(YES);
     }];
+    remove.image = swipeRemoveImage();
+    remove.accessibilityLabel = SGL(@"Remove");
     return [UISwipeActionsConfiguration configurationWithActions:@[remove]];
 }
 
@@ -900,7 +1456,7 @@ static UIAction *item(NSString *title, NSString *symbol, dispatch_block_t then) 
     UICollectionViewCell *cell = path ? [_list cellForItemAtIndexPath:path] : nil;
     if (!cell.window) return nil;
     BOOL rightToLeft = cell.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
-    CGFloat lead = _margin - 8, trail = 12;
+    CGFloat lead = MAX(0, [self leadMargin] - 8), trail = 12 + _trailInset;
     UIPreviewParameters *look = [UIPreviewParameters new];
     look.visiblePath = [UIBezierPath bezierPathWithRoundedRect:UIEdgeInsetsInsetRect(cell.bounds, UIEdgeInsetsMake(0, rightToLeft ? trail : lead, 0, rightToLeft ? lead : trail)) cornerRadius:12];
     look.backgroundColor = UIColor.clearColor;
@@ -925,8 +1481,13 @@ static UIAction *item(NSString *title, NSString *symbol, dispatch_block_t then) 
 }
 
 - (void)add:(NSString *)address {
+    [self add:address notifySuccess:YES];
+}
+
+- (void)add:(NSString *)address notifySuccess:(BOOL)notifySuccess {
     SPTPlayerTrack *track = [NSClassFromString(@"SPTPlayerTrack") trackWithURI:[NSURL URLWithString:address] andUID:nil];
     [_editor add:track done:^(BOOL added) {
+        if (added && !notifySuccess) return;
         if (added) SGPlayFeedback(SGFeedbackAdd);
         // The queue it went to can be out of sight, under the songs that played.
         [SGAlbumQueueNotice showIn:nil title:added ? SGL(@"Added to Queue") : SGL(@"Could not add to the queue") detail:nil
