@@ -6,6 +6,8 @@
 #import "Shared/Haptics/Haptics.h"
 #import "Shared/Navigation/Links.h"
 #import "Shared/Player/Autoplay.h"
+#import "Shared/Player/DJQueue.h"
+#import "Shared/Player/DJQueueHeader.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/PlayerVoice.h"
 #import "Shared/Player/SGLastTrack.h"
@@ -43,9 +45,11 @@ static const NSUInteger kAskedAtOnce = 50;
 NSString *SGRPlayerQueueTaken(void) {
     SPTPlayerState *state = SGPlayerState();
     NSString *context = SGURIString(state.contextURI), *jam = state.options.modes[@"jam"];
-    if (SGPlayerVoice() || [context hasPrefix:@"spotify:internal:"] || [context isEqualToString:SGDJPlaylistURI]) return @"the DJ plays";
-    // Spotify's DJ under another address, as DJQueueState.inc's isDJSession tells it.
-    if ([context hasPrefix:@"spotify:playlist:"] && state.track.metadata[@"segment"]) return @"the DJ plays";
+    if (SGPlayerVoice() || [context hasPrefix:@"spotify:internal:"]) return @"the DJ plays";
+    // Spotify's DJ uses the inline queue through DJQueue.h when enabled; otherwise its own page opens.
+    if (([context isEqualToString:SGDJPlaylistURI]
+         || ([context hasPrefix:@"spotify:playlist:"] && state.track.metadata[@"segment"]))
+        && !SGDJQueueEnabledForState(state)) return @"the DJ plays";
     return jam && ![jam isEqualToString:@"off"] ? @"in a Jam" : nil;
 }
 
@@ -133,7 +137,7 @@ static const NSInteger kPlayed = -1;
 @property (nonatomic, copy) NSArray<UIAccessibilityCustomAction *> *(^actions)(void);
 @end
 @implementation SGRQueueCell
-- (NSArray<UIAccessibilityCustomAction *> *)accessibilityCustomActions { return self.actions(); }
+- (NSArray<UIAccessibilityCustomAction *> *)accessibilityCustomActions { return self.actions ? self.actions() : @[]; }
 @end
 
 // The player's own pan, which pulls it down, takes a sideways drag as well, before a row's swipe can. A swipe also waits for
@@ -210,6 +214,29 @@ static const NSInteger kPlayed = -1;
 }
 @end
 
+// Positions the shared Next DJ Set pill on the section title's line (margins 12 and 6) with its full 44pt tap target.
+@interface SGRQueueNextSetSlot : UIView
+@property (nonatomic, readonly) UIButton *button;
+@end
+@implementation SGRQueueNextSetSlot
+- (instancetype)initWithFrame:(CGRect)frame {
+    if (!(self = [super initWithFrame:frame])) return nil;
+    _button = SGRDJQueueMakeNextSetButton();
+    [self addSubview:_button];
+    return self;
+}
+- (CGSize)sizeThatFits:(CGSize)size {
+    return [_button sizeThatFits:CGSizeMake(MIN(size.width > 0 ? size.width : 200, 200), 44)];
+}
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    _button.frame = CGRectMake(0, CGRectGetMidY(self.bounds) - 22 + 3, self.bounds.size.width, 44);
+}
+- (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event {
+    return CGRectContainsPoint(_button.frame, point);
+}
+@end
+
 @interface SGRQueueView () <SGQueueEditPlayer, SGPlayerStateObserver, SGAutoplayObserver, UICollectionViewDelegate>
 @end
 
@@ -232,6 +259,9 @@ static const NSInteger kPlayed = -1;
     __weak UISwitch *_switch;
     CGFloat _height;                                          // of all rows, as it was measured last
     CGFloat _next;                                            // where what comes begins, down the list
+    BOOL _djMode;                                             // Spotify's AI DJ is managed through DJQueue.h
+    NSArray<SPTPlayerTrack *> *_djUpcoming;                   // exact snapshot of SGDJQueueUpcomingTracks() for index lookups
+    id _djObserver;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -285,7 +315,18 @@ static const NSInteger kPlayed = -1;
     _source.supplementaryViewProvider = ^(UICollectionView *list, NSString *kind, NSIndexPath *path) {
         return [list dequeueConfiguredReusableSupplementaryViewWithRegistration:headers forIndexPath:path];
     };
-    _source.reorderingHandlers.canReorderItemHandler = ^BOOL(NSString *identifier) { return ![identifier hasPrefix:@"<"]; };
+    _source.reorderingHandlers.canReorderItemHandler = ^BOOL(NSString *identifier) {
+        SGRQueueView *view = weakSelf;
+        if (!view || [identifier hasPrefix:@"<"]) return NO;
+        if (view->_djMode) {
+            SPTPlayerTrack *track = view->_tracks[identifier];
+            if (!track || SGDJQueueIsCardRow(track)) return NO;
+            NSInteger pairEnd = SGDJQueueTopPairEndIndex();
+            NSInteger idx = [view djIndexOfTrack:track];
+            if (pairEnd >= 0 && idx != NSNotFound && idx <= pairEnd) return NO;
+        }
+        return YES;
+    };
     _source.reorderingHandlers.didReorderHandler = ^(NSDiffableDataSourceTransaction *transaction) { [weakSelf dropped:transaction]; };
 }
 
@@ -338,8 +379,9 @@ static const NSInteger kPlayed = -1;
     content.imageProperties.cornerRadius = SGRRadiusThumb;
     content.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(kRowPadding, _margin, kRowPadding, 8);
     // Text that large has the row to itself.
-    content.image = large ? nil : SGNoSongCover();
-    NSURL *address = large ? nil : [self coverOf:track];
+    BOOL djCard = _djMode && SGDJQueueIsCardRow(track);
+    content.image = large ? nil : (djCard ? (SGDJQueueCardAvatar() ?: SGNoSongCover()) : SGNoSongCover());
+    NSURL *address = (large || djCard) ? nil : [self coverOf:track];
     __block BOOL now = YES;
     __weak SGRQueueView *weakSelf = self;
     if (address) SGSongCover(address, ^(UIImage *cover) {
@@ -355,7 +397,7 @@ static const NSInteger kPlayed = -1;
     };
     cell.accessibilityTraits |= UIAccessibilityTraitButton;
     cell.actions = ^{ return [weakSelf spokenFor:identifier] ?: @[]; };
-    if (played) {
+    if (played || djCard) {
         cell.accessories = @[];
         return;
     }
@@ -368,13 +410,26 @@ static const NSInteger kPlayed = -1;
 
 // The menu's actions, and the handle's two.
 - (NSArray<UIAccessibilityCustomAction *> *)spokenFor:(NSString *)identifier {
+    SPTPlayerTrack *track = _tracks[identifier ?: @""];
+    BOOL played = [identifier hasPrefix:@"<"];
+    BOOL djManaged = _djMode && !played && SGDJQueueIsManagedTrack(track);
+    if (djManaged && SGDJQueueIsCardRow(track)) return @[];
     __weak SGRQueueView *weakSelf = self;
     NSMutableArray<UIAccessibilityCustomAction *> *spoken = [NSMutableArray array];
-    NSString *(^now)(void) = [self keyLater:identifier];
-    if (![identifier hasPrefix:@"<"]) [spoken addObjectsFromArray:@[
-        [[UIAccessibilityCustomAction alloc] initWithName:SGL(@"Move up") actionHandler:^BOOL(UIAccessibilityCustomAction *action) { return [weakSelf step:now() by:-1]; }],
-        [[UIAccessibilityCustomAction alloc] initWithName:SGL(@"Move down") actionHandler:^BOOL(UIAccessibilityCustomAction *action) { return [weakSelf step:now() by:1]; }],
-    ]];
+    if (djManaged) {
+        NSInteger idx = [self djIndexOfTrack:track];
+        NSInteger minIdx = [self djMinManagedIndex];
+        if (idx != NSNotFound && minIdx != NSNotFound && idx > minIdx)
+            [spoken addObject:[[UIAccessibilityCustomAction alloc] initWithName:SGL(@"Move up") actionHandler:^BOOL(UIAccessibilityCustomAction *action) { return [weakSelf step:identifier by:-1]; }]];
+        if (idx != NSNotFound && minIdx != NSNotFound && idx >= minIdx && idx + 1 < (NSInteger)_djUpcoming.count)
+            [spoken addObject:[[UIAccessibilityCustomAction alloc] initWithName:SGL(@"Move down") actionHandler:^BOOL(UIAccessibilityCustomAction *action) { return [weakSelf step:identifier by:1]; }]];
+    } else if (!played) {
+        NSString *(^now)(void) = [self keyLater:identifier];
+        [spoken addObjectsFromArray:@[
+            [[UIAccessibilityCustomAction alloc] initWithName:SGL(@"Move up") actionHandler:^BOOL(UIAccessibilityCustomAction *action) { return [weakSelf step:now() by:-1]; }],
+            [[UIAccessibilityCustomAction alloc] initWithName:SGL(@"Move down") actionHandler:^BOOL(UIAccessibilityCustomAction *action) { return [weakSelf step:now() by:1]; }],
+        ]];
+    }
     for (NSArray<UIAction *> *group in [self menuFor:identifier]) for (UIAction *item in group)
         [spoken addObject:[[UIAccessibilityCustomAction alloc] initWithName:item.title image:item.image actionHandler:^BOOL(UIAccessibilityCustomAction *action) {
             [item performWithSender:nil target:nil];
@@ -430,6 +485,20 @@ static const NSInteger kPlayed = -1;
         header.accessories = @[trailing];
         return;
     }
+    if (_djMode && part == SGQueuePartComing && SGDJQueueNextSetVisible()) {
+        BOOL busy = SGDJQueueNextSetBusy();
+        BOOL requestMode = SGDJQueueNextSetRequestMode();
+        NSString *title = busy ? SGL(@"Changing…") : SGL(@"Next DJ Set");
+        CGFloat fontSize = SGRFont(UIFontTextStyleFootnote, UIFontWeightBold, UIContentSizeCategoryAccessibilityLarge).pointSize;
+        SGRQueueNextSetSlot *slot = [SGRQueueNextSetSlot new];
+        SGRDJQueueUpdateNextSetButton(slot.button, SGDJQueueNextSetEnabled(), requestMode, title, fontSize);
+        [slot sizeToFit];
+        UICellAccessoryCustomView *trailing = [[UICellAccessoryCustomView alloc] initWithCustomView:slot placement:UICellAccessoryPlacementTrailing];
+        trailing.maintainsFixedSize = YES;
+        trailing.reservedLayoutWidth = slot.bounds.size.width;
+        header.accessories = @[trailing];
+        return;
+    }
     if (part != SGQueuePartQueued) { header.accessories = @[]; return; }
     UIButtonConfiguration *look = UIButtonConfiguration.plainButtonConfiguration;
     look.attributedTitle = [[NSAttributedString alloc] initWithString:SGL(@"Clear queue") attributes:@{
@@ -447,12 +516,23 @@ static const NSInteger kPlayed = -1;
 - (void)fillHeaderOf:(NSInteger)part {
     for (NSIndexPath *path in [_list indexPathsForVisibleSupplementaryElementsOfKind:UICollectionElementKindSectionHeader]) {
         if ([self partAt:path.section] != part) continue;
-        [self fillHeader:(UICollectionViewListCell *)[_list supplementaryViewForElementKind:UICollectionElementKindSectionHeader atIndexPath:path] at:path.section];
+        UICollectionViewListCell *header = (UICollectionViewListCell *)[_list supplementaryViewForElementKind:UICollectionElementKindSectionHeader atIndexPath:path];
+        if (header) [self fillHeader:header at:path.section];
     }
 }
 
 - (void)playerStateDidChange:(SPTPlayerState *)state {
     if (!self.window) return;
+    BOOL dj = SGDJQueueEnabledForState(state);
+    if (dj != _djMode) {
+        if (dj) [self showDJ];
+        else { _djMode = NO; _djUpcoming = nil; [_editor reload]; }
+        return;
+    }
+    if (dj) {
+        [self showDJ];
+        return;
+    }
     [self nameContext];
     [self followAutoplay];
 }
@@ -470,6 +550,7 @@ static const NSInteger kPlayed = -1;
 }
 
 - (void)followAutoplay {
+    if (_djMode) return;
     // Before Spotify's queue has been read there is nothing to show.
     if (self.window && _tracks && [self autoplayHere] != _autoplay) [self show];
 }
@@ -497,8 +578,126 @@ static const NSInteger kPlayed = -1;
 #pragma mark what is shown
 
 - (void)changed {
-    if (self.window) [self show];
-    else if (!_editor.busy) [self unobserve];
+    if (self.window) {
+        if (!_djMode) [self show];
+    } else if (!_editor.busy) [self unobserve];
+}
+
+static NSString *djRowKey(SPTPlayerTrack *track, BOOL userQueued, NSMutableDictionary<NSString *, NSNumber *> *seen) {
+    NSString *base = track.UID.length ? track.UID : (SGURIString(track.URI) ?: @"");
+    NSString *key = [NSString stringWithFormat:@"%@:%@", userQueued ? @"djq" : @"djm", base];
+    NSUInteger count = seen[key].unsignedIntegerValue;
+    seen[key] = @(count + 1);
+    return count ? [NSString stringWithFormat:@"%@#%lu", key, (unsigned long)count] : key;
+}
+
+- (NSInteger)djIndexOfTrack:(SPTPlayerTrack *)track {
+    if (!track || !_djUpcoming.count) return NSNotFound;
+    NSUInteger idx = [_djUpcoming indexOfObjectIdenticalTo:track];
+    return idx == NSNotFound ? NSNotFound : (NSInteger)idx;
+}
+
+- (NSInteger)djFirstManagedIndex {
+    for (NSUInteger i = 0; i < _djUpcoming.count; i++) {
+        if (SGDJQueueIsManagedTrack(_djUpcoming[i])) return (NSInteger)i;
+    }
+    return NSNotFound;
+}
+
+- (NSInteger)djMinManagedIndex {
+    NSInteger firstManaged = [self djFirstManagedIndex];
+    if (firstManaged == NSNotFound) return NSNotFound;
+    NSInteger pairEnd = SGDJQueueTopPairEndIndex();
+    return MAX(firstManaged, pairEnd >= 0 ? pairEnd + 1 : 0);
+}
+
+static BOOL isDJManagedKey(NSString *key) {
+    return [key hasPrefix:@"djm:"];
+}
+
+- (NSString *)editorKeyForKey:(NSString *)key {
+    if (!key) return nil;
+    if (![key hasPrefix:@"djq:"]) return key;
+    SPTPlayerTrack *track = _tracks[key];
+    if (!track) return nil;
+    NSString *uid = track.UID;
+    NSString *uri = SGURIString(track.URI);
+    for (SGQueueEntry *entry in _editor.entries) {
+        if (entry.part != SGQueuePartQueued) continue;
+        if (uid.length && [entry.track.UID isEqualToString:uid]) return entry.key;
+        if (!uid.length && uri.length && [SGURIString(entry.track.URI) isEqualToString:uri]) return entry.key;
+    }
+    return nil;
+}
+
+- (void)showDJ {
+    _djMode = YES;
+    SGDJQueueSyncFromState();
+    _played = SGDJQueuePlayedHistory() ?: @[];
+    _djUpcoming = SGDJQueueUpcomingTracks() ?: @[];
+    NSMutableDictionary<NSString *, SPTPlayerTrack *> *tracks = [NSMutableDictionary dictionary];
+    NSDiffableDataSourceSnapshot<NSNumber *, NSString *> *snapshot = [NSDiffableDataSourceSnapshot new];
+    NSMutableArray<NSString *> *played = [NSMutableArray array];
+    for (SPTPlayerTrack *track in _played) {
+        if ([SGURIString(track.URI) hasPrefix:@"spotify:ad:"]) continue;
+        NSString *identifier = [NSString stringWithFormat:@"<%lu %@", (unsigned long)played.count, track.UID.length ? track.UID : SGURIString(track.URI)];
+        tracks[identifier] = track;
+        [played addObject:identifier];
+    }
+    if (played.count) {
+        [snapshot appendSectionsWithIdentifiers:@[@(kPlayed)]];
+        [snapshot appendItemsWithIdentifiers:played];
+    }
+    _autoplay = SGAutoplayUnavailable;
+    NSMutableDictionary<NSString *, NSNumber *> *seen = [NSMutableDictionary dictionary];
+    NSMutableArray<NSString *> *queued = [NSMutableArray array], *coming = [NSMutableArray array];
+    for (SPTPlayerTrack *track in _djUpcoming) {
+        if (!track || ![track respondsToSelector:@selector(URI)]) continue;
+        BOOL isUQ = SGDJQueueIsUserQueuedTrack(track);
+        NSString *key = djRowKey(track, isUQ, seen);
+        tracks[key] = track;
+        if (isUQ) [queued addObject:key];
+        else [coming addObject:key];
+    }
+    if (queued.count) {
+        [snapshot appendSectionsWithIdentifiers:@[@(SGQueuePartQueued)]];
+        [snapshot appendItemsWithIdentifiers:queued];
+    }
+    if (coming.count) {
+        [snapshot appendSectionsWithIdentifiers:@[@(SGQueuePartComing)]];
+        [snapshot appendItemsWithIdentifiers:coming];
+    }
+    BOOL comes = queued.count || coming.count;
+    NSDictionary<NSString *, SPTPlayerTrack *> *old = _tracks;
+    _tracks = tracks;
+    _empty.hidden = comes;
+    NSDiffableDataSourceSnapshot<NSNumber *, NSString *> *before = _source.snapshot;
+    BOOL same = [before.sectionIdentifiers isEqualToArray:snapshot.sectionIdentifiers];
+    for (NSNumber *section in same ? snapshot.sectionIdentifiers : @[])
+        same = same && [[before itemIdentifiersInSectionWithIdentifier:section] isEqualToArray:[snapshot itemIdentifiersInSectionWithIdentifier:section]];
+    if (same) {
+        [self again:nil];
+        [self fillHeaderOf:SGQueuePartComing];
+        return;
+    }
+    _placing = YES;
+    [_list cancelInteractiveMovement];
+    BOOL edit = before.numberOfItems && [before indexOfSectionIdentifier:@(kPlayed)] == [snapshot indexOfSectionIdentifier:@(kPlayed)]
+             && (!played.count || [[before itemIdentifiersInSectionWithIdentifier:@(kPlayed)] isEqualToArray:played]);
+    CGFloat from = _next, y = 0;
+    NSString *kept = _scrolled && !edit ? [self rowKeptIn:snapshot of:old at:&y] : nil;
+    [_source applySnapshot:snapshot animatingDifferences:edit && self.window && !SGRReduceMotion()];
+    [self settle];
+    _placing = YES;
+    if (kept) {
+        NSIndexPath *keptPath = [_source indexPathForItemIdentifier:kept];
+        UICollectionViewLayoutAttributes *keptAttrs = keptPath ? [_list layoutAttributesForItemAtIndexPath:keptPath] : nil;
+        if (keptAttrs) _list.contentOffset = CGPointMake(0, MAX(0, CGRectGetMinY(keptAttrs.frame) - y));
+    } else if (_scrolled && !edit && before.numberOfItems) {
+        _list.contentOffset = CGPointMake(0, MAX(0, _list.contentOffset.y + _next - from));
+    }
+    _placing = NO;
+    [self fillHeaderOf:SGQueuePartComing];
 }
 
 - (void)show {
@@ -640,12 +839,36 @@ static const NSInteger kPlayed = -1;
         SGAddPlayerStateObserver(self);
         SGAddAutoplayObserver(self);
     }
-    [_editor reload];
+    if (!_djObserver) {
+        __weak SGRQueueView *weakSelf = self;
+        _djObserver = [NSNotificationCenter.defaultCenter addObserverForName:SGDJQueueDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+            void (^update)(void) = ^{
+                SGRQueueView *view = weakSelf;
+                if (!view || !view.window) return;
+                if (SGDJQueueEnabledForState(SGPlayerState())) [view showDJ];
+                else if (view->_djMode) { view->_djMode = NO; view->_djUpcoming = nil; [view->_editor reload]; }
+            };
+            if (NSThread.isMainThread) update();
+            else dispatch_async(dispatch_get_main_queue(), update);
+        }];
+    }
+    if (SGDJQueueEnabledForState(SGPlayerState())) {
+        [self showDJ];
+        [_editor reload];
+    } else {
+        _djMode = NO;
+        _djUpcoming = nil;
+        [_editor reload];
+    }
 }
 
 - (void)unobserve {
     [_observed removePlayerQueueObserver:self];
     _observed = nil;
+    if (_djObserver) {
+        [NSNotificationCenter.defaultCenter removeObserver:_djObserver];
+        _djObserver = nil;
+    }
     SGRemoveAutoplayObserver(self);
     // Not in the middle of the editor's own work.
     if (_held) dispatch_async(dispatch_get_main_queue(), ^{ if (!self.window) self->_held = nil; });
@@ -653,6 +876,7 @@ static const NSInteger kPlayed = -1;
 
 - (void)dealloc {
     [_observed removePlayerQueueObserver:self];
+    if (_djObserver) [NSNotificationCenter.defaultCenter removeObserver:_djObserver];
 }
 
 #pragma mark Spotify
@@ -660,7 +884,7 @@ static const NSInteger kPlayed = -1;
 - (void)player:(id)player queueDidChange:(SPTPlayerQueueImplementation *)queue {
     dispatch_async(dispatch_get_main_queue(), ^{
         if (!self->_observed || ![queue respondsToSelector:@selector(nextTracks)]) return;
-        self->_played = queue.prevTracks ?: @[];
+        if (!self->_djMode) self->_played = queue.prevTracks ?: @[];
         [self->_editor queueIs:queue.nextTracks ?: @[]];
     });
 }
@@ -668,7 +892,7 @@ static const NSInteger kPlayed = -1;
 - (void)readQueue:(void (^)(id, NSArray<SPTPlayerTrack *> *))done {
     [(id<SGRQueuePlayer>)SGPlayer() getQueueWithCallback:^(SPTPlayerQueueImplementation *queue) {
         dispatch_async(dispatch_get_main_queue(), ^{
-            self->_played = queue.prevTracks ?: @[];
+            if (!self->_djMode) self->_played = queue.prevTracks ?: @[];
             // One of an earlier song is shown and not written to: Spotify's next report is on its way. Nor is a Jam's or
             // the DJ's that began since.
             NSString *playing = SGPlayerState().track.UID;
@@ -773,16 +997,40 @@ static BOOL lacks(SPTPlayerTrack *track) {
     if (!track) return;
     SGPlayFeedback(SGFeedbackSkip);
     _scrolled = NO;
+    if (![identifier hasPrefix:@"<"] && _djMode && SGDJQueueIsManagedTrack(track)) {
+        SGDJQueueTapTrack(track);
+        return;
+    }
     id<SGRQueuePlayer> player = SGPlayer();
     if ([identifier hasPrefix:@"<"]) [player skipToPreviousTrackWithOptions:nil track:track];
     else [player skipToNextTrackWithOptions:nil track:track];
 }
 
-// A song stays in its own part (SGQueueEdit.h).
+// A song stays in its own part (SGQueueEdit.h), and in DJ mode nothing moves above the Up next card pair.
 - (NSIndexPath *)collectionView:(UICollectionView *)list targetIndexPathForMoveOfItemFromOriginalIndexPath:(NSIndexPath *)from
              atCurrentIndexPath:(NSIndexPath *)current toProposedIndexPath:(NSIndexPath *)proposed {
-    if (proposed.section == from.section) return proposed;
-    return [NSIndexPath indexPathForItem:proposed.section < from.section ? 0 : [list numberOfItemsInSection:from.section] - 1 inSection:from.section];
+    NSIndexPath *clamped = proposed.section == from.section ? proposed
+        : [NSIndexPath indexPathForItem:proposed.section < from.section ? 0 : [list numberOfItemsInSection:from.section] - 1 inSection:from.section];
+    if (_djMode && [self partAt:from.section] == SGQueuePartComing) {
+        NSInteger firstManaged = [self djFirstManagedIndex];
+        NSInteger minIdx = [self djMinManagedIndex];
+        if (firstManaged != NSNotFound && minIdx != NSNotFound && minIdx > firstManaged) {
+            NSInteger minRow = MAX(0, minIdx - firstManaged);
+            if (clamped.item < minRow) clamped = [NSIndexPath indexPathForItem:MIN(minRow, [list numberOfItemsInSection:from.section] - 1) inSection:from.section];
+        }
+    }
+    return clamped;
+}
+
+- (BOOL)djMoveKey:(NSString *)key after:(NSString *)afterKey {
+    SPTPlayerTrack *moved = _tracks[key ?: @""];
+    NSInteger from = [self djIndexOfTrack:moved];
+    NSInteger minIdx = [self djMinManagedIndex];
+    if (from == NSNotFound || minIdx == NSNotFound || !SGDJQueueIsManagedTrack(moved)) return NO;
+    NSInteger afterIdx = afterKey ? [self djIndexOfTrack:_tracks[afterKey]] : NSNotFound;
+    NSInteger to = afterIdx == NSNotFound ? minIdx : (from < afterIdx ? afterIdx : afterIdx + 1);
+    if (to < minIdx) to = minIdx;
+    return SGDJQueueMoveTrack(from, to);
 }
 
 - (void)dropped:(NSDiffableDataSourceTransaction *)transaction {
@@ -793,10 +1041,20 @@ static BOOL lacks(SPTPlayerTrack *track) {
     if (!key) return;
     NSArray<NSString *> *part = [after itemIdentifiersInSectionWithIdentifier:[after sectionIdentifierForSectionContainingItemIdentifier:key]];
     NSUInteger place = [part indexOfObject:key];
+    NSString *afterKey = place ? part[place - 1] : nil;
     SGPlayFeedback(SGFeedbackRelease);
     // Not in the middle of UIKit's own change of the list.
     dispatch_async(dispatch_get_main_queue(), ^{
-        if (![self->_editor move:key after:place ? part[place - 1] : nil]) [self show];
+        if (isDJManagedKey(key) || (self->_djMode && SGDJQueueIsManagedTrack(self->_tracks[key]))) {
+            if (![self djMoveKey:key after:afterKey]) [self showDJ];
+            return;
+        }
+        NSString *editorKey = [self editorKeyForKey:key];
+        NSString *editorAfter = afterKey ? [self editorKeyForKey:afterKey] : nil;
+        if (!editorKey || ![self->_editor move:editorKey after:editorAfter]) {
+            if (self->_djMode) [self showDJ];
+            else [self show];
+        }
     });
 }
 
@@ -809,17 +1067,28 @@ static BOOL lacks(SPTPlayerTrack *track) {
 }
 
 - (BOOL)step:(NSString *)key by:(NSInteger)by {
+    if (isDJManagedKey(key) || (_djMode && SGDJQueueIsManagedTrack(_tracks[key ?: @""]))) {
+        NSInteger from = [self djIndexOfTrack:_tracks[key ?: @""]];
+        NSInteger minIdx = [self djMinManagedIndex];
+        if (from == NSNotFound || minIdx == NSNotFound) return NO;
+        NSInteger to = from + by;
+        if (to < minIdx || to >= (NSInteger)_djUpcoming.count) return NO;
+        return SGDJQueueMoveTrack(from, to);
+    }
     NSArray<NSString *> *part = [self partOf:key];
     if (!part) return NO;
     NSInteger place = [part indexOfObject:key], to = place + by;
     if (to < 0 || to >= (NSInteger)part.count) return NO;
     NSInteger before = by > 0 ? to : to - 1;
-    return [_editor move:key after:before < 0 ? nil : part[before]];
+    NSString *editorKey = [self editorKeyForKey:key];
+    NSString *editorAfter = before < 0 ? nil : [self editorKeyForKey:part[before]];
+    return editorKey && [_editor move:editorKey after:editorAfter];
 }
 
 - (UISwipeActionsConfiguration *)swipeAt:(NSIndexPath *)path {
     NSString *key = [_source itemIdentifierForIndexPath:path];
     if (!key) return nil;
+    if (_djMode && SGDJQueueIsCardRow(_tracks[key])) return [UISwipeActionsConfiguration configurationWithActions:@[]];
     __weak SGRQueueView *weakSelf = self;
     UIContextualAction *remove = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleDestructive title:SGL(@"Remove")
                                                                        handler:^(UIContextualAction *action, UIView *view, void (^done)(BOOL)) {
@@ -837,11 +1106,12 @@ static UIAction *item(NSString *title, NSString *symbol, dispatch_block_t then) 
 
 // The key by the time a choice is made of the song that has `key` now.
 - (NSString *(^)(void))keyLater:(NSString *)key {
+    NSString *resolved = [self editorKeyForKey:key];
     NSArray<SGQueueEntry *> *then = _editor.entries;
     __weak SGRQueueView *weakSelf = self;
     return ^NSString *{
         SGRQueueView *view = weakSelf;
-        return view ? SGQueueKeyNow(then, key, view->_editor.entries) : nil;
+        return view && resolved ? SGQueueKeyNow(then, resolved, view->_editor.entries) : nil;
     };
 }
 
@@ -854,12 +1124,22 @@ static UIAction *item(NSString *title, NSString *symbol, dispatch_block_t then) 
     NSString *address = SGURIString(track.URI);
     SGRQueueSong *found = _songs[address ?: @""];
     BOOL played = [identifier hasPrefix:@"<"], song = [address hasPrefix:@"spotify:track:"], episode = isEpisode(address);
+    BOOL djManaged = _djMode && !played && SGDJQueueIsManagedTrack(track);
+    if (djManaged && SGDJQueueIsCardRow(track)) return @[];
     __weak SGRQueueView *weakSelf = self;
     NSString *(^now)(void) = [self keyLater:identifier];
     NSMutableArray<UIAction *> *order = [NSMutableArray array], *places = [NSMutableArray array];
     if (played && (song || episode)) [order addObject:item(SGL(@"Add to Queue"), @"text.line.last.and.arrowtriangle.forward", ^{ [weakSelf add:address]; })];
-    if (!played && ![[self partOf:identifier].firstObject isEqualToString:identifier])
-        [order addObject:item(SGL(@"Move to Top"), @"arrow.up.to.line", ^{ [weakSelf moveToTop:now()]; })];
+    else if (djManaged && (song || episode)) [order addObject:item(SGL(@"Add to Queue"), @"text.line.last.and.arrowtriangle.forward", ^{ [weakSelf djQueueTrack:track]; })];
+    if (!played) {
+        BOOL canTop = ![[self partOf:identifier].firstObject isEqualToString:identifier];
+        if (djManaged) {
+            NSInteger idx = [self djIndexOfTrack:track];
+            NSInteger minIdx = [self djMinManagedIndex];
+            canTop = idx != NSNotFound && minIdx != NSNotFound && idx > minIdx;
+        }
+        if (canTop) [order addObject:item(SGL(@"Move to Top"), @"arrow.up.to.line", ^{ [weakSelf moveToTop:djManaged ? identifier : now()]; })];
+    }
     NSString *album = SGURIString(track.metadata[@"album_uri"]) ?: found.albumURI, *artist = SGURIString(track.metadata[@"artist_uri"]) ?: found.artistURI;
     if (song && [album hasPrefix:@"spotify:album:"])
         [places addObject:item(SGL(@"Go to Album"), @"square.stack", ^{ SGOpenSpotifyURI([NSURL URLWithString:album]); })];
@@ -875,6 +1155,7 @@ static UIAction *item(NSString *title, NSString *symbol, dispatch_block_t then) 
     if (places.count) [groups addObject:places];
     if (!played) {
         UIAction *remove = item(SGL(@"Remove"), @"trash", ^{
+            if (djManaged) { [weakSelf remove:identifier]; return; }
             NSString *key = now();
             if (key) [weakSelf remove:key];
         });
@@ -921,7 +1202,19 @@ static UIAction *item(NSString *title, NSString *symbol, dispatch_block_t then) 
 }
 
 - (void)moveToTop:(NSString *)key {
-    if (key && [_editor move:key after:nil]) SGPlayFeedback(SGFeedbackRelease);
+    if (isDJManagedKey(key) || (_djMode && SGDJQueueIsManagedTrack(_tracks[key ?: @""]))) {
+        if ([self djMoveKey:key after:nil]) SGPlayFeedback(SGFeedbackRelease);
+        return;
+    }
+    NSString *editorKey = [self editorKeyForKey:key];
+    if (editorKey && [_editor move:editorKey after:nil]) SGPlayFeedback(SGFeedbackRelease);
+}
+
+- (void)djQueueTrack:(SPTPlayerTrack *)track {
+    BOOL added = SGDJQueueQueueTrack(track, NO);
+    if (added) SGPlayFeedback(SGFeedbackAdd);
+    [SGAlbumQueueNotice showIn:nil title:added ? SGL(@"Added to Queue") : SGL(@"Could not add to the queue") detail:nil
+                        symbol:added ? @"text.line.last.and.arrowtriangle.forward" : @"exclamationmark.circle"];
 }
 
 - (void)add:(NSString *)address {
@@ -935,7 +1228,13 @@ static UIAction *item(NSString *title, NSString *symbol, dispatch_block_t then) 
 }
 
 - (void)remove:(NSString *)key {
-    [_editor remove:[NSSet setWithObject:key]];
+    if (isDJManagedKey(key) || (_djMode && SGDJQueueIsManagedTrack(_tracks[key ?: @""]))) {
+        SPTPlayerTrack *track = _tracks[key ?: @""];
+        if (track) SGDJQueueHideTrack(track, @"removed from inline queue");
+        return;
+    }
+    NSString *editorKey = [self editorKeyForKey:key];
+    if (editorKey) [_editor remove:[NSSet setWithObject:editorKey]];
 }
 
 - (void)clear {
