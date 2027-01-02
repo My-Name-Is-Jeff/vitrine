@@ -2928,5 +2928,7 @@ const char *const SGLanguage_zh_Hant[] = {
     "Could not save the translations", "無法儲存翻譯",
     "Could not translate songs", "無法翻譯歌曲",
     "Could not read reply", "無法讀取回覆",
+    "Hide controls while dragging", "拖曳時隱藏控制按鈕",
+    "Tucks playback controls away while reordering", "重新排序時隱藏播放控制按鈕",
     0,
 };

@@ -368,6 +368,8 @@ UIViewController *SGRPlayerSettingsPage(NSArray *beforeControls, id onPlayer, NS
     });
     choosePhoto.visible = ^BOOL { return SGRPlayerBackground() == SGRPlayerBackgroundPhoto; };
     SGModRow *choruses = SGSwitchRow(@"Show choruses", nil, SGRKeyPlayerChoruses);
+    SGModRow *queueDragHideControls = SGSwitchRow(@"Hide controls while dragging", @"Tucks playback controls away while reordering", SGRKeyPlayerQueueDragHideControls);
+    queueDragHideControls.visible = ^BOOL { return SGEnabled(SGRKeyPlayerQueue); };
     choruses.info = @"Marks each chorus on the progress bar and adds a button that goes to the next one, only for songs whose lyrics name the chorus.";
     choruses.changed = ^(BOOL on) { SGRChorusRead(); };
     SGModRow *litDevice = SGSwitchRow(@"Color the device button", @"In the accent color, on headphones, a speaker or another device", SGRKeyPlayerLitDevice);
@@ -397,7 +399,6 @@ UIViewController *SGRPlayerSettingsPage(NSArray *beforeControls, id onPlayer, NS
     [sections addObjectsFromArray:beforeControls];
     [sections addObjectsFromArray:@[
         SGNotedSection(@"Controls", @[choruses,
-                                      SGSwitchRow(@"Queue in the player", @"The queue button shows it in place of the cover", SGRKeyPlayerQueue),
                                       SGOptionRow(@"Streaming quality under the progress bar", nil, SGRKeyPlayerQuality),
                                       SGNeedsRestart(SGSwitchRow(@"Lyrics line", @"The words as they are sung, over the progress bar", SGRKeyPlayerLyricLine)),
                                       SGNeedsRestart(SGFormerly(SGSwitchRow(@"Volume slider", @"Under the controls, for the device that is playing", SGRKeyPlayerVolume), @"Volume")),
@@ -405,6 +406,8 @@ UIViewController *SGRPlayerSettingsPage(NSArray *beforeControls, id onPlayer, NS
                                       litDevice, deviceName,
                                       SGNeedsRestart(SGOptionRow(@"Spotify's icons", @"Lyrics, device, queue and the AI DJ's button", SGRKeyPlayerSpotifyIcons))],
                        @"Streaming quality shows nothing while Lossless files is on."),
+        SGSection(@"Queue", @[SGSwitchRow(@"Queue in the player", @"The queue button shows it in place of the cover", SGRKeyPlayerQueue),
+                              queueDragHideControls]),
         onPlayer,
     ]];
     [sections addObjectsFromArray:more];

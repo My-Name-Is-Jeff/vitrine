@@ -133,7 +133,7 @@ static const NSInteger kPlayed = -1;
 @property (nonatomic, copy) NSArray<UIAccessibilityCustomAction *> *(^actions)(void);
 @end
 @implementation SGRQueueCell
-- (NSArray<UIAccessibilityCustomAction *> *)accessibilityCustomActions { return self.actions(); }
+- (NSArray<UIAccessibilityCustomAction *> *)accessibilityCustomActions { return self.actions ? self.actions() : @[]; }
 @end
 
 // The player's own pan, which pulls it down, takes a sideways drag as well, before a row's swipe can. A swipe also waits for
@@ -177,8 +177,44 @@ static const NSInteger kPlayed = -1;
 - (id)_contextMenuInteraction:(UIContextMenuInteraction *)interaction styleForMenuWithConfiguration:(UIContextMenuConfiguration *)configuration;
 @end
 @interface SGRQueueList : UICollectionView
+@property (nonatomic, readonly) BOOL hasInteractiveMovement;
+@property (nonatomic, copy) dispatch_block_t interactiveMovementDidBegin;
+@property (nonatomic, copy) dispatch_block_t interactiveMovementDidEnd;
 @end
-@implementation SGRQueueList
+@implementation SGRQueueList {
+    NSUInteger _movementGeneration;
+}
+- (BOOL)beginInteractiveMovementForItemAtIndexPath:(NSIndexPath *)indexPath {
+    BOOL began = [super beginInteractiveMovementForItemAtIndexPath:indexPath];
+    if (began) {
+        _movementGeneration++;
+        _hasInteractiveMovement = YES;
+        if (_interactiveMovementDidBegin) _interactiveMovementDidBegin();
+    }
+    return began;
+}
+- (void)endInteractiveMovement {
+    [super endInteractiveMovement];
+    if (!_hasInteractiveMovement) return;
+    NSUInteger generation = _movementGeneration;
+    __weak SGRQueueList *weakSelf = self;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        SGRQueueList *list = weakSelf;
+        if (!list || list->_movementGeneration != generation) return;
+        list->_hasInteractiveMovement = NO;
+        if (list->_interactiveMovementDidEnd) list->_interactiveMovementDidEnd();
+    });
+}
+- (void)cancelInteractiveMovement {
+    if (_hasInteractiveMovement) {
+        _movementGeneration++;
+        _hasInteractiveMovement = NO;
+        [super cancelInteractiveMovement];
+        if (_interactiveMovementDidEnd) _interactiveMovementDidEnd();
+        return;
+    }
+    [super cancelInteractiveMovement];
+}
 - (id)_contextMenuInteraction:(UIContextMenuInteraction *)interaction styleForMenuWithConfiguration:(UIContextMenuConfiguration *)configuration {
     id style = [UICollectionView instancesRespondToSelector:_cmd] ? [super _contextMenuInteraction:interaction styleForMenuWithConfiguration:configuration] : nil;
     return SGRMenuStyle(style, self);
@@ -214,7 +250,7 @@ static const NSInteger kPlayed = -1;
 @end
 
 @implementation SGRQueueView {
-    UICollectionView *_list;
+    SGRQueueList *_list;
     CAGradientLayer *_fade;
     UILabel *_empty;
     UICollectionViewDiffableDataSource<NSNumber *, NSString *> *_source;
@@ -227,11 +263,18 @@ static const NSInteger kPlayed = -1;
     SGRQueueView *_held;                                      // itself, off screen, until the edits on their way are written
     BOOL _asking, _scrolled;
     BOOL _placing;                                            // the list moves by this view's hand
+    BOOL _needsShowAfterDrag;                                 // defers snapshot updates until interactive movement ends
+    BOOL _needsLayoutAfterDrag;                               // invalidates compositional layout once drag return settles
     SGAutoplay _autoplay;                                     // Spotify's setting as it is shown, unavailable for an episode
     BOOL _autoplayWasOff;                                     // since the list opened: its heading stays under the finger
     __weak UISwitch *_switch;
     CGFloat _height;                                          // of all rows, as it was measured last
     CGFloat _next;                                            // where what comes begins, down the list
+    BOOL _hasPendingBottomFadeSpring;
+    CGFloat _pendingBottomFadeMass;
+    CGFloat _pendingBottomFadeStiffness;
+    CGFloat _pendingBottomFadeDamping;
+    CGFloat _lastFadeHeight;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -251,6 +294,25 @@ static const NSInteger kPlayed = -1;
     _list.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
     _list.prefetchingEnabled = NO;   // a row made ahead is not among the visible ones that a late cover or name is put in
     _list.delegate = self;
+    _list.interactiveMovementDidBegin = ^{
+        if (weakSelf.window && SGEnabled(SGRKeyPlayerQueueDragHideControls)) SGRPlayerSetQueueControlsHidden(YES, YES);
+    };
+    _list.interactiveMovementDidEnd = ^{
+        SGRQueueView *view = weakSelf;
+        if (!view || view->_list.hasInteractiveMovement) return;
+        view->_needsLayoutAfterDrag = YES;
+        // Clear any reordering placeholder spacing synchronously before starting the return spring.
+        [UIView performWithoutAnimation:^{
+            [view->_list.collectionViewLayout invalidateLayout];
+            [view->_list layoutIfNeeded];
+        }];
+        if (view.window) SGRPlayerSetQueueControlsHidden(NO, YES);
+        if (!SGRPlayerQueueControlsHidden()) [view setNeedsLayout];
+        if (view->_needsShowAfterDrag) {
+            view->_needsShowAfterDrag = NO;
+            if (view.window) [view show];
+        }
+    };
     self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;   // its menu's too, on a phone in light mode
     SGRHideTopEdge(_list);
     [_list addGestureRecognizer:[SGRQueueHold new]];
@@ -258,6 +320,8 @@ static const NSInteger kPlayed = -1;
     // Songs go out of sight under the title and over the progress bar without a line. On this view, not on the list, whose
     // layer moves as it scrolls.
     _fade = [CAGradientLayer layer];
+    // Anchor at the top edge so expanding/shrinking the queue downward never shifts the top header feather.
+    _fade.anchorPoint = CGPointMake(0.5, 0.0);
     _fade.colors = @[(id)UIColor.clearColor.CGColor, (id)UIColor.blackColor.CGColor, (id)UIColor.blackColor.CGColor, (id)UIColor.clearColor.CGColor];
     self.layer.mask = _fade;
 
@@ -502,6 +566,10 @@ static const NSInteger kPlayed = -1;
 }
 
 - (void)show {
+    if (_list.hasInteractiveMovement) {
+        _needsShowAfterDrag = YES;
+        return;
+    }
     NSMutableDictionary<NSString *, SPTPlayerTrack *> *tracks = [NSMutableDictionary dictionary];
     NSDiffableDataSourceSnapshot<NSNumber *, NSString *> *snapshot = [NSDiffableDataSourceSnapshot new];
     NSMutableArray<NSString *> *played = [NSMutableArray array];
@@ -591,7 +659,9 @@ static const NSInteger kPlayed = -1;
         _next = first == 0 ? 0 : all;
         if (first && first < (NSInteger)sections.count)
             _next = CGRectGetMinY([_list layoutAttributesForSupplementaryElementOfKind:UICollectionElementKindSectionHeader atIndexPath:[NSIndexPath indexPathForItem:0 inSection:first]].frame);
-        CGFloat foot = MAX(kFade, _list.bounds.size.height - (all - _next));
+        CGFloat visibleH = self.bounds.size.height;
+        CGFloat hiddenTail = MAX(0.0, _list.bounds.size.height - visibleH);
+        CGFloat foot = MAX(kFade, visibleH - (all - _next)) + hiddenTail;
         if (fabs(_list.contentInset.bottom - foot) > 0.5) _list.contentInset = UIEdgeInsetsMake(0, 0, foot, 0);
         if (!_scrolled && fabs(_list.contentOffset.y - _next) > 0.5) _list.contentOffset = CGPointMake(0, _next);
         [_list layoutIfNeeded];
@@ -601,21 +671,113 @@ static const NSInteger kPlayed = -1;
     _placing = NO;
 }
 
+- (CGFloat)fullListHeightForBounds:(CGRect)bounds {
+    CGFloat h = bounds.size.height;
+    if (!SGEnabled(SGRKeyPlayerQueueDragHideControls) || !self.window || h < 1.0) return h;
+    if (UIAccessibilityIsVoiceOverRunning() || UIAccessibilityIsSwitchControlRunning()) return h;
+    UIView *playerHost = SGRPlayerSpotifyView() ?: self.window;
+    if (!playerHost || playerHost.window != self.window) playerHost = self.window;
+    CGRect hostInSelf = [self convertRect:playerHost.bounds fromView:playerHost];
+    if (CGRectIsNull(hostInSelf) || CGRectIsInfinite(hostInSelf)
+        || !isfinite(hostInSelf.origin.y) || !isfinite(hostInSelf.size.height)) return h;
+    CGFloat fullH = CGRectGetMaxY(hostInSelf) - bounds.origin.y;
+    if (!isfinite(fullH) || fullH <= h + 0.5 || fullH >= 4096.0) return h;
+    return fullH;
+}
+
+- (void)animateBottomFadeMaskOnNextLayoutWithMass:(CGFloat)mass stiffness:(CGFloat)stiffness damping:(CGFloat)damping {
+    _hasPendingBottomFadeSpring = YES;
+    _pendingBottomFadeMass = mass;
+    _pendingBottomFadeStiffness = stiffness;
+    _pendingBottomFadeDamping = damping;
+}
+
 - (void)layoutSubviews {
     [super layoutSubviews];
+    BOOL animFade = _hasPendingBottomFadeSpring;
+    CGFloat fadeMass = _pendingBottomFadeMass;
+    CGFloat fadeStiffness = _pendingBottomFadeStiffness;
+    CGFloat fadeDamping = _pendingBottomFadeDamping;
+    _hasPendingBottomFadeSpring = NO;
+
     CGRect bounds = self.bounds;
     CGFloat height = bounds.size.height;
     if (height < 1) return;
-    [CATransaction begin];
-    [CATransaction setDisableActions:YES];
-    _fade.frame = bounds;
-    _fade.locations = @[@0, @(kFade / 2 / height), @(1 - kFade / height), @1];
-    [CATransaction commit];
+    CGPoint targetPos = CGPointMake(CGRectGetMidX(bounds), CGRectGetMinY(bounds));
+    if (!CGRectEqualToRect(_fade.bounds, bounds) || fabs(_fade.position.x - targetPos.x) > 0.25 || fabs(_fade.position.y - targetPos.y) > 0.25 || fabs(_lastFadeHeight - height) > 0.25) {
+        CGFloat topEnd = MIN(0.5, (kFade * 0.5) / height);
+        CGFloat botStart = MAX(topEnd, 1.0 - kFade / height);
+        NSArray<NSNumber *> *targetLocations = @[@0, @(topEnd), @(botStart), @1];
+        CGRect fromBounds = CGRectZero;
+        CGPoint fromPos = CGPointZero;
+        NSArray *fromLocations = nil;
+        BOOL shouldSpring = (animFade && !SGRReduceMotion());
+        if (shouldSpring) {
+            CALayer *pres = _fade.presentationLayer ?: _fade;
+            fromBounds = pres.bounds;
+            fromPos = pres.position;
+            NSArray *presLocs = ([pres isKindOfClass:CAGradientLayer.class] ? ((CAGradientLayer *)pres).locations : nil) ?: _fade.locations;
+            fromLocations = (presLocs.count == targetLocations.count) ? presLocs : targetLocations;
+        }
+        _lastFadeHeight = height;
+        [CATransaction begin];
+        [CATransaction setDisableActions:YES];
+        _fade.bounds = bounds;
+        _fade.position = targetPos;
+        _fade.locations = targetLocations;
+        [CATransaction commit];
+        [_fade removeAnimationForKey:@"sgr_maskBounds"];
+        [_fade removeAnimationForKey:@"sgr_maskPos"];
+        [_fade removeAnimationForKey:@"sgr_maskLocs"];
+        if (shouldSpring && fromBounds.size.height > 1.0 && fabs(fromBounds.size.height - height) > 0.5) {
+            void (^addSpring)(NSString *, NSString *, id, id) = ^(NSString *keyPath, NSString *key, id fromVal, id toVal) {
+                if (!fromVal || !toVal) return;
+                CASpringAnimation *spring = [CASpringAnimation animationWithKeyPath:keyPath];
+                spring.mass = fadeMass;
+                spring.stiffness = fadeStiffness;
+                spring.damping = fadeDamping;
+                spring.initialVelocity = 0.0;
+                spring.duration = spring.settlingDuration;
+                spring.fromValue = fromVal;
+                spring.toValue = toVal;
+                [_fade addAnimation:spring forKey:key];
+            };
+            addSpring(@"bounds", @"sgr_maskBounds", [NSValue valueWithCGRect:fromBounds], [NSValue valueWithCGRect:bounds]);
+            if (fabs(fromPos.x - targetPos.x) > 0.5 || fabs(fromPos.y - targetPos.y) > 0.5) {
+                addSpring(@"position", @"sgr_maskPos", [NSValue valueWithCGPoint:fromPos], [NSValue valueWithCGPoint:targetPos]);
+            }
+            addSpring(@"locations", @"sgr_maskLocs", fromLocations, targetLocations);
+        }
+    }
+    CGRect listFrame = bounds;
+    listFrame.size.height = [self fullListHeightForBounds:bounds];
     _placing = YES;
-    if (!CGRectEqualToRect(_list.frame, bounds)) _list.frame = bounds;
+    BOOL controlsBusy = SGRPlayerQueueControlsHidden();
+    BOOL keepTallList = controlsBusy && listFrame.size.height < _list.frame.size.height && fabs(listFrame.size.width - _list.frame.size.width) < 0.5;
+    if (!keepTallList && !CGRectEqualToRect(_list.frame, listFrame)) {
+        if ((controlsBusy && listFrame.size.height > _list.frame.size.height)
+            || (_needsLayoutAfterDrag && listFrame.size.height < _list.frame.size.height)) {
+            [UIView performWithoutAnimation:^{
+                _list.frame = listFrame;
+                [_list layoutIfNeeded];
+            }];
+        } else {
+            _list.frame = listFrame;
+        }
+    }
     _empty.font = SGRFont(UIFontTextStyleBody, UIFontWeightRegular, UIContentSizeCategoryAccessibilityExtraLarge);
     _empty.frame = CGRectInset(bounds, _margin, 0);
-    [self settle];
+    if (!_list.hasInteractiveMovement && !animFade && !controlsBusy) {
+        if (_needsLayoutAfterDrag) {
+            _needsLayoutAfterDrag = NO;
+            [UIView performWithoutAnimation:^{
+                [_list.collectionViewLayout invalidateLayout];
+            }];
+        }
+        [self settle];
+    } else {
+        _placing = NO;
+    }
 }
 
 - (void)setMargin:(CGFloat)margin {
@@ -628,6 +790,8 @@ static const NSInteger kPlayed = -1;
 - (void)didMoveToWindow {
     [super didMoveToWindow];
     if (!self.window) {
+        if (_list.hasInteractiveMovement) [_list cancelInteractiveMovement];
+        SGRPlayerSetQueueControlsHidden(NO, NO);
         if (_editor.busy) _held = self;
         else [self unobserve];
         return;
@@ -652,6 +816,7 @@ static const NSInteger kPlayed = -1;
 }
 
 - (void)dealloc {
+    if (SGRPlayerQueueControlsHidden()) SGRPlayerSetQueueControlsHidden(NO, NO);
     [_observed removePlayerQueueObserver:self];
 }
 
@@ -760,7 +925,7 @@ static BOOL lacks(SPTPlayerTrack *track) {
 // By a finger, VoiceOver, or a row held at the edge. UIKit moves the list as well, when a row or a heading turns out
 // taller than it had guessed.
 - (void)scrollViewDidScroll:(UIScrollView *)scroll {
-    if (_placing) return;
+    if (_placing || _list.hasInteractiveMovement || SGRPlayerQueueControlsHidden()) return;
     if (scroll.isTracking || scroll.isDecelerating || fabs(scroll.contentSize.height - _height) < 0.5) { _scrolled = YES; return; }
     _height = scroll.contentSize.height;
     [self setNeedsLayout];
@@ -782,7 +947,7 @@ static BOOL lacks(SPTPlayerTrack *track) {
 - (NSIndexPath *)collectionView:(UICollectionView *)list targetIndexPathForMoveOfItemFromOriginalIndexPath:(NSIndexPath *)from
              atCurrentIndexPath:(NSIndexPath *)current toProposedIndexPath:(NSIndexPath *)proposed {
     if (proposed.section == from.section) return proposed;
-    return [NSIndexPath indexPathForItem:proposed.section < from.section ? 0 : [list numberOfItemsInSection:from.section] - 1 inSection:from.section];
+    return [NSIndexPath indexPathForItem:proposed.section < from.section ? 0 : MAX(0, [list numberOfItemsInSection:from.section] - 1) inSection:from.section];
 }
 
 - (void)dropped:(NSDiffableDataSourceTransaction *)transaction {

@@ -2929,5 +2929,7 @@ const char *const SGLanguage_ru[] = {
     "Could not save the translations", "Не удалось сохранить переводы",
     "Could not translate songs", "Не удалось перевести треки",
     "Could not read reply", "Не удалось прочитать ответ",
+    "Hide controls while dragging", "Скрывать управление при перетаскивании",
+    "Tucks playback controls away while reordering", "Прячет кнопки управления при изменении порядка",
     0,
 };
