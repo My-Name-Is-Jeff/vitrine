@@ -18,6 +18,10 @@
 #import "Player.h"
 #import "PlayerQueue.h"
 
+static inline BOOL SGRListHasInteractiveMovement(UICollectionView *list) {
+    return [(id)list respondsToSelector:@selector(hasInteractiveMovement)] && [(id)list hasInteractiveMovement];
+}
+
 static const CGFloat kCover = SGSongCoverSide, kRowPadding = 4, kFade = 16;
 static const NSUInteger kAskedAtOnce = 50;
 
@@ -1104,7 +1108,7 @@ static UIImage *swipeQueueImage(void) {
         __weak SGRQueueView *weakSelf = self;
         dispatch_async(dispatch_get_main_queue(), ^{
             SGRQueueView *view = weakSelf;
-            if (!view || view->_list.isDragging || view->_list.isDecelerating || view->_list.hasActiveDrag || view->_list.hasInteractiveMovement) return;
+            if (!view || view->_list.isDragging || view->_list.isDecelerating || view->_list.hasActiveDrag || SGRListHasInteractiveMovement(view->_list)) return;
             [view->_list reloadData];
         });
     }
@@ -1364,7 +1368,7 @@ static BOOL lacks(SPTPlayerTrack *track) {
 }
 
 - (UISwipeActionsConfiguration *)swipeAt:(NSIndexPath *)path {
-    if (_list.hasInteractiveMovement) return [UISwipeActionsConfiguration configurationWithActions:@[]];
+    if (SGRListHasInteractiveMovement(_list)) return [UISwipeActionsConfiguration configurationWithActions:@[]];
     NSString *key = [_source itemIdentifierForIndexPath:path];
     if (!key || [key hasPrefix:@"<"]) return [UISwipeActionsConfiguration configurationWithActions:@[]];
     __weak SGRQueueView *weakSelf = self;
