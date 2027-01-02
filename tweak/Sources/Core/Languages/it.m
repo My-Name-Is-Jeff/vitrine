@@ -2928,5 +2928,8 @@ const char *const SGLanguage_it[] = {
     "Could not save the translations", "Impossibile salvare le traduzioni",
     "Could not translate songs", "Impossibile tradurre i brani",
     "Could not read reply", "Impossibile leggere la risposta",
+    "Edit", "Modifica",
+    "Edit Queue", "Modifica coda",
+    "Clear (queue)", "Svuota",
     0,
 };

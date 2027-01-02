@@ -2928,5 +2928,8 @@ const char *const SGLanguage_ko[] = {
     "Could not save the translations", "번역을 저장할 수 없음",
     "Could not translate songs", "곡을 번역할 수 없음",
     "Could not read reply", "응답을 읽을 수 없음",
+    "Edit", "편집",
+    "Edit Queue", "재생목록 편집",
+    "Clear (queue)", "비우기",
     0,
 };
